@@ -18,7 +18,12 @@ services:
       # PUID: "1000"
       # PGID: "1000"
       # UMASK: "022"
-      SPOTIFY_REDIRECT_URI: "${SPOTIFY_REDIRECT_URI:-http://127.0.0.1:3000/api/auth/spotify/callback}"
+      # 公网域名或反向代理地址（可选；未设置时自动按浏览器访问地址推导 OAuth 回调）：
+      # PUBLIC_BASE_URL: "https://tunesync.example.com"
+      # 如需单独覆盖某平台回调地址，可按需取消注释：
+      # SPOTIFY_REDIRECT_URI: "https://tunesync.example.com/api/auth/spotify/callback"
+      # TIDAL_REDIRECT_URI: "https://tunesync.example.com/api/auth/tidal/callback"
+      # YOUTUBE_REDIRECT_URI: "https://tunesync.example.com/api/auth/youtube/callback"
       # 公有云 / VPS 部署建议开启访问密码保护（取消下面注释或在 .env 中设置 TUNESYNC_PASSWORD）：
       # TUNESYNC_PASSWORD: "${TUNESYNC_PASSWORD:-}"
       # 如需通过本机代理访问外网（如 Clash / Surge），取消下面注释并修改端口：

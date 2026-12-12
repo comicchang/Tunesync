@@ -16,12 +16,14 @@ import {
   CreateQQMusicAccountSchema,
   CreateSpotifyAccountSchema,
   CreateYouTubeMusicAccountSchema,
+  ManualOAuthCallbackSchema,
   ReorderAccountsSchema,
   RetryNotFoundRequestSchema,
   sanitizePlatformCookie,
   UpdateAccountCredentialsSchema,
   UpdateSpotifyWebTokenSchema,
   type CookieSanitizeResult,
+  type OAuthCallbackConfig,
   type PlatformAccountDto,
 } from '@tunesync/shared';
 
@@ -85,18 +87,148 @@ import type { SyncService } from '../core/sync-engine.js';
 import { runMaybeAsync } from '../core/async-jobs.js';
 import { getCurrentUserId } from '../core/user-context.js';
 
+function normalizeHttpBaseUrl(raw?: string | null): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return `${u.protocol}//${u.host}${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
+
+function resolveRequestOrigin(
+  req: FastifyRequest,
+  fallbackPort: number,
+): { detectedOrigin: string; publicBaseUrl: string | null } {
+  const publicBaseUrl = normalizeHttpBaseUrl(process.env.PUBLIC_BASE_URL);
+  if (publicBaseUrl) {
+    return { detectedOrigin: publicBaseUrl, publicBaseUrl };
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const proto =
+    forwardedProto === 'https' || forwardedProto === 'http'
+      ? forwardedProto
+      : req.protocol === 'https'
+        ? 'https'
+        : 'http';
+  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+    .split(',')[0]
+    ?.trim();
+  const rawHost =
+    forwardedHost || (typeof req.headers.host === 'string' ? req.headers.host.trim() : '');
+  // Fastify inject() defaults Host to 'localhost:80' when not explicitly specified
+  if (rawHost && (forwardedHost || rawHost !== 'localhost:80') && !/[\s/@]/.test(rawHost)) {
+    const parsed = normalizeHttpBaseUrl(`${proto}://${rawHost}`);
+    if (parsed) {
+      return { detectedOrigin: parsed, publicBaseUrl: null };
+    }
+  }
+  return { detectedOrigin: `http://127.0.0.1:${fallbackPort}`, publicBaseUrl: null };
+}
+
+function buildOAuthCallbackFromOrigin(
+  platform: 'spotify' | 'tidal' | 'youtube',
+  origin: string,
+  fallbackPort: number,
+): string {
+  const suffix = `/api/auth/${platform}/callback`;
+  try {
+    const u = new URL(origin);
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    if (u.protocol === 'https:') {
+      return `${u.protocol}//${u.host}${cleanPath}${suffix}`;
+    }
+    if (u.protocol === 'http:') {
+      const host = u.hostname.toLowerCase();
+      if (host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+        return `${u.protocol}//${u.host}${cleanPath}${suffix}`;
+      }
+      if (host === 'localhost') {
+        if (platform === 'spotify') {
+          const portPart = u.port ? `:${u.port}` : '';
+          return `http://127.0.0.1${portPart}${cleanPath}${suffix}`;
+        }
+        return `${u.protocol}//${u.host}${cleanPath}${suffix}`;
+      }
+      const portPart = u.port ? `:${u.port}` : `:${fallbackPort}`;
+      return `http://127.0.0.1${portPart}${suffix}`;
+    }
+  } catch {
+    // fallback below
+  }
+  return `http://127.0.0.1:${fallbackPort}${suffix}`;
+}
+
+function parseValidatedOAuthRedirect(
+  raw: string | undefined,
+  expectedSuffix: string,
+): string | undefined {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsedUrl = new URL(raw.trim());
+    if (
+      (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
+      parsedUrl.pathname.endsWith(expectedSuffix)
+    ) {
+      return parsedUrl.toString();
+    }
+  } catch {
+    // Ignore malformed redirectUri query override
+  }
+  return undefined;
+}
+
+function parseManualOAuthCallback(raw: string): { code?: string; state?: string; error?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  try {
+    const url = /^https?:\/\//i.test(trimmed)
+      ? new URL(trimmed)
+      : trimmed.includes('?')
+        ? new URL(trimmed.startsWith('?') ? `http://127.0.0.1/${trimmed}` : `http://${trimmed}`)
+        : new URL(`http://127.0.0.1/?${trimmed}`);
+    return {
+      code: url.searchParams.get('code')?.trim() || undefined,
+      state: url.searchParams.get('state')?.trim() || undefined,
+      error: url.searchParams.get('error')?.trim() || undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function toAccountDto(
   row: typeof platformAccounts.$inferSelect,
   dataDir: string,
 ): PlatformAccountDto {
   let hasWebSearchToken: boolean | undefined;
   let serverUrl: string | null | undefined;
+  let oauthRedirectUri: string | null | undefined;
   if (row.platform === 'spotify') {
     try {
       const creds = decryptJson<SpotifyCredentials>(row.credentialsEncrypted, dataDir);
       hasWebSearchToken = Boolean(creds.webSearchConfig);
+      oauthRedirectUri = creds.redirectUri ?? null;
     } catch {
       hasWebSearchToken = false;
+      oauthRedirectUri = null;
+    }
+  } else if (
+    row.platform === 'tidal' ||
+    row.platform === 'youtube' ||
+    row.platform === 'youtube_music'
+  ) {
+    try {
+      const creds = decryptJson<{ redirectUri?: string }>(row.credentialsEncrypted, dataDir);
+      oauthRedirectUri = creds.redirectUri ?? null;
+    } catch {
+      oauthRedirectUri = null;
     }
   } else if (
     row.platform === 'navidrome' ||
@@ -117,6 +249,7 @@ function toAccountDto(
     storefront: row.storefront,
     authMode: row.authMode,
     serverUrl,
+    oauthRedirectUri,
     hasWebSearchToken,
     healthStatus: row.healthStatus as PlatformAccountDto['healthStatus'],
     healthMessage: row.healthMessage,
@@ -126,13 +259,48 @@ function toAccountDto(
   };
 }
 
+export interface AccountRoutesOAuthOptions {
+  explicitSpotifyRedirectUri?: string;
+  defaultPort: number;
+}
+
 export function registerAccountRoutes(
   app: FastifyInstance,
   ctx: DbContext,
   adapters: AdapterRegistry,
   syncService: SyncService,
-  defaultRedirectUri: string,
+  oauthOptions: AccountRoutesOAuthOptions | string,
 ): void {
+  const explicitSpotifyOverride =
+    typeof oauthOptions === 'string'
+      ? oauthOptions.trim() || undefined
+      : oauthOptions.explicitSpotifyRedirectUri?.trim() || undefined;
+  const fallbackPort = typeof oauthOptions === 'string' ? 3000 : oauthOptions.defaultPort;
+
+  const resolveOAuthConfig = (req: FastifyRequest): OAuthCallbackConfig => {
+    const { detectedOrigin, publicBaseUrl } = resolveRequestOrigin(req, fallbackPort);
+    const spotifyOverride = explicitSpotifyOverride || process.env.SPOTIFY_REDIRECT_URI?.trim() || '';
+    const tidalOverride = process.env.TIDAL_REDIRECT_URI?.trim() || '';
+    const youtubeOverride = process.env.YOUTUBE_REDIRECT_URI?.trim() || '';
+    return {
+      detectedOrigin,
+      publicBaseUrl,
+      callbacks: {
+        spotify: spotifyOverride || buildOAuthCallbackFromOrigin('spotify', detectedOrigin, fallbackPort),
+        tidal: tidalOverride || buildOAuthCallbackFromOrigin('tidal', detectedOrigin, fallbackPort),
+        youtube: youtubeOverride || buildOAuthCallbackFromOrigin('youtube', detectedOrigin, fallbackPort),
+      },
+      overrides: {
+        spotify: Boolean(spotifyOverride),
+        tidal: Boolean(tidalOverride),
+        youtube: Boolean(youtubeOverride),
+      },
+    };
+  };
+
+  app.get('/api/accounts/oauth-config', async (req) => {
+    return resolveOAuthConfig(req);
+  });
   app.get('/api/accounts', async () => {
     const rows = ctx.db
       .select()
@@ -303,9 +471,7 @@ export function registerAccountRoutes(
 
     let creds: YouTubeMusicCredentials;
     let sanitizeRes: CookieSanitizeResult | null = null;
-    const defaultYtRedirect =
-      process.env.YOUTUBE_REDIRECT_URI ||
-      defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/youtube/callback');
+    const defaultYtRedirect = resolveOAuthConfig(req).callbacks.youtube;
     const effectiveRedirect = redirectUri?.trim() || defaultYtRedirect;
 
     if (mode === 'oauth') {
@@ -375,6 +541,7 @@ export function registerAccountRoutes(
         account: toAccountDto(saved, ctx.dataDir),
         accountId: id,
         authUrl,
+        redirectUri: effectiveRedirect,
       });
     }
 
@@ -453,7 +620,7 @@ export function registerAccountRoutes(
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
     const { displayName, clientId, redirectUri, webSearchToken } = parsed.data;
-    const effectiveRedirect = redirectUri?.trim() || defaultRedirectUri;
+    const effectiveRedirect = redirectUri?.trim() || resolveOAuthConfig(req).callbacks.spotify;
     let webSearchConfig: SpotifyCredentials['webSearchConfig'];
     if (webSearchToken?.trim()) {
       const parsedCurl = parseSpotifyPathfinderCurl(webSearchToken);
@@ -488,7 +655,11 @@ export function registerAccountRoutes(
 
     const { authUrl } = createSpotifyPkceAuthUrl(id, creds.clientId, effectiveRedirect);
     const saved = ctx.db.select().from(platformAccounts).where(eq(platformAccounts.id, id)).get()!;
-    return reply.code(201).send({ account: toAccountDto(saved, ctx.dataDir), authUrl });
+    return reply.code(201).send({
+      account: toAccountDto(saved, ctx.dataDir),
+      authUrl,
+      redirectUri: effectiveRedirect,
+    });
   });
 
   app.post('/api/accounts/navidrome/connect', async (req, reply) => {
@@ -696,9 +867,7 @@ export function registerAccountRoutes(
       parsed.data;
     const displayName = parsed.data.displayName?.trim() || '我的 Tidal';
     const normalizedCountry = countryCode?.trim().toUpperCase() || undefined;
-    const defaultTidalRedirect =
-      process.env.TIDAL_REDIRECT_URI ||
-      defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/tidal/callback');
+    const defaultTidalRedirect = resolveOAuthConfig(req).callbacks.tidal;
 
     if (mode === 'oauth') {
       const effectiveRedirect = redirectUri?.trim() || defaultTidalRedirect;
@@ -733,6 +902,7 @@ export function registerAccountRoutes(
         account: toAccountDto(saved, ctx.dataDir),
         accountId: id,
         authUrl,
+        redirectUri: effectiveRedirect,
       });
     }
 
@@ -1015,9 +1185,7 @@ export function registerAccountRoutes(
             body.clientSecret !== undefined
               ? body.clientSecret.trim() || undefined
               : cur.clientSecret;
-          const defaultYtRedirect =
-            process.env.YOUTUBE_REDIRECT_URI ||
-            defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/youtube/callback');
+          const defaultYtRedirect = resolveOAuthConfig(req).callbacks.youtube;
           const redirectUri = body.redirectUri?.trim() || cur.redirectUri || defaultYtRedirect;
           const clientChanged = Boolean(cur.clientId && cur.clientId !== clientId);
           nextCreds = {
@@ -1343,9 +1511,7 @@ export function registerAccountRoutes(
             body.clientSecret !== undefined
               ? body.clientSecret.trim() || undefined
               : cur.clientSecret;
-          const defaultYtRedirect =
-            process.env.YOUTUBE_REDIRECT_URI ||
-            defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/youtube/callback');
+          const defaultYtRedirect = resolveOAuthConfig(req).callbacks.youtube;
           const redirectUri = body.redirectUri?.trim() || cur.redirectUri || defaultYtRedirect;
           const clientChanged = Boolean(cur.clientId && cur.clientId !== clientId);
           nextCreds = {
@@ -1491,15 +1657,72 @@ export function registerAccountRoutes(
     }
   });
 
+  const completeSpotifyOAuth = async (code: string, state: string): Promise<PlatformAccountDto> => {
+    const pkce = consumeSpotifyPkceState(state);
+    if (!pkce) {
+      throw new Error('PKCE state 无效或已过期，请重新发起授权');
+    }
+    const accountCtx = syncService.loadAccountContext(pkce.accountId);
+    const creds = accountCtx.credentials as SpotifyCredentials;
+    const tokens = await exchangeSpotifyPkceCode({
+      clientId: creds.clientId,
+      redirectUri: pkce.redirectUri || creds.redirectUri,
+      code,
+      codeVerifier: pkce.codeVerifier,
+    });
+
+    const updated: SpotifyCredentials = {
+      ...creds,
+      ...tokens,
+      redirectUri: pkce.redirectUri || creds.redirectUri,
+    };
+    accountCtx.credentials = updated;
+    await accountCtx.onCredentialsUpdated?.(updated);
+
+    const health = await adapters.get('spotify').checkAuthHealth(accountCtx);
+    ctx.db
+      .update(platformAccounts)
+      .set({
+        healthStatus: health.status,
+        healthMessage: health.message,
+        storefront: health.storefront ?? null,
+        lastCheckedAt: Date.now(),
+      })
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .run();
+
+    const saved = ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .get()!;
+    return toAccountDto(saved, ctx.dataDir);
+  };
+
   app.get('/api/accounts/:id/spotify/auth-url', async (req, reply) => {
     const { id } = req.params as { id: string };
+    const { redirectUri: queryRedirect } = req.query as { redirectUri?: string };
     const accountCtx = syncService.loadAccountContext(id);
     if (accountCtx.platform !== 'spotify') {
       return reply.code(400).send({ error: '该账号不是 Spotify 账号' });
     }
     const creds = accountCtx.credentials as SpotifyCredentials;
-    const { authUrl } = createSpotifyPkceAuthUrl(id, creds.clientId, creds.redirectUri);
-    return { authUrl };
+    const requestedRedirect = parseValidatedOAuthRedirect(
+      queryRedirect,
+      '/api/auth/spotify/callback',
+    );
+    const effectiveRedirect =
+      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.spotify;
+    if (effectiveRedirect !== creds.redirectUri) {
+      const updatedCreds: SpotifyCredentials = { ...creds, redirectUri: effectiveRedirect };
+      ctx.db
+        .update(platformAccounts)
+        .set({ credentialsEncrypted: encryptJson(updatedCreds, ctx.dataDir) })
+        .where(eq(platformAccounts.id, id))
+        .run();
+    }
+    const { authUrl } = createSpotifyPkceAuthUrl(id, creds.clientId, effectiveRedirect);
+    return { authUrl, redirectUri: effectiveRedirect };
   });
 
   app.get('/api/auth/spotify/callback', async (req, reply) => {
@@ -1516,43 +1739,86 @@ export function registerAccountRoutes(
       return reply.code(400).send({ error: '缺少 code 或 state 参数' });
     }
 
-    const pkce = consumeSpotifyPkceState(state);
-    if (!pkce) {
-      return reply.code(400).send({ error: 'PKCE state 无效或已过期，请重新发起授权' });
-    }
-
     try {
-      const accountCtx = syncService.loadAccountContext(pkce.accountId);
-      const creds = accountCtx.credentials as SpotifyCredentials;
-      const tokens = await exchangeSpotifyPkceCode({
-        clientId: creds.clientId,
-        redirectUri: creds.redirectUri,
-        code,
-        codeVerifier: pkce.codeVerifier,
-      });
-
-      const updated: SpotifyCredentials = { ...creds, ...tokens };
-      accountCtx.credentials = updated;
-      await accountCtx.onCredentialsUpdated?.(updated);
-
-      const health = await adapters.get('spotify').checkAuthHealth(accountCtx);
-      ctx.db
-        .update(platformAccounts)
-        .set({
-          healthStatus: health.status,
-          healthMessage: health.message,
-          storefront: health.storefront ?? null,
-          lastCheckedAt: Date.now(),
-        })
-        .where(eq(platformAccounts.id, pkce.accountId))
-        .run();
-
+      await completeSpotifyOAuth(code, state);
       return reply.redirect('/accounts?spotify_connected=1');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('PKCE state 无效')) {
+        return reply.code(400).send({ error: msg });
+      }
       return reply.redirect(`/accounts?spotify_error=${encodeURIComponent(msg)}`);
     }
   });
+
+  app.post('/api/auth/spotify/manual-callback', async (req, reply) => {
+    const parsed = ManualOAuthCallbackSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: '请粘贴完整的回调链接' });
+    }
+    const extracted = parseManualOAuthCallback(parsed.data.callbackUrl);
+    if (extracted.error) {
+      return reply.code(400).send({ error: `Spotify 授权返回错误: ${extracted.error}` });
+    }
+    if (!extracted.code || !extracted.state) {
+      return reply
+        .code(400)
+        .send({ error: '未能从回调链接中解析出 code 或 state 参数，请粘贴浏览器跳转后的完整地址栏链接' });
+    }
+    try {
+      const account = await completeSpotifyOAuth(extracted.code, extracted.state);
+      return { ok: true, account };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  const completeTidalOAuth = async (code: string, state: string): Promise<PlatformAccountDto> => {
+    const pkce = consumeTidalPkceState(state);
+    if (!pkce) {
+      throw new Error('Tidal PKCE state 无效或已过期，请重新发起授权');
+    }
+    const accountCtx = syncService.loadAccountContext(pkce.accountId);
+    const creds = accountCtx.credentials as TidalCredentials;
+    if (!creds.clientId?.trim()) {
+      throw new Error('Tidal 账号缺少 Client ID');
+    }
+    const tokens = await exchangeTidalPkceCode({
+      clientId: creds.clientId.trim(),
+      redirectUri: pkce.redirectUri || creds.redirectUri || '',
+      code,
+      codeVerifier: pkce.codeVerifier,
+    });
+
+    const updated: TidalCredentials = {
+      ...creds,
+      redirectUri: pkce.redirectUri || creds.redirectUri,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken ?? creds.refreshToken,
+      expiresAt: tokens.expiresAt,
+    };
+    accountCtx.credentials = updated;
+    await accountCtx.onCredentialsUpdated?.(updated);
+
+    const health = await adapters.get('tidal').checkAuthHealth(accountCtx);
+    ctx.db
+      .update(platformAccounts)
+      .set({
+        healthStatus: health.status,
+        healthMessage: health.message,
+        storefront: health.storefront ?? updated.countryCode ?? null,
+        lastCheckedAt: Date.now(),
+      })
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .run();
+
+    const saved = ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .get()!;
+    return toAccountDto(saved, ctx.dataDir);
+  };
 
   app.get('/api/accounts/:id/tidal/auth-url', async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -1565,25 +1831,12 @@ export function registerAccountRoutes(
     if (!creds.clientId?.trim()) {
       return reply.code(400).send({ error: '该 Tidal 账号未配置 Client ID，无法发起 OAuth 授权' });
     }
-    let requestedRedirect: string | undefined;
-    if (queryRedirect?.trim()) {
-      try {
-        const parsedUrl = new URL(queryRedirect.trim());
-        if (
-          (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
-          parsedUrl.pathname.endsWith('/api/auth/tidal/callback')
-        ) {
-          requestedRedirect = parsedUrl.toString();
-        }
-      } catch {
-        // Ignore malformed redirectUri query override
-      }
-    }
+    const requestedRedirect = parseValidatedOAuthRedirect(
+      queryRedirect,
+      '/api/auth/tidal/callback',
+    );
     const effectiveRedirect =
-      requestedRedirect ||
-      creds.redirectUri?.trim() ||
-      process.env.TIDAL_REDIRECT_URI ||
-      defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/tidal/callback');
+      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.tidal;
     if (effectiveRedirect !== creds.redirectUri) {
       const updatedCreds: TidalCredentials = { ...creds, redirectUri: effectiveRedirect };
       ctx.db
@@ -1593,7 +1846,7 @@ export function registerAccountRoutes(
         .run();
     }
     const { authUrl } = createTidalPkceAuthUrl(id, creds.clientId.trim(), effectiveRedirect);
-    return { authUrl };
+    return { authUrl, redirectUri: effectiveRedirect };
   });
 
   app.get('/api/auth/tidal/callback', async (req, reply) => {
@@ -1610,51 +1863,92 @@ export function registerAccountRoutes(
       return reply.code(400).send({ error: '缺少 code 或 state 参数' });
     }
 
-    const pkce = consumeTidalPkceState(state);
-    if (!pkce) {
-      return reply.code(400).send({ error: 'Tidal PKCE state 无效或已过期，请重新发起授权' });
-    }
-
     try {
-      const accountCtx = syncService.loadAccountContext(pkce.accountId);
-      const creds = accountCtx.credentials as TidalCredentials;
-      if (!creds.clientId?.trim()) {
-        throw new Error('Tidal 账号缺少 Client ID');
-      }
-      const tokens = await exchangeTidalPkceCode({
-        clientId: creds.clientId.trim(),
-        redirectUri: creds.redirectUri || pkce.redirectUri,
-        code,
-        codeVerifier: pkce.codeVerifier,
-      });
-
-      const updated: TidalCredentials = {
-        ...creds,
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken ?? creds.refreshToken,
-        expiresAt: tokens.expiresAt,
-      };
-      accountCtx.credentials = updated;
-      await accountCtx.onCredentialsUpdated?.(updated);
-
-      const health = await adapters.get('tidal').checkAuthHealth(accountCtx);
-      ctx.db
-        .update(platformAccounts)
-        .set({
-          healthStatus: health.status,
-          healthMessage: health.message,
-          storefront: health.storefront ?? updated.countryCode ?? null,
-          lastCheckedAt: Date.now(),
-        })
-        .where(eq(platformAccounts.id, pkce.accountId))
-        .run();
-
+      await completeTidalOAuth(code, state);
       return reply.redirect('/accounts?tidal_connected=1');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('PKCE state 无效')) {
+        return reply.code(400).send({ error: msg });
+      }
       return reply.redirect(`/accounts?tidal_error=${encodeURIComponent(msg)}`);
     }
   });
+
+  app.post('/api/auth/tidal/manual-callback', async (req, reply) => {
+    const parsed = ManualOAuthCallbackSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: '请粘贴完整的回调链接' });
+    }
+    const extracted = parseManualOAuthCallback(parsed.data.callbackUrl);
+    if (extracted.error) {
+      return reply.code(400).send({ error: `Tidal 授权返回错误: ${extracted.error}` });
+    }
+    if (!extracted.code || !extracted.state) {
+      return reply
+        .code(400)
+        .send({ error: '未能从回调链接中解析出 code 或 state 参数，请粘贴浏览器跳转后的完整地址栏链接' });
+    }
+    try {
+      const account = await completeTidalOAuth(extracted.code, extracted.state);
+      return { ok: true, account };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  const completeYouTubeOAuth = async (
+    code: string,
+    state: string,
+  ): Promise<PlatformAccountDto> => {
+    const pkce = consumeGoogleOAuthState(state);
+    if (!pkce) {
+      throw new Error('Google OAuth state 无效或已过期，请重新发起授权');
+    }
+    const accountCtx = syncService.loadAccountContext(pkce.accountId);
+    const creds = accountCtx.credentials as YouTubeOAuthAccountCreds;
+    if (!creds.clientId?.trim()) {
+      throw new Error('YouTube 账号缺少 Google OAuth Client ID');
+    }
+    const tokens = await exchangeGoogleOAuthCode({
+      clientId: creds.clientId.trim(),
+      clientSecret: creds.clientSecret?.trim(),
+      redirectUri: pkce.redirectUri || creds.redirectUri || '',
+      code,
+      codeVerifier: pkce.codeVerifier,
+    });
+
+    const updated: YouTubeOAuthAccountCreds = {
+      ...creds,
+      mode: 'oauth',
+      redirectUri: pkce.redirectUri || creds.redirectUri,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken ?? creds.refreshToken,
+      expiresAt: tokens.expiresAt,
+    };
+    accountCtx.credentials = updated;
+    await accountCtx.onCredentialsUpdated?.(updated);
+
+    const health = await adapters.get(accountCtx.platform).checkAuthHealth(accountCtx);
+    ctx.db
+      .update(platformAccounts)
+      .set({
+        authMode: 'oauth',
+        healthStatus: health.status,
+        healthMessage: health.message,
+        storefront: health.storefront ?? updated.region ?? null,
+        lastCheckedAt: Date.now(),
+      })
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .run();
+
+    const saved = ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.id, pkce.accountId))
+      .get()!;
+    return toAccountDto(saved, ctx.dataDir);
+  };
 
   app.get('/api/accounts/:id/youtube/auth-url', async (req, reply) => {
     const { id } = req.params as { id: string };
@@ -1667,25 +1961,12 @@ export function registerAccountRoutes(
     if (!creds.clientId?.trim()) {
       return reply.code(400).send({ error: '该账号未配置 Google OAuth Client ID，请先在「更新凭证」中填写' });
     }
-    let requestedRedirect: string | undefined;
-    if (queryRedirect?.trim()) {
-      try {
-        const parsedUrl = new URL(queryRedirect.trim());
-        if (
-          (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
-          parsedUrl.pathname.endsWith('/api/auth/youtube/callback')
-        ) {
-          requestedRedirect = parsedUrl.toString();
-        }
-      } catch {
-        // Ignore malformed redirectUri query override
-      }
-    }
+    const requestedRedirect = parseValidatedOAuthRedirect(
+      queryRedirect,
+      '/api/auth/youtube/callback',
+    );
     const effectiveRedirect =
-      requestedRedirect ||
-      creds.redirectUri?.trim() ||
-      process.env.YOUTUBE_REDIRECT_URI ||
-      defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/youtube/callback');
+      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.youtube;
     if (effectiveRedirect !== creds.redirectUri) {
       const updatedCreds: YouTubeOAuthAccountCreds = { ...creds, redirectUri: effectiveRedirect };
       ctx.db
@@ -1700,7 +1981,7 @@ export function registerAccountRoutes(
       creds.clientId.trim(),
       effectiveRedirect,
     );
-    return { authUrl };
+    return { authUrl, redirectUri: effectiveRedirect };
   });
 
   app.get('/api/auth/youtube/callback', async (req, reply) => {
@@ -1717,52 +1998,37 @@ export function registerAccountRoutes(
       return reply.code(400).send({ error: '缺少 code 或 state 参数' });
     }
 
-    const pkce = consumeGoogleOAuthState(state);
-    if (!pkce) {
-      return reply.code(400).send({ error: 'Google OAuth state 无效或已过期，请重新发起授权' });
-    }
-
     try {
-      const accountCtx = syncService.loadAccountContext(pkce.accountId);
-      const creds = accountCtx.credentials as YouTubeOAuthAccountCreds;
-      if (!creds.clientId?.trim()) {
-        throw new Error('YouTube 账号缺少 Google OAuth Client ID');
-      }
-      const tokens = await exchangeGoogleOAuthCode({
-        clientId: creds.clientId.trim(),
-        clientSecret: creds.clientSecret?.trim(),
-        redirectUri: creds.redirectUri || pkce.redirectUri,
-        code,
-        codeVerifier: pkce.codeVerifier,
-      });
-
-      const updated: YouTubeOAuthAccountCreds = {
-        ...creds,
-        mode: 'oauth',
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken ?? creds.refreshToken,
-        expiresAt: tokens.expiresAt,
-      };
-      accountCtx.credentials = updated;
-      await accountCtx.onCredentialsUpdated?.(updated);
-
-      const health = await adapters.get(accountCtx.platform).checkAuthHealth(accountCtx);
-      ctx.db
-        .update(platformAccounts)
-        .set({
-          authMode: 'oauth',
-          healthStatus: health.status,
-          healthMessage: health.message,
-          storefront: health.storefront ?? updated.region ?? null,
-          lastCheckedAt: Date.now(),
-        })
-        .where(eq(platformAccounts.id, pkce.accountId))
-        .run();
-
+      await completeYouTubeOAuth(code, state);
       return reply.redirect('/accounts?youtube_connected=1');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('state 无效')) {
+        return reply.code(400).send({ error: msg });
+      }
       return reply.redirect(`/accounts?youtube_error=${encodeURIComponent(msg)}`);
+    }
+  });
+
+  app.post('/api/auth/youtube/manual-callback', async (req, reply) => {
+    const parsed = ManualOAuthCallbackSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: '请粘贴完整的回调链接' });
+    }
+    const extracted = parseManualOAuthCallback(parsed.data.callbackUrl);
+    if (extracted.error) {
+      return reply.code(400).send({ error: `Google 授权返回错误: ${extracted.error}` });
+    }
+    if (!extracted.code || !extracted.state) {
+      return reply
+        .code(400)
+        .send({ error: '未能从回调链接中解析出 code 或 state 参数，请粘贴浏览器跳转后的完整地址栏链接' });
+    }
+    try {
+      const account = await completeYouTubeOAuth(extracted.code, extracted.state);
+      return { ok: true, account };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -1996,9 +2262,7 @@ export function registerAccountRoutes(
     const displayName = parsed.data.displayName?.trim() || '我的 YouTube';
     const normalizedRegion = (region || 'US').trim().toUpperCase();
     const normalizedLanguage = (language || 'zh-CN').trim();
-    const defaultYtRedirect =
-      process.env.YOUTUBE_REDIRECT_URI ||
-      defaultRedirectUri.replace('/api/auth/spotify/callback', '/api/auth/youtube/callback');
+    const defaultYtRedirect = resolveOAuthConfig(req).callbacks.youtube;
     const effectiveRedirect = redirectUri?.trim() || defaultYtRedirect;
     let creds: YouTubeCredentials;
     let sanitizeRes: CookieSanitizeResult | null = null;
@@ -2062,6 +2326,7 @@ export function registerAccountRoutes(
         account: toAccountDto(saved, ctx.dataDir),
         accountId: id,
         authUrl,
+        redirectUri: effectiveRedirect,
       });
     }
 

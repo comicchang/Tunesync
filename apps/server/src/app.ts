@@ -143,10 +143,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   );
 
   const port = Number(process.env.PORT ?? 3000);
-  const defaultRedirectUri =
-    options.spotifyRedirectUri ??
-    process.env.SPOTIFY_REDIRECT_URI ??
-    `http://127.0.0.1:${port}/api/auth/spotify/callback`;
+  const explicitSpotifyRedirectUri =
+    options.spotifyRedirectUri?.trim() ||
+    process.env.SPOTIFY_REDIRECT_URI?.trim() ||
+    undefined;
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -233,7 +233,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerAuthRoutes(app, authManager);
   registerUserRoutes(app, authManager);
   registerMcpAndSystemRoutes(app, mcpSettings, internalMcpSecret);
-  registerAccountRoutes(app, ctx, adapters, syncService, defaultRedirectUri);
+  registerAccountRoutes(app, ctx, adapters, syncService, {
+    explicitSpotifyRedirectUri,
+    defaultPort: port,
+  });
   registerRuleRoutes(app, ctx, syncService, scheduler);
   registerReviewRoutes(app, ctx, syncService);
   registerSettingsRoutes(app, ctx, syncService, scheduler, autoBackupService);

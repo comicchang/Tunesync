@@ -680,6 +680,10 @@ export const UpdateAccountCredentialsSchema = z.object({
   musicSectionId: z.string().trim().max(64).optional(),
 });
 
+export const ManualOAuthCallbackSchema = z.object({
+  callbackUrl: z.string().trim().min(1).max(4096),
+});
+
 export const RuleSourceInputSchema = z.object({
   accountId: z.string().min(1),
   playlistId: z.string().min(1),

@@ -1,0 +1,203 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildServer } from './app.js';
+
+describe('Dynamic OAuth Callback Origin & Manual Callback Completion', () => {
+  const tempDirs: string[] = [];
+  const origPublicBaseUrl = process.env.PUBLIC_BASE_URL;
+  const origSpotifyRedirect = process.env.SPOTIFY_REDIRECT_URI;
+  const origTidalRedirect = process.env.TIDAL_REDIRECT_URI;
+  const origYouTubeRedirect = process.env.YOUTUBE_REDIRECT_URI;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (origPublicBaseUrl === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = origPublicBaseUrl;
+    if (origSpotifyRedirect === undefined) delete process.env.SPOTIFY_REDIRECT_URI;
+    else process.env.SPOTIFY_REDIRECT_URI = origSpotifyRedirect;
+    if (origTidalRedirect === undefined) delete process.env.TIDAL_REDIRECT_URI;
+    else process.env.TIDAL_REDIRECT_URI = origTidalRedirect;
+    if (origYouTubeRedirect === undefined) delete process.env.YOUTUBE_REDIRECT_URI;
+    else process.env.YOUTUBE_REDIRECT_URI = origYouTubeRedirect;
+
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop()!;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function makeDataDir(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tunesync-oauth-origin-'));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  it('infers OAuth callback URLs dynamically from reverse-proxy HTTPS headers, localhost, LAN HTTP, and PUBLIC_BASE_URL', async () => {
+    delete process.env.PUBLIC_BASE_URL;
+    delete process.env.SPOTIFY_REDIRECT_URI;
+    delete process.env.TIDAL_REDIRECT_URI;
+    delete process.env.YOUTUBE_REDIRECT_URI;
+
+    const bundle = await buildServer({ dataDir: makeDataDir(), enableScheduler: false });
+    try {
+      // 1. Public HTTPS behind reverse proxy (Nginx / Caddy / Cloudflare Tunnel)
+      const httpsRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+        headers: {
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'music.example.com',
+        },
+      });
+      expect(httpsRes.statusCode).toBe(200);
+      expect(httpsRes.json()).toEqual({
+        detectedOrigin: 'https://music.example.com',
+        publicBaseUrl: null,
+        callbacks: {
+          spotify: 'https://music.example.com/api/auth/spotify/callback',
+          tidal: 'https://music.example.com/api/auth/tidal/callback',
+          youtube: 'https://music.example.com/api/auth/youtube/callback',
+        },
+        overrides: { spotify: false, tidal: false, youtube: false },
+      });
+
+      // 2. Local custom port via localhost -> Spotify normalizes localhost to 127.0.0.1
+      const localhostRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+        headers: { host: 'localhost:8080' },
+      });
+      expect(localhostRes.statusCode).toBe(200);
+      expect(localhostRes.json().callbacks).toEqual({
+        spotify: 'http://127.0.0.1:8080/api/auth/spotify/callback',
+        tidal: 'http://localhost:8080/api/auth/tidal/callback',
+        youtube: 'http://localhost:8080/api/auth/youtube/callback',
+      });
+
+      // 3. Plain HTTP LAN IP (Synology / Unraid) -> defaults callbacks to 127.0.0.1:<port> for manual callback completion
+      const lanRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+        headers: { host: '192.168.1.50:3123' },
+      });
+      expect(lanRes.statusCode).toBe(200);
+      expect(lanRes.json()).toMatchObject({
+        detectedOrigin: 'http://192.168.1.50:3123',
+        callbacks: {
+          spotify: 'http://127.0.0.1:3123/api/auth/spotify/callback',
+          tidal: 'http://127.0.0.1:3123/api/auth/tidal/callback',
+          youtube: 'http://127.0.0.1:3123/api/auth/youtube/callback',
+        },
+      });
+
+      // 4. Unified PUBLIC_BASE_URL env override
+      process.env.PUBLIC_BASE_URL = 'https://tunesync.mycloud.io/';
+      const envRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+        headers: { host: '192.168.1.50:3000' },
+      });
+      expect(envRes.statusCode).toBe(200);
+      expect(envRes.json()).toMatchObject({
+        detectedOrigin: 'https://tunesync.mycloud.io',
+        publicBaseUrl: 'https://tunesync.mycloud.io',
+        callbacks: {
+          spotify: 'https://tunesync.mycloud.io/api/auth/spotify/callback',
+          tidal: 'https://tunesync.mycloud.io/api/auth/tidal/callback',
+          youtube: 'https://tunesync.mycloud.io/api/auth/youtube/callback',
+        },
+      });
+    } finally {
+      await bundle.app.close();
+      bundle.ctx.sqlite.close();
+    }
+  });
+
+  it('uses dynamic HTTPS callback on Spotify create/reauth and completes OAuth via manual callback URL paste', async () => {
+    delete process.env.PUBLIC_BASE_URL;
+    delete process.env.SPOTIFY_REDIRECT_URI;
+
+    const bundle = await buildServer({ dataDir: makeDataDir(), enableScheduler: false });
+    try {
+      // Create Spotify account behind public HTTPS domain without explicit redirectUri
+      const createRes = await bundle.app.inject({
+        method: 'POST',
+        url: '/api/accounts/spotify',
+        headers: {
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'tunesync.example.org',
+        },
+        payload: {
+          displayName: 'My Public Spotify',
+          clientId: 'spotify_client_1234567890abcdef',
+        },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const created = createRes.json();
+      expect(created.redirectUri).toBe('https://tunesync.example.org/api/auth/spotify/callback');
+      expect(created.account.oauthRedirectUri).toBe(
+        'https://tunesync.example.org/api/auth/spotify/callback',
+      );
+      const initialAuthUrl = new URL(created.authUrl);
+      expect(initialAuthUrl.searchParams.get('redirect_uri')).toBe(
+        'https://tunesync.example.org/api/auth/spotify/callback',
+      );
+
+      // Re-auth with a loopback redirectUri override (LAN NAS workflow)
+      const reauthRes = await bundle.app.inject({
+        method: 'GET',
+        url: `/api/accounts/${created.account.id}/spotify/auth-url?redirectUri=${encodeURIComponent('http://127.0.0.1:3000/api/auth/spotify/callback')}`,
+      });
+      expect(reauthRes.statusCode).toBe(200);
+      const reauthBody = reauthRes.json();
+      expect(reauthBody.redirectUri).toBe('http://127.0.0.1:3000/api/auth/spotify/callback');
+      const reauthUrl = new URL(reauthBody.authUrl);
+      const state = reauthUrl.searchParams.get('state')!;
+      expect(state).toBeTruthy();
+
+      // Mock Spotify token exchange + /v1/me profile check
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === 'https://accounts.spotify.com/api/token') {
+          return new Response(
+            JSON.stringify({
+              access_token: 'mock_sp_access',
+              refresh_token: 'mock_sp_refresh',
+              expires_in: 3600,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url === 'https://api.spotify.com/v1/me') {
+          return new Response(
+            JSON.stringify({ display_name: 'LAN User', country: 'US' }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      });
+
+      // Complete via manual callback URL paste (as a NAS user pasting from 127.0.0.1 address bar)
+      const manualRes = await bundle.app.inject({
+        method: 'POST',
+        url: '/api/auth/spotify/manual-callback',
+        payload: {
+          callbackUrl: `http://127.0.0.1:3000/api/auth/spotify/callback?code=auth_code_999&state=${encodeURIComponent(state)}`,
+        },
+      });
+      expect(manualRes.statusCode).toBe(200);
+      const manualBody = manualRes.json();
+      expect(manualBody.ok).toBe(true);
+      expect(manualBody.account.healthStatus).toBe('ACTIVE');
+      expect(manualBody.account.oauthRedirectUri).toBe(
+        'http://127.0.0.1:3000/api/auth/spotify/callback',
+      );
+      expect(fetchMock).toHaveBeenCalled();
+    } finally {
+      await bundle.app.close();
+      bundle.ctx.sqlite.close();
+    }
+  });
+});

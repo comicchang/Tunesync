@@ -62,15 +62,61 @@ interface Props {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-const SPOTIFY_CALLBACK_URI = 'http://127.0.0.1:3000/api/auth/spotify/callback';
-const TIDAL_CALLBACK_URI =
-  typeof window !== 'undefined'
-    ? `${window.location.origin}/api/auth/tidal/callback`
-    : 'http://127.0.0.1:3000/api/auth/tidal/callback';
-const YOUTUBE_CALLBACK_URI =
-  typeof window !== 'undefined'
-    ? `${window.location.origin}/api/auth/youtube/callback`
-    : 'http://127.0.0.1:3000/api/auth/youtube/callback';
+function isBrowserLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === '127.0.0.1' || lower === 'localhost' || lower === '::1' || lower === '[::1]';
+}
+
+function isBrowserPlainHttpLan(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.protocol === 'http:' && !isBrowserLoopbackHost(window.location.hostname);
+}
+
+function computeBrowserDefaultCallback(platform: 'spotify' | 'tidal' | 'youtube'): string {
+  const suffix = `/api/auth/${platform}/callback`;
+  if (typeof window === 'undefined') {
+    return `http://127.0.0.1:3000${suffix}`;
+  }
+  const { protocol, hostname, port, origin } = window.location;
+  if (protocol === 'https:') {
+    return `${origin}${suffix}`;
+  }
+  if (protocol === 'http:') {
+    const lower = hostname.toLowerCase();
+    if (lower === '127.0.0.1' || lower === '::1' || lower === '[::1]') {
+      return `${origin}${suffix}`;
+    }
+    if (lower === 'localhost') {
+      if (platform === 'spotify') {
+        return `http://127.0.0.1${port ? `:${port}` : ''}${suffix}`;
+      }
+      return `${origin}${suffix}`;
+    }
+    return `http://127.0.0.1:${port || '3000'}${suffix}`;
+  }
+  return `http://127.0.0.1:3000${suffix}`;
+}
+
+function needsManualOAuthCallback(redirectUri: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const target = new URL(redirectUri);
+    const current = new URL(window.location.href);
+    if (target.origin === current.origin) return false;
+    if (
+      target.protocol === 'http:' &&
+      current.protocol === 'http:' &&
+      isBrowserLoopbackHost(target.hostname) &&
+      isBrowserLoopbackHost(current.hostname) &&
+      (target.port || '80') === (current.port || '80')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const TIDAL_COUNTRY_OPTIONS: Array<{ value: string; key: TranslationKey }> = [
   { value: 'US', key: 'accounts.country.US' },
@@ -298,6 +344,117 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const [spEnableWebAccel, setSpEnableWebAccel] = useState(false);
   const [spWebSearchToken, setSpWebSearchToken] = useState('');
 
+  // Dynamic OAuth callback URLs (auto-detected from browser origin or server PUBLIC_BASE_URL / env overrides, editable)
+  const [oauthDefaults, setOauthDefaults] = useState<{
+    spotify: string;
+    tidal: string;
+    youtube: string;
+  }>(() => ({
+    spotify: computeBrowserDefaultCallback('spotify'),
+    tidal: computeBrowserDefaultCallback('tidal'),
+    youtube: computeBrowserDefaultCallback('youtube'),
+  }));
+  const [spRedirectUri, setSpRedirectUri] = useState(() =>
+    computeBrowserDefaultCallback('spotify'),
+  );
+  const [tdRedirectUri, setTdRedirectUri] = useState(() =>
+    computeBrowserDefaultCallback('tidal'),
+  );
+  const [ytRedirectUri, setYtRedirectUri] = useState(() =>
+    computeBrowserDefaultCallback('youtube'),
+  );
+  const [manualOAuthModal, setManualOAuthModal] = useState<{
+    platform: 'spotify' | 'tidal' | 'youtube';
+    platformLabel: string;
+    authUrl: string;
+    redirectUri: string;
+  } | null>(null);
+  const [manualCallbackInput, setManualCallbackInput] = useState('');
+  const [submittingManualCallback, setSubmittingManualCallback] = useState(false);
+  const plainHttpLan = isBrowserPlainHttpLan();
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getOAuthCallbackConfig()
+      .then((cfg) => {
+        if (!active) return;
+        const nextDefaults = {
+          spotify:
+            cfg.overrides.spotify || cfg.publicBaseUrl
+              ? cfg.callbacks.spotify
+              : computeBrowserDefaultCallback('spotify'),
+          tidal:
+            cfg.overrides.tidal || cfg.publicBaseUrl
+              ? cfg.callbacks.tidal
+              : computeBrowserDefaultCallback('tidal'),
+          youtube:
+            cfg.overrides.youtube || cfg.publicBaseUrl
+              ? cfg.callbacks.youtube
+              : computeBrowserDefaultCallback('youtube'),
+        };
+        setOauthDefaults(nextDefaults);
+        setSpRedirectUri((prev) =>
+          prev === computeBrowserDefaultCallback('spotify') ? nextDefaults.spotify : prev,
+        );
+        setTdRedirectUri((prev) =>
+          prev === computeBrowserDefaultCallback('tidal') ? nextDefaults.tidal : prev,
+        );
+        setYtRedirectUri((prev) =>
+          prev === computeBrowserDefaultCallback('youtube') ? nextDefaults.youtube : prev,
+        );
+      })
+      .catch(() => {
+        // Ignore; browser-derived defaults remain active
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const launchOAuthFlow = (
+    platform: 'spotify' | 'tidal' | 'youtube',
+    platformLabel: string,
+    authUrl: string,
+    effectiveRedirect: string,
+  ) => {
+    if (needsManualOAuthCallback(effectiveRedirect)) {
+      window.open(authUrl, '_blank', 'noopener,noreferrer');
+      setManualCallbackInput('');
+      setManualOAuthModal({
+        platform,
+        platformLabel,
+        authUrl,
+        redirectUri: effectiveRedirect,
+      });
+      return;
+    }
+    window.location.href = authUrl;
+  };
+
+  const handleSubmitManualOAuthCallback = async () => {
+    if (!manualOAuthModal || !manualCallbackInput.trim()) return;
+    setSubmittingManualCallback(true);
+    try {
+      const res = await api.completeManualOAuthCallback(
+        manualOAuthModal.platform,
+        manualCallbackInput.trim(),
+      );
+      setManualOAuthModal(null);
+      setManualCallbackInput('');
+      await onRefresh();
+      onNotify(
+        t('accounts.oauthManualSuccess', {
+          name: res.account.displayName,
+        }),
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setSubmittingManualCallback(false);
+    }
+  };
+
   // Tidal form
   const [tdName, setTdName] = useState(() => t('accounts.defaultName.tidal'));
   const [tdMode, setTdMode] = useState<'token' | 'oauth'>('token');
@@ -391,6 +548,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const [editUserToken, setEditUserToken] = useState('');
   const [editClientId, setEditClientId] = useState('');
   const [editClientSecret, setEditClientSecret] = useState('');
+  const [editRedirectUri, setEditRedirectUri] = useState('');
   const [editServerUrl, setEditServerUrl] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editPassword, setEditPassword] = useState('');
@@ -438,6 +596,16 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
     setEditUserToken('');
     setEditClientId('');
     setEditClientSecret('');
+    setEditRedirectUri(
+      acc.oauthRedirectUri ||
+        (acc.platform === 'spotify'
+          ? oauthDefaults.spotify
+          : acc.platform === 'tidal'
+            ? oauthDefaults.tidal
+            : acc.platform === 'youtube' || acc.platform === 'youtube_music'
+              ? oauthDefaults.youtube
+              : ''),
+    );
     setEditServerUrl(acc.serverUrl ?? '');
     setEditUsername('');
     setEditPassword('');
@@ -487,7 +655,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         if (editMode === 'oauth') {
           if (editClientId.trim()) payload.clientId = editClientId.trim();
           if (editClientSecret.trim()) payload.clientSecret = editClientSecret.trim();
-          payload.redirectUri = YOUTUBE_CALLBACK_URI;
+          payload.redirectUri = editRedirectUri.trim() || oauthDefaults.youtube;
         }
         if (editMode === 'cookie' && editCookie.trim()) payload.cookieOrCurl = editCookie.trim();
         if (editMode === 'cookie' && editExtraId.trim()) payload.authUser = editExtraId.trim();
@@ -498,6 +666,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         if (editUserToken.trim()) payload.mediaUserToken = editUserToken.trim();
       } else if (editModalAcc.platform === 'spotify') {
         if (editClientId.trim()) payload.clientId = editClientId.trim();
+        if (editRedirectUri.trim()) payload.redirectUri = editRedirectUri.trim();
       } else if (editModalAcc.platform === 'navidrome') {
         if (editServerUrl.trim()) payload.serverUrl = editServerUrl.trim();
         if (editUsername.trim()) payload.username = editUsername.trim();
@@ -521,6 +690,9 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         if (editAccessToken.trim()) payload.accessToken = editAccessToken.trim();
         if (editRefreshToken.trim()) payload.refreshToken = editRefreshToken.trim();
         if (editClientId.trim()) payload.clientId = editClientId.trim();
+        if (editModalAcc.authMode === 'oauth' && editRedirectUri.trim()) {
+          payload.redirectUri = editRedirectUri.trim();
+        }
       } else if (editModalAcc.platform === 'deezer') {
         payload.mode = editDeezerMode;
         if (editDeezerMode === 'arl' && editArl.trim()) {
@@ -550,7 +722,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         if (editMode === 'oauth') {
           if (editClientId.trim()) payload.clientId = editClientId.trim();
           if (editClientSecret.trim()) payload.clientSecret = editClientSecret.trim();
-          payload.redirectUri = YOUTUBE_CALLBACK_URI;
+          payload.redirectUri = editRedirectUri.trim() || oauthDefaults.youtube;
         }
         if (editMode === 'cookie' && editCookie.trim()) payload.cookieOrCurl = editCookie.trim();
         if (editMode === 'cookie' && editExtraId.trim()) payload.authUser = editExtraId.trim();
@@ -647,6 +819,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const handleAddYouTubeMusic = async () => {
     setSubmitting(true);
     try {
+      const effectiveYtRedirect = ytRedirectUri.trim() || oauthDefaults.youtube;
       const res = await api.createYouTubeMusicAccount({
         displayName: ytmName.trim() || t('accounts.myYoutubeMusic'),
         mode: ytmMode,
@@ -654,13 +827,18 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         authUser: ytmMode === 'cookie' ? ytmAuthUser.trim() || '0' : undefined,
         clientId: ytmMode === 'oauth' ? ytmClientId.trim() : undefined,
         clientSecret: ytmMode === 'oauth' ? ytmClientSecret.trim() || undefined : undefined,
-        redirectUri: ytmMode === 'oauth' ? YOUTUBE_CALLBACK_URI : undefined,
+        redirectUri: ytmMode === 'oauth' ? effectiveYtRedirect : undefined,
         region: ytmRegion,
         language: isEn ? 'en-US' : 'zh-CN',
       });
       if ('authUrl' in res && res.authUrl) {
         await onRefresh();
-        window.location.href = res.authUrl;
+        launchOAuthFlow(
+          'youtube',
+          'YouTube Music',
+          res.authUrl,
+          res.redirectUri || effectiveYtRedirect,
+        );
         return;
       }
       setYtmCookieOrCurl('');
@@ -677,13 +855,16 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const handleAddSpotify = async () => {
     setSubmitting(true);
     try {
-      const { authUrl } = await api.createSpotifyAccount({
+      const effectiveSpRedirect = spRedirectUri.trim() || oauthDefaults.spotify;
+      const res = await api.createSpotifyAccount({
         displayName: spName.trim() || t('accounts.mySpotify'),
         clientId: spClientId,
+        redirectUri: effectiveSpRedirect,
         webSearchToken: spEnableWebAccel ? spWebSearchToken.trim() || undefined : undefined,
       });
       await onRefresh();
-      window.location.href = authUrl;
+      launchOAuthFlow('spotify', 'Spotify', res.authUrl, res.redirectUri || effectiveSpRedirect);
+      setSubmitting(false);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
       setSubmitting(false);
@@ -803,6 +984,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const handleAddYouTube = async () => {
     setSubmitting(true);
     try {
+      const effectiveYtRedirect = ytRedirectUri.trim() || oauthDefaults.youtube;
       const res = await api.connectYouTube({
         displayName: ytName.trim() || undefined,
         mode: ytMode,
@@ -810,13 +992,13 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         authUser: ytAuthUser.trim() || '0',
         clientId: ytMode === 'oauth' ? ytClientId.trim() : undefined,
         clientSecret: ytMode === 'oauth' ? ytClientSecret.trim() || undefined : undefined,
-        redirectUri: ytMode === 'oauth' ? YOUTUBE_CALLBACK_URI : undefined,
+        redirectUri: ytMode === 'oauth' ? effectiveYtRedirect : undefined,
         region: ytRegion,
         language: isEn ? 'en-US' : 'zh-CN',
       });
       if ('authUrl' in res && res.authUrl) {
         await onRefresh();
-        window.location.href = res.authUrl;
+        launchOAuthFlow('youtube', 'YouTube', res.authUrl, res.redirectUri || effectiveYtRedirect);
         return;
       }
       const created = res as PlatformAccountDto;
@@ -845,6 +1027,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const handleAddTidal = async () => {
     setSubmitting(true);
     try {
+      const effectiveTdRedirect = tdRedirectUri.trim() || oauthDefaults.tidal;
       const res = await api.connectTidal({
         displayName: tdName.trim() || undefined,
         mode: tdMode,
@@ -852,12 +1035,13 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         refreshToken:
           tdMode === 'token' && tdRefreshToken.trim() ? tdRefreshToken.trim() : undefined,
         clientId: tdMode === 'oauth' ? tdClientId.trim() : undefined,
-        redirectUri: tdMode === 'oauth' ? TIDAL_CALLBACK_URI : undefined,
+        redirectUri: tdMode === 'oauth' ? effectiveTdRedirect : undefined,
         countryCode: tdCountryCode,
       });
       if ('authUrl' in res && res.authUrl) {
         await onRefresh();
-        window.location.href = res.authUrl;
+        launchOAuthFlow('tidal', 'Tidal', res.authUrl, res.redirectUri || effectiveTdRedirect);
+        setSubmitting(false);
         return;
       }
       const created = 'account' in res ? res.account : res;
@@ -967,28 +1151,36 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
     }
   };
 
-  const handleReauthSpotify = async (id: string) => {
+  const handleReauthSpotify = async (acc: PlatformAccountDto) => {
     try {
-      const { authUrl } = await api.getSpotifyAuthUrl(id);
-      window.location.href = authUrl;
+      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.spotify;
+      const res = await api.getSpotifyAuthUrl(acc.id, targetRedirect);
+      launchOAuthFlow('spotify', 'Spotify', res.authUrl, res.redirectUri || targetRedirect);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
   };
 
-  const handleReauthTidal = async (id: string) => {
+  const handleReauthTidal = async (acc: PlatformAccountDto) => {
     try {
-      const { authUrl } = await api.getTidalAuthUrl(id, TIDAL_CALLBACK_URI);
-      window.location.href = authUrl;
+      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.tidal;
+      const res = await api.getTidalAuthUrl(acc.id, targetRedirect);
+      launchOAuthFlow('tidal', 'Tidal', res.authUrl, res.redirectUri || targetRedirect);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
   };
 
-  const handleReauthYouTube = async (id: string) => {
+  const handleReauthYouTube = async (acc: PlatformAccountDto) => {
     try {
-      const { authUrl } = await api.getYouTubeAuthUrl(id, YOUTUBE_CALLBACK_URI);
-      window.location.href = authUrl;
+      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.youtube;
+      const res = await api.getYouTubeAuthUrl(acc.id, targetRedirect);
+      launchOAuthFlow(
+        'youtube',
+        acc.platform === 'youtube_music' ? 'YouTube Music' : 'YouTube',
+        res.authUrl,
+        res.redirectUri || targetRedirect,
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
@@ -1097,9 +1289,38 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               {t('accounts.openSpotifyDashboard')}
             </a>
             <span>{t('accounts.redirectUri')}</span>
-            <CopyChip value={SPOTIFY_CALLBACK_URI} />
+            <CopyChip value={spRedirectUri || oauthDefaults.spotify} />
           </div>
-          <SpotifyDashboardMockup redirectUri={SPOTIFY_CALLBACK_URI} />
+          <FormField
+            label={t('accounts.oauthCallbackUrlLabel')}
+            htmlFor="sp-redirect-uri"
+            help={t('accounts.oauthCallbackUrlHelp')}
+            action={
+              spRedirectUri !== oauthDefaults.spotify ? (
+                <button
+                  type="button"
+                  onClick={() => setSpRedirectUri(oauthDefaults.spotify)}
+                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {t('accounts.oauthCallbackReset')}
+                </button>
+              ) : undefined
+            }
+          >
+            <Input
+              id="sp-redirect-uri"
+              mono
+              value={spRedirectUri}
+              onChange={(e) => setSpRedirectUri(e.target.value)}
+              placeholder={oauthDefaults.spotify}
+            />
+          </FormField>
+          {plainHttpLan && spRedirectUri.startsWith('http://127.0.0.1') && (
+            <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+              {t('accounts.oauthLanHttpNotice')}
+            </div>
+          )}
+          <SpotifyDashboardMockup redirectUri={spRedirectUri || oauthDefaults.spotify} />
         </div>
       ),
     },
@@ -1690,8 +1911,37 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   <li>{t('accounts.ytOauthGuide1')}</li>
                   <li>
                     <div>{t('accounts.ytOauthGuide2')}</div>
-                    <div className="mt-1.5">
-                      <CopyChip value={YOUTUBE_CALLBACK_URI} />
+                    <div className="mt-1.5 space-y-2">
+                      <CopyChip value={ytRedirectUri || oauthDefaults.youtube} />
+                      <FormField
+                        label={t('accounts.oauthCallbackUrlLabel')}
+                        htmlFor="ytm-redirect-uri"
+                        help={t('accounts.oauthCallbackUrlHelp')}
+                        action={
+                          ytRedirectUri !== oauthDefaults.youtube ? (
+                            <button
+                              type="button"
+                              onClick={() => setYtRedirectUri(oauthDefaults.youtube)}
+                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              {t('accounts.oauthCallbackReset')}
+                            </button>
+                          ) : undefined
+                        }
+                      >
+                        <Input
+                          id="ytm-redirect-uri"
+                          mono
+                          value={ytRedirectUri}
+                          onChange={(e) => setYtRedirectUri(e.target.value)}
+                          placeholder={oauthDefaults.youtube}
+                        />
+                      </FormField>
+                      {plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
+                        <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+                          {t('accounts.oauthLanHttpNotice')}
+                        </div>
+                      )}
                     </div>
                   </li>
                   <li>{t('accounts.ytOauthGuide3')}</li>
@@ -2105,8 +2355,37 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   <li>{t('accounts.ytOauthGuide1')}</li>
                   <li>
                     <div>{t('accounts.ytOauthGuide2')}</div>
-                    <div className="mt-1.5">
-                      <CopyChip value={YOUTUBE_CALLBACK_URI} />
+                    <div className="mt-1.5 space-y-2">
+                      <CopyChip value={ytRedirectUri || oauthDefaults.youtube} />
+                      <FormField
+                        label={t('accounts.oauthCallbackUrlLabel')}
+                        htmlFor="ytm-redirect-uri"
+                        help={t('accounts.oauthCallbackUrlHelp')}
+                        action={
+                          ytRedirectUri !== oauthDefaults.youtube ? (
+                            <button
+                              type="button"
+                              onClick={() => setYtRedirectUri(oauthDefaults.youtube)}
+                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              {t('accounts.oauthCallbackReset')}
+                            </button>
+                          ) : undefined
+                        }
+                      >
+                        <Input
+                          id="ytm-redirect-uri"
+                          mono
+                          value={ytRedirectUri}
+                          onChange={(e) => setYtRedirectUri(e.target.value)}
+                          placeholder={oauthDefaults.youtube}
+                        />
+                      </FormField>
+                      {plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
+                        <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+                          {t('accounts.oauthLanHttpNotice')}
+                        </div>
+                      )}
                     </div>
                   </li>
                   <li>{t('accounts.ytOauthGuide3')}</li>
@@ -2488,9 +2767,38 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     {t('accounts.openTidalDeveloperDashboard')}
                   </a>
                   <span>{t('accounts.redirectUri')}</span>
-                  <CopyChip value={TIDAL_CALLBACK_URI} />
+                  <CopyChip value={tdRedirectUri || oauthDefaults.tidal} />
                 </div>
-                <TidalDashboardMockup redirectUri={TIDAL_CALLBACK_URI} />
+                <FormField
+                  label={t('accounts.oauthCallbackUrlLabel')}
+                  htmlFor="td-redirect-uri"
+                  help={t('accounts.oauthCallbackUrlHelp')}
+                  action={
+                    tdRedirectUri !== oauthDefaults.tidal ? (
+                      <button
+                        type="button"
+                        onClick={() => setTdRedirectUri(oauthDefaults.tidal)}
+                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        {t('accounts.oauthCallbackReset')}
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  <Input
+                    id="td-redirect-uri"
+                    mono
+                    value={tdRedirectUri}
+                    onChange={(e) => setTdRedirectUri(e.target.value)}
+                    placeholder={oauthDefaults.tidal}
+                  />
+                </FormField>
+                {plainHttpLan && tdRedirectUri.startsWith('http://127.0.0.1') && (
+                  <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
+                    {t('accounts.oauthLanHttpNotice')}
+                  </div>
+                )}
+                <TidalDashboardMockup redirectUri={tdRedirectUri || oauthDefaults.tidal} />
                 <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 leading-relaxed">
                   {t('accounts.tipIfAuthorizationShows')}
                 </div>
@@ -4048,7 +4356,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <Button
                             variant="ghost"
                             size="xs"
-                            onClick={() => handleReauthSpotify(acc.id)}
+                            onClick={() => handleReauthSpotify(acc)}
                             className={
                               acc.healthStatus !== 'ACTIVE'
                                 ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
@@ -4064,7 +4372,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <Button
                             variant="ghost"
                             size="xs"
-                            onClick={() => handleReauthTidal(acc.id)}
+                            onClick={() => handleReauthTidal(acc)}
                             className={
                               acc.healthStatus !== 'ACTIVE'
                                 ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
@@ -4081,7 +4389,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             <Button
                               variant="ghost"
                               size="xs"
-                              onClick={() => handleReauthYouTube(acc.id)}
+                              onClick={() => handleReauthYouTube(acc)}
                               className={
                                 acc.healthStatus !== 'ACTIVE'
                                   ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
@@ -4203,6 +4511,36 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               )}
             </div>
 
+            {editModalAcc.platform === 'spotify' && (
+              <div className="space-y-2">
+                <FormField
+                  label={t('accounts.oauthCallbackUrlLabel')}
+                  htmlFor="edit-sp-redirect"
+                  help={t('accounts.oauthCallbackUrlHelp')}
+                  action={
+                    editRedirectUri !== oauthDefaults.spotify ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditRedirectUri(oauthDefaults.spotify)}
+                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        {t('accounts.oauthCallbackReset')}
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  <Input
+                    id="edit-sp-redirect"
+                    mono
+                    value={editRedirectUri}
+                    onChange={(e) => setEditRedirectUri(e.target.value)}
+                    placeholder={oauthDefaults.spotify}
+                  />
+                </FormField>
+                <CopyChip value={editRedirectUri || oauthDefaults.spotify} />
+              </div>
+            )}
+
             {editModalAcc.platform === 'qqmusic' && editMode === 'cookie' && (
               <>
                 <FormField
@@ -4312,8 +4650,32 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   <div className="space-y-3">
                     <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 space-y-1.5">
                       <div>{t('accounts.ytEditOauthHint')}</div>
-                      <CopyChip value={YOUTUBE_CALLBACK_URI} />
+                      <CopyChip value={editRedirectUri || oauthDefaults.youtube} />
                     </div>
+                    <FormField
+                      label={t('accounts.oauthCallbackUrlLabel')}
+                      htmlFor="edit-yt-redirect"
+                      help={t('accounts.oauthCallbackUrlHelp')}
+                      action={
+                        editRedirectUri !== oauthDefaults.youtube ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditRedirectUri(oauthDefaults.youtube)}
+                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          >
+                            {t('accounts.oauthCallbackReset')}
+                          </button>
+                        ) : undefined
+                      }
+                    >
+                      <Input
+                        id="edit-yt-redirect"
+                        mono
+                        value={editRedirectUri}
+                        onChange={(e) => setEditRedirectUri(e.target.value)}
+                        placeholder={oauthDefaults.youtube}
+                      />
+                    </FormField>
                     <FormField label={t('accounts.ytOauthClientIdLabel')} htmlFor="edit-ytm-cid">
                       <Input
                         id="edit-ytm-cid"
@@ -4635,6 +4997,35 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     placeholder={t('accounts.leaveBlankToKeep8')}
                   />
                 </FormField>
+                {editModalAcc.authMode === 'oauth' && (
+                  <div className="space-y-2">
+                    <FormField
+                      label={t('accounts.oauthCallbackUrlLabel')}
+                      htmlFor="edit-td-redirect"
+                      help={t('accounts.oauthCallbackUrlHelp')}
+                      action={
+                        editRedirectUri !== oauthDefaults.tidal ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditRedirectUri(oauthDefaults.tidal)}
+                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          >
+                            {t('accounts.oauthCallbackReset')}
+                          </button>
+                        ) : undefined
+                      }
+                    >
+                      <Input
+                        id="edit-td-redirect"
+                        mono
+                        value={editRedirectUri}
+                        onChange={(e) => setEditRedirectUri(e.target.value)}
+                        placeholder={oauthDefaults.tidal}
+                      />
+                    </FormField>
+                    <CopyChip value={editRedirectUri || oauthDefaults.tidal} />
+                  </div>
+                )}
               </>
             )}
 
@@ -4866,8 +5257,32 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   <div className="space-y-3">
                     <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 space-y-1.5">
                       <div>{t('accounts.ytEditOauthHint')}</div>
-                      <CopyChip value={YOUTUBE_CALLBACK_URI} />
+                      <CopyChip value={editRedirectUri || oauthDefaults.youtube} />
                     </div>
+                    <FormField
+                      label={t('accounts.oauthCallbackUrlLabel')}
+                      htmlFor="edit-yt-redirect"
+                      help={t('accounts.oauthCallbackUrlHelp')}
+                      action={
+                        editRedirectUri !== oauthDefaults.youtube ? (
+                          <button
+                            type="button"
+                            onClick={() => setEditRedirectUri(oauthDefaults.youtube)}
+                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          >
+                            {t('accounts.oauthCallbackReset')}
+                          </button>
+                        ) : undefined
+                      }
+                    >
+                      <Input
+                        id="edit-yt-redirect"
+                        mono
+                        value={editRedirectUri}
+                        onChange={(e) => setEditRedirectUri(e.target.value)}
+                        placeholder={oauthDefaults.youtube}
+                      />
+                    </FormField>
                     <FormField label={t('accounts.ytOauthClientIdLabel')} htmlFor="edit-yt-cid">
                       <Input
                         id="edit-yt-cid"
@@ -4964,6 +5379,80 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
             }
           />
         </div>
+      </Modal>
+      {/* Modal: Manual OAuth Callback Completion (LAN HTTP / cross-origin callbacks) */}
+      <Modal
+        open={Boolean(manualOAuthModal)}
+        onClose={() => {
+          if (!submittingManualCallback) setManualOAuthModal(null);
+        }}
+        title={t('accounts.oauthManualModalTitle', {
+          platform: manualOAuthModal?.platformLabel ?? '',
+        })}
+        size="md"
+      >
+        {manualOAuthModal && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSubmitManualOAuthCallback();
+            }}
+            className="space-y-4"
+          >
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+              {t('accounts.oauthManualModalDesc', {
+                redirectUri: manualOAuthModal.redirectUri,
+              })}
+            </p>
+            <div>
+              <a
+                href={manualOAuthModal.authUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                <ExternalLink className="size-3.5" />
+                {t('accounts.oauthManualOpenAgain')}
+              </a>
+            </div>
+            <FormField
+              label={t('accounts.oauthManualInputLabel')}
+              htmlFor="manual-oauth-callback-url"
+            >
+              <Textarea
+                id="manual-oauth-callback-url"
+                mono
+                rows={3}
+                value={manualCallbackInput}
+                onChange={(e) => setManualCallbackInput(e.target.value)}
+                placeholder={t('accounts.oauthManualInputPlaceholder')}
+                required
+              />
+            </FormField>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={submittingManualCallback}
+                onClick={() => setManualOAuthModal(null)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={submittingManualCallback}
+                disabled={!manualCallbackInput.trim()}
+              >
+                {submittingManualCallback
+                  ? t('accounts.oauthManualSubmitting')
+                  : t('accounts.oauthManualSubmit')}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

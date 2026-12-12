@@ -83,6 +83,7 @@ import type {
   MusicBrainzSettings,
   MusicBrainzTestResultDto,
   NotificationSettings,
+  OAuthCallbackConfig,
   PaginatedMappingsDto,
   Platform,
   PlatformAccountDto,
@@ -457,7 +458,8 @@ export const api = {
     language?: string;
   }) =>
     request<
-      PlatformAccountDto | { account: PlatformAccountDto; accountId: string; authUrl: string }
+      | PlatformAccountDto
+      | { account: PlatformAccountDto; accountId: string; authUrl: string; redirectUri?: string }
     >('/api/accounts/youtubemusic', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -480,10 +482,13 @@ export const api = {
     redirectUri?: string;
     webSearchToken?: string;
   }) =>
-    request<{ account: PlatformAccountDto; authUrl: string }>('/api/accounts/spotify', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+    request<{ account: PlatformAccountDto; authUrl: string; redirectUri?: string }>(
+      '/api/accounts/spotify',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    ),
   connectNavidrome: (body: ConnectNavidromeInput) =>
     request<PlatformAccountDto>('/api/accounts/navidrome/connect', {
       method: 'POST',
@@ -501,7 +506,8 @@ export const api = {
     }),
   connectTidal: (body: ConnectTidalInput) =>
     request<
-      PlatformAccountDto | { account: PlatformAccountDto; accountId: string; authUrl: string }
+      | PlatformAccountDto
+      | { account: PlatformAccountDto; accountId: string; authUrl: string; redirectUri?: string }
     >('/api/accounts/tidal/connect', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -523,7 +529,8 @@ export const api = {
     }),
   connectYouTube: (body: ConnectYouTubeInput) =>
     request<
-      PlatformAccountDto | { account: PlatformAccountDto; accountId: string; authUrl: string }
+      | PlatformAccountDto
+      | { account: PlatformAccountDto; accountId: string; authUrl: string; redirectUri?: string }
     >('/api/accounts/youtube/connect', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -601,16 +608,36 @@ export const api = {
         body: JSON.stringify({ webSearchToken }),
       },
     ),
-  getSpotifyAuthUrl: (id: string) =>
-    request<{ authUrl: string }>(`/api/accounts/${id}/spotify/auth-url`),
+  getOAuthCallbackConfig: () => request<OAuthCallbackConfig>('/api/accounts/oauth-config'),
+  getSpotifyAuthUrl: (id: string, redirectUri?: string) => {
+    const qs = redirectUri ? `?redirectUri=${encodeURIComponent(redirectUri)}` : '';
+    return request<{ authUrl: string; redirectUri?: string }>(
+      `/api/accounts/${id}/spotify/auth-url${qs}`,
+    );
+  },
   getTidalAuthUrl: (id: string, redirectUri?: string) => {
     const qs = redirectUri ? `?redirectUri=${encodeURIComponent(redirectUri)}` : '';
-    return request<{ authUrl: string }>(`/api/accounts/${id}/tidal/auth-url${qs}`);
+    return request<{ authUrl: string; redirectUri?: string }>(
+      `/api/accounts/${id}/tidal/auth-url${qs}`,
+    );
   },
   getYouTubeAuthUrl: (id: string, redirectUri?: string) => {
     const qs = redirectUri ? `?redirectUri=${encodeURIComponent(redirectUri)}` : '';
-    return request<{ authUrl: string }>(`/api/accounts/${id}/youtube/auth-url${qs}`);
+    return request<{ authUrl: string; redirectUri?: string }>(
+      `/api/accounts/${id}/youtube/auth-url${qs}`,
+    );
   },
+  completeManualOAuthCallback: (
+    platform: 'spotify' | 'tidal' | 'youtube',
+    callbackUrl: string,
+  ) =>
+    request<{ ok: boolean; account: PlatformAccountDto }>(
+      `/api/auth/${platform}/manual-callback`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ callbackUrl }),
+      },
+    ),
   checkAccount: (id: string) =>
     request<PlatformAccountDto>(`/api/accounts/${id}/check`, { method: 'POST' }),
   deleteAccount: (id: string) => request<void>(`/api/accounts/${id}`, { method: 'DELETE' }),

@@ -31,6 +31,7 @@ const SPOTIFY_SCOPES = [
 export interface PkceState {
   accountId: string;
   codeVerifier: string;
+  redirectUri: string;
   createdAt: number;
 }
 
@@ -54,7 +55,7 @@ export function createSpotifyPkceAuthUrl(
   for (const [k, v] of pkceStore.entries()) {
     if (v.createdAt < cutoff) pkceStore.delete(k);
   }
-  pkceStore.set(state, { accountId, codeVerifier, createdAt: Date.now() });
+  pkceStore.set(state, { accountId, codeVerifier, redirectUri, createdAt: Date.now() });
 
   const url = new URL(SPOTIFY_AUTH_URL);
   url.searchParams.set('client_id', clientId);

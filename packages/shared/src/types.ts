@@ -33,6 +33,7 @@ export interface PlatformAccountDto {
   storefront: string | null;
   authMode: string;
   serverUrl?: string | null;
+  oauthRedirectUri?: string | null;
   hasWebSearchToken?: boolean;
   healthStatus: AuthHealthStatus;
   healthMessage: string | null;
@@ -44,6 +45,21 @@ export interface PlatformAccountDto {
     strippedKeys: string[];
     keptCount: number;
     strippedCount: number;
+  };
+}
+
+export interface OAuthCallbackConfig {
+  detectedOrigin: string;
+  publicBaseUrl: string | null;
+  callbacks: {
+    spotify: string;
+    tidal: string;
+    youtube: string;
+  };
+  overrides: {
+    spotify: boolean;
+    tidal: boolean;
+    youtube: boolean;
   };
 }
 
