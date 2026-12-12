@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
+  BookmarkCheck,
   BookmarkPlus,
   Calendar,
   Check,
@@ -193,6 +194,11 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
   const [bindMode, setBindMode] = useState<'replace' | 'append'>('replace');
   const [loadingBindPlaylists, setLoadingBindPlaylists] = useState(false);
   const [bindingTarget, setBindingTarget] = useState(false);
+  const [savedFilter, setSavedFilter] = useState<'all' | 'saved' | 'unsaved'>('all');
+
+  useEffect(() => {
+    setSavedFilter('all');
+  }, [selectedRun?.id]);
 
   const writableAccounts = useMemo(
     () => accounts.filter(isWritableMusicAccount),
@@ -658,13 +664,26 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
     const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
       [Platform, { trackId: string; url?: string }]
     >;
+    const isSaved = tr.savedToPlaylists.length > 0;
     return (
       <div
         key={tr.id}
-        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+        className={cn(
+          'px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
+          isSaved
+            ? 'bg-emerald-50/55 dark:bg-emerald-950/20 border-l-[3px] border-l-emerald-500 pl-[13px] hover:bg-emerald-50/85 dark:hover:bg-emerald-950/30'
+            : 'hover:bg-slate-50/80 dark:hover:bg-zinc-800/40',
+        )}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <span className="w-6 text-xs font-mono text-slate-400 dark:text-zinc-500 text-right shrink-0">
+          <span
+            className={cn(
+              'w-6 text-xs font-mono text-right shrink-0',
+              isSaved
+                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                : 'text-slate-400 dark:text-zinc-500',
+            )}
+          >
             {showDate ? tr.runDate.slice(5) : String(tr.position).padStart(2, '0')}
           </span>
           <div className="relative size-11 rounded-lg overflow-hidden bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/80 shrink-0 flex items-center justify-center">
@@ -677,6 +696,14 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
               />
             ) : (
               <Music2 className="size-5 text-slate-400 dark:text-zinc-500" />
+            )}
+            {isSaved && (
+              <span
+                title={t('dailyDiscovery.savedBtnLabel')}
+                className="absolute bottom-0.5 right-0.5 size-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-zinc-900 pointer-events-none"
+              >
+                <Check className="size-2.5 stroke-[3]" />
+              </span>
             )}
             {tr.previewUrl && (
               <button
@@ -767,9 +794,24 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
             variant="secondary"
             size="sm"
             onClick={() => setSaveTargetTrack(tr)}
+            title={isSaved ? t('dailyDiscovery.savedBtnTitle') : undefined}
+            className={
+              isSaved
+                ? 'border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/90 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/90 dark:hover:bg-emerald-900/50'
+                : undefined
+            }
           >
-            <BookmarkPlus className="size-3.5" />
-            {t('dailyDiscovery.saveToPlaylist')}
+            {isSaved ? (
+              <>
+                <BookmarkCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                {t('dailyDiscovery.savedBtnLabel')}
+              </>
+            ) : (
+              <>
+                <BookmarkPlus className="size-3.5" />
+                {t('dailyDiscovery.saveToPlaylist')}
+              </>
+            )}
           </Button>
           <Button
             variant="ghost"
@@ -1284,7 +1326,18 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                 />
               </CardBody>
             </Card>
-          ) : (
+          ) : (() => {
+            const allRunTracks = selectedRun.tracks ?? [];
+            const savedCount = allRunTracks.filter((tr) => tr.savedToPlaylists.length > 0).length;
+            const unsavedCount = allRunTracks.length - savedCount;
+            const visibleTracks =
+              savedFilter === 'saved'
+                ? allRunTracks.filter((tr) => tr.savedToPlaylists.length > 0)
+                : savedFilter === 'unsaved'
+                  ? allRunTracks.filter((tr) => tr.savedToPlaylists.length === 0)
+                  : allRunTracks;
+
+            return (
             <Card>
               <CardHeader
                 title={`${selectedRun.runDate} · ${t('dailyDiscovery.title')}`}
@@ -1309,18 +1362,25 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                         {t('dailyDiscovery.aiBadge')}
                       </Pill>
                     )}
-                    {(() => {
-                      const savedCount = (selectedRun.tracks ?? []).filter(
-                        (tr) => tr.savedToPlaylists.length > 0,
-                      ).length;
-                      if (savedCount === 0) return null;
-                      return (
-                        <Pill tone="success">
-                          <Check className="size-3" />
-                          {t('dailyDiscovery.statSaved', { count: savedCount })}
-                        </Pill>
-                      );
-                    })()}
+                    {savedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSavedFilter((prev) => (prev === 'saved' ? 'all' : 'saved'))
+                        }
+                        title={t('dailyDiscovery.filterSavedTip')}
+                        aria-pressed={savedFilter === 'saved'}
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border transition-colors cursor-pointer',
+                          savedFilter === 'saved'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/90 dark:border-emerald-800/80 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60',
+                        )}
+                      >
+                        <Check className="size-3" />
+                        {t('dailyDiscovery.statSaved', { count: savedCount })}
+                      </button>
+                    )}
                     <Button
                       variant="secondary"
                       size="xs"
@@ -1348,31 +1408,77 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                 }
               />
 
-              {selectedRun.pushedTargets.length > 0 && (
-                <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-zinc-950/60 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-2 flex-wrap text-xs">
-                  <span className="text-slate-500 dark:text-zinc-400">
-                    {t('dailyDiscovery.pushSummary')}
-                  </span>
-                  {selectedRun.pushedTargets.map((pt, idx) => (
-                    <span
-                      key={`${pt.accountId}:${pt.playlistId}:${idx}`}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-                    >
-                      <PlatformBadge platform={pt.platform} />
-                      <span className="font-medium text-slate-800 dark:text-zinc-200">
-                        {pt.playlistName}
-                      </span>
-                      {pt.status === 'FAILED' ? (
-                        <span className="text-rose-600 dark:text-rose-400" title={pt.error}>
-                          {t('dailyDiscovery.pushFailed')}
+              {(selectedRun.pushedTargets.length > 0 || savedCount > 0) && (
+                <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-zinc-950/60 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {selectedRun.pushedTargets.length > 0 && (
+                      <>
+                        <span className="text-slate-500 dark:text-zinc-400">
+                          {t('dailyDiscovery.pushSummary')}
                         </span>
-                      ) : (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-mono">
-                          {t('dailyDiscovery.pushAdded', { count: pt.addedCount })}
-                        </span>
-                      )}
-                    </span>
-                  ))}
+                        {selectedRun.pushedTargets.map((pt, idx) => (
+                          <span
+                            key={`${pt.accountId}:${pt.playlistId}:${idx}`}
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
+                          >
+                            <PlatformBadge platform={pt.platform} />
+                            <span className="font-medium text-slate-800 dark:text-zinc-200">
+                              {pt.playlistName}
+                            </span>
+                            {pt.status === 'FAILED' ? (
+                              <span className="text-rose-600 dark:text-rose-400" title={pt.error}>
+                                {t('dailyDiscovery.pushFailed')}
+                              </span>
+                            ) : (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-mono">
+                                {t('dailyDiscovery.pushAdded', { count: pt.addedCount })}
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </>
+                    )}
+                  </div>
+
+                  {savedCount > 0 && (
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-0.5 gap-0.5">
+                      {(
+                        [
+                          {
+                            key: 'all',
+                            label: t('dailyDiscovery.filterAll', { count: allRunTracks.length }),
+                          },
+                          {
+                            key: 'saved',
+                            label: t('dailyDiscovery.filterSaved', { count: savedCount }),
+                          },
+                          {
+                            key: 'unsaved',
+                            label: t('dailyDiscovery.filterUnsaved', { count: unsavedCount }),
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = savedFilter === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => setSavedFilter(opt.key)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer',
+                              active
+                                ? opt.key === 'saved'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
+                                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/80 dark:hover:bg-zinc-800/80',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1381,13 +1487,18 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                   <Loader2 className="size-4 animate-spin" />
                   {t('common.loading')}
                 </CardBody>
+              ) : visibleTracks.length === 0 ? (
+                <CardBody className="py-10 text-center text-sm text-slate-500 dark:text-zinc-400">
+                  {t('dailyDiscovery.filterSavedEmpty')}
+                </CardBody>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                  {(selectedRun.tracks ?? []).map((tr) => renderTrackRow(tr, false))}
+                  {visibleTracks.map((tr) => renderTrackRow(tr, false))}
                 </div>
               )}
             </Card>
-          )}
+            );
+          })()}
         </div>
       ) : subTab === 'radar' ? (
         <ReleaseRadarTab accounts={accounts} onNotify={onNotify} />
