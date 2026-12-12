@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   CanonicalTrack,
   Platform,
@@ -11,9 +11,12 @@ import type {
 import { buildServer } from './app.js';
 import {
   AdapterRegistry,
+  QQ_DAILY30_PLAYLIST_ID,
+  QQMusicAdapter,
   type AccountContext,
   type MusicPlatformAdapter,
   type PlatformCredentials,
+  type QQMusicCredentials,
   type SearchQuery,
 } from './adapters/index.js';
 import {
@@ -24,7 +27,8 @@ import {
   trackCatalogCache,
 } from './db/index.js';
 import { encryptJson } from './db/crypto.js';
-import { classifyEphemeralPlaylist } from './core/ephemeral-archive.js';
+import { classifyEphemeralPlaylist, discoverEphemeralOverview } from './core/ephemeral-archive.js';
+import { runWithUserContext } from './core/user-context.js';
 import { exportBackupData, importBackupData } from './core/backup.js';
 import { MCP_TOOL_COUNT } from './core/mcp-server.js';
 
@@ -161,6 +165,7 @@ async function startMockServer(
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   delete process.env.LASTFM_API_BASE;
   delete process.env.LISTENBRAINZ_API_BASE;
   while (activeHttpServers.length > 0) {
@@ -516,6 +521,188 @@ describe('Phase 9: Smart Dynamic Playlists, Ephemeral Archives & Scrobble Integr
       .get(archiveRule.targetPlaylistId)
       ?.tracks.map((t) => t.trackId);
     expect(archivedIds).toEqual(['sp_w1', 'sp_w2']);
+
+    await app.close();
+  });
+
+  it('9.2b discovers QQ Music Daily 30 via RecommendFeed, resolves dynamic dissid, and isolates ephemeral archives per user', async () => {
+    const adapter = new QQMusicAdapter();
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('u.y.qq.com/cgi-bin/musicu.fcg')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+          req_0?: { module?: string; method?: string; param?: { disstid?: number } };
+        };
+        if (parsed.req_0?.module === 'music.recommend.RecommendFeed') {
+          return new Response(
+            JSON.stringify({
+              code: 0,
+              req_0: {
+                code: 0,
+                data: {
+                  v_shelf: [
+                    {
+                      title_template: '为你打造',
+                      v_niche: [
+                        {
+                          v_card: [
+                            {
+                              id: '5298321263',
+                              title: '每日30首',
+                              cover: 'https://y.gtimg.cn/daily30.jpg',
+                              jumptype: 10014,
+                              miscellany: { dirid: '202', dttype: 'hot' },
+                            },
+                            {
+                              id: '7316273487',
+                              title: '猜你喜欢',
+                              cover: 'https://y.gtimg.cn/guess.jpg',
+                              jumptype: 10014,
+                              miscellany: { dirid: '0', dttype: 'hot' },
+                            },
+                            {
+                              id: '0_8',
+                              title: '一周听歌排行',
+                              jumptype: 10042,
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (
+          parsed.req_0?.module === 'music.srfDissInfo.aiDissInfo' &&
+          parsed.req_0?.param?.disstid === 5298321263
+        ) {
+          return new Response(
+            JSON.stringify({
+              code: 0,
+              req_0: {
+                code: 0,
+                data: {
+                  total_song_num: 2,
+                  hasmore: 0,
+                  songlist: [
+                    {
+                      mid: '000pdJhi1P0N8f',
+                      id: 101,
+                      title: '死神',
+                      singer: [{ name: '米津玄師' }],
+                      interval: 180,
+                    },
+                    {
+                      mid: '000lVKbP3bCwxu',
+                      id: 102,
+                      title: '十面埋伏',
+                      singer: [{ name: '陈奕迅' }],
+                      interval: 235,
+                    },
+                  ],
+                },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+      }
+      if (url.includes('fcg_get_profile_order_asset.fcg')) {
+        return new Response(
+          JSON.stringify({ code: 0, data: { cdlist: [] } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const qqAccountCtx: AccountContext<QQMusicCredentials> = {
+      id: 'acc_qq',
+      platform: 'qqmusic',
+      displayName: '我的 QQ 音乐',
+      storefront: 'CN',
+      authMode: 'cookie',
+      credentials: {
+        mode: 'cookie',
+        uin: '123456',
+        cookie: 'uin=o123456; qqmusic_key=test_key',
+      },
+    };
+
+    const discovered = await adapter.listEphemeralPlaylists(qqAccountCtx);
+    expect(discovered.map((p) => p.id)).toEqual([QQ_DAILY30_PLAYLIST_ID, '7316273487']);
+    expect(discovered[0]).toMatchObject({
+      id: QQ_DAILY30_PLAYLIST_ID,
+      name: '每日30首',
+      coverUrl: 'https://y.gtimg.cn/daily30.jpg',
+      trackCount: 30,
+    });
+
+    const tracks = await adapter.getPlaylistTracks(qqAccountCtx, QQ_DAILY30_PLAYLIST_ID);
+    expect(tracks.map((t) => `${t.title}/${t.artists[0]}`)).toEqual([
+      '死神/米津玄師',
+      '十面埋伏/陈奕迅',
+    ]);
+
+    // End-to-end discovery + multi-user isolation check
+    const dataDir = makeTempDir();
+    const qqMem = new InMemoryAdapter('qqmusic');
+    const adapters = new AdapterRegistry({ qqmusic: qqMem });
+    const bundle = await buildServer({ dataDir, adapters, enableScheduler: false });
+    const { app, ctx } = bundle;
+    const now = Date.now();
+
+    ctx.db
+      .insert(platformAccounts)
+      .values([
+        {
+          id: 'acc_qq_default',
+          userId: 'default',
+          platform: 'qqmusic',
+          displayName: 'Admin QQ',
+          authMode: 'cookie',
+          credentialsEncrypted: encryptJson({ mode: 'cookie', cookie: 'uin=111' }, dataDir),
+          healthStatus: 'ACTIVE',
+          createdAt: now,
+        },
+        {
+          id: 'acc_qq_member',
+          userId: 'user_member_2',
+          platform: 'qqmusic',
+          displayName: 'Member QQ',
+          authMode: 'cookie',
+          credentialsEncrypted: encryptJson({ mode: 'cookie', cookie: 'uin=222' }, dataDir),
+          healthStatus: 'ACTIVE',
+          createdAt: now,
+        },
+      ])
+      .run();
+
+    const adminOverview = await discoverEphemeralOverview(ctx, adapters, bundle.syncService);
+    expect(adminOverview.candidates.map((c) => `${c.accountId}:${c.playlistId}`)).toEqual([
+      `acc_qq_default:${QQ_DAILY30_PLAYLIST_ID}`,
+    ]);
+    expect(adminOverview.candidates[0]).toMatchObject({
+      ephemeralKind: 'DAILY_RECOMMEND',
+      refreshCadence: 'daily',
+      isVirtual: true,
+    });
+
+    const memberOverview = await runWithUserContext(
+      { id: 'user_member_2', username: 'member2', displayName: 'Member 2', role: 'member' },
+      () => discoverEphemeralOverview(ctx, adapters, bundle.syncService),
+    );
+    expect(memberOverview.candidates.map((c) => `${c.accountId}:${c.playlistId}`)).toEqual([
+      `acc_qq_member:${QQ_DAILY30_PLAYLIST_ID}`,
+    ]);
 
     await app.close();
   });

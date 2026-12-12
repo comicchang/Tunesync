@@ -17,6 +17,21 @@ import { syncEventBus } from '../core/events.js';
 const QQ_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
 
+export const QQ_DAILY30_PLAYLIST_ID = 'ephemeral:qq_daily30';
+
+interface QQRecommendFeedCard {
+  id?: string | number;
+  title?: string;
+  sub_title?: string;
+  cover?: string;
+  jumptype?: number;
+  miscellany?: {
+    dirid?: string | number;
+    dttype?: string;
+    rcmd_reason?: string;
+  };
+}
+
 const ZZC_PART_1_INDEXES = [23, 14, 6, 36, 16, 40, 7, 19];
 const ZZC_PART_2_INDEXES = [16, 1, 32, 12, 19, 27, 8, 5];
 const ZZC_SCRAMBLE_VALUES = [
@@ -39,6 +54,7 @@ export function computeQQMusicZzcSign(body: string): string {
 
 export function extractQQPlaylistId(input: string): string {
   const trimmed = input.trim();
+  if (trimmed === QQ_DAILY30_PLAYLIST_ID) return trimmed;
   if (/^\d+$/.test(trimmed)) return trimmed;
   const match =
     trimmed.match(/playlist\/(\d+)/i) ??
@@ -465,6 +481,65 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       }));
   }
 
+  private async fetchRecommendFeedCards(
+    creds: QQMusicCredentials,
+  ): Promise<Array<{ shelfTitle: string; card: QQRecommendFeedCard }>> {
+    const res = await this.postMusicu<{
+      req_0?: {
+        code?: number;
+        data?: {
+          v_shelf?: Array<{
+            title_template?: string;
+            v_niche?: Array<{
+              v_card?: QQRecommendFeedCard[];
+            }>;
+          }>;
+        };
+      };
+    }>(
+      creds,
+      {
+        req_0: {
+          module: 'music.recommend.RecommendFeed',
+          method: 'get_recommend_feed',
+          param: {
+            direction: 0,
+            page: 1,
+            v_cache: [],
+            v_uniq: [],
+            s_num: 0,
+          },
+        },
+      },
+      false,
+      0,
+      { cv: 0, inCharset: 'utf-8', outCharset: 'utf-8' },
+    );
+
+    const out: Array<{ shelfTitle: string; card: QQRecommendFeedCard }> = [];
+    for (const shelf of res.req_0?.data?.v_shelf ?? []) {
+      const shelfTitle = shelf.title_template?.trim() || '';
+      for (const niche of shelf.v_niche ?? []) {
+        for (const card of niche.v_card ?? []) {
+          out.push({ shelfTitle, card });
+        }
+      }
+    }
+    return out;
+  }
+
+  private findDaily30Card(
+    entries: Array<{ shelfTitle: string; card: QQRecommendFeedCard }>,
+  ): { shelfTitle: string; card: QQRecommendFeedCard } | undefined {
+    return entries.find(({ card }) => {
+      const id = String(card.id ?? '').trim();
+      if (!/^\d+$/.test(id)) return false;
+      const dirid = String(card.miscellany?.dirid ?? '').trim();
+      const title = (card.title ?? '').trim();
+      return dirid === '202' || /每日\s*30/i.test(title);
+    });
+  }
+
   async listEphemeralPlaylists(
     account: AccountContext<QQMusicCredentials>,
   ): Promise<PlaylistSummary[]> {
@@ -476,7 +551,50 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     const results: PlaylistSummary[] = [];
     const seen = new Set<string>();
 
-    // Check user's collected/subscribed playlists (fcg_user_fav_diss) for subscribed official daily/radar playlists
+    // 1. Personalized "为你打造" recommend feed (Daily 30 & rotating personalized mixes)
+    try {
+      const feedCards = await this.fetchRecommendFeedCards(creds);
+      const daily30 = this.findDaily30Card(feedCards);
+      if (daily30) {
+        const dynamicDissId = String(daily30.card.id ?? '').trim();
+        seen.add(QQ_DAILY30_PLAYLIST_ID);
+        if (dynamicDissId) seen.add(dynamicDissId);
+        results.push({
+          id: QQ_DAILY30_PLAYLIST_ID,
+          name: daily30.card.title?.trim() || '每日30首',
+          description: 'QQ 音乐每日刷新的个性 30 首推荐歌单，定时增量归档防止次日覆盖',
+          coverUrl: daily30.card.cover || undefined,
+          trackCount: 30,
+          ownerName: 'QQ音乐',
+          editable: false,
+        });
+      }
+
+      for (const { card } of feedCards) {
+        const id = String(card.id ?? '').trim();
+        const title = card.title?.trim() || '';
+        if (!/^\d+$/.test(id) || !title || seen.has(id)) continue;
+        if (card.jumptype !== undefined && card.jumptype !== 10014) continue;
+        if (
+          /每日\s*30|每日推荐|猜你喜欢|新歌雷达|私人雷达|每周推荐|雷达|周推|日推|discovery|radar/i.test(
+            title,
+          )
+        ) {
+          seen.add(id);
+          results.push({
+            id,
+            name: title,
+            coverUrl: card.cover || undefined,
+            ownerName: 'QQ音乐',
+            editable: false,
+          });
+        }
+      }
+    } catch {
+      // Best-effort discovery; fallback to collected playlists below
+    }
+
+    // 2. Check user's collected/subscribed playlists (fcg_user_fav_diss) for subscribed official daily/radar playlists
     try {
       await this.limiter.wait();
       const url = new URL('https://c.y.qq.com/fav/fcgi-bin/fcg_get_profile_order_asset.fcg');
@@ -576,6 +694,21 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     account: AccountContext<QQMusicCredentials>,
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
+    if (playlistId.trim() === QQ_DAILY30_PLAYLIST_ID) {
+      if (account.credentials.mode === 'public_only' || !account.credentials.cookie?.trim()) {
+        throw new Error('拉取 QQ 音乐「每日30首」需要 Cookie 登录模式');
+      }
+      const feedCards = await this.fetchRecommendFeedCards(account.credentials);
+      const daily30 = this.findDaily30Card(feedCards);
+      const resolvedDissId = String(daily30?.card.id ?? '').trim();
+      if (!resolvedDissId || !/^\d+$/.test(resolvedDissId)) {
+        throw new Error(
+          '未能从 QQ 音乐个性推荐流中解析出「每日30首」歌单 ID，请检查 Cookie 是否有效',
+        );
+      }
+      return this.getPlaylistTracks(account, resolvedDissId);
+    }
+
     const dissid = extractQQPlaylistId(playlistId);
     const creds = account.credentials;
     const uin = resolveUin(creds);

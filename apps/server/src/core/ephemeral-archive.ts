@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type {
   CreateEphemeralArchiveInput,
   EphemeralArchiveOverviewDto,
@@ -27,6 +27,8 @@ import {
   type AdapterRegistry,
 } from '../adapters/index.js';
 import { NETEASE_DAILY_RECOMMEND_PLAYLIST_ID } from '../adapters/netease.js';
+import { QQ_DAILY30_PLAYLIST_ID } from '../adapters/qqmusic.js';
+import { getCurrentUserId } from './user-context.js';
 import type { SyncScheduler } from './scheduler.js';
 import type { SyncService } from './sync-engine.js';
 
@@ -61,7 +63,10 @@ export function parseEphemeralKindFromNotes(
       }
     }
   }
-  if (sourcePlaylistId === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID) {
+  if (
+    sourcePlaylistId === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID ||
+    sourcePlaylistId === QQ_DAILY30_PLAYLIST_ID
+  ) {
     return 'DAILY_RECOMMEND';
   }
   return null;
@@ -80,7 +85,10 @@ export function classifyEphemeralPlaylist(
   const owner = (playlist.ownerName ?? '').trim().toLowerCase();
   const lower = name.toLowerCase();
 
-  if (id === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID) {
+  if (
+    id === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID ||
+    id === QQ_DAILY30_PLAYLIST_ID
+  ) {
     return { kind: 'DAILY_RECOMMEND', cadence: 'daily', recommendedPollMinutes: 720 };
   }
 
@@ -195,9 +203,11 @@ function isPublicOnlyAccount(platform: string, authMode: string): boolean {
 }
 
 export function listEphemeralArchiveRules(ctx: DbContext): EphemeralArchiveRuleDto[] {
+  const userId = getCurrentUserId();
   const allRules = ctx.db
     .select()
     .from(syncRules)
+    .where(eq(syncRules.userId, userId))
     .orderBy(desc(syncRules.createdAt))
     .all();
 
@@ -212,7 +222,11 @@ export function listEphemeralArchiveRules(ctx: DbContext): EphemeralArchiveRuleD
 
   if (archiveRules.length === 0) return [];
 
-  const accountRows = ctx.db.select().from(platformAccounts).all();
+  const accountRows = ctx.db
+    .select()
+    .from(platformAccounts)
+    .where(eq(platformAccounts.userId, userId))
+    .all();
   const accountMap = new Map<string, { displayName: string; platform: Platform }>();
   for (const acc of accountRows) {
     accountMap.set(acc.id, {
@@ -280,8 +294,13 @@ export async function discoverEphemeralOverview(
   syncService: SyncService,
   options: { accountId?: string; scanAccounts?: boolean } = {},
 ): Promise<EphemeralArchiveOverviewDto> {
+  const userId = getCurrentUserId();
   const archives = listEphemeralArchiveRules(ctx);
-  const allRules = ctx.db.select().from(syncRules).all();
+  const allRules = ctx.db
+    .select()
+    .from(syncRules)
+    .where(eq(syncRules.userId, userId))
+    .all();
   const existingBySourceKey = new Map<string, { id: string; name: string }>();
   for (const r of allRules) {
     if (r.syncMode === 'APPEND_ONLY') {
@@ -296,7 +315,11 @@ export async function discoverEphemeralOverview(
   const warnings: string[] = [];
 
   if (options.scanAccounts !== false) {
-    const accountRows = ctx.db.select().from(platformAccounts).all();
+    const accountRows = ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.userId, userId))
+      .all();
     const targetAccounts = accountRows.filter((row) => {
       if (options.accountId && row.id !== options.accountId) return false;
       if (!SCAN_PLATFORMS.has(row.platform as Platform)) return false;
@@ -307,8 +330,10 @@ export async function discoverEphemeralOverview(
     await Promise.all(
       targetAccounts.map(async (accRow) => {
         const platform = accRow.platform as Platform;
+        const seenPlaylistIds = new Set<string>();
         // Built-in NetEase Daily Recommendations virtual playlist (always available for Cookie accounts)
         if (platform === 'netease') {
+          seenPlaylistIds.add(NETEASE_DAILY_RECOMMEND_PLAYLIST_ID);
           const existing = existingBySourceKey.get(
             `${accRow.id}:${NETEASE_DAILY_RECOMMEND_PLAYLIST_ID}`,
           );
@@ -331,9 +356,8 @@ export async function discoverEphemeralOverview(
         try {
           const accountCtx = syncService.loadAccountContext(accRow.id);
           const adapter = adapters.get(platform);
-          const seenPlaylistIds = new Set<string>();
 
-          // 1. Dedicated platform recommendation / ephemeral endpoints (Apple /me/recommendations, YTM FEmusic_home, QQ fav, Deezer Flow)
+          // 1. Dedicated platform recommendation / ephemeral endpoints (QQ Daily 30, Apple /me/recommendations, YTM FEmusic_home, Deezer Flow)
           if (adapter.listEphemeralPlaylists) {
             try {
               const dedicated = await adapter.listEphemeralPlaylists(accountCtx);
@@ -366,6 +390,27 @@ export async function discoverEphemeralOverview(
             } catch {
               // Non-fatal: still scan user playlists below
             }
+          }
+
+          // Built-in QQ Music Daily 30 fallback if RecommendFeed did not emit it (e.g. transient feed glitch or custom adapter)
+          if (platform === 'qqmusic' && !seenPlaylistIds.has(QQ_DAILY30_PLAYLIST_ID)) {
+            seenPlaylistIds.add(QQ_DAILY30_PLAYLIST_ID);
+            const existing = existingBySourceKey.get(`${accRow.id}:${QQ_DAILY30_PLAYLIST_ID}`);
+            candidates.push({
+              accountId: accRow.id,
+              accountName: accRow.displayName,
+              platform: 'qqmusic',
+              playlistId: QQ_DAILY30_PLAYLIST_ID,
+              playlistName: '每日30首',
+              description: 'QQ 音乐每日刷新的个性 30 首推荐歌单，定时增量归档防止次日覆盖',
+              trackCount: 30,
+              ephemeralKind: 'DAILY_RECOMMEND',
+              refreshCadence: 'daily',
+              recommendedPollMinutes: 720,
+              isVirtual: true,
+              alreadyArchivedRuleId: existing?.id ?? null,
+              alreadyArchivedRuleName: existing?.name ?? null,
+            });
           }
 
           // 2. Scan user's saved / followed playlists (catches Spotify Discover Weekly / Release Radar, NetEase Radar, etc.)
@@ -433,10 +478,11 @@ export async function createEphemeralArchive(
   scheduler: SyncScheduler,
   input: CreateEphemeralArchiveInput,
 ): Promise<EphemeralArchiveRuleDto> {
+  const userId = getCurrentUserId();
   const srcAccount = ctx.db
     .select()
     .from(platformAccounts)
-    .where(eq(platformAccounts.id, input.sourceAccountId))
+    .where(and(eq(platformAccounts.id, input.sourceAccountId), eq(platformAccounts.userId, userId)))
     .get();
   if (!srcAccount) {
     throw new EphemeralArchiveError('源平台账号不存在', 404);
@@ -445,7 +491,7 @@ export async function createEphemeralArchive(
   const tgtAccount = ctx.db
     .select()
     .from(platformAccounts)
-    .where(eq(platformAccounts.id, input.targetAccountId))
+    .where(and(eq(platformAccounts.id, input.targetAccountId), eq(platformAccounts.userId, userId)))
     .get();
   if (!tgtAccount) {
     throw new EphemeralArchiveError('目标平台账号不存在', 404);
@@ -481,14 +527,17 @@ export async function createEphemeralArchive(
   );
   const kind: EphemeralPlaylistKind =
     input.ephemeralKind ??
-    (normalizedSourcePlaylistId === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID
+    (normalizedSourcePlaylistId === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID ||
+    normalizedSourcePlaylistId === QQ_DAILY30_PLAYLIST_ID
       ? 'DAILY_RECOMMEND'
       : 'CUSTOM');
   const sourcePlaylistName =
     input.sourcePlaylistName?.trim() ||
     (normalizedSourcePlaylistId === NETEASE_DAILY_RECOMMEND_PLAYLIST_ID
       ? '每日推荐歌曲'
-      : normalizedSourcePlaylistId);
+      : normalizedSourcePlaylistId === QQ_DAILY30_PLAYLIST_ID
+        ? '每日30首'
+        : normalizedSourcePlaylistId);
 
   const ruleName =
     input.name?.trim() ||
@@ -502,6 +551,7 @@ export async function createEphemeralArchive(
     .insert(syncRules)
     .values({
       id: ruleId,
+      userId,
       name: ruleName,
       sourceAccountId: srcAccount.id,
       sourcePlaylistId: normalizedSourcePlaylistId,
