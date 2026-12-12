@@ -767,11 +767,11 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
         </div>
 
         {savedByPlatform.length > 0 && (
-          <div className="flex items-center gap-1.5 shrink-0 sm:pr-2">
+          <div className="flex items-center gap-2 shrink-0 sm:pr-2">
             <span className="text-[11px] text-slate-400 dark:text-zinc-500 whitespace-nowrap">
               {t('dailyDiscovery.savedOnLabel')}
             </span>
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex items-center -space-x-1.5">
               {savedByPlatform.map((entry) => {
                 const platLabel = getPlatformLabel(entry.platform, isEn);
                 const plSummary =
@@ -783,7 +783,7 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                   <span
                     key={entry.platform}
                     title={tooltip}
-                    className="inline-flex items-center justify-center size-6 rounded-full bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
+                    className="relative inline-flex items-center justify-center size-6 rounded-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-700/90 ring-2 ring-white dark:ring-zinc-900 hover:z-10 hover:scale-110 transition-transform"
                   >
                     <PlatformLogo platform={entry.platform} className="size-3.5" />
                   </span>
