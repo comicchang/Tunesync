@@ -39,6 +39,7 @@ const UpdateConfigSchema = z.object({
   focusPrompt: z.string().max(240).optional(),
   obscurityLevel: z.enum(['hits', 'balanced', 'deep_cuts']).optional(),
   weeklyRotation: z.boolean().optional(),
+  rotationThemes: z.array(z.string().max(40)).max(12).optional(),
   sourceRuleIds: z.array(z.string().min(1)).max(100).optional(),
   targets: z.array(TargetSchema).optional(),
   pinnedArtists: z.array(z.string()).optional(),

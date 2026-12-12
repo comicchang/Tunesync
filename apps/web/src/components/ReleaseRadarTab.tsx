@@ -34,7 +34,19 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { PlatformBadge, formatDuration, getPlatformLabel } from './Badges';
-import { Button, Card, CardBody, CardHeader, EmptyState, Input, Modal, Pill, Select, cn } from './ui';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  Input,
+  Modal,
+  Pill,
+  Select,
+  TimePicker,
+  cn,
+} from './ui';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 
 interface ReleaseRadarTabProps {
@@ -522,10 +534,9 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
                   {t('releaseRadar.timeOfDay')}
                 </div>
-                <Input
-                  type="time"
+                <TimePicker
                   value={config.timeOfDay}
-                  onChange={(e) => setConfig({ ...config, timeOfDay: e.target.value })}
+                  onChange={(val) => setConfig({ ...config, timeOfDay: val })}
                 />
               </div>
             </div>

@@ -288,6 +288,7 @@ CREATE TABLE IF NOT EXISTS daily_discovery_configs (
   focus_prompt TEXT NOT NULL DEFAULT '',
   obscurity_level TEXT NOT NULL DEFAULT 'balanced',
   weekly_rotation INTEGER NOT NULL DEFAULT 0,
+  rotation_themes_json TEXT NOT NULL DEFAULT '[]',
   source_rule_ids_json TEXT NOT NULL DEFAULT '[]',
   targets_json TEXT NOT NULL DEFAULT '[]',
   pinned_artists_json TEXT NOT NULL DEFAULT '[]',
@@ -479,6 +480,11 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     if (!ddCfgColNames.has('weekly_rotation')) {
       sqlite.exec(
         'ALTER TABLE daily_discovery_configs ADD COLUMN weekly_rotation INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (!ddCfgColNames.has('rotation_themes_json')) {
+      sqlite.exec(
+        "ALTER TABLE daily_discovery_configs ADD COLUMN rotation_themes_json TEXT NOT NULL DEFAULT '[]'",
       );
     }
     if (!ddCfgColNames.has('source_rule_ids_json')) {

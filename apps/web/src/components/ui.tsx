@@ -21,6 +21,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Info,
   Loader2,
   X,
@@ -787,7 +788,7 @@ export function FormField({
 }: FormFieldProps) {
   return (
     <div className={cn('space-y-1.5', className)}>
-      <div className="flex items-center justify-between gap-2 min-h-6">
+      <div className="flex items-center justify-between gap-2 min-h-7">
         <label
           htmlFor={htmlFor}
           className="block text-xs font-medium text-slate-700 dark:text-zinc-300"
@@ -806,6 +807,188 @@ export function FormField({
           </p>
         )
       )}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   TimePicker (Custom Portal HH:MM Picker — replaces ugly native time inputs)
+   ========================================================================== */
+
+const TIME_HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const TIME_MINUTES_STEP5 = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
+
+function parseSafeHHMM(value?: string): { hour: string; minute: string } {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec((value ?? '').trim());
+  if (m) return { hour: m[1]!, minute: m[2]! };
+  return { hour: '00', minute: '00' };
+}
+
+export interface TimePickerProps {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  className?: string;
+  size?: 'sm' | 'md';
+}
+
+export function TimePicker({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  className,
+  size = 'md',
+}: TimePickerProps) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+
+  const { hour, minute } = useMemo(() => parseSafeHHMM(value), [value]);
+  const minuteOptions = useMemo(() => {
+    if (TIME_MINUTES_STEP5.includes(minute)) return TIME_MINUTES_STEP5;
+    return [...TIME_MINUTES_STEP5, minute].sort();
+  }, [minute]);
+
+  useEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const popWidth = Math.max(rect.width, 184);
+      const popHeight = 236;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top =
+        spaceBelow >= popHeight + 12 || spaceBelow >= rect.top
+          ? rect.bottom + 6
+          : Math.max(8, rect.top - popHeight - 6);
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - popWidth - 8);
+      setPos({ top, left, width: popWidth });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className={cn('relative w-full', className)}>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        className={cn(
+          'w-full inline-flex items-center justify-between gap-2 rounded-lg border bg-white dark:bg-zinc-900 font-mono tabular-nums transition-colors cursor-pointer select-none',
+          size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-[34px] px-3 text-[13px]',
+          open
+            ? 'border-blue-500 ring-2 ring-blue-500/20 text-slate-900 dark:text-zinc-100'
+            : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-900 dark:text-zinc-100',
+          disabled && 'opacity-50 cursor-not-allowed',
+        )}
+      >
+        <span>
+          {hour}:{minute}
+        </span>
+        <Clock className="size-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+      </button>
+
+      {open &&
+        pos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{ top: pos.top, left: pos.left, width: pos.width }}
+            className="fixed z-50 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg p-2"
+          >
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="space-y-1">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500 text-center py-0.5">
+                  HH
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
+                  {TIME_HOURS.map((h) => {
+                    const selected = h === hour;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => onChange(`${h}:${minute}`)}
+                        className={cn(
+                          'w-full h-7 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer',
+                          selected
+                            ? 'bg-blue-600 text-white font-semibold'
+                            : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800',
+                        )}
+                      >
+                        {h}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-1 border-l border-slate-100 dark:border-zinc-800 pl-1.5">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500 text-center py-0.5">
+                  MM
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
+                  {minuteOptions.map((m) => {
+                    const selected = m === minute;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => {
+                          onChange(`${hour}:${m}`);
+                          setOpen(false);
+                        }}
+                        className={cn(
+                          'w-full h-7 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer',
+                          selected
+                            ? 'bg-blue-600 text-white font-semibold'
+                            : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800',
+                        )}
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

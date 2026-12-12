@@ -90,6 +90,7 @@ import {
   StatusDot,
   Switch,
   Textarea,
+  TimePicker,
   cn,
   type SelectOption,
 } from '../components/ui';
@@ -1704,7 +1705,7 @@ export function RulesPage({
               {/* Source / Peer A Panel (supports N -> 1 multi-source aggregation) */}
               <div className="space-y-3">
                 <div className="rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-4 space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 min-h-7">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="size-5 rounded-md bg-slate-200 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-[11px] font-medium font-mono inline-grid place-items-center shrink-0">
                         2
@@ -1953,7 +1954,7 @@ export function RulesPage({
                       key={slot.key}
                       className="rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-4 space-y-3.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 min-h-7">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="size-5 rounded-md bg-slate-200 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-[11px] font-medium font-mono inline-grid place-items-center shrink-0">
                             {idx + 3}
@@ -2200,29 +2201,25 @@ export function RulesPage({
               {idleSyncOnly && (
                 <div className="pt-2.5 border-t border-slate-200/80 dark:border-zinc-800 space-y-2.5">
                   <div className="flex flex-wrap items-end gap-3">
-                    <div className="w-36">
+                    <div className="w-32">
                       <FormField label={t('rules.idleStartTime')} htmlFor="rule-idle-start">
-                        <Input
+                        <TimePicker
                           id="rule-idle-start"
-                          type="time"
-                          mono
                           value={idleStartTime}
-                          onChange={(e) => setIdleStartTime(e.target.value || '00:00')}
+                          onChange={setIdleStartTime}
                         />
                       </FormField>
                     </div>
-                    <div className="w-36">
+                    <div className="w-32">
                       <FormField label={t('rules.idleEndTime')} htmlFor="rule-idle-end">
-                        <Input
+                        <TimePicker
                           id="rule-idle-end"
-                          type="time"
-                          mono
                           value={idleEndTime}
-                          onChange={(e) => setIdleEndTime(e.target.value || '07:00')}
+                          onChange={setIdleEndTime}
                         />
                       </FormField>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {[
                         { label: t('rules.idlePresetMidnight'), start: '00:00', end: '07:00' },
                         { label: t('rules.idlePresetNight'), start: '23:00', end: '07:00' },
@@ -2240,7 +2237,7 @@ export function RulesPage({
                               setIdleEndTime(preset.end);
                             }}
                             className={cn(
-                              'h-8 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
+                              'h-[34px] px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                               active
                                 ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
                                 : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
@@ -2995,29 +2992,25 @@ export function RulesPage({
                     {editIdleSyncOnly && (
                       <div className="pt-2.5 border-t border-slate-200/80 dark:border-zinc-800 space-y-2.5">
                         <div className="flex flex-wrap items-end gap-3">
-                          <div className="w-36">
+                          <div className="w-32">
                             <FormField label={t('rules.idleStartTime')} htmlFor="edit-idle-start">
-                              <Input
+                              <TimePicker
                                 id="edit-idle-start"
-                                type="time"
-                                mono
                                 value={editIdleStartTime}
-                                onChange={(e) => setEditIdleStartTime(e.target.value || '00:00')}
+                                onChange={setEditIdleStartTime}
                               />
                             </FormField>
                           </div>
-                          <div className="w-36">
+                          <div className="w-32">
                             <FormField label={t('rules.idleEndTime')} htmlFor="edit-idle-end">
-                              <Input
+                              <TimePicker
                                 id="edit-idle-end"
-                                type="time"
-                                mono
                                 value={editIdleEndTime}
-                                onChange={(e) => setEditIdleEndTime(e.target.value || '07:00')}
+                                onChange={setEditIdleEndTime}
                               />
                             </FormField>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {[
                               { label: t('rules.idlePresetMidnight'), start: '00:00', end: '07:00' },
                               { label: t('rules.idlePresetNight'), start: '23:00', end: '07:00' },
@@ -3036,7 +3029,7 @@ export function RulesPage({
                                     setEditIdleEndTime(preset.end);
                                   }}
                                   className={cn(
-                                    'h-8 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
+                                    'h-[34px] px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                                     active
                                       ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
                                       : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',

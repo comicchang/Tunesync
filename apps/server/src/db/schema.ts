@@ -283,6 +283,7 @@ export const dailyDiscoveryConfigs = sqliteTable('daily_discovery_configs', {
   focusPrompt: text('focus_prompt').notNull().default(''),
   obscurityLevel: text('obscurity_level').notNull().default('balanced'),
   weeklyRotation: integer('weekly_rotation', { mode: 'boolean' }).notNull().default(false),
+  rotationThemesJson: text('rotation_themes_json').notNull().default('[]'),
   sourceRuleIdsJson: text('source_rule_ids_json').notNull().default('[]'),
   targetsJson: text('targets_json').notNull().default('[]'),
   pinnedArtistsJson: text('pinned_artists_json').notNull().default('[]'),

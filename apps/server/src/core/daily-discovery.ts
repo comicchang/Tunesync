@@ -125,6 +125,7 @@ export interface UpdateDailyDiscoveryConfigInput {
   focusPrompt?: string;
   obscurityLevel?: DailyDiscoveryObscurityLevel;
   weeklyRotation?: boolean;
+  rotationThemes?: string[];
   sourceRuleIds?: string[];
   targets?: DailyDiscoveryTargetDto[];
   pinnedArtists?: string[];
@@ -183,6 +184,7 @@ function scoreArtistForFocusTags(
 }
 
 interface WeeklyRotationProfile {
+  id: string;
   label: string;
   exploreDelta: number;
   obscurityOverride?: DailyDiscoveryObscurityLevel;
@@ -191,68 +193,84 @@ interface WeeklyRotationProfile {
   promptHint?: string;
 }
 
-function resolveWeeklyTheme(runDate: string): WeeklyRotationProfile {
+const WEEKLY_ROTATION_PROFILES: WeeklyRotationProfile[] = [
+  {
+    id: 'hits_catchup',
+    label: '精选补漏日',
+    exploreDelta: -10,
+    obscurityOverride: 'hits',
+    recencyMultiplier: 1.0,
+    graphMultiplier: 1.0,
+  },
+  {
+    id: 'recent_boost',
+    label: '近期新欢放大日',
+    exploreDelta: 0,
+    recencyMultiplier: 1.8,
+    graphMultiplier: 1.1,
+    promptHint: '优先围绕用户近期新收藏与近期常听的风格延展推荐',
+  },
+  {
+    id: 'deep_cuts',
+    label: '冷门遗珠深挖日',
+    exploreDelta: 10,
+    obscurityOverride: 'deep_cuts',
+    recencyMultiplier: 1.0,
+    graphMultiplier: 1.2,
+    promptHint: '刻意避开过于泛滥的口水热单，深挖冷门宝藏音乐人与高口碑专辑非主打',
+  },
+  {
+    id: 'similar_roam',
+    label: '相似曲风漫游日',
+    exploreDelta: 15,
+    recencyMultiplier: 1.0,
+    graphMultiplier: 1.8,
+    promptHint: '围绕相近编曲气质与律动，拓展平时较少听但听感契合的新歌手',
+  },
+  {
+    id: 'cross_genre',
+    label: '跨界破圈探索日',
+    exploreDelta: 25,
+    recencyMultiplier: 1.2,
+    graphMultiplier: 1.3,
+    promptHint: '大胆跨语种、跨年代破圈，推荐令人耳目一新的高口碑风格与乐队',
+  },
+  {
+    id: 'weekend_mix',
+    label: '周末氛围混搭日',
+    exploreDelta: 5,
+    recencyMultiplier: 1.2,
+    graphMultiplier: 1.2,
+  },
+  {
+    id: 'nostalgic_gems',
+    label: '宝藏回味日',
+    exploreDelta: 0,
+    obscurityOverride: 'deep_cuts',
+    recencyMultiplier: 1.0,
+    graphMultiplier: 1.1,
+    promptHint: '偏向耐听、有质感的老歌遗珠与慢热好歌',
+  },
+];
+
+const VALID_ROTATION_THEME_IDS = new Set(WEEKLY_ROTATION_PROFILES.map((p) => p.id));
+
+function resolveWeeklyTheme(runDate: string, rotationThemes?: string[]): WeeklyRotationProfile {
   const parsed = new Date(`${runDate}T12:00:00`);
-  const day = Number.isNaN(parsed.getTime()) ? new Date().getDay() : parsed.getDay();
-  switch (day) {
-    case 1:
-      return {
-        label: '精选补漏日',
-        exploreDelta: -10,
-        obscurityOverride: 'hits',
-        recencyMultiplier: 1.0,
-        graphMultiplier: 1.0,
-      };
-    case 2:
-      return {
-        label: '近期新欢放大日',
-        exploreDelta: 0,
-        recencyMultiplier: 1.8,
-        graphMultiplier: 1.1,
-        promptHint: '优先围绕用户近期新收藏与近期常听的风格延展推荐',
-      };
-    case 3:
-      return {
-        label: '冷门遗珠深挖日',
-        exploreDelta: 10,
-        obscurityOverride: 'deep_cuts',
-        recencyMultiplier: 1.0,
-        graphMultiplier: 1.2,
-        promptHint: '刻意避开过于泛滥的口水热单，深挖冷门宝藏音乐人与高口碑专辑非主打',
-      };
-    case 4:
-      return {
-        label: '相似曲风漫游日',
-        exploreDelta: 15,
-        recencyMultiplier: 1.0,
-        graphMultiplier: 1.8,
-        promptHint: '围绕相近编曲气质与律动，拓展平时较少听但听感契合的新歌手',
-      };
-    case 5:
-      return {
-        label: '跨界破圈探索日',
-        exploreDelta: 25,
-        recencyMultiplier: 1.2,
-        graphMultiplier: 1.3,
-        promptHint: '大胆跨语种、跨年代破圈，推荐令人耳目一新的高口碑风格与乐队',
-      };
-    case 6:
-      return {
-        label: '周末氛围混搭日',
-        exploreDelta: 5,
-        recencyMultiplier: 1.2,
-        graphMultiplier: 1.2,
-      };
-    default:
-      return {
-        label: '宝藏回味日',
-        exploreDelta: 0,
-        obscurityOverride: 'deep_cuts',
-        recencyMultiplier: 1.0,
-        graphMultiplier: 1.1,
-        promptHint: '偏向耐听、有质感的老歌遗珠与慢热好歌',
-      };
+  const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const selected = (rotationThemes ?? [])
+    .map((id) => WEEKLY_ROTATION_PROFILES.find((p) => p.id === id))
+    .filter((p): p is WeeklyRotationProfile => Boolean(p));
+
+  if (selected.length > 0) {
+    const dayEpoch = Math.floor(validDate.getTime() / (24 * 60 * 60 * 1000));
+    return selected[((dayEpoch % selected.length) + selected.length) % selected.length]!;
   }
+
+  // Default 7-day cycle (Monday=0 .. Sunday=6)
+  const day = validDate.getDay();
+  const idx = day === 0 ? 6 : day - 1;
+  return WEEKLY_ROTATION_PROFILES[idx]!;
 }
 
 export function normalizeDiscoveryToken(raw: string): string {
@@ -430,6 +448,7 @@ export class DailyDiscoveryService {
           focusPrompt: '',
           obscurityLevel: 'balanced',
           weeklyRotation: false,
+          rotationThemesJson: '[]',
           sourceRuleIdsJson: '[]',
           targetsJson: '[]',
           pinnedArtistsJson: '[]',
@@ -488,6 +507,9 @@ export class DailyDiscoveryService {
           ? row.obscurityLevel
           : 'balanced',
       weeklyRotation: Boolean(row.weeklyRotation),
+      rotationThemes: safeParseJson<string[]>(row.rotationThemesJson, []).filter((id) =>
+        VALID_ROTATION_THEME_IDS.has(id),
+      ),
       sourceRuleIds: safeParseJson<string[]>(row.sourceRuleIdsJson, []),
       targets,
       pinnedArtists: safeParseJson<string[]>(row.pinnedArtistsJson, []),
@@ -626,6 +648,15 @@ export class DailyDiscoveryService {
         : current.obscurityLevel;
     const weeklyRotation =
       input.weeklyRotation !== undefined ? Boolean(input.weeklyRotation) : current.weeklyRotation;
+    const rotationThemes = Array.isArray(input.rotationThemes)
+      ? [
+          ...new Set(
+            input.rotationThemes
+              .map((id) => id.trim())
+              .filter((id) => VALID_ROTATION_THEME_IDS.has(id)),
+          ),
+        ]
+      : current.rotationThemes ?? [];
     const sourceRuleIds = Array.isArray(input.sourceRuleIds)
       ? [...new Set(input.sourceRuleIds.map((id) => id.trim()).filter(Boolean))]
       : current.sourceRuleIds;
@@ -650,6 +681,7 @@ export class DailyDiscoveryService {
         focusPrompt,
         obscurityLevel,
         weeklyRotation,
+        rotationThemesJson: JSON.stringify(rotationThemes),
         sourceRuleIdsJson: JSON.stringify(sourceRuleIds),
         targetsJson: JSON.stringify(targets),
         pinnedArtistsJson: JSON.stringify(pinnedArtists),
@@ -1561,7 +1593,9 @@ export class DailyDiscoveryService {
       }
     }
 
-    const weeklyTheme = cfg.weeklyRotation ? resolveWeeklyTheme(runDate) : null;
+    const weeklyTheme = cfg.weeklyRotation
+      ? resolveWeeklyTheme(runDate, cfg.rotationThemes)
+      : null;
     const effectiveObscurity: DailyDiscoveryObscurityLevel =
       weeklyTheme?.obscurityOverride ?? cfg.obscurityLevel;
     const allowInstrumental =

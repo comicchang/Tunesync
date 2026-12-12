@@ -1543,6 +1543,7 @@ export interface DailyDiscoveryConfigDto {
   focusPrompt: string;
   obscurityLevel: DailyDiscoveryObscurityLevel;
   weeklyRotation: boolean;
+  rotationThemes?: string[];
   sourceRuleIds: string[];
   targets: DailyDiscoveryTargetDto[];
   pinnedArtists: string[];
