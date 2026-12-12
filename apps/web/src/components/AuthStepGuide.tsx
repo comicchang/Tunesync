@@ -176,16 +176,21 @@ export function DevToolsMockup({
 }) {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
-      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-2.5">
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs select-none">
+      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+          </div>
+          <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+            {siteUrl}
+          </div>
         </div>
-        <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
-          {siteUrl}
-        </div>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
 
       <div className="px-3 py-2 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3 flex-wrap">
@@ -230,11 +235,12 @@ export function DevToolsMockup({
                   <div className="text-[11px] font-semibold font-mono text-blue-700 dark:text-blue-300">
                     {h.name}
                   </div>
-                  <div className="text-[10.5px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                  <div className="text-[10.5px] font-mono text-slate-400 dark:text-zinc-500 italic truncate">
+                    {t('authGuide.examplePrefix')}
                     {h.preview}
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-blue-600 dark:bg-blue-500 text-white text-[10px] font-medium shrink-0">
+                <span className="px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px] font-medium shrink-0">
                   {t('authGuide.copyThis')}
                 </span>
               </div>
@@ -249,16 +255,21 @@ export function DevToolsMockup({
 export function SpotifyCurlMockup() {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
-      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-2.5">
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs select-none">
+      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+          </div>
+          <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+            {t('authGuide.httpsOpenSpotifyCom')}
+          </div>
         </div>
-        <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
-          {t('authGuide.httpsOpenSpotifyCom')}
-        </div>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
 
       <div className="px-3 py-2 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3 flex-wrap">
@@ -293,7 +304,7 @@ export function SpotifyCurlMockup() {
             <div className="px-2 py-1 text-slate-400 dark:text-zinc-500">Open in new tab</div>
             <div className="px-2 py-1 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-medium flex items-center justify-between">
               <span>Copy → Copy as cURL (bash)</span>
-              <span className="px-1.5 py-0.5 rounded bg-blue-600 dark:bg-blue-500 text-white text-[10px]">
+              <span className="px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px]">
                 {t('authGuide.clickHere')}
               </span>
             </div>
@@ -307,14 +318,19 @@ export function SpotifyCurlMockup() {
 export function SpotifyDashboardMockup({ redirectUri }: { redirectUri: string }) {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
-      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-slate-900 dark:text-zinc-100 font-mono">
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
+      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-medium text-slate-700 dark:text-zinc-300 font-mono select-none">
           developer.spotify.com/dashboard → App Settings
         </span>
-        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-          {t('authGuide.checkWebApi')}
-        </span>
+        <div className="flex items-center gap-2 shrink-0 select-none">
+          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            {t('authGuide.checkWebApi')}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+            {t('authGuide.mockupBadge')}
+          </span>
+        </div>
       </div>
 
       <div className="p-3.5 space-y-3">
@@ -322,8 +338,13 @@ export function SpotifyDashboardMockup({ redirectUri }: { redirectUri: string })
           <div className="text-[11px] text-slate-500 dark:text-zinc-400">
             {t('authGuide.n1CopyClientId')}
           </div>
-          <div className="px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/50 dark:bg-blue-950/30 text-[11.5px] font-mono text-blue-700 dark:text-blue-300">
-            a1b2c3d4e5f67890a1b2c3d4e5f67890
+          <div className="px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50/80 dark:bg-zinc-950/60 flex items-center justify-between gap-2 select-none">
+            <span className="text-[11px] text-slate-400 dark:text-zinc-500 italic truncate">
+              {t('authGuide.spotifyClientIdPlaceholder')}
+            </span>
+            <span className="px-2 py-0.5 rounded border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+              {t('authGuide.fromDeveloperDashboard')}
+            </span>
           </div>
         </div>
 
@@ -332,10 +353,10 @@ export function SpotifyDashboardMockup({ redirectUri }: { redirectUri: string })
             {t('authGuide.n2AddToRedirect')}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/50 dark:bg-blue-950/30 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
+            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/40 dark:bg-blue-950/25 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
               {redirectUri}
             </div>
-            <span className="px-2.5 py-1.5 rounded-lg bg-blue-600 dark:bg-blue-500 text-white text-[11px] font-medium shrink-0">
+            <span className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 text-[11px] font-medium shrink-0 select-none">
               Save
             </span>
           </div>
@@ -348,9 +369,12 @@ export function SpotifyDashboardMockup({ redirectUri }: { redirectUri: string })
 export function QQPlaylistMockup() {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs">
-      <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-        {t('authGuide.shareLinkExamplePaste')}
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs select-none">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+        <span>{t('authGuide.shareLinkExamplePaste')}</span>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
       <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 font-mono text-[11.5px] flex items-center flex-wrap gap-1">
         <span className="text-slate-500 dark:text-zinc-400">
@@ -367,9 +391,12 @@ export function QQPlaylistMockup() {
 export function NetEasePlaylistMockup() {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs">
-      <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-        {t('authGuide.shareLinkExampleSupports')}
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs select-none">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+        <span>{t('authGuide.shareLinkExampleSupports')}</span>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
       <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 font-mono text-[11.5px] flex items-center flex-wrap gap-1">
         <span className="text-slate-500 dark:text-zinc-400">
@@ -386,9 +413,12 @@ export function NetEasePlaylistMockup() {
 export function YouTubeMusicPlaylistMockup() {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs">
-      <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-        {t('authGuide.publicPlaylistLinkExample')}
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs select-none">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+        <span>{t('authGuide.publicPlaylistLinkExample')}</span>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
       <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 font-mono text-[11.5px] flex items-center flex-wrap gap-1">
         <span className="text-slate-500 dark:text-zinc-400">
@@ -405,14 +435,19 @@ export function YouTubeMusicPlaylistMockup() {
 export function TidalDashboardMockup({ redirectUri }: { redirectUri: string }) {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
       <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-[11px] font-medium text-slate-900 dark:text-zinc-100 font-mono">
+        <span className="text-[11px] font-medium text-slate-700 dark:text-zinc-300 font-mono select-none">
           developer.tidal.com/dashboard → Create new app → App Details
         </span>
-        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-          {t('authGuide.pkceNoClientSecret')}
-        </span>
+        <div className="flex items-center gap-2 shrink-0 select-none">
+          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            {t('authGuide.pkceNoClientSecret')}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+            {t('authGuide.mockupBadge')}
+          </span>
+        </div>
       </div>
 
       <div className="p-3.5 space-y-3">
@@ -427,10 +462,10 @@ export function TidalDashboardMockup({ redirectUri }: { redirectUri: string }) {
             {t('authGuide.n2AddTheExact')}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/50 dark:bg-blue-950/30 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
+            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/40 dark:bg-blue-950/25 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
               {redirectUri}
             </div>
-            <span className="px-2.5 py-1.5 rounded-lg bg-blue-600 dark:bg-blue-500 text-white text-[11px] font-medium shrink-0">
+            <span className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 text-[11px] font-medium shrink-0 select-none">
               Save
             </span>
           </div>
@@ -466,9 +501,12 @@ export function TidalDashboardMockup({ redirectUri }: { redirectUri: string }) {
 export function DeezerPlaylistMockup() {
   const { t } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs">
-      <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-        {t('authGuide.publicPlaylistLinkExample2')}
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2 text-xs select-none">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+        <span>{t('authGuide.publicPlaylistLinkExample2')}</span>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
       <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 font-mono text-[11.5px] flex items-center flex-wrap gap-1">
         <span className="text-slate-500 dark:text-zinc-400">
@@ -485,16 +523,21 @@ export function DeezerPlaylistMockup() {
 export function DeezerArlCookieMockup() {
   const { t, isEn } = useI18n();
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs">
-      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-2.5">
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
-          <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+    <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden text-xs select-none">
+      <div className="px-3 py-2 bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+            <span className="size-2 rounded-full bg-slate-300 dark:bg-zinc-700" />
+          </div>
+          <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+            https://www.deezer.com
+          </div>
         </div>
-        <div className="px-2.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
-          https://www.deezer.com
-        </div>
+        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-zinc-800 text-[10px] font-medium text-slate-500 dark:text-zinc-400 shrink-0">
+          {t('authGuide.mockupBadge')}
+        </span>
       </div>
 
       <div className="px-3 py-2 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3 flex-wrap text-[11px]">
@@ -526,11 +569,11 @@ export function DeezerArlCookieMockup() {
               <span className="text-[11px] font-semibold font-mono text-blue-700 dark:text-blue-300 shrink-0">
                 arl
               </span>
-              <span className="text-[10.5px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+              <span className="text-[10.5px] text-slate-400 dark:text-zinc-500 italic truncate">
                 {t('authGuide.a1b2c3d4e5f6192CharHex')}
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded bg-blue-600 dark:bg-blue-500 text-white text-[10px] font-medium shrink-0">
+            <span className="px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px] font-medium shrink-0">
               {t('authGuide.doubleClickValue')}
             </span>
           </div>

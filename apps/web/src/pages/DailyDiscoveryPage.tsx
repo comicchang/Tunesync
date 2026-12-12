@@ -1075,19 +1075,21 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                               setMatchedTracks(null);
                               void handleSelectRun(r.id);
                             }}
-                            className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 leading-none cursor-pointer"
                           >
-                            <span>
+                            <span className="font-mono tabular-nums leading-none">
                               {r.runDate}
                               {timeStr ? ` ${timeStr}` : ''}
                             </span>
                             <span
                               className={cn(
-                                'text-[11px] font-mono',
-                                active ? 'text-blue-100' : 'text-slate-400 dark:text-zinc-500',
+                                'inline-flex items-center justify-center px-1.5 h-4 rounded text-[11px] font-mono tabular-nums leading-none',
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                               )}
                             >
-                              ({r.trackCount})
+                              {r.trackCount}
                             </span>
                           </button>
                           <button
@@ -1766,20 +1768,52 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.exploreRatio')} ({config.exploreRatio}%)
-                    </label>
-                    <input
-                      type="range"
-                      min={0}
-                      max={80}
-                      step={5}
-                      value={config.exploreRatio}
-                      onChange={(e) =>
-                        setConfig({ ...config, exploreRatio: Number(e.target.value) })
-                      }
-                      className="w-full accent-blue-600 mt-2"
-                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="daily-explore-ratio"
+                        className="text-xs font-medium text-slate-600 dark:text-zinc-300"
+                      >
+                        {t('dailyDiscovery.exploreRatio')}
+                      </label>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[11px] font-mono font-semibold tabular-nums leading-none">
+                        {config.exploreRatio}%
+                      </span>
+                    </div>
+                    <div className="h-9 flex flex-col justify-center">
+                      <div className="relative h-5 flex items-center">
+                        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-[width] duration-75"
+                            style={{
+                              width: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <div
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-4 rounded-full bg-white dark:bg-zinc-900 border-2 border-blue-600 dark:border-blue-400 shadow-sm transition-[left] duration-75"
+                          style={{
+                            left: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
+                          }}
+                        />
+                        <input
+                          id="daily-explore-ratio"
+                          type="range"
+                          min={0}
+                          max={80}
+                          step={5}
+                          value={config.exploreRatio}
+                          onChange={(e) =>
+                            setConfig({ ...config, exploreRatio: Number(e.target.value) })
+                          }
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 leading-none select-none">
+                        <span>0%</span>
+                        <span>40%</span>
+                        <span>80%</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 

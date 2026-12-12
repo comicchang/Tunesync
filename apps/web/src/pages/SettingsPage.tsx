@@ -1127,8 +1127,8 @@ export function SettingsPage({
                     </div>
 
                     <div className="divide-y divide-slate-100 dark:divide-zinc-800 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0">
+                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="min-w-0 flex-1">
                           <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                             {t('settings.aiScopeSyncLabel')}
                           </div>
@@ -1136,36 +1136,37 @@ export function SettingsPage({
                             {t('settings.aiScopeSyncDesc')}
                           </p>
                         </div>
-                        <Select
-                          value={settings.routing?.syncMatching ?? 'disabled'}
-                          onChange={(e) => {
-                            const val = e.target.value as AiProviderMode;
-                            setDirty(true);
-                            setSettings({
-                              ...settings,
-                              mode: val,
-                              routing: {
-                                syncMatching: val,
-                                discovery: settings.routing?.discovery ?? 'disabled',
-                              },
-                            });
-                          }}
-                          className="sm:w-64 shrink-0"
-                        >
-                          <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
-                          <option value="ollama" disabled={!settings.ollama?.enabled}>
-                            {t('settings.aiScopeOptionOllamaRec')}
-                            {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                          </option>
-                          <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
-                            {t('settings.aiScopeOptionCloud')}
-                            {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                          </option>
-                        </Select>
+                        <div className="w-full sm:w-64 shrink-0">
+                          <Select
+                            value={settings.routing?.syncMatching ?? 'disabled'}
+                            onChange={(e) => {
+                              const val = e.target.value as AiProviderMode;
+                              setDirty(true);
+                              setSettings({
+                                ...settings,
+                                mode: val,
+                                routing: {
+                                  syncMatching: val,
+                                  discovery: settings.routing?.discovery ?? 'disabled',
+                                },
+                              });
+                            }}
+                          >
+                            <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
+                            <option value="ollama" disabled={!settings.ollama?.enabled}>
+                              {t('settings.aiScopeOptionOllamaRec')}
+                              {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                            </option>
+                            <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
+                              {t('settings.aiScopeOptionCloud')}
+                              {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                            </option>
+                          </Select>
+                        </div>
                       </div>
 
-                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0">
+                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="min-w-0 flex-1">
                           <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
                             {t('settings.aiScopeDiscoveryLabel')}
                           </div>
@@ -1173,31 +1174,32 @@ export function SettingsPage({
                             {t('settings.aiScopeDiscoveryDesc')}
                           </p>
                         </div>
-                        <Select
-                          value={settings.routing?.discovery ?? 'disabled'}
-                          onChange={(e) => {
-                            const val = e.target.value as AiProviderMode;
-                            setDirty(true);
-                            setSettings({
-                              ...settings,
-                              routing: {
-                                syncMatching: settings.routing?.syncMatching ?? 'disabled',
-                                discovery: val,
-                              },
-                            });
-                          }}
-                          className="sm:w-64 shrink-0"
-                        >
-                          <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
-                          <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
-                            {t('settings.aiScopeOptionCloudRec')}
-                            {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                          </option>
-                          <option value="ollama" disabled={!settings.ollama?.enabled}>
-                            {t('settings.aiScopeOptionOllamaWarn')}
-                            {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                          </option>
-                        </Select>
+                        <div className="w-full sm:w-64 shrink-0">
+                          <Select
+                            value={settings.routing?.discovery ?? 'disabled'}
+                            onChange={(e) => {
+                              const val = e.target.value as AiProviderMode;
+                              setDirty(true);
+                              setSettings({
+                                ...settings,
+                                routing: {
+                                  syncMatching: settings.routing?.syncMatching ?? 'disabled',
+                                  discovery: val,
+                                },
+                              });
+                            }}
+                          >
+                            <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
+                            <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
+                              {t('settings.aiScopeOptionCloudRec')}
+                              {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                            </option>
+                            <option value="ollama" disabled={!settings.ollama?.enabled}>
+                              {t('settings.aiScopeOptionOllamaWarn')}
+                              {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                            </option>
+                          </Select>
+                        </div>
                       </div>
                     </div>
                   </div>
