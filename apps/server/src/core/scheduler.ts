@@ -9,6 +9,72 @@ import type { ReleaseRadarService } from './release-radar.js';
 import type { SmartPlaylistService } from './smart-playlists.js';
 import type { SyncService } from './sync-engine.js';
 
+export function parseTimeToMinutes(
+  hhmm: string | null | undefined,
+  fallbackMinutes: number,
+): number {
+  if (!hhmm) return fallbackMinutes;
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
+  if (!match) return fallbackMinutes;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function isWithinIdleWindow(
+  startHHMM: string | null | undefined,
+  endHHMM: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const startMin = parseTimeToMinutes(startHHMM, 0);
+  const endMin = parseTimeToMinutes(endHHMM, 7 * 60);
+  if (startMin === endMin) return true;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (startMin < endMin) {
+    return nowMin >= startMin && nowMin < endMin;
+  }
+  // Cross-midnight window (e.g. 23:00 -> 07:00)
+  return nowMin >= startMin || nowMin < endMin;
+}
+
+export function buildRuleCronExpression(
+  pollIntervalMinutes: number,
+  idleSyncOnly?: boolean,
+  idleStartTime?: string | null,
+  idleEndTime?: string | null,
+): string {
+  if (!idleSyncOnly) {
+    return minutesToCron(pollIntervalMinutes);
+  }
+  const startMin = parseTimeToMinutes(idleStartTime, 0);
+  const endMin = parseTimeToMinutes(idleEndTime, 7 * 60);
+  if (startMin === endMin) {
+    return minutesToCron(pollIntervalMinutes);
+  }
+  const startH = Math.floor(startMin / 60);
+  const startM = startMin % 60;
+  const clamped = Math.max(5, Math.min(1440, Math.round(pollIntervalMinutes)));
+  if (clamped < 60) {
+    return `*/${clamped} * * * *`;
+  }
+  if (clamped >= 1440) {
+    return `${startM} ${startH} * * *`;
+  }
+  const stepHours = Math.max(1, Math.min(23, Math.round(clamped / 60)));
+  const windowMinutes = endMin > startMin ? endMin - startMin : 1440 - startMin + endMin;
+  const hours: number[] = [];
+  for (let offsetMin = 0; offsetMin < windowMinutes; offsetMin += stepHours * 60) {
+    const totalMin = (startMin + offsetMin) % 1440;
+    const h = Math.floor(totalMin / 60);
+    if (!hours.includes(h)) {
+      hours.push(h);
+    }
+  }
+  if (hours.length === 0) {
+    hours.push(startH);
+  }
+  hours.sort((a, b) => a - b);
+  return `${startM} ${hours.join(',')} * * *`;
+}
+
 function minutesToCron(minutes: number): string {
   if (minutes >= 10080) return '0 4 * * 1';
   const clamped = Math.max(5, Math.min(1440, Math.round(minutes)));
@@ -55,7 +121,11 @@ export class SyncScheduler {
     const rules = this.ctx.db.select().from(syncRules).all();
     for (const rule of rules) {
       if (rule.enabled) {
-        this.scheduleRule(rule.id, rule.pollIntervalMinutes);
+        this.scheduleRule(rule.id, rule.pollIntervalMinutes, {
+          idleSyncOnly: Boolean(rule.idleSyncOnly),
+          idleStartTime: rule.idleStartTime,
+          idleEndTime: rule.idleEndTime,
+        });
       }
     }
     if (this.smartPlaylistService) {
@@ -72,11 +142,27 @@ export class SyncScheduler {
     this.reloadReleaseRadar();
   }
 
-  scheduleRule(ruleId: string, pollIntervalMinutes: number): void {
+  scheduleRule(
+    ruleId: string,
+    pollIntervalMinutes: number,
+    idleConfig?: { idleSyncOnly?: boolean; idleStartTime?: string | null; idleEndTime?: string | null },
+  ): void {
     this.unscheduleRule(ruleId);
-    const expr = minutesToCron(pollIntervalMinutes);
+    const expr = buildRuleCronExpression(
+      pollIntervalMinutes,
+      idleConfig?.idleSyncOnly,
+      idleConfig?.idleStartTime,
+      idleConfig?.idleEndTime,
+    );
     const job = new Cron(expr, { protect: true }, async () => {
       try {
+        const latest = this.ctx.db.select().from(syncRules).where(eq(syncRules.id, ruleId)).get();
+        if (!latest || !latest.enabled) {
+          return;
+        }
+        if (latest.idleSyncOnly && !isWithinIdleWindow(latest.idleStartTime, latest.idleEndTime)) {
+          return;
+        }
         await this.syncService.runSyncRule(ruleId);
       } catch (err) {
         console.error(`[scheduler] Rule ${ruleId} failed:`, err);
@@ -91,7 +177,11 @@ export class SyncScheduler {
       this.unscheduleRule(ruleId);
       return;
     }
-    this.scheduleRule(rule.id, rule.pollIntervalMinutes);
+    this.scheduleRule(rule.id, rule.pollIntervalMinutes, {
+      idleSyncOnly: Boolean(rule.idleSyncOnly),
+      idleStartTime: rule.idleStartTime,
+      idleEndTime: rule.idleEndTime,
+    });
   }
 
   unscheduleRule(ruleId: string): void {

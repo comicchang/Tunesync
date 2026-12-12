@@ -49,6 +49,9 @@ export const syncRules = sqliteTable('sync_rules', {
     .notNull()
     .default(false),
   pollIntervalMinutes: integer('poll_interval_minutes').notNull().default(30),
+  idleSyncOnly: integer('idle_sync_only', { mode: 'boolean' }).notNull().default(false),
+  idleStartTime: text('idle_start_time').notNull().default('00:00'),
+  idleEndTime: text('idle_end_time').notNull().default('07:00'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   notes: text('notes'),
   skipInstrumental: integer('skip_instrumental', { mode: 'boolean' }).notNull().default(false),

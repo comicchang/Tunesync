@@ -675,6 +675,9 @@ export const api = {
     strictVersionOnly?: boolean;
     reviewOnVersionFallback?: boolean;
     pollIntervalMinutes: number;
+    idleSyncOnly?: boolean;
+    idleStartTime?: string;
+    idleEndTime?: string;
     enabled: boolean;
     notes?: string | null;
     skipInstrumental?: boolean;

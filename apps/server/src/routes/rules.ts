@@ -405,6 +405,9 @@ export function registerRuleRoutes(
         strictVersionOnly: Boolean(r.strictVersionOnly),
         reviewOnVersionFallback: Boolean(r.reviewOnVersionFallback),
         pollIntervalMinutes: r.pollIntervalMinutes,
+        idleSyncOnly: Boolean(r.idleSyncOnly),
+        idleStartTime: r.idleStartTime || '00:00',
+        idleEndTime: r.idleEndTime || '07:00',
         enabled: r.enabled,
         notes: r.notes ?? null,
         skipInstrumental: Boolean(r.skipInstrumental),
@@ -481,6 +484,9 @@ export function registerRuleRoutes(
         strictVersionOnly: Boolean(data.strictVersionOnly),
         reviewOnVersionFallback: Boolean(data.reviewOnVersionFallback),
         pollIntervalMinutes: data.pollIntervalMinutes,
+        idleSyncOnly: Boolean(data.idleSyncOnly),
+        idleStartTime: data.idleStartTime || '00:00',
+        idleEndTime: data.idleEndTime || '07:00',
         enabled: data.enabled,
         notes: data.notes?.trim() || null,
         skipInstrumental: Boolean(data.skipInstrumental),
@@ -512,6 +518,9 @@ export function registerRuleRoutes(
       versionPriorities: parseVersionPrioritiesJson(created.versionPrioritiesJson),
       strictVersionOnly: Boolean(created.strictVersionOnly),
       reviewOnVersionFallback: Boolean(created.reviewOnVersionFallback),
+      idleSyncOnly: Boolean(created.idleSyncOnly),
+      idleStartTime: created.idleStartTime || '00:00',
+      idleEndTime: created.idleEndTime || '07:00',
       videoOptions: parseVideoOptionsJson(created.videoOptionsJson),
     });
   });
@@ -666,6 +675,9 @@ export function registerRuleRoutes(
       versionPriorities: parseVersionPrioritiesJson(updated.versionPrioritiesJson),
       strictVersionOnly: Boolean(updated.strictVersionOnly),
       reviewOnVersionFallback: Boolean(updated.reviewOnVersionFallback),
+      idleSyncOnly: Boolean(updated.idleSyncOnly),
+      idleStartTime: updated.idleStartTime || '00:00',
+      idleEndTime: updated.idleEndTime || '07:00',
       videoOptions: parseVideoOptionsJson(updated.videoOptionsJson),
     };
   });

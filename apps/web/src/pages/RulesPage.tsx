@@ -16,6 +16,7 @@ import {
   GripVertical,
   Layers,
   ListMusic,
+  Moon,
   Pencil,
   Play,
   Plus,
@@ -413,6 +414,9 @@ export function RulesPage({
     DEFAULT_VERSION_PRIORITY_VALUE,
   );
   const [pollIntervalMinutes, setPollIntervalMinutes] = useState(30);
+  const [idleSyncOnly, setIdleSyncOnly] = useState(false);
+  const [idleStartTime, setIdleStartTime] = useState('00:00');
+  const [idleEndTime, setIdleEndTime] = useState('07:00');
   const [skipNonMusic, setSkipNonMusic] = useState(false);
   const [videoOptions, setVideoOptions] = useState<VideoMatchOptions>(DEFAULT_VIDEO_MATCH_OPTIONS);
   const [editVideoOptions, setEditVideoOptions] = useState<VideoMatchOptions>(
@@ -481,6 +485,9 @@ export function RulesPage({
     DEFAULT_VERSION_PRIORITY_VALUE,
   );
   const [editPollInterval, setEditPollInterval] = useState(30);
+  const [editIdleSyncOnly, setEditIdleSyncOnly] = useState(false);
+  const [editIdleStartTime, setEditIdleStartTime] = useState('00:00');
+  const [editIdleEndTime, setEditIdleEndTime] = useState('07:00');
   const [editNotes, setEditNotes] = useState('');
   const [editSourceAccountId, setEditSourceAccountId] = useState('');
   const [editSourcePlaylistId, setEditSourcePlaylistId] = useState('');
@@ -800,6 +807,9 @@ export function RulesPage({
           strictVersionOnly: versionPref.strictVersionOnly,
           reviewOnVersionFallback: versionPref.reviewOnVersionFallback,
           pollIntervalMinutes,
+          idleSyncOnly,
+          idleStartTime,
+          idleEndTime,
           enabled: true,
           skipNonMusic,
           videoOptions: dstAcc && isVideoPlatform(dstAcc.platform) ? videoOptions : undefined,
@@ -811,6 +821,9 @@ export function RulesPage({
       setExtraSourceSlots([]);
       setTargets([{ key: `target-${Date.now()}`, accountId: '', playlistId: '' }]);
       setVersionPref(DEFAULT_VERSION_PRIORITY_VALUE);
+      setIdleSyncOnly(false);
+      setIdleStartTime('00:00');
+      setIdleEndTime('07:00');
       setSkipNonMusic(false);
       setVideoOptions(DEFAULT_VIDEO_MATCH_OPTIONS);
       userToggledCreateRef.current = true;
@@ -838,6 +851,9 @@ export function RulesPage({
     setEditSyncMode(rule.syncMode);
     setEditVersionPref(toVersionPriorityValue(rule));
     setEditPollInterval(rule.pollIntervalMinutes);
+    setEditIdleSyncOnly(Boolean(rule.idleSyncOnly));
+    setEditIdleStartTime(rule.idleStartTime || '00:00');
+    setEditIdleEndTime(rule.idleEndTime || '07:00');
     setEditNotes(rule.notes ?? '');
     setEditSourceAccountId(rule.sourceAccountId);
     setEditSourcePlaylistId(rule.sourcePlaylistId);
@@ -971,6 +987,9 @@ export function RulesPage({
     setSyncMode(rule.syncMode);
     setVersionPref(toVersionPriorityValue(rule));
     setPollIntervalMinutes(rule.pollIntervalMinutes);
+    setIdleSyncOnly(Boolean(rule.idleSyncOnly));
+    setIdleStartTime(rule.idleStartTime || '00:00');
+    setIdleEndTime(rule.idleEndTime || '07:00');
     setVideoOptions(rule.videoOptions ?? DEFAULT_VIDEO_MATCH_OPTIONS);
     onNotify(
       t('rules.loadedIntoTheCreate', { ruleName: rule.name }),
@@ -1064,6 +1083,9 @@ export function RulesPage({
         strictVersionOnly: editVersionPref.strictVersionOnly,
         reviewOnVersionFallback: editVersionPref.reviewOnVersionFallback,
         pollIntervalMinutes: Math.min(Math.max(Number(editPollInterval) || 30, 5), 1440),
+        idleSyncOnly: editIdleSyncOnly,
+        idleStartTime: editIdleStartTime || '00:00',
+        idleEndTime: editIdleEndTime || '07:00',
         notes: editNotes.trim() || null,
         skipInstrumental: editSkipInstrumental,
         skipRemix: editSkipRemix,
@@ -2157,6 +2179,86 @@ export function RulesPage({
               </FormField>
             </div>
 
+            <div className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/40 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100">
+                    <Moon className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span>{t('rules.idleSyncTitle')}</span>
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                    {t('rules.idleSyncDesc')}
+                  </p>
+                </div>
+                <Switch
+                  checked={idleSyncOnly}
+                  onChange={setIdleSyncOnly}
+                  ariaLabel={t('rules.idleSyncTitle')}
+                />
+              </div>
+
+              {idleSyncOnly && (
+                <div className="pt-2.5 border-t border-slate-200/80 dark:border-zinc-800 space-y-2.5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-36">
+                      <FormField label={t('rules.idleStartTime')} htmlFor="rule-idle-start">
+                        <Input
+                          id="rule-idle-start"
+                          type="time"
+                          mono
+                          value={idleStartTime}
+                          onChange={(e) => setIdleStartTime(e.target.value || '00:00')}
+                        />
+                      </FormField>
+                    </div>
+                    <div className="w-36">
+                      <FormField label={t('rules.idleEndTime')} htmlFor="rule-idle-end">
+                        <Input
+                          id="rule-idle-end"
+                          type="time"
+                          mono
+                          value={idleEndTime}
+                          onChange={(e) => setIdleEndTime(e.target.value || '07:00')}
+                        />
+                      </FormField>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                      {[
+                        { label: t('rules.idlePresetMidnight'), start: '00:00', end: '07:00' },
+                        { label: t('rules.idlePresetNight'), start: '23:00', end: '07:00' },
+                        { label: t('rules.idlePresetEarly'), start: '02:00', end: '06:00' },
+                        { label: t('rules.idlePresetWork'), start: '09:00', end: '18:00' },
+                      ].map((preset) => {
+                        const active =
+                          idleStartTime === preset.start && idleEndTime === preset.end;
+                        return (
+                          <button
+                            key={`${preset.start}-${preset.end}`}
+                            type="button"
+                            onClick={() => {
+                              setIdleStartTime(preset.start);
+                              setIdleEndTime(preset.end);
+                            }}
+                            className={cn(
+                              'h-8 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {t('rules.idleCrossMidnightHint')}
+                  </p>
+                </div>
+              )}
+            </div>
+
             <VersionPriorityPicker value={versionPref} onChange={setVersionPref} />
 
             {(() => {
@@ -2451,6 +2553,15 @@ export function RulesPage({
                       <span className="font-mono whitespace-nowrap">
                         {t('rules.everyM', { rulePollIntervalMinutes: rule.pollIntervalMinutes })}
                       </span>
+                      {rule.idleSyncOnly && (
+                        <Pill tone="info" mono>
+                          <Moon className="size-3" />
+                          {t('rules.idleWindowBadge', {
+                            start: rule.idleStartTime || '00:00',
+                            end: rule.idleEndTime || '07:00',
+                          })}
+                        </Pill>
+                      )}
                       {rule.skipInstrumental && (
                         <Pill tone="neutral">{t('rules.skipInstrumental')}</Pill>
                       )}
@@ -2862,6 +2973,87 @@ export function RulesPage({
                       ))}
                     </div>
                   </FormField>
+
+                  <div className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/40 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100">
+                          <Moon className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <span>{t('rules.idleSyncTitle')}</span>
+                        </div>
+                        <p className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                          {t('rules.idleSyncDesc')}
+                        </p>
+                      </div>
+                      <Switch
+                        checked={editIdleSyncOnly}
+                        onChange={setEditIdleSyncOnly}
+                        ariaLabel={t('rules.idleSyncTitle')}
+                      />
+                    </div>
+
+                    {editIdleSyncOnly && (
+                      <div className="pt-2.5 border-t border-slate-200/80 dark:border-zinc-800 space-y-2.5">
+                        <div className="flex flex-wrap items-end gap-3">
+                          <div className="w-36">
+                            <FormField label={t('rules.idleStartTime')} htmlFor="edit-idle-start">
+                              <Input
+                                id="edit-idle-start"
+                                type="time"
+                                mono
+                                value={editIdleStartTime}
+                                onChange={(e) => setEditIdleStartTime(e.target.value || '00:00')}
+                              />
+                            </FormField>
+                          </div>
+                          <div className="w-36">
+                            <FormField label={t('rules.idleEndTime')} htmlFor="edit-idle-end">
+                              <Input
+                                id="edit-idle-end"
+                                type="time"
+                                mono
+                                value={editIdleEndTime}
+                                onChange={(e) => setEditIdleEndTime(e.target.value || '07:00')}
+                              />
+                            </FormField>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+                            {[
+                              { label: t('rules.idlePresetMidnight'), start: '00:00', end: '07:00' },
+                              { label: t('rules.idlePresetNight'), start: '23:00', end: '07:00' },
+                              { label: t('rules.idlePresetEarly'), start: '02:00', end: '06:00' },
+                              { label: t('rules.idlePresetWork'), start: '09:00', end: '18:00' },
+                            ].map((preset) => {
+                              const active =
+                                editIdleStartTime === preset.start &&
+                                editIdleEndTime === preset.end;
+                              return (
+                                <button
+                                  key={`${preset.start}-${preset.end}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setEditIdleStartTime(preset.start);
+                                    setEditIdleEndTime(preset.end);
+                                  }}
+                                  className={cn(
+                                    'h-8 px-2.5 rounded-md text-xs font-medium border transition-colors cursor-pointer',
+                                    active
+                                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                      : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
+                                  )}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                          {t('rules.idleCrossMidnightHint')}
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
                   <FormField
                     label={t('rules.notesOptional')}

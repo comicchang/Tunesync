@@ -691,6 +691,10 @@ export const RuleSourceInputSchema = z.object({
 });
 export type RuleSourceInput = z.infer<typeof RuleSourceInputSchema>;
 
+export const IdleTimeWindowSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, '时间格式需为 HH:MM（如 00:00）');
+
 export const CreateSyncRuleSchema = z.object({
   name: z.string().min(1).max(100),
   sourceAccountId: z.string().min(1),
@@ -706,6 +710,9 @@ export const CreateSyncRuleSchema = z.object({
   strictVersionOnly: z.boolean().optional().default(false),
   reviewOnVersionFallback: z.boolean().optional().default(false),
   pollIntervalMinutes: z.number().int().min(5).max(1440).default(30),
+  idleSyncOnly: z.boolean().optional().default(false),
+  idleStartTime: IdleTimeWindowSchema.optional().default('00:00'),
+  idleEndTime: IdleTimeWindowSchema.optional().default('07:00'),
   enabled: z.boolean().default(true),
   notes: z.string().max(500).nullable().optional(),
   skipInstrumental: z.boolean().default(false),
@@ -824,6 +831,9 @@ export const BackupRuleSchema = z.object({
   strictVersionOnly: z.boolean().optional().default(false),
   reviewOnVersionFallback: z.boolean().optional().default(false),
   pollIntervalMinutes: z.number().int().min(5).max(1440).default(30),
+  idleSyncOnly: z.boolean().optional(),
+  idleStartTime: IdleTimeWindowSchema.optional(),
+  idleEndTime: IdleTimeWindowSchema.optional(),
   enabled: z.boolean().default(true),
   notes: z.string().nullable().optional(),
   skipInstrumental: z.boolean().optional().default(false),

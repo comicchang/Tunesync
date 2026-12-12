@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS sync_rules (
   strict_version_only INTEGER NOT NULL DEFAULT 0,
   review_on_version_fallback INTEGER NOT NULL DEFAULT 0,
   poll_interval_minutes INTEGER NOT NULL DEFAULT 30,
+  idle_sync_only INTEGER NOT NULL DEFAULT 0,
+  idle_start_time TEXT NOT NULL DEFAULT '00:00',
+  idle_end_time TEXT NOT NULL DEFAULT '07:00',
   enabled INTEGER NOT NULL DEFAULT 1,
   notes TEXT,
   skip_instrumental INTEGER NOT NULL DEFAULT 0,
@@ -538,6 +541,15 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     existingRuleIds.forEach((row, idx) => {
       updateSort.run(idx, row.id);
     });
+  }
+  if (!ruleColNames.has('idle_sync_only')) {
+    sqlite.exec('ALTER TABLE sync_rules ADD COLUMN idle_sync_only INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!ruleColNames.has('idle_start_time')) {
+    sqlite.exec("ALTER TABLE sync_rules ADD COLUMN idle_start_time TEXT NOT NULL DEFAULT '00:00'");
+  }
+  if (!ruleColNames.has('idle_end_time')) {
+    sqlite.exec("ALTER TABLE sync_rules ADD COLUMN idle_end_time TEXT NOT NULL DEFAULT '07:00'");
   }
 
   // Idempotent multi-user isolation column migrations (all existing rows belong to 'default' admin space)
