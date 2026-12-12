@@ -2978,6 +2978,7 @@
   "dailyDiscovery.saveToPlaylist": "Save",
   "dailyDiscovery.savedBtnLabel": "Saved",
   "dailyDiscovery.savedBtnTitle": "Saved; click to also save to another playlist",
+  "dailyDiscovery.savedOnLabel": "Saved on",
   "dailyDiscovery.savedTo": "Saved to {{name}}",
   "dailyDiscovery.filterAll": "All {{count}}",
   "dailyDiscovery.filterSaved": "Saved {{count}}",

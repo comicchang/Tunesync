@@ -43,7 +43,8 @@ import type {
 import { api } from '../api';
 import { AiCuratorTab } from '../components/AiCuratorTab';
 import { ReleaseRadarTab } from '../components/ReleaseRadarTab';
-import { PlatformBadge, formatDuration } from '../components/Badges';
+import { PlatformBadge, formatDuration, getPlatformLabel } from '../components/Badges';
+import { PlatformLogo } from '../components/PlatformLogos';
 import {
   Button,
   Card,
@@ -144,7 +145,7 @@ function getPlatformExternalUrl(platform: Platform, trackId: string, url?: strin
 }
 
 export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscoveryPageProps) {
-  const { t } = useI18n();
+  const { t, isEn } = useI18n();
   const [subTab, setSubTab] = useState<DiscoveryTab>('today');
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -665,6 +666,23 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
       [Platform, { trackId: string; url?: string }]
     >;
     const isSaved = tr.savedToPlaylists.length > 0;
+    const savedByPlatform = Array.from(
+      tr.savedToPlaylists.reduce((acc, item) => {
+        const entry = acc.get(item.platform) ?? {
+          platform: item.platform,
+          playlists: [] as string[],
+          hasAppSync: false,
+        };
+        if (item.playlistName && !entry.playlists.includes(item.playlistName)) {
+          entry.playlists.push(item.playlistName);
+        }
+        if (item.source === 'app_sync') {
+          entry.hasAppSync = true;
+        }
+        acc.set(item.platform, entry);
+        return acc;
+      }, new Map<Platform, { platform: Platform; playlists: string[]; hasAppSync: boolean }>()),
+    ).map(([, entry]) => entry);
     return (
       <div
         key={tr.id}
@@ -706,27 +724,6 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                 {tr.title}
               </span>
               {renderSourceBadge(tr.sourceKind)}
-              {tr.savedToPlaylists.slice(0, 2).map((saved) => (
-                <span
-                  key={`${saved.accountId}:${saved.playlistId}`}
-                  title={
-                    saved.source === 'app_sync'
-                      ? t('dailyDiscovery.savedFromAppTitle')
-                      : undefined
-                  }
-                  className="inline-flex"
-                >
-                  <Pill tone="success">
-                    <Check className="size-3" />
-                    {t('dailyDiscovery.savedTo', { name: saved.playlistName })}
-                  </Pill>
-                </span>
-              ))}
-              {tr.savedToPlaylists.length > 2 && (
-                <Pill tone="success" mono>
-                  +{tr.savedToPlaylists.length - 2}
-                </Pill>
-              )}
             </div>
             <div className="text-xs text-slate-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
               <span className="font-medium">{tr.artists.join(' / ')}</span>
@@ -768,6 +765,33 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
             </div>
           </div>
         </div>
+
+        {savedByPlatform.length > 0 && (
+          <div className="flex items-center gap-1.5 shrink-0 sm:pr-2">
+            <span className="text-[11px] text-slate-400 dark:text-zinc-500 whitespace-nowrap">
+              {t('dailyDiscovery.savedOnLabel')}
+            </span>
+            <div className="flex items-center gap-1 flex-wrap">
+              {savedByPlatform.map((entry) => {
+                const platLabel = getPlatformLabel(entry.platform, isEn);
+                const plSummary =
+                  entry.playlists.length > 0 ? `${platLabel}: ${entry.playlists.join(' / ')}` : platLabel;
+                const tooltip = entry.hasAppSync
+                  ? `${plSummary} (${t('dailyDiscovery.savedFromAppTitle')})`
+                  : plSummary;
+                return (
+                  <span
+                    key={entry.platform}
+                    title={tooltip}
+                    className="inline-flex items-center justify-center size-6 rounded-full bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors"
+                  >
+                    <PlatformLogo platform={entry.platform} className="size-3.5" />
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 shrink-0 sm:pl-2">
           <Button
