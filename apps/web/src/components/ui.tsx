@@ -129,7 +129,21 @@ export function PageTabs<T extends string>({
                 />
               )}
               <span>{opt.label}</span>
-              {opt.badge}
+              {opt.badge !== undefined && opt.badge !== null && opt.badge !== false &&
+                (typeof opt.badge === 'number' || typeof opt.badge === 'string' ? (
+                  <span
+                    className={cn(
+                      'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-mono font-medium tabular-nums leading-none transition-colors',
+                      active
+                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                        : 'bg-slate-200/80 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
+                    )}
+                  >
+                    {opt.badge}
+                  </span>
+                ) : (
+                  opt.badge
+                ))}
             </button>
           );
         })}
