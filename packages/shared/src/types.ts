@@ -1564,6 +1564,17 @@ export interface DailyDiscoverySavedRecordDto {
   playlistId: string;
   playlistName: string;
   savedAt: number;
+  source?: 'manual' | 'app_sync';
+}
+
+export interface DailyDiscoverySyncSavedStatusResultDto {
+  checkedRuns: number;
+  checkedTracks: number;
+  checkedPlaylists: number;
+  newlySavedCount: number;
+  removedCount: number;
+  totalSavedCount: number;
+  run?: DailyDiscoveryRunDto | null;
 }
 
 export interface DailyDiscoveryTrackDto {

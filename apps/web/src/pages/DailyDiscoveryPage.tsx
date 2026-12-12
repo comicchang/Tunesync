@@ -172,6 +172,7 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
   const [savePlaylistId, setSavePlaylistId] = useState('');
   const [loadingSavePlaylists, setLoadingSavePlaylists] = useState(false);
   const [savingTrack, setSavingTrack] = useState(false);
+  const [syncingSavedStatus, setSyncingSavedStatus] = useState(false);
 
   // Blacklist manual add & quick focus prompt draft
   const [manualBlockArtist, setManualBlockArtist] = useState('');
@@ -455,6 +456,36 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
     }
   };
 
+  const handleSyncSavedStatus = async () => {
+    if (!selectedRun || syncingSavedStatus) return;
+    setSyncingSavedStatus(true);
+    try {
+      const res = await api.syncDailyDiscoverySavedStatus(selectedRun.id);
+      if (res.run) {
+        setSelectedRun(res.run);
+        setRuns((prev) => prev.map((r) => (r.id === res.run!.id ? res.run! : r)));
+      }
+      if (res.newlySavedCount > 0 || res.removedCount > 0) {
+        onNotify(
+          t('dailyDiscovery.syncSavedUpdated', {
+            added: res.newlySavedCount,
+            total: res.totalSavedCount,
+          }),
+        );
+      } else {
+        onNotify(
+          t('dailyDiscovery.syncSavedUpToDate', {
+            total: res.totalSavedCount,
+          }),
+        );
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setSyncingSavedStatus(false);
+    }
+  };
+
   const handleConfirmSaveTrack = async () => {
     if (!saveTargetTrack || !saveAccountId || !savePlaylistId) return;
     setSavingTrack(true);
@@ -662,12 +693,27 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                 {tr.title}
               </span>
               {renderSourceBadge(tr.sourceKind)}
-              {tr.savedToPlaylists.map((saved) => (
-                <Pill key={`${saved.accountId}:${saved.playlistId}`} tone="success">
-                  <Check className="size-3" />
-                  {t('dailyDiscovery.savedTo', { name: saved.playlistName })}
-                </Pill>
+              {tr.savedToPlaylists.slice(0, 2).map((saved) => (
+                <span
+                  key={`${saved.accountId}:${saved.playlistId}`}
+                  title={
+                    saved.source === 'app_sync'
+                      ? t('dailyDiscovery.savedFromAppTitle')
+                      : undefined
+                  }
+                  className="inline-flex"
+                >
+                  <Pill tone="success">
+                    <Check className="size-3" />
+                    {t('dailyDiscovery.savedTo', { name: saved.playlistName })}
+                  </Pill>
+                </span>
               ))}
+              {tr.savedToPlaylists.length > 2 && (
+                <Pill tone="success" mono>
+                  +{tr.savedToPlaylists.length - 2}
+                </Pill>
+              )}
             </div>
             <div className="text-xs text-slate-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
               <span className="font-medium">{tr.artists.join(' / ')}</span>
@@ -1199,6 +1245,32 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                         {t('dailyDiscovery.aiBadge')}
                       </Pill>
                     )}
+                    {(() => {
+                      const savedCount = (selectedRun.tracks ?? []).filter(
+                        (tr) => tr.savedToPlaylists.length > 0,
+                      ).length;
+                      if (savedCount === 0) return null;
+                      return (
+                        <Pill tone="success">
+                          <Check className="size-3" />
+                          {t('dailyDiscovery.statSaved', { count: savedCount })}
+                        </Pill>
+                      );
+                    })()}
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={syncingSavedStatus}
+                      onClick={() => void handleSyncSavedStatus()}
+                      title={t('dailyDiscovery.syncSavedStatusTitle')}
+                    >
+                      <RefreshCw
+                        className={cn('size-3', syncingSavedStatus && 'animate-spin')}
+                      />
+                      {syncingSavedStatus
+                        ? t('dailyDiscovery.syncingSavedStatus')
+                        : t('dailyDiscovery.syncSavedStatus')}
+                    </Button>
                     <Button
                       variant="ghost"
                       size="xs"

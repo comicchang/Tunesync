@@ -76,6 +76,10 @@ const SaveTrackSchema = z.object({
   playlistName: z.string().optional(),
 });
 
+const SyncSavedStatusSchema = z.object({
+  runId: z.string().min(1).optional(),
+});
+
 const BlockTrackBodySchema = z.object({
   title: z.string().min(1),
   artist: z.string().default(''),
@@ -324,6 +328,18 @@ export function registerDailyDiscoveryRoutes(
       return reply.code(404).send({ error: '未找到该日期的每日发现记录' });
     }
     return { ok: true };
+  });
+
+  app.post('/api/daily-discovery/sync-saved-status', async (req, reply) => {
+    const parsed = SyncSavedStatusSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: '同步收藏状态参数无效' });
+    }
+    return runMaybeAsync(req, reply, 'daily-discovery:sync-saved', async () =>
+      dailyDiscoveryService.syncSavedStatusFromApps({
+        runId: parsed.data.runId,
+      }),
+    );
   });
 
   app.post('/api/daily-discovery/tracks/:trackId/save', async (req, reply) => {

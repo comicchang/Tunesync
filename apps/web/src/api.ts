@@ -27,6 +27,7 @@ import type {
   DailyDiscoveryConfigDto,
   DailyDiscoveryHistoryResponseDto,
   DailyDiscoveryRunDto,
+  DailyDiscoverySyncSavedStatusResultDto,
   DailyDiscoveryTargetDto,
   DailyDiscoveryTargetMode,
   DailyDiscoveryTrackDto,
@@ -1611,6 +1612,11 @@ export const api = {
   deleteDailyDiscoveryRun: (runId: string) =>
     request<{ ok: boolean }>(`/api/daily-discovery/runs/${encodeURIComponent(runId)}`, {
       method: 'DELETE',
+    }),
+  syncDailyDiscoverySavedStatus: (runId?: string) =>
+    requestAsync<DailyDiscoverySyncSavedStatusResultDto>('/api/daily-discovery/sync-saved-status', {
+      method: 'POST',
+      body: JSON.stringify(runId ? { runId } : {}),
     }),
   saveDailyDiscoveryTrack: (
     trackId: string,

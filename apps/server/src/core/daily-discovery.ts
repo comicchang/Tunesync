@@ -13,6 +13,7 @@ import type {
   DailyDiscoveryRunDto,
   DailyDiscoverySavedRecordDto,
   DailyDiscoverySourceKind,
+  DailyDiscoverySyncSavedStatusResultDto,
   DailyDiscoveryTargetDto,
   DailyDiscoveryTargetMode,
   DailyDiscoveryTrackDto,
@@ -32,6 +33,7 @@ import {
   dailyDiscoveryRuns,
   dailyDiscoveryTracks,
   platformAccounts,
+  syncRules,
   syncTrackMappings,
   type DbContext,
 } from '../db/index.js';
@@ -774,20 +776,36 @@ export class DailyDiscoveryService {
     }
 
     // In-app positive feedback: artists user saved from Daily Discovery in last 14 days
+    // First reconcile recent discovery tracks against current local library so likes made
+    // directly inside music apps also count toward positive taste feedback.
     const fourteenDaysAgo = now - 14 * 24 * 60 * 60 * 1000;
     const savedFeedbackArtists = new Set<string>();
-    const recentDiscRows = this.ctx.db
-      .select({
-        artistsJson: dailyDiscoveryTracks.artistsJson,
-        savedToPlaylistsJson: dailyDiscoveryTracks.savedToPlaylistsJson,
-      })
-      .from(dailyDiscoveryTracks)
-      .where(gte(dailyDiscoveryTracks.createdAt, fourteenDaysAgo))
-      .all();
-    for (const r of recentDiscRows) {
-      const savedList = safeParseJson<DailyDiscoverySavedRecordDto[]>(r.savedToPlaylistsJson, []);
-      if (savedList.length === 0) continue;
-      for (const a of safeParseJson<string[]>(r.artistsJson, [])) {
+    const recentRunIds = this.ctx.db
+      .select({ id: dailyDiscoveryRuns.id })
+      .from(dailyDiscoveryRuns)
+      .where(
+        and(
+          eq(dailyDiscoveryRuns.userId, getCurrentUserId()),
+          gte(dailyDiscoveryRuns.createdAt, fourteenDaysAgo),
+        ),
+      )
+      .all()
+      .map((r) => r.id);
+    const recentDiscTrackRows =
+      recentRunIds.length > 0
+        ? this.ctx.db
+            .select()
+            .from(dailyDiscoveryTracks)
+            .where(inArray(dailyDiscoveryTracks.runId, recentRunIds))
+            .all()
+        : [];
+    const recentDiscTracks = recentDiscTrackRows.map((r) => this.mapTrackRow(r));
+    if (recentDiscTracks.length > 0) {
+      this.reconcileTracksWithLibrary(recentDiscTracks, lib);
+    }
+    for (const tr of recentDiscTracks) {
+      if (tr.savedToPlaylists.length === 0) continue;
+      for (const a of tr.artists) {
         const k = normalizeArtistKey(a);
         if (k) savedFeedbackArtists.add(k);
       }
@@ -2414,6 +2432,420 @@ export class DailyDiscoveryService {
     };
   }
 
+  private buildDiscoveryTargetExclusionSet(): Set<string> {
+    const cfg = this.getConfig();
+    const excluded = new Set<string>();
+    for (const t of cfg.targets) {
+      excluded.add(`${t.accountId}:${t.playlistId}`);
+    }
+    return excluded;
+  }
+
+  private reconcileTracksWithLibrary(
+    tracks: DailyDiscoveryTrackDto[],
+    precomputedLib?: ReturnType<typeof buildLibraryIndex>,
+    skipPlaylistKeys?: Set<string>,
+  ): { newlySavedCount: number; updatedTrackIds: string[] } {
+    if (tracks.length === 0) {
+      return { newlySavedCount: 0, updatedTrackIds: [] };
+    }
+    const lib = precomputedLib ?? buildLibraryIndex(this.ctx);
+    if (lib.entries.length === 0) {
+      return { newlySavedCount: 0, updatedTrackIds: [] };
+    }
+
+    const userId = getCurrentUserId();
+    const excludedTargets = this.buildDiscoveryTargetExclusionSet();
+    const userRules = this.ctx.db
+      .select()
+      .from(syncRules)
+      .where(eq(syncRules.userId, userId))
+      .all();
+    const userAccounts = this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.userId, userId))
+      .all();
+    const accMap = new Map(userAccounts.map((a) => [a.id, a]));
+    const ruleMap = new Map(userRules.map((r) => [r.id, r]));
+
+    interface LibPlaylistRef {
+      accountId: string;
+      platform: Platform;
+      playlistId: string;
+      playlistName: string;
+    }
+
+    const resolveEntryRef = (entry: (typeof lib.entries)[number]): LibPlaylistRef | null => {
+      for (const ruleId of entry.ruleIds) {
+        const rule = ruleMap.get(ruleId);
+        if (!rule) continue;
+        const srcKey = `${rule.sourceAccountId}:${rule.sourcePlaylistId}`;
+        if (!excludedTargets.has(srcKey)) {
+          const srcAcc = accMap.get(rule.sourceAccountId);
+          return {
+            accountId: rule.sourceAccountId,
+            platform: (srcAcc?.platform ?? entry.dto.platform) as Platform,
+            playlistId: rule.sourcePlaylistId,
+            playlistName: rule.sourcePlaylistName?.trim() || rule.name,
+          };
+        }
+        const dstKey = `${rule.targetAccountId}:${rule.targetPlaylistId}`;
+        if (!excludedTargets.has(dstKey)) {
+          const dstAcc = accMap.get(rule.targetAccountId);
+          return {
+            accountId: rule.targetAccountId,
+            platform: (dstAcc?.platform ?? entry.dto.platform) as Platform,
+            playlistId: rule.targetPlaylistId,
+            playlistName: rule.targetPlaylistName?.trim() || rule.name,
+          };
+        }
+      }
+      const fallbackRule = entry.dto.rules[0];
+      const fallbackAcc = userAccounts.find((a) => a.platform === entry.dto.platform);
+      if (fallbackRule || fallbackAcc) {
+        return {
+          accountId: fallbackAcc?.id ?? `library:${entry.dto.platform}`,
+          platform: entry.dto.platform,
+          playlistId: fallbackRule?.id ?? 'library',
+          playlistName: fallbackRule?.playlistName?.trim() || fallbackRule?.name || '我的曲库',
+        };
+      }
+      return null;
+    };
+
+    const byPlatformKey = new Map<string, LibPlaylistRef>();
+    const byIsrc = new Map<string, LibPlaylistRef>();
+    const byTitleArtist = new Map<string, LibPlaylistRef>();
+
+    for (const entry of lib.entries) {
+      const ref = resolveEntryRef(entry);
+      if (!ref) continue;
+      for (const mk of entry.memberKeys) {
+        if (!byPlatformKey.has(mk)) byPlatformKey.set(mk, ref);
+      }
+      if (entry.dto.isrc) {
+        const isrcKey = entry.dto.isrc.trim().toUpperCase();
+        if (isrcKey && !byIsrc.has(isrcKey)) byIsrc.set(isrcKey, ref);
+      }
+      const normTitle = normalizeDiscoveryToken(entry.dto.title);
+      if (normTitle) {
+        for (const artist of entry.dto.artists) {
+          const aKey = normalizeArtistKey(artist);
+          if (!aKey) continue;
+          const taKey = `${normTitle}::${aKey}`;
+          if (!byTitleArtist.has(taKey)) byTitleArtist.set(taKey, ref);
+        }
+      }
+    }
+
+    const now = Date.now();
+    let newlySavedCount = 0;
+    const updatedTrackIds: string[] = [];
+
+    for (const tr of tracks) {
+      let matchedRef: LibPlaylistRef | undefined;
+
+      // 1. Exact platform:trackId match
+      for (const [plat, link] of Object.entries(tr.platformLinks)) {
+        if (!link?.trackId) continue;
+        const found = byPlatformKey.get(`${plat}:${link.trackId}`);
+        if (found) {
+          matchedRef = found;
+          break;
+        }
+      }
+      // 2. Exact ISRC match
+      if (!matchedRef && tr.isrc) {
+        matchedRef = byIsrc.get(tr.isrc.trim().toUpperCase());
+      }
+      // 3. Normalized title + artist match
+      if (!matchedRef) {
+        const normTitle = normalizeDiscoveryToken(tr.title);
+        if (normTitle) {
+          for (const artist of tr.artists) {
+            const aKey = normalizeArtistKey(artist);
+            if (!aKey) continue;
+            const found = byTitleArtist.get(`${normTitle}::${aKey}`);
+            if (found) {
+              matchedRef = found;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!matchedRef) continue;
+      if (skipPlaylistKeys?.has(`${matchedRef.accountId}:${matchedRef.playlistId}`)) continue;
+      const alreadyRecorded = tr.savedToPlaylists.some(
+        (s) =>
+          (s.accountId === matchedRef!.accountId && s.playlistId === matchedRef!.playlistId) ||
+          (s.platform === matchedRef!.platform &&
+            s.playlistName.trim().toLowerCase() === matchedRef!.playlistName.trim().toLowerCase()),
+      );
+      if (alreadyRecorded) continue;
+
+      const nextSaved: DailyDiscoverySavedRecordDto[] = [
+        ...tr.savedToPlaylists,
+        {
+          accountId: matchedRef.accountId,
+          platform: matchedRef.platform,
+          playlistId: matchedRef.playlistId,
+          playlistName: matchedRef.playlistName,
+          savedAt: now,
+          source: 'app_sync',
+        },
+      ];
+      tr.savedToPlaylists = nextSaved;
+      this.ctx.db
+        .update(dailyDiscoveryTracks)
+        .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
+        .where(eq(dailyDiscoveryTracks.id, tr.id))
+        .run();
+      newlySavedCount++;
+      updatedTrackIds.push(tr.id);
+    }
+
+    return { newlySavedCount, updatedTrackIds };
+  }
+
+  async syncSavedStatusFromApps(params?: {
+    runId?: string;
+  }): Promise<DailyDiscoverySyncSavedStatusResultDto> {
+    const userId = getCurrentUserId();
+    const targetRuns = params?.runId
+      ? this.ctx.db
+          .select()
+          .from(dailyDiscoveryRuns)
+          .where(and(eq(dailyDiscoveryRuns.id, params.runId), eq(dailyDiscoveryRuns.userId, userId)))
+          .all()
+      : this.ctx.db
+          .select()
+          .from(dailyDiscoveryRuns)
+          .where(eq(dailyDiscoveryRuns.userId, userId))
+          .orderBy(desc(dailyDiscoveryRuns.runDate), desc(dailyDiscoveryRuns.createdAt))
+          .limit(7)
+          .all();
+
+    if (targetRuns.length === 0) {
+      return {
+        checkedRuns: 0,
+        checkedTracks: 0,
+        checkedPlaylists: 0,
+        newlySavedCount: 0,
+        removedCount: 0,
+        totalSavedCount: 0,
+        run: null,
+      };
+    }
+
+    const runIds = targetRuns.map((r) => r.id);
+    const trackRows = this.ctx.db
+      .select()
+      .from(dailyDiscoveryTracks)
+      .where(inArray(dailyDiscoveryTracks.runId, runIds))
+      .all()
+      .sort((a, b) => a.position - b.position);
+    const tracks = trackRows.map((r) => this.mapTrackRow(r));
+
+    let newlySavedCount = 0;
+    let removedCount = 0;
+
+    // Step 1: Gather live user playlists from music apps (excluding Daily Discovery target playlists)
+    const excludedTargets = this.buildDiscoveryTargetExclusionSet();
+    const cfg = this.getConfig();
+    const userRules = this.ctx.db
+      .select()
+      .from(syncRules)
+      .where(eq(syncRules.userId, userId))
+      .all();
+    const userAccounts = this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.userId, userId))
+      .all();
+    const activeAccountsById = new Map(
+      userAccounts.filter((a) => a.healthStatus === 'ACTIVE').map((a) => [a.id, a]),
+    );
+
+    const playlistsToCheck = new Map<
+      string,
+      { accountId: string; platform: Platform; playlistId: string; playlistName: string }
+    >();
+
+    const addCandidatePlaylist = (
+      accountId: string,
+      playlistId: string,
+      playlistName?: string | null,
+    ) => {
+      if (playlistsToCheck.size >= 12) return;
+      const key = `${accountId}:${playlistId}`;
+      if (excludedTargets.has(key) || playlistsToCheck.has(key)) return;
+      const acc = activeAccountsById.get(accountId);
+      if (!acc) return;
+      playlistsToCheck.set(key, {
+        accountId,
+        platform: acc.platform as Platform,
+        playlistId,
+        playlistName: playlistName?.trim() || playlistId,
+      });
+    };
+
+    for (const rule of userRules) {
+      addCandidatePlaylist(rule.sourceAccountId, rule.sourcePlaylistId, rule.sourcePlaylistName || rule.name);
+      addCandidatePlaylist(rule.targetAccountId, rule.targetPlaylistId, rule.targetPlaylistName || rule.name);
+    }
+
+    // Also inspect favorite/liked playlists on accounts configured as Daily Discovery targets
+    const targetAccountIds = new Set(cfg.targets.map((t) => t.accountId));
+    for (const accountId of targetAccountIds) {
+      if (playlistsToCheck.size >= 12) break;
+      const accRow = activeAccountsById.get(accountId);
+      if (!accRow) continue;
+      try {
+        const accountCtx = this.syncService.loadAccountContext(accountId);
+        const adapter = this.adapters.get(accountCtx.platform);
+        const playlists = await adapter.listUserPlaylists(accountCtx);
+        const favPlaylists = playlists.filter((p) => {
+          if (excludedTargets.has(`${accountId}:${p.id}`)) return false;
+          const lowerId = p.id.toLowerCase();
+          return (
+            PROTECTED_FAVORITE_IDS.has(lowerId) ||
+            /我喜欢|喜欢的音乐|favorite\s*tracks|liked\s*songs|loved\s*tracks/i.test(p.name)
+          );
+        });
+        for (const fp of favPlaylists.slice(0, 2)) {
+          addCandidatePlaylist(accountId, fp.id, fp.name);
+        }
+      } catch {
+        // Ignore transient playlist listing errors on a single platform
+      }
+    }
+
+    // Step 3: Fetch live tracks from each candidate playlist and reconcile saved status
+    interface LivePlaylistIndex {
+      accountId: string;
+      platform: Platform;
+      playlistId: string;
+      playlistName: string;
+      trackIds: Set<string>;
+      isrcs: Set<string>;
+      titleArtistKeys: Set<string>;
+    }
+
+    const fetchedPlaylists: LivePlaylistIndex[] = [];
+    for (const candidate of playlistsToCheck.values()) {
+      try {
+        const accountCtx = this.syncService.loadAccountContext(candidate.accountId);
+        const adapter = this.adapters.get(accountCtx.platform);
+        const liveTracks = await adapter.getPlaylistTracks(accountCtx, candidate.playlistId);
+        const trackIds = new Set<string>();
+        const isrcs = new Set<string>();
+        const titleArtistKeys = new Set<string>();
+        for (const lt of liveTracks) {
+          if (lt.trackId) trackIds.add(String(lt.trackId));
+          if (lt.isrc) isrcs.add(lt.isrc.trim().toUpperCase());
+          const normTitle = normalizeDiscoveryToken(lt.title);
+          if (normTitle) {
+            for (const artist of lt.artists) {
+              const aKey = normalizeArtistKey(artist);
+              if (aKey) titleArtistKeys.add(`${normTitle}::${aKey}`);
+            }
+          }
+        }
+        fetchedPlaylists.push({
+          ...candidate,
+          trackIds,
+          isrcs,
+          titleArtistKeys,
+        });
+      } catch {
+        // Skip unreachable playlist without clearing any existing saved flags
+      }
+    }
+
+    const now = Date.now();
+    for (const tr of tracks) {
+      let modified = false;
+      let nextSaved = [...tr.savedToPlaylists];
+
+      for (const pl of fetchedPlaylists) {
+        const platformLink = tr.platformLinks[pl.platform];
+        let matched = Boolean(platformLink?.trackId && pl.trackIds.has(String(platformLink.trackId)));
+        if (!matched && tr.isrc && pl.isrcs.has(tr.isrc.trim().toUpperCase())) {
+          matched = true;
+        }
+        if (!matched) {
+          const normTitle = normalizeDiscoveryToken(tr.title);
+          if (normTitle) {
+            for (const artist of tr.artists) {
+              const aKey = normalizeArtistKey(artist);
+              if (aKey && pl.titleArtistKeys.has(`${normTitle}::${aKey}`)) {
+                matched = true;
+                break;
+              }
+            }
+          }
+        }
+
+        const existingIdx = nextSaved.findIndex(
+          (s) => s.accountId === pl.accountId && s.playlistId === pl.playlistId,
+        );
+        if (matched) {
+          if (existingIdx === -1) {
+            nextSaved.push({
+              accountId: pl.accountId,
+              platform: pl.platform,
+              playlistId: pl.playlistId,
+              playlistName: pl.playlistName,
+              savedAt: now,
+              source: 'app_sync',
+            });
+            newlySavedCount++;
+            modified = true;
+          }
+        } else if (existingIdx !== -1 && nextSaved[existingIdx]!.source === 'app_sync') {
+          nextSaved = nextSaved.filter((_, idx) => idx !== existingIdx);
+          removedCount++;
+          modified = true;
+        }
+      }
+
+      if (modified) {
+        tr.savedToPlaylists = nextSaved;
+        this.ctx.db
+          .update(dailyDiscoveryTracks)
+          .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
+          .where(eq(dailyDiscoveryTracks.id, tr.id))
+          .run();
+      }
+    }
+
+    // Reconcile remaining playlists (not fetched live above) from local library cache
+    const fetchedKeys = new Set(fetchedPlaylists.map((p) => `${p.accountId}:${p.playlistId}`));
+    const libRes = this.reconcileTracksWithLibrary(tracks, undefined, fetchedKeys);
+    newlySavedCount += libRes.newlySavedCount;
+
+    const totalSavedCount = tracks.filter((t) => t.savedToPlaylists.length > 0).length;
+    const updatedRun =
+      params?.runId && targetRuns[0]
+        ? this.mapRunRow(
+            targetRuns[0],
+            tracks.filter((t) => t.runId === targetRuns[0]!.id),
+          )
+        : null;
+
+    return {
+      checkedRuns: targetRuns.length,
+      checkedTracks: tracks.length,
+      checkedPlaylists: fetchedPlaylists.length,
+      newlySavedCount,
+      removedCount,
+      totalSavedCount,
+      ...(params?.runId ? { run: updatedRun } : {}),
+    };
+  }
+
   getRunById(runId: string): DailyDiscoveryRunDto | null {
     const run = this.ctx.db
       .select()
@@ -2427,7 +2859,9 @@ export class DailyDiscoveryService {
       .where(eq(dailyDiscoveryTracks.runId, runId))
       .all()
       .sort((a, b) => a.position - b.position);
-    return this.mapRunRow(run, rows.map((r) => this.mapTrackRow(r)));
+    const tracks = rows.map((r) => this.mapTrackRow(r));
+    this.reconcileTracksWithLibrary(tracks);
+    return this.mapRunRow(run, tracks);
   }
 
   getHistory(params?: { search?: string; limit?: number }): DailyDiscoveryHistoryResponseDto {
@@ -2447,7 +2881,9 @@ export class DailyDiscoveryService {
           .where(eq(dailyDiscoveryTracks.runId, r.id))
           .all()
           .sort((a, b) => a.position - b.position);
-        return this.mapRunRow(r, tRows.map((tr) => this.mapTrackRow(tr)));
+        const tracks = tRows.map((tr) => this.mapTrackRow(tr));
+        this.reconcileTracksWithLibrary(tracks);
+        return this.mapRunRow(r, tracks);
       }
       return this.mapRunRow(r);
     });
@@ -2475,6 +2911,9 @@ export class DailyDiscoveryService {
           return hay.includes(simplifiedQ);
         })
         .slice(0, 100);
+      if (matchedTracks.length > 0) {
+        this.reconcileTracksWithLibrary(matchedTracks);
+      }
     }
 
     return {
@@ -2546,6 +2985,7 @@ export class DailyDiscoveryService {
       playlistId: params.playlistId,
       playlistName: params.playlistName?.trim() || params.playlistId,
       savedAt: Date.now(),
+      source: 'manual',
     };
     const nextSaved = [
       ...track.savedToPlaylists.filter(

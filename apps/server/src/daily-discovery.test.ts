@@ -11,6 +11,8 @@ import {
 } from './adapters/index.js';
 import { buildServer } from './app.js';
 import {
+  dailyDiscoveryRuns,
+  dailyDiscoveryTracks,
   encryptJson,
   libraryTrackAnnotations,
   platformAccounts,
@@ -1366,5 +1368,251 @@ describe('Daily Discovery (每日发现)', () => {
     const rankedAll = artAllRes.json<{ artists: Array<{ name: string; affinityScore: number }> }>().artists;
     expect(rankedAll[0]?.name).toBe('YOASOBI');
     expect(rankedAll[0]!.affinityScore).toBeGreaterThan(rankedAll[1]!.affinityScore);
+  });
+
+  it('reconciles saved status automatically from synced library and syncs live likes/unlikes from music apps', async () => {
+    const dataDir = createTempDataDir();
+    let liveFavTracks: CanonicalTrack[] = [
+      {
+        trackId: 'qq-live-like-2',
+        platform: 'qqmusic',
+        title: '七里香',
+        artists: ['周杰伦'],
+        album: '七里香',
+        durationMs: 299000,
+      },
+    ];
+    const mockQqAdapter: MusicPlatformAdapter<PlatformCredentials> = {
+      platform: 'qqmusic',
+      checkAuthHealth: async () => ({ status: 'ACTIVE', message: 'OK', storefront: 'cn' }),
+      listUserPlaylists: async (): Promise<PlaylistSummary[]> => [
+        { id: 'pl-qq-fav', name: '我喜欢', trackCount: liveFavTracks.length, editable: true },
+        { id: 'pl-qq-daily', name: 'Tunesync 每日发现', trackCount: 2, editable: true },
+      ],
+      getPlaylistTracks: async (_acc, playlistId) => {
+        if (playlistId === 'pl-qq-fav') return [...liveFavTracks];
+        if (playlistId === 'pl-qq-daily') {
+          return [
+            {
+              trackId: 'qq-unliked-3',
+              platform: 'qqmusic',
+              title: '未被收藏的推荐歌',
+              artists: ['某歌手'],
+            },
+          ];
+        }
+        return [];
+      },
+      getPlaylistFingerprint: async () => 'fp',
+      searchByIsrc: async () => new Map(),
+      searchTracks: async () => [],
+      addTracks: async () => {},
+      removeTracks: async () => {},
+    };
+    const registry = new AdapterRegistry({ qqmusic: mockQqAdapter });
+
+    const bundle = await buildServer({ dataDir, enableScheduler: false, adapters: registry });
+    cleanups.push(async () => {
+      await bundle.app.close();
+      bundle.ctx.sqlite.close();
+    });
+
+    const now = Date.now();
+    bundle.ctx.db
+      .insert(platformAccounts)
+      .values({
+        id: 'acc-qq-sync',
+        platform: 'qqmusic',
+        displayName: '我的 QQ 音乐',
+        storefront: 'cn',
+        authMode: 'cookie',
+        credentialsEncrypted: encryptJson({ mode: 'cookie', cookie: 'uin=o123' }, dataDir),
+        healthStatus: 'ACTIVE',
+        createdAt: now,
+      })
+      .run();
+
+    // Configure pl-qq-daily as the Daily Discovery target so it is excluded from saved-status checks
+    await bundle.app.inject({
+      method: 'PUT',
+      url: '/api/daily-discovery/config',
+      payload: {
+        targets: [
+          {
+            accountId: 'acc-qq-sync',
+            platform: 'qqmusic',
+            playlistId: 'pl-qq-daily',
+            playlistName: 'Tunesync 每日发现',
+            mode: 'replace',
+            managedByTunesync: true,
+          },
+        ],
+      },
+    });
+
+    // Seed a sync rule + local library track that matches track #1 ("晴天")
+    bundle.ctx.db
+      .insert(syncRules)
+      .values({
+        id: 'rule-fav-sync',
+        name: '我喜欢的歌同步',
+        sourceAccountId: 'acc-qq-sync',
+        sourcePlaylistId: 'pl-qq-fav',
+        sourcePlaylistName: '我喜欢',
+        targetAccountId: 'acc-qq-sync',
+        targetPlaylistId: 'pl-qq-other',
+        targetPlaylistName: '备份歌单',
+        syncMode: 'APPEND_ONLY',
+        versionPolicy: 'PREFER_STUDIO',
+        pollIntervalMinutes: 60,
+        enabled: true,
+        createdAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(trackCatalogCache)
+      .values({
+        cacheKey: 'qqmusic:qq-lib-1',
+        platform: 'qqmusic',
+        trackId: 'qq-lib-1',
+        title: '晴天',
+        artistsJson: JSON.stringify(['周杰伦']),
+        album: '叶惠美',
+        durationMs: 269000,
+        updatedAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(syncTrackMappings)
+      .values({
+        id: 'map-fav-1',
+        ruleId: 'rule-fav-sync',
+        sourceTrackKey: 'qqmusic:qq-lib-1',
+        targetTrackKey: 'qqmusic:qq-lib-1',
+        direction: 'FORWARD',
+        status: 'SYNCED',
+        matchScore: 1,
+        lastSyncedAt: now,
+      })
+      .run();
+
+    // Seed a Daily Discovery run with 3 tracks:
+    // #1 already in local synced library ("晴天")
+    // #2 newly liked in the music app's live "我喜欢" playlist ("七里香")
+    // #3 only exists in the Daily Discovery target playlist itself (must NOT be marked saved!)
+    bundle.ctx.db
+      .insert(dailyDiscoveryRuns)
+      .values({
+        id: 'run-sync-saved-1',
+        runDate: '2026-12-12',
+        status: 'SUCCESS',
+        trackCount: 3,
+        familiarArtistCount: 2,
+        exploreArtistCount: 1,
+        aiUsed: false,
+        pushedTargetsJson: '[]',
+        summary: '测试收藏同步',
+        createdAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(dailyDiscoveryTracks)
+      .values([
+        {
+          id: 'dd-tr-1',
+          runId: 'run-sync-saved-1',
+          runDate: '2026-12-12',
+          position: 1,
+          title: '晴天',
+          artistsJson: JSON.stringify(['周杰伦']),
+          album: '叶惠美',
+          sourceKind: 'FAMILIAR_ARTIST',
+          seedArtist: '周杰伦',
+          reason: '常听歌手热门',
+          platformLinksJson: JSON.stringify({ qqmusic: { trackId: 'qq-lib-1' } }),
+          savedToPlaylistsJson: '[]',
+          createdAt: now,
+        },
+        {
+          id: 'dd-tr-2',
+          runId: 'run-sync-saved-1',
+          runDate: '2026-12-12',
+          position: 2,
+          title: '七里香',
+          artistsJson: JSON.stringify(['周杰伦']),
+          album: '七里香',
+          sourceKind: 'FAMILIAR_ARTIST',
+          seedArtist: '周杰伦',
+          reason: '常听歌手热门',
+          platformLinksJson: JSON.stringify({ qqmusic: { trackId: 'qq-live-like-2' } }),
+          savedToPlaylistsJson: '[]',
+          createdAt: now,
+        },
+        {
+          id: 'dd-tr-3',
+          runId: 'run-sync-saved-1',
+          runDate: '2026-12-12',
+          position: 3,
+          title: '未被收藏的推荐歌',
+          artistsJson: JSON.stringify(['某歌手']),
+          sourceKind: 'SIMILAR_ARTIST',
+          seedArtist: '周杰伦',
+          reason: '探索推荐',
+          platformLinksJson: JSON.stringify({ qqmusic: { trackId: 'qq-unliked-3' } }),
+          savedToPlaylistsJson: '[]',
+          createdAt: now,
+        },
+      ])
+      .run();
+
+    // 1. Opening the run immediately reconciles track #1 from local library without live API calls
+    const getRunRes = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/daily-discovery/runs/run-sync-saved-1',
+    });
+    expect(getRunRes.statusCode).toBe(200);
+    const runTracks1 = getRunRes.json().tracks as Array<{
+      id: string;
+      savedToPlaylists: Array<{ playlistName: string; source?: string }>;
+    }>;
+    expect(runTracks1.find((t) => t.id === 'dd-tr-1')?.savedToPlaylists).toEqual([
+      expect.objectContaining({ playlistName: '我喜欢', source: 'app_sync' }),
+    ]);
+    expect(runTracks1.find((t) => t.id === 'dd-tr-2')?.savedToPlaylists).toEqual([]);
+    expect(runTracks1.find((t) => t.id === 'dd-tr-3')?.savedToPlaylists).toEqual([]);
+
+    // 2. Live sync detects track #2 ("七里香") from the music app's live "我喜欢" playlist,
+    // and still keeps track #3 unsaved even though it's in the Daily Discovery target playlist
+    const liveSyncRes = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/daily-discovery/sync-saved-status',
+      payload: { runId: 'run-sync-saved-1' },
+    });
+    expect(liveSyncRes.statusCode).toBe(200);
+    const liveBody = liveSyncRes.json();
+    expect(liveBody.newlySavedCount).toBe(1);
+    expect(liveBody.totalSavedCount).toBe(1); // track #1 was not in liveFavTracks, so app_sync on pl-qq-fav removed it while adding track #2!
+    const liveTracks = liveBody.run.tracks as Array<{
+      id: string;
+      savedToPlaylists: Array<{ playlistName: string; source?: string }>;
+    }>;
+    expect(liveTracks.find((t) => t.id === 'dd-tr-2')?.savedToPlaylists).toEqual([
+      expect.objectContaining({ playlistName: '我喜欢', source: 'app_sync' }),
+    ]);
+    expect(liveTracks.find((t) => t.id === 'dd-tr-3')?.savedToPlaylists).toEqual([]);
+
+    // 3. When user un-likes track #2 in the music app, next live sync clears the stale app_sync badge
+    liveFavTracks = [];
+    const unlikeSyncRes = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/daily-discovery/sync-saved-status',
+      payload: { runId: 'run-sync-saved-1' },
+    });
+    expect(unlikeSyncRes.statusCode).toBe(200);
+    expect(unlikeSyncRes.json().removedCount).toBe(1);
+    expect(unlikeSyncRes.json().totalSavedCount).toBe(0);
   });
 });
