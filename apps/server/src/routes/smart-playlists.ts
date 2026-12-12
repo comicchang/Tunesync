@@ -4,6 +4,7 @@ import {
   CreateSmartPlaylistRuleSchema,
   RunSmartPlaylistRuleSchema,
   SmartPlaylistPreviewSchema,
+  UpdateEphemeralArchiveSchema,
   UpdateSmartPlaylistRuleSchema,
 } from '@tunesync/shared';
 import type { DbContext } from '../db/index.js';
@@ -12,6 +13,7 @@ import {
   createEphemeralArchive,
   discoverEphemeralOverview,
   EphemeralArchiveError,
+  updateEphemeralArchive,
 } from '../core/ephemeral-archive.js';
 import {
   previewSmartPlaylistTracks,
@@ -158,6 +160,35 @@ export function registerSmartPlaylistRoutes(
         parsed.data,
       );
       return reply.code(201).send(created);
+    } catch (err) {
+      if (err instanceof EphemeralArchiveError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      return reply.code(500).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.patch('/api/ephemeral-archives/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const parsed = UpdateEphemeralArchiveSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: '更新时效歌单永久归档参数无效',
+        details: parsed.error.flatten(),
+      });
+    }
+    try {
+      const updated = await updateEphemeralArchive(
+        ctx,
+        adapters,
+        syncService,
+        scheduler,
+        id,
+        parsed.data,
+      );
+      return reply.code(200).send(updated);
     } catch (err) {
       if (err instanceof EphemeralArchiveError) {
         return reply.code(err.statusCode).send({ error: err.message });

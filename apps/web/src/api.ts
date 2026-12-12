@@ -141,6 +141,7 @@ import type {
   TransferParseResultDto,
   TunesyncBackupPayload,
   TunesyncEncryptedBackup,
+  UpdateEphemeralArchiveInput,
   UpdateSmartPlaylistRuleInput,
   VideoChaptersParseInput,
   VideoChaptersParseResultDto,
@@ -1435,6 +1436,11 @@ export const api = {
   createEphemeralArchive: (body: CreateEphemeralArchiveInput) =>
     request<EphemeralArchiveRuleDto>('/api/ephemeral-archives', {
       method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateEphemeralArchive: (id: string, body: UpdateEphemeralArchiveInput) =>
+    request<EphemeralArchiveRuleDto>(`/api/ephemeral-archives/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
       body: JSON.stringify(body),
     }),
 

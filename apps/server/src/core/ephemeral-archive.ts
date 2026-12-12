@@ -1,17 +1,22 @@
 import crypto from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import type {
-  CreateEphemeralArchiveInput,
-  EphemeralArchiveOverviewDto,
-  EphemeralArchiveRuleDto,
-  EphemeralPlaylistCandidateDto,
-  EphemeralPlaylistKind,
-  Platform,
-  PlaylistSummary,
-  SyncRunStatus,
+import {
+  VideoMatchOptionsSchema,
+  type CreateEphemeralArchiveInput,
+  type EphemeralArchiveOverviewDto,
+  type EphemeralArchiveRuleDto,
+  type EphemeralPlaylistCandidateDto,
+  type EphemeralPlaylistKind,
+  type Platform,
+  type PlaylistSummary,
+  type SyncRunStatus,
+  type UpdateEphemeralArchiveInput,
+  type VersionPolicy,
+  type VideoMatchOptions,
 } from '@tunesync/shared';
 import {
   platformAccounts,
+  playlistSnapshots,
   syncRules,
   syncRuns,
   syncTrackMappings,
@@ -202,6 +207,16 @@ function isPublicOnlyAccount(platform: string, authMode: string): boolean {
   return supported && authMode === 'public_only';
 }
 
+function parseVideoOptions(raw: string | null | undefined): VideoMatchOptions | null {
+  if (!raw) return null;
+  try {
+    const parsed = VideoMatchOptionsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function listEphemeralArchiveRules(ctx: DbContext): EphemeralArchiveRuleDto[] {
   const userId = getCurrentUserId();
   const allRules = ctx.db
@@ -278,7 +293,14 @@ export function listEphemeralArchiveRules(ctx: DbContext): EphemeralArchiveRuleD
       targetPlatform: tgtAcc?.platform ?? 'spotify',
       targetPlaylistId: rule.targetPlaylistId,
       targetPlaylistName: rule.targetPlaylistName ?? null,
+      versionPolicy: (rule.versionPolicy as VersionPolicy) || 'PREFER_STUDIO',
+      skipInstrumental: Boolean(rule.skipInstrumental),
+      skipRemix: Boolean(rule.skipRemix),
       pollIntervalMinutes: rule.pollIntervalMinutes,
+      idleSyncOnly: Boolean(rule.idleSyncOnly),
+      idleStartTime: rule.idleStartTime || '00:00',
+      idleEndTime: rule.idleEndTime || '07:00',
+      videoOptions: parseVideoOptions(rule.videoOptionsJson),
       archivedTracksCount: syncedCountByRule.get(rule.id) ?? 0,
       lastRunAt: latestRun?.finishedAt ?? latestRun?.startedAt ?? null,
       lastRunStatus: (latestRun?.status as SyncRunStatus | undefined) ?? null,
@@ -563,10 +585,13 @@ export async function createEphemeralArchive(
       syncMode: 'APPEND_ONLY',
       versionPolicy: input.versionPolicy ?? 'PREFER_STUDIO',
       pollIntervalMinutes,
+      idleSyncOnly: input.idleSyncOnly ?? false,
+      idleStartTime: input.idleStartTime ?? '00:00',
+      idleEndTime: input.idleEndTime ?? '07:00',
       enabled: input.enabled !== false,
       notes: `[ephemeral-archive:${kind}] Permanent incremental archive`,
-      skipInstrumental: false,
-      skipRemix: false,
+      skipInstrumental: input.skipInstrumental ?? false,
+      skipRemix: input.skipRemix ?? false,
       excludeKeywords: null,
       deleteCircuitRatio: 30,
       notFoundRetryDays: 7,
@@ -584,4 +609,137 @@ export async function createEphemeralArchive(
     throw new EphemeralArchiveError('创建时效歌单归档规则失败', 502);
   }
   return created;
+}
+
+export async function updateEphemeralArchive(
+  ctx: DbContext,
+  adapters: AdapterRegistry,
+  syncService: SyncService,
+  scheduler: SyncScheduler,
+  ruleId: string,
+  input: UpdateEphemeralArchiveInput,
+): Promise<EphemeralArchiveRuleDto> {
+  const userId = getCurrentUserId();
+  const existing = ctx.db
+    .select()
+    .from(syncRules)
+    .where(and(eq(syncRules.id, ruleId), eq(syncRules.userId, userId)))
+    .get();
+  if (!existing) {
+    throw new EphemeralArchiveError('时效歌单归档任务不存在', 404);
+  }
+  const existingKind = parseEphemeralKindFromNotes(existing.notes, existing.sourcePlaylistId);
+  if (!existingKind) {
+    throw new EphemeralArchiveError('该规则不是时效歌单归档任务', 400);
+  }
+
+  const nextSourceAccountId = input.sourceAccountId ?? existing.sourceAccountId;
+  const nextTargetAccountId = input.targetAccountId ?? existing.targetAccountId;
+
+  const srcAccount = ctx.db
+    .select()
+    .from(platformAccounts)
+    .where(and(eq(platformAccounts.id, nextSourceAccountId), eq(platformAccounts.userId, userId)))
+    .get();
+  if (!srcAccount) {
+    throw new EphemeralArchiveError('源平台账号不存在', 404);
+  }
+
+  const tgtAccount = ctx.db
+    .select()
+    .from(platformAccounts)
+    .where(and(eq(platformAccounts.id, nextTargetAccountId), eq(platformAccounts.userId, userId)))
+    .get();
+  if (!tgtAccount) {
+    throw new EphemeralArchiveError('目标平台账号不存在', 404);
+  }
+  if (isPublicOnlyAccount(tgtAccount.platform, tgtAccount.authMode)) {
+    throw new EphemeralArchiveError('公开只读模式账号无法作为归档写入目标', 403);
+  }
+
+  const nextSourcePlaylistId =
+    input.sourcePlaylistId !== undefined
+      ? normalizeEphemeralSourceId(srcAccount.platform as Platform, input.sourcePlaylistId)
+      : existing.sourcePlaylistId;
+  if (!nextSourcePlaylistId) {
+    throw new EphemeralArchiveError('源歌单 ID 不能为空', 400);
+  }
+
+  let nextTargetPlaylistId =
+    input.targetPlaylistId !== undefined ? input.targetPlaylistId.trim() : existing.targetPlaylistId;
+  let nextTargetPlaylistName =
+    input.targetPlaylistName !== undefined
+      ? input.targetPlaylistName?.trim() || null
+      : existing.targetPlaylistName;
+
+  if (!input.targetPlaylistId?.trim() && input.createTargetPlaylistName?.trim()) {
+    const targetCtx = syncService.loadAccountContext(tgtAccount.id);
+    const adapter = adapters.get(targetCtx.platform);
+    if (!adapter.createPlaylist) {
+      throw new EphemeralArchiveError(`目标平台 ${targetCtx.platform} 不支持自动创建歌单`, 400);
+    }
+    const created = await adapter.createPlaylist(targetCtx, {
+      name: input.createTargetPlaylistName.trim(),
+      description: 'Auto-archived ephemeral playlist via Tunesync',
+    });
+    nextTargetPlaylistId = created.id;
+    nextTargetPlaylistName = created.name || input.createTargetPlaylistName.trim();
+  }
+
+  if (!nextTargetPlaylistId) {
+    throw new EphemeralArchiveError('请选择目标永久歌单或输入要新建的归档歌单名称', 400);
+  }
+
+  if (
+    nextSourceAccountId === nextTargetAccountId &&
+    nextSourcePlaylistId === nextTargetPlaylistId
+  ) {
+    throw new EphemeralArchiveError('源歌单与目标歌单不能相同', 400);
+  }
+
+  const endpointsChanged =
+    nextSourceAccountId !== existing.sourceAccountId ||
+    nextSourcePlaylistId !== existing.sourcePlaylistId ||
+    nextTargetAccountId !== existing.targetAccountId ||
+    nextTargetPlaylistId !== existing.targetPlaylistId;
+
+  const updateValues: Partial<typeof syncRules.$inferInsert> = {
+    ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+    sourceAccountId: nextSourceAccountId,
+    sourcePlaylistId: nextSourcePlaylistId,
+    ...(input.sourcePlaylistName !== undefined
+      ? { sourcePlaylistName: input.sourcePlaylistName?.trim() || null }
+      : {}),
+    targetAccountId: nextTargetAccountId,
+    targetPlaylistId: nextTargetPlaylistId,
+    targetPlaylistName: nextTargetPlaylistName,
+    ...(input.versionPolicy !== undefined ? { versionPolicy: input.versionPolicy } : {}),
+    ...(input.skipInstrumental !== undefined ? { skipInstrumental: input.skipInstrumental } : {}),
+    ...(input.skipRemix !== undefined ? { skipRemix: input.skipRemix } : {}),
+    ...(input.pollIntervalMinutes !== undefined
+      ? { pollIntervalMinutes: input.pollIntervalMinutes }
+      : {}),
+    ...(input.idleSyncOnly !== undefined ? { idleSyncOnly: input.idleSyncOnly } : {}),
+    ...(input.idleStartTime !== undefined ? { idleStartTime: input.idleStartTime } : {}),
+    ...(input.idleEndTime !== undefined ? { idleEndTime: input.idleEndTime } : {}),
+    ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+    ...(input.videoOptions !== undefined
+      ? { videoOptionsJson: input.videoOptions ? JSON.stringify(input.videoOptions) : null }
+      : {}),
+  };
+
+  ctx.db.update(syncRules).set(updateValues).where(eq(syncRules.id, ruleId)).run();
+
+  if (endpointsChanged) {
+    ctx.db.delete(playlistSnapshots).where(eq(playlistSnapshots.ruleId, ruleId)).run();
+    syncService.clearLiveRuleCounts(ruleId);
+  }
+
+  scheduler.reloadRule(ruleId);
+
+  const updated = listEphemeralArchiveRules(ctx).find((r) => r.ruleId === ruleId);
+  if (!updated) {
+    throw new EphemeralArchiveError('更新时效歌单归档规则失败', 502);
+  }
+  return updated;
 }

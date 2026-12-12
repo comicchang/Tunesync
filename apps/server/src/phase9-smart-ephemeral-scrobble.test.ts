@@ -27,7 +27,11 @@ import {
   trackCatalogCache,
 } from './db/index.js';
 import { encryptJson } from './db/crypto.js';
-import { classifyEphemeralPlaylist, discoverEphemeralOverview } from './core/ephemeral-archive.js';
+import {
+  classifyEphemeralPlaylist,
+  discoverEphemeralOverview,
+  updateEphemeralArchive,
+} from './core/ephemeral-archive.js';
 import { runWithUserContext } from './core/user-context.js';
 import { exportBackupData, importBackupData } from './core/backup.js';
 import { MCP_TOOL_COUNT } from './core/mcp-server.js';
@@ -703,6 +707,70 @@ describe('Phase 9: Smart Dynamic Playlists, Ephemeral Archives & Scrobble Integr
     expect(memberOverview.candidates.map((c) => `${c.accountId}:${c.playlistId}`)).toEqual([
       `acc_qq_member:${QQ_DAILY30_PLAYLIST_ID}`,
     ]);
+
+    // Create + edit ephemeral archive rule via API
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/ephemeral-archives',
+      payload: {
+        sourceAccountId: 'acc_qq_default',
+        sourcePlaylistId: QQ_DAILY30_PLAYLIST_ID,
+        sourcePlaylistName: '每日30首',
+        ephemeralKind: 'DAILY_RECOMMEND',
+        targetAccountId: 'acc_qq_default',
+        createTargetPlaylistName: '每日30首 永久归档',
+        pollIntervalMinutes: 720,
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const createdRule = createRes.json();
+
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/ephemeral-archives/${createdRule.ruleId}`,
+      payload: {
+        name: '每日30首 深夜归档',
+        pollIntervalMinutes: 10080,
+        versionPolicy: 'KEEP_ORIGINAL',
+        skipInstrumental: true,
+        skipRemix: true,
+        idleSyncOnly: true,
+        idleStartTime: '01:00',
+        idleEndTime: '06:00',
+        createTargetPlaylistName: '每日30首 深夜合集',
+      },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    const patchedRule = patchRes.json();
+    expect(patchedRule).toMatchObject({
+      ruleId: createdRule.ruleId,
+      name: '每日30首 深夜归档',
+      pollIntervalMinutes: 10080,
+      versionPolicy: 'KEEP_ORIGINAL',
+      skipInstrumental: true,
+      skipRemix: true,
+      idleSyncOnly: true,
+      idleStartTime: '01:00',
+      idleEndTime: '06:00',
+      targetPlaylistName: '每日30首 深夜合集',
+    });
+    expect(patchedRule.targetPlaylistId).not.toBe(createdRule.targetPlaylistId);
+
+    // Other user cannot edit default user's ephemeral archive
+    await expect(
+      runWithUserContext(
+        { id: 'user_member_2', username: 'member2', displayName: 'Member 2', role: 'member' },
+        () =>
+          updateEphemeralArchive(
+            ctx,
+            adapters,
+            bundle.syncService,
+            bundle.scheduler,
+            createdRule.ruleId,
+            { name: 'Hijacked' },
+          ),
+      ),
+    ).rejects.toThrow(/不存在/);
 
     await app.close();
   });

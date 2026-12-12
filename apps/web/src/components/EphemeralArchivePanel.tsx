@@ -5,9 +5,12 @@ import {
   CheckCircle2,
   Clock,
   Link2,
+  Moon,
+  Pencil,
   Play,
   Radar,
   RefreshCw,
+  Save,
   Trash2,
 } from 'lucide-react';
 import {
@@ -18,6 +21,7 @@ import {
   type EphemeralPlaylistKind,
   type PlatformAccountDto,
   type PlaylistSummary,
+  type VersionPolicy,
   type VideoMatchOptions,
 } from '@tunesync/shared';
 import { api } from '../api';
@@ -41,6 +45,7 @@ import {
   Pill,
   Select,
   Switch,
+  TimePicker,
   type SelectOption,
 } from './ui';
 
@@ -83,6 +88,7 @@ export function EphemeralArchivePanel({
 
   const [selectedCandidate, setSelectedCandidate] =
     useState<EphemeralPlaylistCandidateDto | null>(null);
+  const [editingArchive, setEditingArchive] = useState<EphemeralArchiveRuleDto | null>(null);
   const [manualMode, setManualMode] = useState(false);
   const [manualSourceAccountId, setManualSourceAccountId] = useState('');
   const [manualSourcePlaylistInput, setManualSourcePlaylistInput] = useState('');
@@ -94,6 +100,12 @@ export function EphemeralArchivePanel({
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [ruleName, setRuleName] = useState('');
   const [pollIntervalMinutes, setPollIntervalMinutes] = useState(1440);
+  const [versionPolicy, setVersionPolicy] = useState<VersionPolicy>('PREFER_STUDIO');
+  const [skipInstrumental, setSkipInstrumental] = useState(false);
+  const [skipRemix, setSkipRemix] = useState(false);
+  const [idleSyncOnly, setIdleSyncOnly] = useState(false);
+  const [idleStartTime, setIdleStartTime] = useState('00:00');
+  const [idleEndTime, setIdleEndTime] = useState('07:00');
   const [videoOptions, setVideoOptions] = useState<VideoMatchOptions>(DEFAULT_VIDEO_MATCH_OPTIONS);
   const [submitting, setSubmitting] = useState(false);
 
@@ -126,8 +138,10 @@ export function EphemeralArchivePanel({
     void loadOverview(true);
   }, [loadOverview]);
 
+  const isModalOpen = Boolean(selectedCandidate) || manualMode || Boolean(editingArchive);
+
   useEffect(() => {
-    if ((!selectedCandidate && !manualMode) || !targetAccountId) {
+    if (!isModalOpen || !targetAccountId) {
       setTargetPlaylists([]);
       return;
     }
@@ -147,9 +161,10 @@ export function EphemeralArchivePanel({
     return () => {
       cancelled = true;
     };
-  }, [selectedCandidate, manualMode, targetAccountId]);
+  }, [isModalOpen, targetAccountId]);
 
   const openArchiveModal = (candidate: EphemeralPlaylistCandidateDto) => {
+    setEditingArchive(null);
     setManualMode(false);
     setSelectedCandidate(candidate);
     const sameAccountWritable = writableAccounts.find((a) => a.id === candidate.accountId);
@@ -159,10 +174,17 @@ export function EphemeralArchivePanel({
     setNewPlaylistName(`${candidate.playlistName}${suffix}`);
     setRuleName(`${candidate.playlistName}${suffix}`);
     setPollIntervalMinutes(candidate.recommendedPollMinutes);
+    setVersionPolicy('PREFER_STUDIO');
+    setSkipInstrumental(false);
+    setSkipRemix(false);
+    setIdleSyncOnly(false);
+    setIdleStartTime('00:00');
+    setIdleEndTime('07:00');
     setVideoOptions(DEFAULT_VIDEO_MATCH_OPTIONS);
   };
 
   const openManualArchiveModal = () => {
+    setEditingArchive(null);
     setSelectedCandidate(null);
     setManualMode(true);
     const firstSource = accounts[0];
@@ -175,17 +197,102 @@ export function EphemeralArchivePanel({
     setNewPlaylistName('');
     setRuleName('');
     setPollIntervalMinutes(1440);
+    setVersionPolicy('PREFER_STUDIO');
+    setSkipInstrumental(false);
+    setSkipRemix(false);
+    setIdleSyncOnly(false);
+    setIdleStartTime('00:00');
+    setIdleEndTime('07:00');
     setVideoOptions(DEFAULT_VIDEO_MATCH_OPTIONS);
+  };
+
+  const openEditArchiveModal = (archive: EphemeralArchiveRuleDto) => {
+    setSelectedCandidate(null);
+    setManualMode(false);
+    setEditingArchive(archive);
+    setManualSourceAccountId(archive.sourceAccountId);
+    setManualSourcePlaylistInput(archive.sourcePlaylistId);
+    setManualSourceName(archive.sourcePlaylistName ?? '');
+    setRuleName(archive.name);
+    setTargetAccountId(archive.targetAccountId);
+    setTargetPlaylistId(archive.targetPlaylistId);
+    setNewPlaylistName(`${archive.name}`);
+    setPollIntervalMinutes(archive.pollIntervalMinutes);
+    setVersionPolicy(archive.versionPolicy ?? 'PREFER_STUDIO');
+    setSkipInstrumental(Boolean(archive.skipInstrumental));
+    setSkipRemix(Boolean(archive.skipRemix));
+    setIdleSyncOnly(Boolean(archive.idleSyncOnly));
+    setIdleStartTime(archive.idleStartTime || '00:00');
+    setIdleEndTime(archive.idleEndTime || '07:00');
+    setVideoOptions(archive.videoOptions ?? DEFAULT_VIDEO_MATCH_OPTIONS);
   };
 
   const closeArchiveModal = () => {
     setSelectedCandidate(null);
+    setEditingArchive(null);
     setManualMode(false);
   };
 
-  const handleCreateArchive = async (e: React.FormEvent) => {
+  const handleSubmitArchive = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!selectedCandidate && !manualMode) || !targetAccountId) return;
+    if ((!selectedCandidate && !manualMode && !editingArchive) || !targetAccountId) return;
+
+    const isNew = targetPlaylistId === CREATE_NEW_PLAYLIST_VALUE;
+    if (isNew && !newPlaylistName.trim()) return;
+    if (!isNew && !targetPlaylistId.trim()) return;
+
+    const chosenPl = targetPlaylists.find((p) => p.id === targetPlaylistId);
+    const includeVideo = selectedTargetAccount && isVideoPlatform(selectedTargetAccount.platform);
+
+    if (editingArchive) {
+      const isVirtualSource = editingArchive.sourcePlaylistId.startsWith('ephemeral:');
+      if (!isVirtualSource && (!manualSourceAccountId || !manualSourcePlaylistInput.trim())) {
+        return;
+      }
+      const fallbackTargetName =
+        chosenPl?.name ??
+        (targetPlaylistId === editingArchive.targetPlaylistId
+          ? editingArchive.targetPlaylistName ?? undefined
+          : undefined);
+
+      setSubmitting(true);
+      try {
+        const updated = await api.updateEphemeralArchive(editingArchive.ruleId, {
+          name: ruleName.trim() || editingArchive.name,
+          ...(!isVirtualSource
+            ? {
+                sourceAccountId: manualSourceAccountId,
+                sourcePlaylistId: manualSourcePlaylistInput.trim(),
+                sourcePlaylistName: manualSourceName.trim() || manualSourcePlaylistInput.trim(),
+              }
+            : {}),
+          targetAccountId,
+          ...(isNew
+            ? { createTargetPlaylistName: newPlaylistName.trim() }
+            : {
+                targetPlaylistId: targetPlaylistId.trim(),
+                targetPlaylistName: fallbackTargetName,
+              }),
+          pollIntervalMinutes,
+          versionPolicy,
+          skipInstrumental,
+          skipRemix,
+          idleSyncOnly,
+          idleStartTime,
+          idleEndTime,
+          videoOptions: includeVideo ? videoOptions : null,
+        });
+        await Promise.all([loadOverview(false), onRefreshParent()]);
+        closeArchiveModal();
+        onNotify(t('ephemeral.updateSuccess', { name: updated.name }));
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     const effectiveSourceAccountId = manualMode
       ? manualSourceAccountId
       : selectedCandidate!.accountId;
@@ -197,12 +304,6 @@ export function EphemeralArchivePanel({
       : selectedCandidate!.playlistName;
 
     if (!effectiveSourceAccountId || !effectiveSourcePlaylistId) return;
-    const isNew = targetPlaylistId === CREATE_NEW_PLAYLIST_VALUE;
-    if (isNew && !newPlaylistName.trim()) return;
-    if (!isNew && !targetPlaylistId.trim()) return;
-
-    const chosenPl = targetPlaylists.find((p) => p.id === targetPlaylistId);
-    const includeVideo = selectedTargetAccount && isVideoPlatform(selectedTargetAccount.platform);
 
     setSubmitting(true);
     try {
@@ -220,6 +321,12 @@ export function EphemeralArchivePanel({
               targetPlaylistName: chosenPl?.name,
             }),
         pollIntervalMinutes,
+        versionPolicy,
+        skipInstrumental,
+        skipRemix,
+        idleSyncOnly,
+        idleStartTime,
+        idleEndTime,
         videoOptions: includeVideo ? videoOptions : null,
         enabled: true,
       });
@@ -235,7 +342,7 @@ export function EphemeralArchivePanel({
 
   const handleToggleArchive = async (archive: EphemeralArchiveRuleDto) => {
     try {
-      await api.updateRule(archive.ruleId, { enabled: !archive.enabled });
+      await api.updateEphemeralArchive(archive.ruleId, { enabled: !archive.enabled });
       await Promise.all([loadOverview(false), onRefreshParent()]);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -262,18 +369,51 @@ export function EphemeralArchivePanel({
     label: `${acc.displayName} (${getPlatformLabel(acc.platform, isEn)})`,
   }));
 
-  const playlistOptions: SelectOption[] = [
-    { value: CREATE_NEW_PLAYLIST_VALUE, label: t('ephemeral.modalCreateNew') },
-    ...targetPlaylists.map((p) => ({
-      value: p.id,
-      label: p.trackCount !== undefined ? `${p.name} (${p.trackCount})` : p.name,
-    })),
-  ];
+  const playlistOptions: SelectOption[] = useMemo(() => {
+    const base: SelectOption[] = [
+      { value: CREATE_NEW_PLAYLIST_VALUE, label: t('ephemeral.modalCreateNew') },
+    ];
+    if (
+      editingArchive &&
+      editingArchive.targetAccountId === targetAccountId &&
+      editingArchive.targetPlaylistId &&
+      !targetPlaylists.some((p) => p.id === editingArchive.targetPlaylistId)
+    ) {
+      base.push({
+        value: editingArchive.targetPlaylistId,
+        label: editingArchive.targetPlaylistName || editingArchive.targetPlaylistId,
+      });
+    }
+    for (const p of targetPlaylists) {
+      base.push({
+        value: p.id,
+        label: p.trackCount !== undefined ? `${p.name} (${p.trackCount})` : p.name,
+      });
+    }
+    return base;
+  }, [editingArchive, targetAccountId, targetPlaylists, t]);
 
-  const scheduleOptions: SelectOption[] = [
-    { value: '720', label: t('ephemeral.schedule12h') },
-    { value: '1440', label: t('ephemeral.schedule24h') },
-    { value: '10080', label: t('ephemeral.schedule7d') },
+  const scheduleOptions: SelectOption[] = useMemo(() => {
+    const base: SelectOption[] = [
+      { value: '720', label: t('ephemeral.schedule12h') },
+      { value: '1440', label: t('ephemeral.schedule24h') },
+      { value: '10080', label: t('ephemeral.schedule7d') },
+    ];
+    if (!base.some((o) => o.value === String(pollIntervalMinutes))) {
+      base.push({
+        value: String(pollIntervalMinutes),
+        label: t('ephemeral.scheduleCustom', { minutes: pollIntervalMinutes }),
+      });
+    }
+    return base;
+  }, [pollIntervalMinutes, t]);
+
+  const versionPolicyOptions: SelectOption[] = [
+    { value: 'PREFER_STUDIO', label: t('badges.versionPolicy.PREFER_STUDIO.label') },
+    { value: 'KEEP_ORIGINAL', label: t('badges.versionPolicy.KEEP_ORIGINAL.label') },
+    { value: 'PREFER_LIVE', label: t('badges.versionPolicy.PREFER_LIVE.label') },
+    { value: 'STRICT_STUDIO', label: t('badges.versionPolicy.STRICT_STUDIO.label') },
+    { value: 'STRICT_LIVE', label: t('badges.versionPolicy.STRICT_LIVE.label') },
   ];
 
   const candidates = overview?.candidates ?? [];
@@ -431,6 +571,23 @@ export function EphemeralArchivePanel({
                         <Pill tone="success" mono>
                           {t('ephemeral.archivedTracks', { count: arch.archivedTracksCount })}
                         </Pill>
+                        <Pill tone="neutral" mono>
+                          <Clock className="size-3" />
+                          {t('rules.everyM', { rulePollIntervalMinutes: arch.pollIntervalMinutes })}
+                        </Pill>
+                        {arch.idleSyncOnly && (
+                          <Pill tone="info" mono>
+                            <Moon className="size-3" />
+                            {t('rules.idleWindowBadge', {
+                              start: arch.idleStartTime || '00:00',
+                              end: arch.idleEndTime || '07:00',
+                            })}
+                          </Pill>
+                        )}
+                        {arch.skipInstrumental && (
+                          <Pill tone="neutral">{t('rules.skipInstrumental')}</Pill>
+                        )}
+                        {arch.skipRemix && <Pill tone="neutral">{t('rules.skipRemix')}</Pill>}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500 dark:text-zinc-400">
                         <PlatformLogo platform={arch.sourcePlatform} className="size-3.5" />
@@ -480,6 +637,16 @@ export function EphemeralArchivePanel({
                         variant="ghost"
                         size="sm"
                         iconOnly
+                        onClick={() => openEditArchiveModal(arch)}
+                        aria-label={t('rules.editRule', { ruleName: arch.name })}
+                        title={t('rules.editRule2')}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
                         onClick={() => void handleDeleteArchive(arch)}
                         aria-label={t('rules.deleteRule', { ruleName: arch.name })}
                         title={t('rules.deleteRule2')}
@@ -496,15 +663,21 @@ export function EphemeralArchivePanel({
         </CardBody>
       </Card>
 
-      {/* Setup Permanent Archive Modal (Discovered or Manual URL) */}
+      {/* Setup / Edit Permanent Archive Modal */}
       <Modal
-        open={Boolean(selectedCandidate) || manualMode}
+        open={isModalOpen}
         onClose={closeArchiveModal}
-        title={manualMode ? t('ephemeral.manualModalTitle') : t('ephemeral.modalTitle')}
+        title={
+          editingArchive
+            ? t('ephemeral.editModalTitle')
+            : manualMode
+              ? t('ephemeral.manualModalTitle')
+              : t('ephemeral.modalTitle')
+        }
         size="md"
       >
-        {(selectedCandidate || manualMode) && (
-          <form onSubmit={handleCreateArchive} className="space-y-4">
+        {isModalOpen && (
+          <form onSubmit={handleSubmitArchive} className="space-y-4">
             {selectedCandidate ? (
               <div className="rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-3 flex items-center gap-2.5">
                 <PlatformLogo platform={selectedCandidate.platform} className="size-5" />
@@ -514,6 +687,19 @@ export function EphemeralArchivePanel({
                   </div>
                   <div className="font-semibold text-[13.5px] text-slate-900 dark:text-zinc-100 truncate">
                     {selectedCandidate.playlistName} ({selectedCandidate.accountName})
+                  </div>
+                </div>
+              </div>
+            ) : editingArchive && editingArchive.sourcePlaylistId.startsWith('ephemeral:') ? (
+              <div className="rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-3 flex items-center gap-2.5">
+                <PlatformLogo platform={editingArchive.sourcePlatform} className="size-5" />
+                <div className="min-w-0">
+                  <div className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                    {t('ephemeral.modalSourceLabel')}
+                  </div>
+                  <div className="font-semibold text-[13.5px] text-slate-900 dark:text-zinc-100 truncate">
+                    {editingArchive.sourcePlaylistName || editingArchive.sourcePlaylistId} (
+                    {editingArchive.sourceAccountName})
                   </div>
                 </div>
               </div>
@@ -540,7 +726,7 @@ export function EphemeralArchivePanel({
                     onChange={(e) => {
                       const v = e.target.value;
                       setManualSourceName(v);
-                      if (v.trim()) {
+                      if (!editingArchive && v.trim()) {
                         const suffix = t('ephemeral.archiveNameSuffix');
                         setRuleName(`${v.trim()}${suffix}`);
                         if (targetPlaylistId === CREATE_NEW_PLAYLIST_VALUE) {
@@ -568,8 +754,13 @@ export function EphemeralArchivePanel({
                   value={targetAccountId}
                   options={accountOptions}
                   onChange={(e) => {
-                    setTargetAccountId(e.target.value);
-                    setTargetPlaylistId(CREATE_NEW_PLAYLIST_VALUE);
+                    const nextAccId = e.target.value;
+                    setTargetAccountId(nextAccId);
+                    if (editingArchive && nextAccId === editingArchive.targetAccountId) {
+                      setTargetPlaylistId(editingArchive.targetPlaylistId);
+                    } else {
+                      setTargetPlaylistId(CREATE_NEW_PLAYLIST_VALUE);
+                    }
                   }}
                 />
               </FormField>
@@ -594,13 +785,76 @@ export function EphemeralArchivePanel({
               </FormField>
             )}
 
-            <FormField label={t('ephemeral.modalSchedule')}>
-              <Select
-                value={String(pollIntervalMinutes)}
-                options={scheduleOptions}
-                onChange={(e) => setPollIntervalMinutes(Number(e.target.value) || 1440)}
-              />
-            </FormField>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <FormField label={t('ephemeral.modalSchedule')}>
+                <Select
+                  value={String(pollIntervalMinutes)}
+                  options={scheduleOptions}
+                  onChange={(e) => setPollIntervalMinutes(Number(e.target.value) || 1440)}
+                />
+              </FormField>
+
+              <FormField label={t('ephemeral.modalVersionPolicy')}>
+                <Select
+                  value={versionPolicy}
+                  options={versionPolicyOptions}
+                  onChange={(e) => setVersionPolicy(e.target.value as VersionPolicy)}
+                />
+              </FormField>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/40 px-3.5 py-2.5">
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-zinc-300 cursor-pointer select-none">
+                <Switch
+                  size="sm"
+                  checked={skipInstrumental}
+                  onChange={setSkipInstrumental}
+                />
+                <span>{t('rules.skipInstrumentalKaraoke')}</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-zinc-300 cursor-pointer select-none">
+                <Switch size="sm" checked={skipRemix} onChange={setSkipRemix} />
+                <span>{t('rules.skipRemixDjEdits')}</span>
+              </label>
+            </div>
+
+            <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/40 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-800 dark:text-zinc-200">
+                    <Moon className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    {t('rules.idleSyncTitle')}
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                    {t('rules.idleSyncDesc')}
+                  </p>
+                </div>
+                <Switch size="sm" checked={idleSyncOnly} onChange={setIdleSyncOnly} />
+              </div>
+
+              {idleSyncOnly && (
+                <div className="pt-2.5 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-end gap-3">
+                  <div className="w-32">
+                    <FormField label={t('rules.idleStartTime')} htmlFor="eph-idle-start">
+                      <TimePicker
+                        id="eph-idle-start"
+                        value={idleStartTime}
+                        onChange={setIdleStartTime}
+                      />
+                    </FormField>
+                  </div>
+                  <div className="w-32">
+                    <FormField label={t('rules.idleEndTime')} htmlFor="eph-idle-end">
+                      <TimePicker
+                        id="eph-idle-end"
+                        value={idleEndTime}
+                        onChange={setIdleEndTime}
+                      />
+                    </FormField>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {selectedTargetAccount && isVideoPlatform(selectedTargetAccount.platform) && (
               <VideoMatchOptionsPanel
@@ -616,8 +870,17 @@ export function EphemeralArchivePanel({
                 {t('common.cancel')}
               </Button>
               <Button type="submit" variant="primary" loading={submitting}>
-                <Archive className="size-3.5" />
-                {t('ephemeral.startArchiveBtn')}
+                {editingArchive ? (
+                  <>
+                    <Save className="size-3.5" />
+                    {t('rules.saveChanges')}
+                  </>
+                ) : (
+                  <>
+                    <Archive className="size-3.5" />
+                    {t('ephemeral.startArchiveBtn')}
+                  </>
+                )}
               </Button>
             </div>
           </form>

@@ -85,6 +85,9 @@ function parseVersionPrioritiesJson(raw: string | null | undefined): VersionPrio
 
 function normalizePlaylistRef(platform: string | undefined, playlistId: string): string {
   const trimmed = playlistId.trim();
+  if (trimmed.startsWith('ephemeral:')) {
+    return trimmed;
+  }
   if (platform === 'qqmusic') {
     return extractQQPlaylistId(trimmed);
   }

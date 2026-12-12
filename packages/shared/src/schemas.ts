@@ -1633,11 +1633,37 @@ export const CreateEphemeralArchiveSchema = z.object({
   targetPlaylistName: z.string().trim().max(200).optional(),
   createTargetPlaylistName: z.string().trim().max(120).optional(),
   versionPolicy: VersionPolicySchema.optional(),
+  skipInstrumental: z.boolean().optional(),
+  skipRemix: z.boolean().optional(),
   videoOptions: VideoMatchOptionsSchema.nullable().optional(),
   pollIntervalMinutes: z.number().int().min(30).max(10080).optional(),
+  idleSyncOnly: z.boolean().optional(),
+  idleStartTime: IdleTimeWindowSchema.optional(),
+  idleEndTime: IdleTimeWindowSchema.optional(),
   enabled: z.boolean().optional(),
 });
 export type CreateEphemeralArchiveInput = z.infer<typeof CreateEphemeralArchiveSchema>;
+
+export const UpdateEphemeralArchiveSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  sourceAccountId: z.string().trim().min(1).optional(),
+  sourcePlaylistId: z.string().trim().min(1).optional(),
+  sourcePlaylistName: z.string().trim().max(200).nullable().optional(),
+  targetAccountId: z.string().trim().min(1).optional(),
+  targetPlaylistId: z.string().trim().max(200).optional(),
+  targetPlaylistName: z.string().trim().max(200).nullable().optional(),
+  createTargetPlaylistName: z.string().trim().max(120).optional(),
+  versionPolicy: VersionPolicySchema.optional(),
+  skipInstrumental: z.boolean().optional(),
+  skipRemix: z.boolean().optional(),
+  videoOptions: VideoMatchOptionsSchema.nullable().optional(),
+  pollIntervalMinutes: z.number().int().min(30).max(10080).optional(),
+  idleSyncOnly: z.boolean().optional(),
+  idleStartTime: IdleTimeWindowSchema.optional(),
+  idleEndTime: IdleTimeWindowSchema.optional(),
+  enabled: z.boolean().optional(),
+});
+export type UpdateEphemeralArchiveInput = z.infer<typeof UpdateEphemeralArchiveSchema>;
 
 export const ScrobbleProviderSchema = z.enum(['disabled', 'lastfm', 'listenbrainz']);
 export type ScrobbleProvider = z.infer<typeof ScrobbleProviderSchema>;

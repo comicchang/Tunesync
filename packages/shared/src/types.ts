@@ -1230,7 +1230,14 @@ export interface EphemeralArchiveRuleDto {
   targetPlatform: Platform;
   targetPlaylistId: string;
   targetPlaylistName: string | null;
+  versionPolicy: VersionPolicy;
+  skipInstrumental: boolean;
+  skipRemix: boolean;
   pollIntervalMinutes: number;
+  idleSyncOnly: boolean;
+  idleStartTime: string;
+  idleEndTime: string;
+  videoOptions: VideoMatchOptions | null;
   archivedTracksCount: number;
   lastRunAt: number | null;
   lastRunStatus: SyncRunStatus | null;
