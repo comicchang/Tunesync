@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ArrowRight,
   CheckCircle2,
   Clock,
   Link2,
@@ -431,12 +432,12 @@ export function EphemeralArchivePanel({
                           {t('ephemeral.archivedTracks', { count: arch.archivedTracksCount })}
                         </Pill>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500 dark:text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500 dark:text-zinc-400">
                         <PlatformLogo platform={arch.sourcePlatform} className="size-3.5" />
                         <span>
                           {arch.sourceAccountName}: {arch.sourcePlaylistName || arch.sourcePlaylistId}
                         </span>
-                        <span>-&gt;</span>
+                        <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
                         <PlatformLogo platform={arch.targetPlatform} className="size-3.5" />
                         <span className="font-medium text-slate-700 dark:text-zinc-200">
                           {arch.targetAccountName}: {arch.targetPlaylistName || arch.targetPlaylistId}
@@ -445,25 +446,46 @@ export function EphemeralArchivePanel({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <Switch
-                        checked={arch.enabled}
-                        onChange={() => void handleToggleArchive(arch)}
-                      />
+                      <div
+                        className="inline-flex items-center pr-2.5 mr-0.5 border-r border-slate-200/80 dark:border-zinc-800"
+                        title={
+                          arch.enabled
+                            ? t('rules.clickToPauseScheduled')
+                            : t('rules.clickToEnableScheduled')
+                        }
+                      >
+                        <Switch
+                          size="sm"
+                          checked={arch.enabled}
+                          onChange={() => void handleToggleArchive(arch)}
+                          aria-label={
+                            arch.enabled
+                              ? t('rules.clickToPauseScheduled')
+                              : t('rules.clickToEnableScheduled')
+                          }
+                        />
+                      </div>
                       <Button
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
                         loading={isRunning}
                         onClick={() => onSyncRule(arch.ruleId)}
                       >
-                        {!isRunning && <Play className="size-3.5" />}
+                        {!isRunning && (
+                          <Play className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        )}
                         {t('ephemeral.syncNow')}
                       </Button>
                       <Button
                         variant="ghost"
                         size="sm"
+                        iconOnly
                         onClick={() => void handleDeleteArchive(arch)}
+                        aria-label={t('rules.deleteRule', { ruleName: arch.name })}
+                        title={t('rules.deleteRule2')}
+                        className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                       >
-                        <Trash2 className="size-3.5 text-rose-500" />
+                        <Trash2 className="size-4" />
                       </Button>
                     </div>
                   </div>

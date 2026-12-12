@@ -653,10 +653,25 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <Switch
-                      checked={rule.enabled}
-                      onChange={() => void handleToggleEnabled(rule)}
-                    />
+                    <div
+                      className="inline-flex items-center pr-2.5 mr-0.5 border-r border-slate-200/80 dark:border-zinc-800"
+                      title={
+                        rule.enabled
+                          ? t('rules.clickToPauseScheduled')
+                          : t('rules.clickToEnableScheduled')
+                      }
+                    >
+                      <Switch
+                        size="sm"
+                        checked={rule.enabled}
+                        onChange={() => void handleToggleEnabled(rule)}
+                        aria-label={
+                          rule.enabled
+                            ? t('rules.clickToPauseScheduled')
+                            : t('rules.clickToEnableScheduled')
+                        }
+                      />
+                    </div>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -667,19 +682,36 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       {t('smartPlaylists.dryRunBtn')}
                     </Button>
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
                       loading={busy}
                       onClick={() => void handleRunRule(rule.id, false)}
                     >
-                      {!busy && <Play className="size-3.5" />}
+                      {!busy && (
+                        <Play className="size-3.5 text-blue-600 dark:text-blue-400" />
+                      )}
                       {t('smartPlaylists.runNowBtn')}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => openEditModal(rule)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      onClick={() => openEditModal(rule)}
+                      aria-label={t('rules.editRule', { ruleName: rule.name })}
+                      title={t('rules.editRule2')}
+                    >
                       <Pencil className="size-3.5" />
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => void handleDelete(rule)}>
-                      <Trash2 className="size-3.5 text-rose-500" />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      onClick={() => void handleDelete(rule)}
+                      aria-label={t('rules.deleteRule', { ruleName: rule.name })}
+                      title={t('rules.deleteRule2')}
+                      className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                    >
+                      <Trash2 className="size-4" />
                     </Button>
                   </div>
                 </CardBody>
