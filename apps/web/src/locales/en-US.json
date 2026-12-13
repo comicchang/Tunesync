@@ -3655,6 +3655,7 @@
   "home.quizTapCoverPlay": "Click sleeve to play 30s preview",
   "home.quizPlayingLabel": "Playing preview clip",
   "home.quizStatusCorrect": "Correct",
+  "home.quizStatusWrong": "Missed",
   "home.quizStatusRevealed": "Revealed",
   "home.quizPlayBtn": "Play Clip",
   "home.quizPauseBtn": "Pause",

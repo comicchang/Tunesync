@@ -27,7 +27,22 @@ interface StreakRecord {
   streak: number;
 }
 
+interface QuizAnswerRecord {
+  selectedKey: string | null;
+  revealed: boolean;
+}
+
+interface PersistedQuizState {
+  dateKey: string;
+  mode: DashboardIntroQuizMode;
+  round: number;
+  currentQuiz: DashboardIntroQuizDto | null;
+  answers: Record<string, QuizAnswerRecord>;
+  dailyAttempted: boolean;
+}
+
 const STREAK_KEY_PREFIX = 'tunesync:intro-quiz-streak:';
+const STATE_KEY_PREFIX = 'tunesync:intro-quiz-state:';
 const OPTION_INDICES = ['01', '02', '03', '04'] as const;
 const LAUNCH_ORDER: Platform[] = [
   'spotify',
@@ -86,19 +101,67 @@ function recordDailyCorrectStreak(userId: string, dateKey: string): number {
   return nextStreak;
 }
 
+function readPersistedQuizState(userId: string, expectedDateKey?: string): PersistedQuizState | null {
+  try {
+    const raw = window.localStorage.getItem(`${STATE_KEY_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedQuizState>;
+    if (!parsed || typeof parsed.dateKey !== 'string') return null;
+    if (expectedDateKey && parsed.dateKey !== expectedDateKey) return null;
+    const mode: DashboardIntroQuizMode =
+      parsed.mode === 'title' || parsed.mode === 'artist' ? parsed.mode : 'mixed';
+    const round = Number.isFinite(parsed.round) ? Number(parsed.round) : 0;
+    const answers: Record<string, QuizAnswerRecord> =
+      parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : {};
+    return {
+      dateKey: parsed.dateKey,
+      mode,
+      round,
+      currentQuiz: parsed.currentQuiz ?? null,
+      answers,
+      dailyAttempted: Boolean(parsed.dailyAttempted),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedQuizState(userId: string, state: PersistedQuizState): void {
+  try {
+    window.localStorage.setItem(`${STATE_KEY_PREFIX}${userId}`, JSON.stringify(state));
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+}
+
 export function DailyIntroQuizCard({
   currentUserId,
   initialQuiz,
   onNotify,
 }: DailyIntroQuizCardProps) {
   const { t } = useI18n();
-  const [quiz, setQuiz] = useState<DashboardIntroQuizDto | null>(initialQuiz);
-  const [mode, setMode] = useState<DashboardIntroQuizMode>('mixed');
-  const [round, setRound] = useState<number>(initialQuiz?.round ?? 0);
+
+  const resolveInitial = () => {
+    const saved = readPersistedQuizState(currentUserId, initialQuiz?.dateKey);
+    const activeQuiz = saved?.currentQuiz ?? initialQuiz;
+    const ans = activeQuiz ? saved?.answers[activeQuiz.quizId] : undefined;
+    return {
+      quiz: activeQuiz,
+      mode: saved?.mode ?? ('mixed' as DashboardIntroQuizMode),
+      round: saved?.round ?? (activeQuiz?.round ?? 0),
+      selectedKey: ans?.selectedKey ?? null,
+      revealed: Boolean(ans?.revealed),
+    };
+  };
+
+  const initialState = resolveInitial();
+  const [quiz, setQuiz] = useState<DashboardIntroQuizDto | null>(initialState.quiz);
+  const [mode, setMode] = useState<DashboardIntroQuizMode>(initialState.mode);
+  const [round, setRound] = useState<number>(initialState.round);
   const [loadingNext, setLoadingNext] = useState(false);
 
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(initialState.selectedKey);
+  const [revealed, setRevealed] = useState(initialState.revealed);
   const [streak, setStreak] = useState<number>(() => readStreak(currentUserId).streak);
 
   // Isolated quiz preview audio (never leaks title to the bottom mini-player)
@@ -109,20 +172,6 @@ export function DailyIntroQuizCard({
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(30);
   const [noPreview, setNoPreview] = useState(false);
-
-  useEffect(() => {
-    setStreak(readStreak(currentUserId).streak);
-  }, [currentUserId]);
-
-  useEffect(() => {
-    if (initialQuiz && (!quiz || quiz.dateKey !== initialQuiz.dateKey)) {
-      setQuiz(initialQuiz);
-      setRound(initialQuiz.round);
-      setSelectedKey(null);
-      setRevealed(false);
-      setNoPreview(false);
-    }
-  }, [initialQuiz, quiz]);
 
   const stopQuizAudio = useCallback(() => {
     const audio = audioRef.current;
@@ -136,9 +185,50 @@ export function DailyIntroQuizCard({
     setDurationSec(30);
   }, []);
 
+  // Re-hydrate cleanly when switching accounts or rolling over to a new calendar day
+  const initialDateKey = initialQuiz?.dateKey;
+  useEffect(() => {
+    stopQuizAudio();
+    setStreak(readStreak(currentUserId).streak);
+    const saved = readPersistedQuizState(currentUserId, initialDateKey);
+    const activeQuiz = saved?.currentQuiz ?? initialQuiz;
+    const ans = activeQuiz ? saved?.answers[activeQuiz.quizId] : undefined;
+    setQuiz(activeQuiz);
+    setMode(saved?.mode ?? 'mixed');
+    setRound(saved?.round ?? (activeQuiz?.round ?? 0));
+    setSelectedKey(ans?.selectedKey ?? null);
+    setRevealed(Boolean(ans?.revealed));
+    setNoPreview(false);
+  }, [currentUserId, initialDateKey, stopQuizAudio]);
+
   useEffect(() => {
     return () => stopQuizAudio();
   }, [stopQuizAudio]);
+
+  const persistProgress = useCallback(
+    (patch: {
+      nextQuiz: DashboardIntroQuizDto;
+      nextMode: DashboardIntroQuizMode;
+      nextRound: number;
+      answerRecord?: QuizAnswerRecord;
+      markDailyAttempted?: boolean;
+    }) => {
+      const prev = readPersistedQuizState(currentUserId, patch.nextQuiz.dateKey);
+      const nextAnswers: Record<string, QuizAnswerRecord> = { ...(prev?.answers ?? {}) };
+      if (patch.answerRecord) {
+        nextAnswers[patch.nextQuiz.quizId] = patch.answerRecord;
+      }
+      writePersistedQuizState(currentUserId, {
+        dateKey: patch.nextQuiz.dateKey,
+        mode: patch.nextMode,
+        round: patch.nextRound,
+        currentQuiz: patch.nextQuiz,
+        answers: nextAnswers,
+        dailyAttempted: Boolean(prev?.dailyAttempted || patch.markDailyAttempted),
+      });
+    },
+    [currentUserId],
+  );
 
   const handleTogglePlay = async () => {
     if (!quiz) return;
@@ -192,12 +282,42 @@ export function DailyIntroQuizCard({
 
   const handleChooseOption = (optionKey: string) => {
     if (!quiz || revealed) return;
+    const prev = readPersistedQuizState(currentUserId, quiz.dateKey);
+    // Double-guard: if this quizId was already answered/revealed today, lock it without allowing re-guess
+    if (prev?.answers[quiz.quizId]?.revealed) {
+      setSelectedKey(prev.answers[quiz.quizId]!.selectedKey);
+      setRevealed(true);
+      return;
+    }
+
     setSelectedKey(optionKey);
     setRevealed(true);
-    if (optionKey === quiz.answerKey && quiz.round === 0) {
+
+    const isDailyFirstAttempt = quiz.round === 0 && !prev?.dailyAttempted;
+    persistProgress({
+      nextQuiz: quiz,
+      nextMode: mode,
+      nextRound: round,
+      answerRecord: { selectedKey: optionKey, revealed: true },
+      markDailyAttempted: quiz.round === 0,
+    });
+
+    if (isDailyFirstAttempt && optionKey === quiz.answerKey) {
       const nextStreak = recordDailyCorrectStreak(currentUserId, quiz.dateKey);
       setStreak(nextStreak);
     }
+  };
+
+  const handleRevealAnswer = () => {
+    if (!quiz || revealed) return;
+    setRevealed(true);
+    persistProgress({
+      nextQuiz: quiz,
+      nextMode: mode,
+      nextRound: round,
+      answerRecord: { selectedKey: null, revealed: true },
+      markDailyAttempted: quiz.round === 0,
+    });
   };
 
   const fetchQuizRound = async (nextRound: number, nextMode: DashboardIntroQuizMode) => {
@@ -211,10 +331,17 @@ export function DailyIntroQuizCard({
         mode: nextMode,
       });
       if (res.quiz) {
+        const saved = readPersistedQuizState(currentUserId, res.quiz.dateKey);
+        const existingAns = saved?.answers[res.quiz.quizId];
         setQuiz(res.quiz);
         setRound(nextRound);
-        setSelectedKey(null);
-        setRevealed(false);
+        setSelectedKey(existingAns?.selectedKey ?? null);
+        setRevealed(Boolean(existingAns?.revealed));
+        persistProgress({
+          nextQuiz: res.quiz,
+          nextMode,
+          nextRound,
+        });
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -263,6 +390,7 @@ export function DailyIntroQuizCard({
   if (!quiz) return null;
 
   const isCorrect = revealed && selectedKey === quiz.answerKey;
+  const isWrongPick = revealed && selectedKey !== null && selectedKey !== quiz.answerKey;
   const questionType = quiz.questionType ?? 'guess_title';
   const isGuessArtist = questionType === 'guess_artist';
   const isSameArtistHard = !isGuessArtist && Boolean(quiz.sameArtistChallenge);
@@ -371,7 +499,7 @@ export function DailyIntroQuizCard({
           {!revealed && (
             <button
               type="button"
-              onClick={() => setRevealed(true)}
+              onClick={handleRevealAnswer}
               className="text-xs text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 transition-colors cursor-pointer shrink-0"
             >
               {t('home.quizRevealBtn')}
@@ -539,10 +667,16 @@ export function DailyIntroQuizCard({
                     className={
                       isCorrect
                         ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                        : 'text-stone-400 dark:text-zinc-500'
+                        : isWrongPick
+                          ? 'text-rose-500/90 dark:text-rose-400 font-medium'
+                          : 'text-stone-400 dark:text-zinc-500'
                     }
                   >
-                    {isCorrect ? t('home.quizStatusCorrect') : t('home.quizStatusRevealed')}
+                    {isCorrect
+                      ? t('home.quizStatusCorrect')
+                      : isWrongPick
+                        ? t('home.quizStatusWrong')
+                        : t('home.quizStatusRevealed')}
                   </span>
                 ) : (
                   <span className="text-stone-400 dark:text-zinc-500">

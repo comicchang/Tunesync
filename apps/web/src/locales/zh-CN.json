@@ -3655,6 +3655,7 @@
   "home.quizTapCoverPlay": "点击封面试听 30 秒片段",
   "home.quizPlayingLabel": "正在试听片段",
   "home.quizStatusCorrect": "答对了",
+  "home.quizStatusWrong": "猜错了",
   "home.quizStatusRevealed": "已揭晓",
   "home.quizPlayBtn": "播放片段",
   "home.quizPauseBtn": "暂停播放",
