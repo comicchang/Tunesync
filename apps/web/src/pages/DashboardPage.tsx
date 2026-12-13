@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
+  CalendarDays,
   Dices,
   Disc3,
   ExternalLink,
@@ -21,6 +22,7 @@ import type {
   DashboardHomeDto,
   DashboardLinerNoteCategory,
   DashboardLinerNoteDto,
+  DashboardLyricQuoteDto,
   DashboardTimeCapsuleTrackDto,
   DeadTrackMonitorStatusDto,
   Platform,
@@ -32,6 +34,8 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { getPlatformLabel } from '../components/Badges';
+import { DailyIntroQuizCard } from '../components/DailyIntroQuizCard';
+import { DailyLyricCard } from '../components/DailyLyricCard';
 import { DailyMixOverlapEmblem } from '../components/EmptyIllustrations';
 import { MusicPassportCard } from '../components/MusicPassportCard';
 import { PlatformLogo } from '../components/PlatformLogos';
@@ -76,6 +80,8 @@ interface Props {
 interface CachedDashboardHomeEntry {
   home: DashboardHomeDto;
   linerNote: DashboardLinerNoteDto | null;
+  lyricQuote?: DashboardLyricQuoteDto | null;
+  lyricSeed?: number;
   shuffleSeed: number;
   lensOffset: number;
   lensExclude?: string;
@@ -291,6 +297,18 @@ export function DashboardPage({
   const [enrichingNote, setEnrichingNote] = useState(false);
   const [flippingNote, setFlippingNote] = useState(false);
 
+  // Daily Lyric Bookmark state (non-blocking background load, cached in SWR map)
+  const [lyricQuote, setLyricQuote] = useState<DashboardLyricQuoteDto | null>(
+    () => initialCached?.lyricQuote ?? null,
+  );
+  const [lyricSeed, setLyricSeed] = useState<number>(() => initialCached?.lyricSeed ?? 0);
+  const [loadingLyric, setLoadingLyric] = useState<boolean>(
+    () => initialCached?.lyricQuote === undefined,
+  );
+  const lyricLoadedForRef = useRef<string | null>(
+    initialCached?.lyricQuote !== undefined ? `${currentUserId}:${initialCached.home.dateKey}` : null,
+  );
+
   // Audio preview player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
@@ -317,9 +335,12 @@ export function DashboardPage({
       nextLens: number,
       nextLensExclude?: string,
     ) => {
+      const prevEntry = dashboardHomeCache.get(cacheKey);
       dashboardHomeCache.set(cacheKey, {
         home: nextHome,
         linerNote: nextLinerNote,
+        lyricQuote: prevEntry?.lyricQuote,
+        lyricSeed: prevEntry?.lyricSeed,
         shuffleSeed: nextShuffle,
         lensOffset: nextLens,
         ...(nextLensExclude ? { lensExclude: nextLensExclude } : {}),
@@ -354,6 +375,30 @@ export function DashboardPage({
         setHome(data);
         setLinerNote(data.linerNote);
         saveToCache(data, data.linerNote, nextShuffle, nextLens, nextLensExclude);
+
+        // Kick off non-blocking background lyric bookmark load once per user/day
+        const lyricLoadKey = `${currentUserId}:${data.dateKey}`;
+        if (data.passport.totalTracks > 0 && lyricLoadedForRef.current !== lyricLoadKey) {
+          lyricLoadedForRef.current = lyricLoadKey;
+          setLoadingLyric(true);
+          api
+            .getDashboardLyricQuote({ seed: 0 })
+            .then((res) => {
+              setLyricQuote(res.lyricQuote);
+              const latest = dashboardHomeCache.get(cacheKey);
+              if (latest) {
+                dashboardHomeCache.set(cacheKey, {
+                  ...latest,
+                  lyricQuote: res.lyricQuote,
+                  lyricSeed: 0,
+                });
+              }
+            })
+            .catch(() => {
+              setLyricQuote(null);
+            })
+            .finally(() => setLoadingLyric(false));
+        }
 
         // Kick off non-blocking background online/AI liner-note enrichment once per day/user/locale
         const enrichKey = `${currentUserId}:${data.dateKey}:${langParam}`;
@@ -462,6 +507,31 @@ export function DashboardPage({
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
       setCyclingLens(false);
+    }
+  };
+
+  const handleNextLyricSong = async () => {
+    const nextSeed = lyricSeed + 1;
+    setLyricSeed(nextSeed);
+    setLoadingLyric(true);
+    try {
+      const res = await api.getDashboardLyricQuote({
+        seed: nextSeed,
+        excludeKey: lyricQuote?.track.key,
+      });
+      setLyricQuote(res.lyricQuote);
+      const latest = dashboardHomeCache.get(cacheKey);
+      if (latest) {
+        dashboardHomeCache.set(cacheKey, {
+          ...latest,
+          lyricQuote: res.lyricQuote,
+          lyricSeed: nextSeed,
+        });
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setLoadingLyric(false);
     }
   };
 
@@ -821,6 +891,83 @@ export function DashboardPage({
             onNotify={notify}
           />
 
+          {/* 2.5 Slim Editorial Ribbon: On This Day in Your Library */}
+          {home.onThisDay && home.onThisDay.items.length > 0 && (
+            <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 px-5 py-3.5 shadow-2xs">
+              <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5">
+                <div className="flex items-center gap-2 shrink-0">
+                  <CalendarDays className="size-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+                  <span className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100">
+                    {home.onThisDay.mode === 'exact_day'
+                      ? t('home.onThisDayTitle')
+                      : t('home.onThisWeekTitle')}
+                  </span>
+                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">
+                    {home.onThisDay.monthDay}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 flex-1 min-w-0">
+                  {home.onThisDay.items.map((item) => {
+                    const active = playerTrack?.key === item.key;
+                    const busy = loadingPreviewKey === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          void handlePlayTrack({
+                            key: item.key,
+                            title: item.title,
+                            artists: item.artists,
+                            album: item.album,
+                            coverUrl: item.coverUrl,
+                            previewUrl: item.previewUrl,
+                            isrc: item.isrc,
+                          })
+                        }
+                        className="group/otd rounded-xl border border-stone-200/75 dark:border-zinc-800 bg-stone-50/50 dark:bg-zinc-950/40 hover:bg-stone-100/70 dark:hover:bg-zinc-800/60 px-2.5 py-2 flex items-center gap-2.5 text-left min-w-0 transition-colors cursor-pointer"
+                      >
+                        <div className="relative size-9 rounded-lg overflow-hidden shrink-0 ring-1 ring-stone-200/80 dark:ring-zinc-700">
+                          <CoverThumb src={item.coverUrl} alt={item.title} className="size-full" />
+                          <span
+                            className={cn(
+                              'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                              active || busy
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover/otd:opacity-100',
+                            )}
+                          >
+                            {busy ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : active && isPlaying ? (
+                              <Pause className="size-3.5" />
+                            ) : (
+                              <Play className="size-3.5 translate-x-[0.5px]" />
+                            )}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[10.5px] font-mono font-semibold px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 shrink-0">
+                              {t('home.onThisDayYearsAgo', { years: item.yearsAgo })}
+                            </span>
+                            <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate">
+                              {item.title}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                            {item.artists.join(' / ')} · {item.releaseDate}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* 3. Editorial Feature: Daily Liner Notes (Songs, Awards, Inspiration & Artist Trivia) */}
           {linerNote && (
             <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 overflow-hidden shadow-2xs">
@@ -978,6 +1125,29 @@ export function DashboardPage({
               </div>
             </section>
           )}
+
+          {/* 3.5 Two-Column Playful Editorial Row: Daily Lyric Bookmark + Daily Intro Quiz */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+            <DailyLyricCard
+              lyricQuote={lyricQuote}
+              loading={loadingLyric}
+              dateKey={home.dateKey}
+              activeTrackKey={playerTrack?.key ?? null}
+              loadingTrackKey={loadingPreviewKey}
+              isPlaying={isPlaying}
+              onPlayTrack={(tr) => void handlePlayTrack(tr)}
+              onNextSong={() => void handleNextLyricSong()}
+              onNotify={notify}
+            />
+
+            {home.introQuiz ? (
+              <DailyIntroQuizCard
+                currentUserId={currentUserId}
+                initialQuiz={home.introQuiz}
+                onNotify={notify}
+              />
+            ) : null}
+          </div>
 
           {/* 4. Two-Column Today's Music Pulse */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">

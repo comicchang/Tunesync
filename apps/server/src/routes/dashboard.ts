@@ -40,6 +40,31 @@ export function registerDashboardRoutes(
     }
   });
 
+  app.get('/api/dashboard/lyric-quote', async (req, reply) => {
+    const q = (req.query ?? {}) as { seed?: string; excludeKey?: string };
+    const seed = q.seed !== undefined ? Number(q.seed) : 0;
+    try {
+      const lyricQuote = await dashboardHomeService.getLyricQuote({
+        seed: Number.isFinite(seed) ? seed : 0,
+        excludeKey: q.excludeKey?.trim() || undefined,
+      });
+      return { lyricQuote };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return reply.code(500).send({ error: msg });
+    }
+  });
+
+  app.get('/api/dashboard/intro-quiz', async (req) => {
+    const q = (req.query ?? {}) as { round?: string; excludeKey?: string };
+    const round = q.round !== undefined ? Number(q.round) : 0;
+    const quiz = dashboardHomeService.getIntroQuizRound({
+      round: Number.isFinite(round) ? round : 0,
+      excludeKey: q.excludeKey?.trim() || undefined,
+    });
+    return { quiz };
+  });
+
   app.get('/api/dashboard/cover-proxy', async (req, reply) => {
     const q = (req.query ?? {}) as { url?: string };
     const rawUrl = q.url?.trim() || '';

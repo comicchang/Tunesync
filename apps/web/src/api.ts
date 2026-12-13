@@ -39,7 +39,9 @@ import type {
   DailyMixRefreshRequest,
   DailyMixViewDto,
   DashboardHomeDto,
+  DashboardIntroQuizDto,
   DashboardLinerNoteDto,
+  DashboardLyricQuoteDto,
   DeadTrackAlternativesDto,
   DeadTrackFindingDto,
   DeadTrackMonitorSettings,
@@ -1952,6 +1954,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body ?? {}),
     }),
+  getDashboardLyricQuote: (params?: { seed?: number; excludeKey?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.seed !== undefined) qs.set('seed', String(params.seed));
+    if (params?.excludeKey) qs.set('excludeKey', params.excludeKey);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ lyricQuote: DashboardLyricQuoteDto | null }>(
+      `/api/dashboard/lyric-quote${suffix}`,
+    );
+  },
+  getDashboardIntroQuiz: (params?: { round?: number; excludeKey?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.round !== undefined) qs.set('round', String(params.round));
+    if (params?.excludeKey) qs.set('excludeKey', params.excludeKey);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ quiz: DashboardIntroQuizDto | null }>(`/api/dashboard/intro-quiz${suffix}`);
+  },
   getDashboardCoverProxyUrl: (url: string) =>
     `/api/dashboard/cover-proxy?url=${encodeURIComponent(url)}`,
 

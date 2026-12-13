@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildServer, type ServerBundle } from './app.js';
 import { isAllowedCoverProxyUrl } from './core/dashboard-home.js';
+import { buildOnThisDay, extractPoeticLyricQuotes } from './core/dashboard-delights.js';
 import { synthesizeWebLinerNote } from './core/music-encyclopedia.js';
 import { encryptJson } from './db/crypto.js';
 import { platformAccounts, syncRules, syncTrackMappings, trackCatalogCache } from './db/index.js';
@@ -206,7 +207,80 @@ describe('Music Home (Dashboard Redesign)', () => {
     expect(body.linerNote).not.toBeNull();
     expect(body.linerNote.source).toBe('local');
     expect(body.linerNote.needsAiEnrich).toBe(true);
+    expect(body.onThisDay).toBeDefined();
+    expect(body.introQuiz).not.toBeNull();
+    expect(body.introQuiz.options).toHaveLength(4);
+    expect(body.introQuiz.options.some((o: { key: string }) => o.key === body.introQuiz.answerKey)).toBe(true);
     expect(body.lightStatus.scheduledRulesCount).toBe(1);
+
+    // Bonus intro quiz endpoint rotates to a fresh round
+    const quizRes = await bundle.app.inject({
+      method: 'GET',
+      url: `/api/dashboard/intro-quiz?round=1&excludeKey=${encodeURIComponent(body.introQuiz.answerKey)}`,
+    });
+    expect(quizRes.statusCode).toBe(200);
+    expect(quizRes.json().quiz).not.toBeNull();
+    expect(quizRes.json().quiz.answerKey).not.toBe(body.introQuiz.answerKey);
+
+    // Poetic lyric quote extractor filters out credits and pairs real lines cleanly
+    const quotes = extractPoeticLyricQuotes(
+      [
+        '[00:00.00]作词 : 方文山',
+        '[00:01.00]作曲 : 周杰伦',
+        '[00:15.00]故事的小黄花',
+        '[00:18.00]从出生那年就飘着',
+        '[00:22.00]童年的荡秋千',
+        '[00:26.00]随记忆一直晃到现在',
+      ].join('\n'),
+      null,
+      null,
+    );
+    expect(quotes.length).toBeGreaterThan(0);
+    expect(quotes[0]!.lines.join(' ')).not.toContain('作词');
+    expect(quotes[0]!.lines.join(' ')).toContain('故事的小黄花');
+
+    // On This Day matches exact release anniversaries accurately
+    const exactAnniv = buildOnThisDay(
+      [
+        {
+          dto: {
+            cacheKey: 'netease:t1',
+            platform: 'netease',
+            trackId: 't1',
+            title: '晴天',
+            artists: ['周杰伦'],
+            album: '叶惠美',
+            releaseDate: '2003-07-31',
+            versionType: 'STUDIO',
+            classifierSource: 'RULE',
+            versionConfidence: 0.95,
+            updatedAt: now,
+            isDead: false,
+            rules: [],
+            mappedPlatforms: ['netease'],
+            mappings: [],
+            otherVersions: [],
+            tags: [],
+            starred: false,
+            archived: false,
+            language: 'zh',
+            decade: '2000s',
+          },
+          memberKeys: new Set(['netease:t1']),
+          ruleIds: new Set(),
+          accountIds: new Set(),
+          platforms: new Set(['netease']),
+          versionTypes: new Set(['STUDIO']),
+          searchHaystack: '晴天 周杰伦',
+          normalizedArtists: new Set(['周杰伦']),
+          normalizedAlbum: '叶惠美',
+        },
+      ],
+      '2026-07-31',
+    );
+    expect(exactAnniv.mode).toBe('exact_day');
+    expect(exactAnniv.items).toHaveLength(1);
+    expect(exactAnniv.items[0]!.yearsAgo).toBe(23);
 
     // Random lens jump with excludeLens always switches away from current category
     const lensRes = await bundle.app.inject({

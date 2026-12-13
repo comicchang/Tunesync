@@ -8,6 +8,7 @@ import {
   Music2,
   Pause,
   Play,
+  ReceiptText,
   RefreshCw,
   Sun,
 } from 'lucide-react';
@@ -24,7 +25,7 @@ import { getTrackLinks } from './TrackOpenLinks';
 import { cn } from './ui';
 import { useI18n } from '../lib/i18n';
 
-export type PassportTheme = 'paper' | 'vinyl';
+export type PassportTheme = 'paper' | 'vinyl' | 'receipt';
 type MosaicClickTarget = Platform | 'preview';
 
 const PASSPORT_THEME_KEY = 'tunesync:passport-theme';
@@ -163,6 +164,31 @@ function drawFallbackVinylTile(
   ctx.restore();
 }
 
+function formatTrackClock(ms?: number): string {
+  if (!ms || ms <= 0) return '3:45';
+  const totalSec = Math.round(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function generateBarcodeBars(seed: string): Array<{ x: number; w: number }> {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const bars: Array<{ x: number; w: number }> = [];
+  let cursor = 0;
+  for (let i = 0; i < 42; i++) {
+    h = (Math.imul(1664525, h) + 1013904223) >>> 0;
+    const w = (h % 3) + 1;
+    bars.push({ x: cursor, w });
+    cursor += w + ((h >> 4) % 2) + 1.5;
+  }
+  return bars;
+}
+
 function truncateText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -191,7 +217,7 @@ export function MusicPassportCard({
   const [theme, setTheme] = useState<PassportTheme>(() => {
     try {
       const saved = window.localStorage.getItem(PASSPORT_THEME_KEY);
-      if (saved === 'paper' || saved === 'vinyl') return saved;
+      if (saved === 'paper' || saved === 'vinyl' || saved === 'receipt') return saved;
     } catch {
       // ignore
     }
@@ -301,6 +327,12 @@ export function MusicPassportCard({
   };
 
   const isVinyl = theme === 'vinyl';
+  const isReceipt = theme === 'receipt';
+  const receiptTracks = passport.mosaicCovers.slice(0, 8);
+  const barcodeBars = useMemo(
+    () => generateBarcodeBars(`${dateKey}:${passport.totalTracks}:${passport.dailySpotlight?.kind ?? 'p'}`),
+    [dateKey, passport.dailySpotlight?.kind, passport.totalTracks],
+  );
   const spotlight = passport.dailySpotlight;
   const editionTag = spotlight
     ? `NO.${String(spotlight.editionNumber).padStart(3, '0')}`
@@ -344,7 +376,203 @@ export function MusicPassportCard({
   const nonEmptyEras = passport.eras.filter((e) => e.count > 0);
   const maxEraPct = Math.max(1, ...nonEmptyEras.map((e) => e.percentage));
 
+  const handleExportReceiptPng = async () => {
+    setExporting(true);
+    try {
+      const W = 820;
+      const trackCount = receiptTracks.length;
+      const H = 760 + trackCount * 58;
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unsupported');
+      ctx.scale(scale, scale);
+
+      const sansFont =
+        '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+      const monoFont = '"SFMono-Regular", ui-monospace, Menlo, Consolas, monospace';
+
+      // Outer desk backdrop
+      ctx.fillStyle = '#EAE7E0';
+      ctx.fillRect(0, 0, W, H);
+
+      // Thermal paper sheet with serrated top & bottom edges
+      const rx = 54;
+      const rw = W - rx * 2;
+      const ry = 44;
+      const rh = H - ry * 2;
+      const tooth = 14;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(24, 24, 27, 0.14)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry + tooth);
+      for (let x = rx; x < rx + rw; x += tooth * 2) {
+        ctx.lineTo(Math.min(rx + rw, x + tooth), ry);
+        ctx.lineTo(Math.min(rx + rw, x + tooth * 2), ry + tooth);
+      }
+      ctx.lineTo(rx + rw, ry + rh - tooth);
+      for (let x = rx + rw; x > rx; x -= tooth * 2) {
+        ctx.lineTo(Math.max(rx, x - tooth), ry + rh);
+        ctx.lineTo(Math.max(rx, x - tooth * 2), ry + rh - tooth);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#FCFBF7';
+      ctx.fill();
+      ctx.restore();
+
+      const innerX = rx + 48;
+      const innerW = rw - 96;
+      const rightX = innerX + innerW;
+
+      const drawDashed = (y: number) => {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(28, 25, 23, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(innerX, y);
+        ctx.lineTo(rightX, y);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // Shop title centered
+      ctx.fillStyle = '#18181B';
+      ctx.font = `700 28px ${monoFont}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(t('home.receiptShopName'), W / 2, ry + 86);
+
+      ctx.fillStyle = '#57534E';
+      ctx.font = `500 14px ${monoFont}`;
+      ctx.fillText(
+        `${dateKey}  ·  ${editionTag ?? 'NO.001'}${spotlightLabel ? `  ·  ${spotlightLabel}` : ''}`,
+        W / 2,
+        ry + 118,
+      );
+
+      ctx.fillStyle = '#18181B';
+      ctx.font = `700 24px ${sansFont}`;
+      ctx.fillText(truncateText(ctx, personaTitle, innerW), W / 2, ry + 162);
+
+      if (personaSubline) {
+        ctx.fillStyle = '#57534E';
+        ctx.font = `400 14px ${sansFont}`;
+        ctx.fillText(truncateText(ctx, personaSubline, innerW), W / 2, ry + 190);
+      }
+
+      ctx.textAlign = 'left';
+      drawDashed(ry + 220);
+
+      // Column headers
+      ctx.fillStyle = '#78716C';
+      ctx.font = `600 13px ${monoFont}`;
+      ctx.fillText(t('home.receiptColQty'), innerX, ry + 248);
+      ctx.fillText(t('home.receiptColTrack'), innerX + 54, ry + 248);
+      ctx.textAlign = 'right';
+      ctx.fillText(t('home.receiptColTime'), rightX, ry + 248);
+      ctx.textAlign = 'left';
+
+      drawDashed(ry + 266);
+
+      // Itemized tracks
+      let rowY = ry + 306;
+      receiptTracks.forEach((tr, idx) => {
+        ctx.fillStyle = '#78716C';
+        ctx.font = `600 15px ${monoFont}`;
+        ctx.fillText(String(idx + 1).padStart(2, '0'), innerX, rowY);
+
+        ctx.fillStyle = '#18181B';
+        ctx.font = `600 16px ${sansFont}`;
+        ctx.fillText(truncateText(ctx, tr.title, innerW - 140), innerX + 54, rowY);
+
+        ctx.fillStyle = '#78716C';
+        ctx.font = `400 13px ${sansFont}`;
+        ctx.fillText(truncateText(ctx, tr.artists.join(' / '), innerW - 140), innerX + 54, rowY + 21);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#292524';
+        ctx.font = `500 15px ${monoFont}`;
+        ctx.fillText(formatTrackClock(tr.durationMs), rightX, rowY);
+        ctx.textAlign = 'left';
+
+        rowY += 58;
+      });
+
+      drawDashed(rowY + 6);
+
+      // Summary rows
+      const drawSummaryRow = (label: string, value: string, y: number, bold = false) => {
+        ctx.fillStyle = bold ? '#18181B' : '#57534E';
+        ctx.font = `${bold ? 700 : 500} 15px ${monoFont}`;
+        ctx.fillText(label, innerX, y);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#18181B';
+        ctx.font = `${bold ? 700 : 600} 15px ${bold ? monoFont : sansFont}`;
+        ctx.fillText(truncateText(ctx, value, innerW * 0.62), rightX, y);
+        ctx.textAlign = 'left';
+      };
+
+      let sumY = rowY + 42;
+      drawSummaryRow(
+        t('home.receiptItemCount'),
+        `${passport.totalTracks.toLocaleString()} ${t('home.tracksUnit')} · ${passport.totalArtists.toLocaleString()} ${t('home.artistsUnit')}`,
+        sumY,
+        true,
+      );
+      sumY += 34;
+      drawSummaryRow(t('home.receiptTotalTime'), listenText, sumY);
+      sumY += 34;
+      drawSummaryRow(
+        t('home.receiptTopArtists'),
+        featuredArtists.map((a) => a.name).join(' / ') || '-',
+        sumY,
+      );
+
+      drawDashed(sumY + 26);
+
+      // Crisp barcode centered
+      const totalBarW = barcodeBars.reduce((max, b) => Math.max(max, b.x + b.w), 0) * 2.1;
+      const barStartX = (W - totalBarW) / 2;
+      const barY = sumY + 52;
+      ctx.fillStyle = '#18181B';
+      for (const bar of barcodeBars) {
+        ctx.fillRect(barStartX + bar.x * 2.1, barY, bar.w * 2.1, 56);
+      }
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#57534E';
+      ctx.font = `500 13px ${monoFont}`;
+      ctx.fillText(
+        `TS-${dateKey.replace(/-/g, '')}-${String(passport.totalTracks).padStart(4, '0')}`,
+        W / 2,
+        barY + 78,
+      );
+      ctx.fillStyle = '#78716C';
+      ctx.font = `600 13px ${monoFont}`;
+      ctx.fillText(t('home.receiptThanks'), W / 2, barY + 108);
+
+      const link = document.createElement('a');
+      link.download = `tunesync-receipt-${dateKey}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      onNotify(t('home.shareReceiptSaved'));
+    } catch {
+      onNotify(t('home.shareCardFailed'), true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleExportPng = async () => {
+    if (isReceipt) {
+      await handleExportReceiptPng();
+      return;
+    }
     setExporting(true);
     try {
       const W = 1200;
@@ -674,7 +902,7 @@ export function MusicPassportCard({
                 <span>{t('home.passportCycleLens')}</span>
               </button>
             )}
-            {/* Theme switcher: Paper vs Vinyl */}
+            {/* Theme switcher: Paper vs Vinyl vs Receipt */}
             <div
               className={cn(
                 'inline-flex items-center p-0.5 rounded-lg border text-[11.5px]',
@@ -688,9 +916,11 @@ export function MusicPassportCard({
                 onClick={() => toggleTheme('paper')}
                 className={cn(
                   'inline-flex items-center gap-1 px-2 py-1 rounded-md font-medium transition-colors cursor-pointer',
-                  !isVinyl
+                  theme === 'paper'
                     ? 'bg-white dark:bg-zinc-700 text-stone-900 dark:text-zinc-100 shadow-2xs'
-                    : 'text-zinc-400 hover:text-zinc-200',
+                    : isVinyl
+                      ? 'text-zinc-400 hover:text-zinc-200'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
                 )}
               >
                 <Sun className="size-3" />
@@ -701,13 +931,28 @@ export function MusicPassportCard({
                 onClick={() => toggleTheme('vinyl')}
                 className={cn(
                   'inline-flex items-center gap-1 px-2 py-1 rounded-md font-medium transition-colors cursor-pointer',
-                  isVinyl
+                  theme === 'vinyl'
                     ? 'bg-zinc-800 text-zinc-100 shadow-2xs'
                     : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
                 )}
               >
                 <Disc3 className="size-3" />
                 <span>{t('home.passportStyleVinyl')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleTheme('receipt')}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-1 rounded-md font-medium transition-colors cursor-pointer',
+                  theme === 'receipt'
+                    ? 'bg-white dark:bg-zinc-700 text-stone-900 dark:text-zinc-100 shadow-2xs'
+                    : isVinyl
+                      ? 'text-zinc-400 hover:text-zinc-200'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                )}
+              >
+                <ReceiptText className="size-3" />
+                <span>{t('home.passportStyleReceipt')}</span>
               </button>
             </div>
 
@@ -734,7 +979,220 @@ export function MusicPassportCard({
           </div>
         </div>
 
-        {/* Main 12-Col Editorial Grid */}
+        {/* Main Editorial Content: Thermal Receipt Mode OR Classic 12-Col Passport Grid */}
+        {isReceipt ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left 7 Cols: Vintage Record-Shop Thermal Receipt */}
+            <div className="lg:col-span-7 rounded-xl border border-dashed border-stone-300 dark:border-zinc-700 bg-[#FCFBF7] dark:bg-zinc-950/70 p-5 sm:p-6 font-mono text-stone-900 dark:text-zinc-100 space-y-4">
+              <div className="text-center space-y-1 pb-3 border-b border-dashed border-stone-300 dark:border-zinc-700">
+                <div className="text-sm font-bold tracking-[0.18em] uppercase">
+                  {t('home.receiptShopName')}
+                </div>
+                <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                  {dateKey} · {editionTag ?? 'NO.001'}
+                  {spotlightLabel ? ` · ${spotlightLabel}` : ''}
+                </div>
+                <div className="font-sans text-lg font-semibold pt-1 tracking-tight">
+                  {personaTitle}
+                </div>
+                {personaSubline && (
+                  <p className="font-sans text-xs text-stone-500 dark:text-zinc-400">
+                    {personaSubline}
+                  </p>
+                )}
+              </div>
+
+              {/* Receipt Column Headers */}
+              <div className="flex items-center justify-between text-[11px] text-stone-400 dark:text-zinc-500 uppercase pb-1 border-b border-dashed border-stone-200 dark:border-zinc-800">
+                <div className="flex items-center gap-3">
+                  <span className="w-6">{t('home.receiptColQty')}</span>
+                  <span>{t('home.receiptColTrack')}</span>
+                </div>
+                <span>{t('home.receiptColTime')}</span>
+              </div>
+
+              {/* Itemized Tracks */}
+              <div className="divide-y divide-dotted divide-stone-200/90 dark:divide-zinc-800/80">
+                {receiptTracks.map((tr, idx) => (
+                  <button
+                    key={tr.key}
+                    type="button"
+                    onClick={() => handleMosaicCoverClick(tr)}
+                    className="w-full py-2 flex items-center justify-between gap-3 text-left hover:bg-stone-100/80 dark:hover:bg-zinc-800/50 -mx-2 px-2 rounded-md transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-baseline gap-3 min-w-0">
+                      <span className="w-6 text-[11.5px] text-stone-400 dark:text-zinc-500 shrink-0 tabular-nums">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-sans text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                          {tr.title}
+                        </div>
+                        <div className="font-sans text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                          {tr.artists.join(' / ')}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-xs text-stone-600 dark:text-zinc-300 tabular-nums shrink-0">
+                      {formatTrackClock(tr.durationMs)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Totals & Barcode Footer */}
+              <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2 font-semibold">
+                  <span>{t('home.receiptItemCount')}</span>
+                  <span className="tabular-nums">
+                    {passport.totalTracks.toLocaleString()} {t('home.tracksUnit')} ·{' '}
+                    {passport.totalArtists.toLocaleString()} {t('home.artistsUnit')}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
+                  <span>{t('home.receiptTotalTime')}</span>
+                  <span className="font-sans">{listenText}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
+                  <span>{t('home.receiptTopArtists')}</span>
+                  <span className="font-sans truncate max-w-[260px]">
+                    {featuredArtists.map((a) => a.name).join(' / ')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 flex flex-col items-center gap-1.5">
+                <svg
+                  viewBox="0 0 180 34"
+                  className="h-8 w-44 text-stone-900 dark:text-zinc-100"
+                  aria-hidden="true"
+                >
+                  {barcodeBars.map((b, i) => (
+                    <rect
+                      key={i}
+                      x={b.x}
+                      y={0}
+                      width={b.w}
+                      height={34}
+                      fill="currentColor"
+                    />
+                  ))}
+                </svg>
+                <div className="text-[10.5px] tracking-widest text-stone-400 dark:text-zinc-500">
+                  {t('home.receiptThanks')}
+                </div>
+              </div>
+            </div>
+
+            {/* Right 5 Cols: Matching Cover Wall & Click-to-Open Bar */}
+            <div className="lg:col-span-5 space-y-2.5">
+              <div className="grid grid-cols-3 gap-2">
+                {passport.mosaicCovers.slice(0, 9).map((cover) => {
+                  const active = activeTrackKey === cover.key;
+                  const loading = loadingTrackKey === cover.key;
+                  const launch = resolveCoverLaunch(cover);
+                  const launchPlatformLabel = getPlatformLabel(launch.platform, isEn);
+                  const isAppMode =
+                    effectiveClickTarget !== 'preview' && Boolean(launch.appUrl || launch.webUrl);
+                  const tileTitle = isAppMode
+                    ? t('home.mosaicOpenInApp', {
+                        platform: launchPlatformLabel,
+                        title: cover.title,
+                      })
+                    : `${cover.title} - ${cover.artists.join(' / ')}`;
+                  return (
+                    <div
+                      key={cover.key}
+                      className={cn(
+                        'group/tile relative aspect-square rounded-xl overflow-hidden ring-1 transition-transform duration-200 hover:scale-[1.03]',
+                        active
+                          ? 'ring-2 ring-blue-500 shadow-md'
+                          : 'ring-stone-200/90 dark:ring-zinc-800 bg-stone-100 dark:bg-zinc-800',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleMosaicCoverClick(cover)}
+                        title={tileTitle}
+                        className="size-full block cursor-pointer"
+                      >
+                        <img
+                          src={cover.coverUrl}
+                          alt={cover.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="size-full object-cover"
+                        />
+                        <span
+                          className={cn(
+                            'absolute inset-0 bg-black/50 text-white flex items-center justify-center transition-opacity',
+                            active || loading
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover/tile:opacity-100',
+                          )}
+                        >
+                          {loading ? (
+                            <Loader2 className="size-5 animate-spin" />
+                          ) : active && isPlaying ? (
+                            <Pause className="size-5" />
+                          ) : isAppMode ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 ring-1 ring-white/20">
+                              <PlatformLogo platform={launch.platform} className="size-3.5" />
+                              <ExternalLink className="size-3 text-white/90" />
+                            </span>
+                          ) : (
+                            <Play className="size-5 translate-x-[1px]" />
+                          )}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {passport.mosaicCovers.length > 0 && (
+                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  <span className="text-[11px] mr-0.5 text-stone-400 dark:text-zinc-500">
+                    {t('home.mosaicClickAction')}
+                  </span>
+                  {availableLaunchPlatforms.slice(0, 6).map((p) => {
+                    const selected = effectiveClickTarget === p;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => selectClickTarget(p)}
+                        title={getPlatformLabel(p, isEn)}
+                        className={cn(
+                          'size-6 rounded-md grid place-items-center border transition-all cursor-pointer',
+                          selected
+                            ? 'bg-stone-900/5 dark:bg-white/10 border-stone-400 dark:border-zinc-500 scale-105'
+                            : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 opacity-60 hover:opacity-100',
+                        )}
+                      >
+                        <PlatformLogo platform={p} className="size-3.5" />
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => selectClickTarget('preview')}
+                    title={t('home.mosaicPreviewBtn')}
+                    className={cn(
+                      'inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
+                      effectiveClickTarget === 'preview'
+                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                        : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                    )}
+                  >
+                    <Headphones className="size-3" />
+                    <span>{t('home.mosaicPreviewMode')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left 7 Cols: Identity, Metrics, Top Artists, Era Spectrum, Platform Footprint */}
           <div className="lg:col-span-7 space-y-6 min-w-0">
@@ -1133,6 +1591,7 @@ export function MusicPassportCard({
             )}
           </div>
         </div>
+        )}
       </div>
     </section>
   );

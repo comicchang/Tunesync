@@ -2111,6 +2111,7 @@ export interface DashboardMosaicCoverDto {
   album?: string;
   coverUrl: string;
   previewUrl?: string;
+  durationMs?: number;
   platform: Platform;
   trackId: string;
   platformTracks?: Partial<Record<Platform, string>>;
@@ -2324,10 +2325,93 @@ export interface DashboardLightStatusDto {
   deadTrackTime: string | null;
 }
 
+export interface DashboardOnThisDayItemDto {
+  key: string;
+  title: string;
+  artists: string[];
+  album?: string;
+  coverUrl?: string;
+  previewUrl?: string;
+  durationMs?: number;
+  isrc?: string;
+  platform: Platform;
+  trackId: string;
+  platformTracks?: Partial<Record<Platform, string>>;
+  releaseDate: string;
+  releaseYear: number;
+  yearsAgo: number;
+  dayDiff: number;
+}
+
+export interface DashboardOnThisDayDto {
+  mode: 'exact_day' | 'this_week' | 'empty';
+  monthDay: string;
+  items: DashboardOnThisDayItemDto[];
+}
+
+export interface DashboardLyricSnippetDto {
+  lines: string[];
+  translationLines?: string[];
+}
+
+export interface DashboardLyricQuoteDto {
+  id: string;
+  dateKey: string;
+  lines: string[];
+  translationLines?: string[];
+  allQuotes: DashboardLyricSnippetDto[];
+  source: string;
+  track: {
+    key: string;
+    title: string;
+    artists: string[];
+    album?: string;
+    coverUrl?: string;
+    previewUrl?: string;
+    durationMs?: number;
+    isrc?: string;
+    platform: Platform;
+    trackId: string;
+    platformTracks?: Partial<Record<Platform, string>>;
+    releaseYear?: number;
+  };
+}
+
+export interface DashboardIntroQuizOptionDto {
+  key: string;
+  title: string;
+  artists: string[];
+  album?: string;
+  releaseYear?: number;
+}
+
+export interface DashboardIntroQuizDto {
+  quizId: string;
+  dateKey: string;
+  round: number;
+  answerKey: string;
+  answer: {
+    key: string;
+    title: string;
+    artists: string[];
+    album?: string;
+    coverUrl?: string;
+    previewUrl?: string;
+    isrc?: string;
+    platform: Platform;
+    trackId: string;
+    platformTracks?: Partial<Record<Platform, string>>;
+    releaseYear?: number;
+  };
+  options: DashboardIntroQuizOptionDto[];
+}
+
 export interface DashboardHomeDto {
   generatedAt: number;
   dateKey: string;
   passport: DashboardPassportDto;
+  onThisDay: DashboardOnThisDayDto;
+  introQuiz: DashboardIntroQuizDto | null;
   todayPulse: DashboardTodayPulseDto;
   timeCapsule: DashboardTimeCapsuleTrackDto[];
   linerNote: DashboardLinerNoteDto | null;

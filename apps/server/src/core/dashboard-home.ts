@@ -7,10 +7,12 @@ import type {
   DashboardDecadeKey,
   DashboardEraBucketDto,
   DashboardHomeDto,
+  DashboardIntroQuizDto,
   DashboardLightStatusDto,
   DashboardLinerNoteCategory,
   DashboardLinerNoteDto,
   DashboardLinerNoteTrackDto,
+  DashboardLyricQuoteDto,
   DashboardMosaicCoverDto,
   DashboardPassportDto,
   DashboardPlatformFootprintDto,
@@ -20,6 +22,11 @@ import type {
   DashboardTopArtistDto,
   Platform,
 } from '@tunesync/shared';
+import {
+  buildIntroQuiz,
+  buildOnThisDay,
+  fetchDailyLyricQuote,
+} from './dashboard-delights.js';
 import {
   fetchMusicEncyclopediaContext,
   synthesizeWebLinerNote,
@@ -630,6 +637,7 @@ export class DashboardHomeService {
         ...(entry.dto.album ? { album: entry.dto.album } : {}),
         coverUrl: cover,
         ...(entry.dto.previewUrl ? { previewUrl: entry.dto.previewUrl } : {}),
+        ...(entry.dto.durationMs ? { durationMs: entry.dto.durationMs } : {}),
         platform: rep.platform,
         trackId: rep.trackId,
         platformTracks,
@@ -1226,6 +1234,8 @@ export class DashboardHomeService {
     const aiAvailable = Boolean(this.resolveLlmConfig());
 
     const passport = this.buildPassport(userId, entries, dateKey, lens, options.excludeLens);
+    const onThisDay = buildOnThisDay(entries, dateKey);
+    const introQuiz = buildIntroQuiz(userId, entries, dateKey, 0);
     const todayPulse = this.buildTodayPulse(userId);
     const timeCapsule = this.buildTimeCapsule(userId, entries, dateKey, shuffle);
     const lightStatus = this.buildLightStatus(userId);
@@ -1266,11 +1276,42 @@ export class DashboardHomeService {
       generatedAt: Date.now(),
       dateKey,
       passport,
+      onThisDay,
+      introQuiz,
       todayPulse,
       timeCapsule,
       linerNote,
       lightStatus,
     };
+  }
+
+  async getLyricQuote(options: {
+    seed?: number;
+    excludeKey?: string;
+  } = {}): Promise<DashboardLyricQuoteDto | null> {
+    const userId = getCurrentUserId();
+    const dateKey = this.getTodayDateKey(userId);
+    const lib = buildLibraryIndex(this.ctx);
+    const seed = Number.isFinite(options.seed) ? Math.floor(options.seed!) : 0;
+    return fetchDailyLyricQuote(
+      this.ctx,
+      userId,
+      lib.entries,
+      dateKey,
+      seed,
+      options.excludeKey,
+    );
+  }
+
+  getIntroQuizRound(options: {
+    round?: number;
+    excludeKey?: string;
+  } = {}): DashboardIntroQuizDto | null {
+    const userId = getCurrentUserId();
+    const dateKey = this.getTodayDateKey(userId);
+    const lib = buildLibraryIndex(this.ctx);
+    const round = Number.isFinite(options.round) ? Math.floor(options.round!) : 0;
+    return buildIntroQuiz(userId, lib.entries, dateKey, round, options.excludeKey);
   }
 
   async generateLinerNote(options: {
