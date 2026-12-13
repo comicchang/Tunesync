@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   Compass,
   Disc3,
@@ -203,6 +204,7 @@ export function App() {
   const { theme, toggleTheme } = useTheme();
   const { isEn, toggleLocale, t } = useI18n();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [statusCardExpanded, setStatusCardExpanded] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [accounts, setAccounts] = useState<PlatformAccountDto[]>([]);
@@ -900,8 +902,13 @@ export function App() {
           );
 
           return (
-            <div className="rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 px-3 py-2.5 space-y-2.5 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
+            <div className="rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setStatusCardExpanded((prev) => !prev)}
+                aria-expanded={statusCardExpanded}
+                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
+              >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className={cn(
@@ -920,105 +927,118 @@ export function App() {
                     {statusTitle}
                   </span>
                 </div>
-                <span
-                  className={cn(
-                    'text-[10.5px] font-mono shrink-0 px-1.5 py-0.5 rounded-md leading-none',
-                    runningCount > 0
-                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                      : 'bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
-                  )}
-                >
-                  {runningCount > 0
-                    ? t('app.running', { runningCount })
-                    : t('app.rules', { enabledRulesCount, rulesLength: rules.length })}
-                </span>
-              </div>
-
-              <a
-                href={TAB_PATHS.accounts}
-                onClick={(e) => handleLinkClick(e, 'accounts')}
-                className="block w-full text-left pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-2 group cursor-pointer"
-                title={t('app.clickToManageConnected')}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-500 dark:text-zinc-400 group-hover:text-slate-700 dark:group-hover:text-zinc-300 transition-colors">
-                    {t('app.connected')}
-                  </span>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span
                     className={cn(
-                      'text-[11px] font-mono shrink-0',
-                      allHealthy
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : accounts.length > 0
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-slate-400 dark:text-zinc-500',
+                      'text-[10.5px] font-mono px-1.5 py-0.5 rounded-md leading-none',
+                      runningCount > 0
+                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
                     )}
                   >
-                    {accounts.length > 0
-                      ? t('app.active', { activeAccountsCount, accountsLength: accounts.length })
-                      : t('app.connect')}
+                    {runningCount > 0
+                      ? t('app.running', { runningCount })
+                      : t('app.rules', { enabledRulesCount, rulesLength: rules.length })}
                   </span>
-                </div>
-
-                {connectedPlatforms.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {connectedPlatforms.map((platform) => {
-                      const matched = accounts.filter((a) => a.platform === platform);
-                      const healthy = matched.every((a) => a.healthStatus === 'ACTIVE');
-                      const platformLabel = getPlatformLabel(platform, isEn);
-                      const tip = healthy
-                        ? t('app.active2', { platformLabel, matchedLength: matched.length })
-                        : t('app.credentialIssue', { platformLabel, matchedLength: matched.length });
-                      return (
-                        <div
-                          key={platform}
-                          title={tip}
-                          className="relative size-6 rounded-md grid place-items-center border bg-slate-50 dark:bg-zinc-800/70 border-slate-200/80 dark:border-zinc-700/80"
-                        >
-                          <PlatformLogo platform={platform} className="size-3.5" />
-                          <span
-                            className={cn(
-                              'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-white dark:ring-zinc-900',
-                              healthy ? 'bg-emerald-500' : 'bg-amber-500',
-                            )}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </a>
-
-              <div className="pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-1">
-                <div className="flex items-center justify-between gap-2 min-w-0 text-[10.5px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        window.sessionStorage.setItem('tunesync_settings_tab', 'about');
-                      } catch {
-                        // ignore
-                      }
-                      handleNavigate('settings');
-                    }}
-                    className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition-colors cursor-pointer min-w-0 max-w-full"
-                    title={t('version.aboutTitle')}
-                  >
-                    <span className="font-mono truncate">
-                      v{versionStatus?.currentVersion ?? '1.0.0-beta.7'}
-                    </span>
-                    {versionStatus?.hasUpdate && versionStatus.latestVersion && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-medium leading-none shrink-0">
-                        <ArrowUpCircle className="size-2.5" aria-hidden="true" />
-                        {versionStatus.latestVersion}
-                      </span>
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 text-slate-400 dark:text-zinc-500 transition-transform duration-200',
+                      statusCardExpanded && 'rotate-180',
                     )}
-                  </button>
+                    aria-hidden="true"
+                  />
                 </div>
-                <div className="text-[10px] leading-tight text-slate-400 dark:text-zinc-500 truncate">
-                  {t('version.sidebarCopyright')}
+              </button>
+
+              {statusCardExpanded && (
+                <div className="px-3 pb-2.5 space-y-2.5">
+                  <a
+                    href={TAB_PATHS.accounts}
+                    onClick={(e) => handleLinkClick(e, 'accounts')}
+                    className="block w-full text-left pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-2 group cursor-pointer"
+                    title={t('app.clickToManageConnected')}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500 dark:text-zinc-400 group-hover:text-slate-700 dark:group-hover:text-zinc-300 transition-colors">
+                        {t('app.connected')}
+                      </span>
+                      <span
+                        className={cn(
+                          'text-[11px] font-mono shrink-0',
+                          allHealthy
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : accounts.length > 0
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-slate-400 dark:text-zinc-500',
+                        )}
+                      >
+                        {accounts.length > 0
+                          ? t('app.active', { activeAccountsCount, accountsLength: accounts.length })
+                          : t('app.connect')}
+                      </span>
+                    </div>
+
+                    {connectedPlatforms.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {connectedPlatforms.map((platform) => {
+                          const matched = accounts.filter((a) => a.platform === platform);
+                          const healthy = matched.every((a) => a.healthStatus === 'ACTIVE');
+                          const platformLabel = getPlatformLabel(platform, isEn);
+                          const tip = healthy
+                            ? t('app.active2', { platformLabel, matchedLength: matched.length })
+                            : t('app.credentialIssue', { platformLabel, matchedLength: matched.length });
+                          return (
+                            <div
+                              key={platform}
+                              title={tip}
+                              className="relative size-6 rounded-md grid place-items-center border bg-slate-50 dark:bg-zinc-800/70 border-slate-200/80 dark:border-zinc-700/80"
+                            >
+                              <PlatformLogo platform={platform} className="size-3.5" />
+                              <span
+                                className={cn(
+                                  'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-white dark:ring-zinc-900',
+                                  healthy ? 'bg-emerald-500' : 'bg-amber-500',
+                                )}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </a>
+
+                  <div className="pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-1">
+                    <div className="flex items-center justify-between gap-2 min-w-0 text-[10.5px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            window.sessionStorage.setItem('tunesync_settings_tab', 'about');
+                          } catch {
+                            // ignore
+                          }
+                          handleNavigate('settings');
+                        }}
+                        className="inline-flex items-center gap-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 transition-colors cursor-pointer min-w-0 max-w-full"
+                        title={t('version.aboutTitle')}
+                      >
+                        <span className="font-mono truncate">
+                          v{versionStatus?.currentVersion ?? '1.0.0-beta.7'}
+                        </span>
+                        {versionStatus?.hasUpdate && versionStatus.latestVersion && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-medium leading-none shrink-0">
+                            <ArrowUpCircle className="size-2.5" aria-hidden="true" />
+                            {versionStatus.latestVersion}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                    <div className="text-[10px] leading-tight text-slate-400 dark:text-zinc-500 truncate">
+                      {t('version.sidebarCopyright')}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           );
         })()}
