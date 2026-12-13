@@ -309,3 +309,72 @@ export function QueueClearEmblem({ className }: EmblemProps) {
     </svg>
   );
 }
+
+/**
+ * Minimalist audio folder with a vinyl disc peeking from behind for Local Music Folders.
+ */
+export function LocalFolderEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      {/* Back vinyl peeking out right side */}
+      <circle
+        cx="41"
+        cy="27"
+        r="12.5"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle cx="41" cy="27" r="4" className="fill-slate-300 dark:fill-zinc-600" />
+      <circle cx="41" cy="27" r="1.5" className="fill-white dark:fill-zinc-900" />
+      {/* Folder tab & body */}
+      <path
+        d="M11 22C11 19.8 12.8 18 15 18H25.5L29 22H46C48.2 22 50 23.8 50 26V45C50 47.2 48.2 49 46 49H15C12.8 49 11 47.2 11 45V22Z"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      {/* Subtle soundbar lines on folder */}
+      <line
+        x1="23"
+        y1="38.5"
+        x2="23"
+        y2="34.5"
+        className="stroke-slate-400 dark:stroke-zinc-500"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <line
+        x1="28"
+        y1="39.5"
+        x2="28"
+        y2="31.5"
+        className="stroke-blue-600 dark:stroke-blue-400"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <line
+        x1="33"
+        y1="38.5"
+        x2="33"
+        y2="33.5"
+        className="stroke-slate-400 dark:stroke-zinc-500"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <line
+        x1="38"
+        y1="38.5"
+        x2="38"
+        y2="35.5"
+        className="stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

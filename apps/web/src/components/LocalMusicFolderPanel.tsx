@@ -24,6 +24,7 @@ import type {
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { formatDuration, getPlatformLabel } from './Badges';
+import { LocalFolderEmblem } from './EmptyIllustrations';
 import {
   AlertBanner,
   Button,
@@ -310,7 +311,8 @@ export function LocalMusicFolderPanel({
         <CardBody>
           {!loading && folders.length === 0 ? (
             <EmptyState
-              icon={<FolderOpen className="size-5" />}
+              illustration={<LocalFolderEmblem />}
+              className="border-0 shadow-none"
               title={t('localFolders.emptyTitle')}
               description={t('localFolders.emptyDesc')}
               action={
