@@ -6,6 +6,7 @@ import {
   Music2,
   Pause,
   Play,
+  RefreshCw,
   Sun,
 } from 'lucide-react';
 import type {
@@ -31,6 +32,8 @@ interface MusicPassportCardProps {
   loadingTrackKey: string | null;
   isPlaying: boolean;
   onPlayCover: (cover: DashboardMosaicCoverDto) => void;
+  onCycleLens?: () => void;
+  cyclingLens?: boolean;
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
@@ -164,6 +167,8 @@ export function MusicPassportCard({
   loadingTrackKey,
   isPlaying,
   onPlayCover,
+  onCycleLens,
+  cyclingLens = false,
   onNotify,
 }: MusicPassportCardProps) {
   const { t, isEn } = useI18n();
@@ -188,8 +193,45 @@ export function MusicPassportCard({
   };
 
   const isVinyl = theme === 'vinyl';
-  const personaTitle = isEn ? passport.persona.titleEn : passport.persona.titleZh;
-  const personaBadges = isEn ? passport.persona.badgesEn : passport.persona.badgesZh;
+  const spotlight = passport.dailySpotlight;
+  const editionTag = spotlight
+    ? `NO.${String(spotlight.editionNumber).padStart(3, '0')}`
+    : null;
+  const spotlightLabel = spotlight ? (isEn ? spotlight.labelEn : spotlight.labelZh) : null;
+  const personaTitle = spotlight
+    ? isEn
+      ? spotlight.headlineEn
+      : spotlight.headlineZh
+    : isEn
+      ? passport.persona.titleEn
+      : passport.persona.titleZh;
+  const personaSubline = spotlight ? (isEn ? spotlight.sublineEn : spotlight.sublineZh) : null;
+  const personaBadges = spotlight
+    ? isEn
+      ? spotlight.badgesEn
+      : spotlight.badgesZh
+    : isEn
+      ? passport.persona.badgesEn
+      : passport.persona.badgesZh;
+  const featuredArtistsLabel = spotlight
+    ? isEn
+      ? spotlight.featuredArtistsLabelEn
+      : spotlight.featuredArtistsLabelZh
+    : t('home.topArtistsLabel');
+  const featuredArtists =
+    spotlight && spotlight.featuredArtists.length > 0
+      ? spotlight.featuredArtists
+      : passport.topArtists;
+  const featuredHighlight = spotlight
+    ? isEn
+      ? spotlight.featuredHighlightEn
+      : spotlight.featuredHighlightZh
+    : passport.oldestTrack
+      ? t('home.oldestTrackMeta', {
+          year: passport.oldestTrack.year,
+          title: passport.oldestTrack.title,
+        })
+      : null;
   const listenText = formatListeningDuration(passport.totalDurationMs, t);
   const nonEmptyEras = passport.eras.filter((e) => e.count > 0);
   const maxEraPct = Math.max(1, ...nonEmptyEras.map((e) => e.percentage));
@@ -231,7 +273,7 @@ export function MusicPassportCard({
       const [mosaicImgs, artistImgs] = await Promise.all([
         Promise.all(coversToDraw.map((c) => loadProxiedImage(c.coverUrl))),
         Promise.all(
-          passport.topArtists.map((a) =>
+          featuredArtists.map((a) =>
             a.coverUrl ? loadProxiedImage(a.coverUrl) : Promise.resolve(null),
           ),
         ),
@@ -241,10 +283,16 @@ export function MusicPassportCard({
       const padX = 56;
       const leftW = 610;
 
-      // Eyebrow + date
+      // Eyebrow + date + daily issue
       ctx.fillStyle = subtle;
       ctx.font = `600 13px ${monoFont}`;
-      ctx.fillText(`${t('home.passportEyebrow')}  ·  ${dateKey}`, padX, 62);
+      const eyebrowParts = [
+        t('home.passportEyebrow'),
+        dateKey,
+        ...(editionTag ? [editionTag] : []),
+        ...(spotlightLabel ? [spotlightLabel] : []),
+      ];
+      ctx.fillText(truncateText(ctx, eyebrowParts.join('  ·  '), leftW), padX, 62);
 
       // Persona title
       ctx.fillStyle = fg;
@@ -295,14 +343,14 @@ export function MusicPassportCard({
       ctx.lineTo(padX + leftW, 310);
       ctx.stroke();
 
-      // Top 3 Artists
+      // Top 3 Featured Artists (Daily Lens)
       ctx.fillStyle = subtle;
       ctx.font = `600 12px ${monoFont}`;
-      ctx.fillText(t('home.topArtistsLabel').toUpperCase(), padX, 342);
+      ctx.fillText(featuredArtistsLabel.toUpperCase(), padX, 342);
 
       const cardGap = 14;
       const artistCardW = Math.floor((leftW - cardGap * 2) / 3);
-      passport.topArtists.forEach((artist, idx) => {
+      featuredArtists.forEach((artist, idx) => {
         const ax = padX + idx * (artistCardW + cardGap);
         const ay = 358;
         drawRoundedRect(ctx, ax, ay, artistCardW, 74, 14);
@@ -337,15 +385,12 @@ export function MusicPassportCard({
       ctx.font = `600 12px ${monoFont}`;
       ctx.fillText(t('home.eraSpectrumLabel').toUpperCase(), padX, 474);
 
-      if (passport.oldestTrack) {
-        const oldestLabel = t('home.oldestTrackMeta', {
-          year: passport.oldestTrack.year,
-          title: passport.oldestTrack.title,
-        });
+      if (featuredHighlight) {
         ctx.fillStyle = muted;
         ctx.font = `500 12px ${sansFont}`;
-        const ow = ctx.measureText(oldestLabel).width;
-        ctx.fillText(oldestLabel, padX + leftW - Math.min(ow, 320), 474);
+        const clipped = truncateText(ctx, featuredHighlight, 320);
+        const ow = ctx.measureText(clipped).width;
+        ctx.fillText(clipped, padX + leftW - ow, 474);
       }
 
       const eraBarY = 492;
@@ -465,7 +510,7 @@ export function MusicPassportCard({
       <div className="p-5 sm:p-7 space-y-6">
         {/* Top Editorial Bar */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider uppercase">
+          <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider uppercase flex-wrap">
             <span
               className={cn(
                 'font-semibold',
@@ -480,9 +525,47 @@ export function MusicPassportCard({
             <span className={isVinyl ? 'text-zinc-400' : 'text-stone-500 dark:text-zinc-400'}>
               {dateKey}
             </span>
+            {editionTag && (
+              <>
+                <span className={isVinyl ? 'text-zinc-600' : 'text-stone-300 dark:text-zinc-600'}>
+                  ·
+                </span>
+                <span className={isVinyl ? 'text-zinc-400' : 'text-stone-500 dark:text-zinc-400'}>
+                  {editionTag}
+                </span>
+              </>
+            )}
+            {spotlightLabel && (
+              <span
+                className={cn(
+                  'inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-sans normal-case tracking-normal font-medium border',
+                  isVinyl
+                    ? 'bg-white/[0.06] border-white/10 text-zinc-200'
+                    : 'bg-stone-100 dark:bg-zinc-800 border-stone-200/80 dark:border-zinc-700 text-stone-700 dark:text-zinc-200',
+                )}
+              >
+                {spotlightLabel}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onCycleLens && (
+              <button
+                type="button"
+                disabled={cyclingLens}
+                onClick={onCycleLens}
+                className={cn(
+                  'inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11.5px] font-medium border transition-colors cursor-pointer disabled:opacity-50',
+                  isVinyl
+                    ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800'
+                    : 'bg-stone-100/90 dark:bg-zinc-800/80 border-stone-200/80 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100',
+                )}
+              >
+                <RefreshCw className={cn('size-3', cyclingLens && 'animate-spin')} />
+                <span>{t('home.passportCycleLens')}</span>
+              </button>
+            )}
             {/* Theme switcher: Paper vs Vinyl */}
             <div
               className={cn(
@@ -547,13 +630,23 @@ export function MusicPassportCard({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left 7 Cols: Identity, Metrics, Top Artists, Era Spectrum, Platform Footprint */}
           <div className="lg:col-span-7 space-y-6 min-w-0">
-            {/* Persona & Badges */}
-            <div className="space-y-2.5">
+            {/* Persona & Daily Spotlight */}
+            <div className="space-y-2">
               <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
                 {personaTitle}
               </h2>
+              {personaSubline && (
+                <p
+                  className={cn(
+                    'text-[13px] leading-relaxed',
+                    isVinyl ? 'text-zinc-400' : 'text-stone-500 dark:text-zinc-400',
+                  )}
+                >
+                  {personaSubline}
+                </p>
+              )}
               {personaBadges.length > 0 && (
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap pt-0.5">
                   {personaBadges.map((b) => (
                     <span
                       key={b}
@@ -606,8 +699,8 @@ export function MusicPassportCard({
               </div>
             </div>
 
-            {/* Top 3 Favorite Artists */}
-            {passport.topArtists.length > 0 && (
+            {/* Top 3 Featured Artists (Daily Lens) */}
+            {featuredArtists.length > 0 && (
               <div
                 className={cn(
                   'pt-5 border-t space-y-2.5',
@@ -620,10 +713,10 @@ export function MusicPassportCard({
                     isVinyl ? 'text-zinc-400' : 'text-stone-500 dark:text-zinc-400',
                   )}
                 >
-                  {t('home.topArtistsLabel')}
+                  {featuredArtistsLabel}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {passport.topArtists.map((artist, idx) => (
+                  {featuredArtists.map((artist, idx) => (
                     <div
                       key={artist.name}
                       className={cn(
@@ -680,17 +773,14 @@ export function MusicPassportCard({
                   >
                     {t('home.eraSpectrumLabel')}
                   </span>
-                  {passport.oldestTrack && (
+                  {featuredHighlight && (
                     <span
                       className={cn(
                         'text-[11.5px] truncate max-w-[260px]',
                         isVinyl ? 'text-zinc-400' : 'text-stone-500 dark:text-zinc-400',
                       )}
                     >
-                      {t('home.oldestTrackMeta', {
-                        year: passport.oldestTrack.year,
-                        title: passport.oldestTrack.title,
-                      })}
+                      {featuredHighlight}
                     </span>
                   )}
                 </div>

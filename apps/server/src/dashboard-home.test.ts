@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildServer, type ServerBundle } from './app.js';
 import { isAllowedCoverProxyUrl } from './core/dashboard-home.js';
+import { synthesizeWebLinerNote } from './core/music-encyclopedia.js';
 import { encryptJson } from './db/crypto.js';
 import { platformAccounts, syncRules, syncTrackMappings, trackCatalogCache } from './db/index.js';
 
@@ -197,10 +198,45 @@ describe('Music Home (Dashboard Redesign)', () => {
     expect(body.passport.oldestTrack.year).toBe(1993);
     expect(body.passport.oldestTrack.title).toBe('海阔天空');
     expect(body.passport.mosaicCovers).toHaveLength(4);
-    expect(body.timeCapsule).toHaveLength(3);
+    expect(body.passport.dailySpotlight).toBeDefined();
+    expect(body.passport.dailySpotlight.editionNumber).toBeGreaterThanOrEqual(1);
+    expect(body.passport.dailySpotlight.headlineZh.length).toBeGreaterThan(0);
+    expect(body.timeCapsule).toHaveLength(4);
     expect(body.linerNote).not.toBeNull();
     expect(body.linerNote.source).toBe('local');
+    expect(body.linerNote.needsAiEnrich).toBe(true);
     expect(body.lightStatus.scheduledRulesCount).toBe(1);
+
+    // Switching passport lens produces a distinct daily angle
+    const lensRes = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dashboard/home?shuffle=0&lens=1&locale=zh',
+    });
+    expect(lensRes.statusCode).toBe(200);
+    expect(lensRes.json().passport.dailySpotlight.kind).not.toBe(
+      body.passport.dailySpotlight.kind,
+    );
+
+    // Synthesizing web encyclopedia liner notes works across rotating angles
+    const webNote = synthesizeWebLinerNote(
+      body.linerNote.track,
+      {
+        angle: 'album_story',
+        entityKind: 'album',
+        pageTitle: '叶惠美',
+        extract: '《叶惠美》是周杰伦第四张录音室专辑，发行于2003年7月31日，获得第15届金曲奖最佳流行音乐演唱专辑奖。',
+        focusedSnippet: '《叶惠美》是周杰伦第四张录音室专辑，发行于2003年7月31日。',
+        highlightFact: '该专辑获得第15届金曲奖最佳流行音乐演唱专辑奖。',
+        sourceName: '维基百科',
+        sourceUrl: 'https://zh.wikipedia.org/wiki/%E5%8F%B6%E6%83%A0%E7%BE%8E',
+        wikiLang: 'zh',
+      },
+      'zh',
+    );
+    expect(webNote.category).toBe('album_story');
+    expect(webNote.sourceName).toBe('维基百科');
+    expect(webNote.sourceUrl).toContain('zh.wikipedia.org');
+    expect(webNote.story).toContain('叶惠美');
 
     // Flipping liner note persists and rotates to another track
     const flipRes = await bundle.app.inject({

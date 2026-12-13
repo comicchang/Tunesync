@@ -13,6 +13,8 @@ import type {
   DashboardLinerNoteTrackDto,
   DashboardMosaicCoverDto,
   DashboardPassportDto,
+  DashboardPassportLensKind,
+  DashboardPassportSpotlightDto,
   DashboardPlatformFootprintDto,
   DashboardPulseTrackDto,
   DashboardTimeCapsuleTrackDto,
@@ -20,6 +22,11 @@ import type {
   DashboardTopArtistDto,
   Platform,
 } from '@tunesync/shared';
+import {
+  fetchMusicEncyclopediaContext,
+  synthesizeWebLinerNote,
+  type EditorialLinerAngle,
+} from './music-encyclopedia.js';
 import {
   dailyDiscoveryRuns,
   dailyDiscoveryTracks,
@@ -115,6 +122,24 @@ export function isAllowedCoverProxyUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+const ROTATING_EDITORIAL_ANGLES: EditorialLinerAngle[] = [
+  'album_story',
+  'inspiration',
+  'awards',
+  'artist_trivia',
+];
+
+function computeDayOfYear(dateKey: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return 1;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const start = Date.UTC(year, 0, 0);
+  const current = Date.UTC(year, month - 1, day);
+  return Math.max(1, Math.floor((current - start) / 86_400_000));
 }
 
 function parseReleaseYear(releaseDate?: string): number | undefined {
@@ -236,9 +261,24 @@ export class DashboardHomeService {
     if (discoveryAi.mode !== 'disabled' && discoveryAi.model?.trim()) {
       return discoveryAi;
     }
-    const baseAi = this.syncService.getAiSettings();
-    if (baseAi.mode !== 'disabled' && baseAi.model?.trim()) {
-      return baseAi;
+    const full = this.syncService.getAiSettings();
+    if (full.cloud?.enabled && full.cloud.model?.trim()) {
+      return {
+        mode: 'openai_compatible',
+        baseUrl: full.cloud.baseUrl,
+        model: full.cloud.model,
+        ...(full.cloud.apiKey ? { apiKey: full.cloud.apiKey } : {}),
+      };
+    }
+    if (full.ollama?.enabled && full.ollama.model?.trim()) {
+      return {
+        mode: 'ollama',
+        baseUrl: full.ollama.baseUrl,
+        model: full.ollama.model,
+      };
+    }
+    if (full.mode !== 'disabled' && full.model?.trim()) {
+      return full;
     }
     return null;
   }
@@ -256,6 +296,7 @@ export class DashboardHomeService {
     userId: string,
     entries: EnrichedLibraryEntry[],
     dateKey: string,
+    lensOffset = 0,
   ): DashboardPassportDto {
     const accounts = this.ctx.db
       .select()
@@ -271,10 +312,16 @@ export class DashboardHomeService {
     let classifiedCount = 0;
     let studioCount = 0;
 
-    const artistMap = new Map<
-      string,
-      { displayName: string; count: number; coverUrl?: string; sampleTrackTitle?: string }
-    >();
+    interface ArtistAgg {
+      displayName: string;
+      count: number;
+      multiPlatformCount: number;
+      earliestYear?: number;
+      platforms: Set<Platform>;
+      coverUrl?: string;
+      sampleTrackTitle?: string;
+    }
+    const artistMap = new Map<string, ArtistAgg>();
     const platformCounts = new Map<Platform, number>();
     const decadeCounts: Record<DashboardDecadeKey, number> = {
       before90s: 0,
@@ -283,7 +330,15 @@ export class DashboardHomeService {
       '10s': 0,
       '20s': 0,
     };
+    const decadeArtists: Record<DashboardDecadeKey, Map<string, ArtistAgg>> = {
+      before90s: new Map(),
+      '90s': new Map(),
+      '00s': new Map(),
+      '10s': new Map(),
+      '20s': new Map(),
+    };
     let oldestTrack: DashboardPassportDto['oldestTrack'] = null;
+    let newestYear: number | null = null;
 
     for (const entry of entries) {
       const dto = entry.dto;
@@ -303,29 +358,67 @@ export class DashboardHomeService {
         platformCounts.set(p, (platformCounts.get(p) ?? 0) + 1);
       }
 
+      const yr = parseReleaseYear(dto.releaseDate);
       const primaryArtist = dto.artists[0]?.trim();
       if (primaryArtist) {
         const key = primaryArtist.toLowerCase();
         const existing = artistMap.get(key);
         if (existing) {
           existing.count += 1;
+          if (entry.platforms.size >= 2) existing.multiPlatformCount += 1;
+          for (const p of entry.platforms) {
+            if (MUSIC_PLATFORMS.has(p)) existing.platforms.add(p);
+          }
+          if (yr && (!existing.earliestYear || yr < existing.earliestYear)) {
+            existing.earliestYear = yr;
+          }
           if (!existing.coverUrl && dto.coverUrl) {
             existing.coverUrl = dto.coverUrl;
             existing.sampleTrackTitle = dto.title;
           }
         } else {
+          const pSet = new Set<Platform>();
+          for (const p of entry.platforms) {
+            if (MUSIC_PLATFORMS.has(p)) pSet.add(p);
+          }
           artistMap.set(key, {
             displayName: primaryArtist,
             count: 1,
+            multiPlatformCount: entry.platforms.size >= 2 ? 1 : 0,
+            ...(yr ? { earliestYear: yr } : {}),
+            platforms: pSet,
             ...(dto.coverUrl ? { coverUrl: dto.coverUrl } : {}),
             sampleTrackTitle: dto.title,
           });
         }
+
+        if (yr) {
+          const dec = yearToDecade(yr);
+          const decMap = decadeArtists[dec];
+          const decExisting = decMap.get(key);
+          if (decExisting) {
+            decExisting.count += 1;
+            if (!decExisting.coverUrl && dto.coverUrl) {
+              decExisting.coverUrl = dto.coverUrl;
+              decExisting.sampleTrackTitle = dto.title;
+            }
+          } else {
+            decMap.set(key, {
+              displayName: primaryArtist,
+              count: 1,
+              multiPlatformCount: entry.platforms.size >= 2 ? 1 : 0,
+              earliestYear: yr,
+              platforms: new Set<Platform>(),
+              ...(dto.coverUrl ? { coverUrl: dto.coverUrl } : {}),
+              sampleTrackTitle: dto.title,
+            });
+          }
+        }
       }
 
-      const yr = parseReleaseYear(dto.releaseDate);
       if (yr) {
         decadeCounts[yearToDecade(yr)] += 1;
+        if (!newestYear || yr > newestYear) newestYear = yr;
         if (yr >= 1950 && (!oldestTrack || yr < oldestTrack.year)) {
           oldestTrack = {
             title: dto.title,
@@ -347,15 +440,14 @@ export class DashboardHomeService {
           totalPlatformHits > 0 ? Math.round((trackCount / totalPlatformHits) * 100) : 0,
       }));
 
-    const topArtists: DashboardTopArtistDto[] = [...artistMap.values()]
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 3)
-      .map((a) => ({
-        name: a.displayName,
-        trackCount: a.count,
-        ...(a.coverUrl ? { coverUrl: a.coverUrl } : {}),
-        ...(a.sampleTrackTitle ? { sampleTrackTitle: a.sampleTrackTitle } : {}),
-      }));
+    const allRankedArtists = [...artistMap.values()].sort((a, b) => b.count - a.count);
+    const toArtistDto = (a: ArtistAgg): DashboardTopArtistDto => ({
+      name: a.displayName,
+      trackCount: a.count,
+      ...(a.coverUrl ? { coverUrl: a.coverUrl } : {}),
+      ...(a.sampleTrackTitle ? { sampleTrackTitle: a.sampleTrackTitle } : {}),
+    });
+    const topArtists: DashboardTopArtistDto[] = allRankedArtists.slice(0, 3).map(toArtistDto);
 
     const totalDated = Object.values(decadeCounts).reduce((a, b) => a + b, 0);
     const orderedDecades: DashboardDecadeKey[] = ['before90s', '90s', '00s', '10s', '20s'];
@@ -422,20 +514,244 @@ export class DashboardHomeService {
       badgesEn.push(`Top: ${topArtists[0].name}`);
     }
 
-    // Build 12-cover real mosaic wall (diverse artists & unique covers, daily rotating selection)
+    // Build daily rotating spotlight edition so the Hero feels fresh every day
+    const dayOfYear = computeDayOfYear(dateKey);
+    const lensPool: DashboardPassportLensKind[] = ['nomad_panorama'];
+    const spotlightArtistPool = allRankedArtists.slice(0, Math.min(18, allRankedArtists.length));
+    if (spotlightArtistPool.length >= 3) lensPool.push('artist_focus');
+    const richEras = eras.filter((e) => e.count >= 2 && e.percentage >= 5);
+    if (richEras.length >= 1) lensPool.push('era_focus');
+    const multiPlatformEntries = entries.filter((e) => e.platforms.size >= 2);
+    if (multiPlatformEntries.length >= 3) lensPool.push('overlap_gems');
+    if (oldestTrack && newestYear && newestYear - oldestTrack.year >= 5) {
+      lensPool.push('vintage_echo');
+    }
+
+    const normalizedOffset = ((Math.floor(lensOffset) % lensPool.length) + lensPool.length) % lensPool.length;
+    const activeLens = lensPool[(dayOfYear + normalizedOffset) % lensPool.length] ?? 'nomad_panorama';
+    const lensRand = seededRandom(hashSeed(`lens:${userId}:${dateKey}:${normalizedOffset}`));
+
+    let spotlightArtistKey: string | null = null;
+    let spotlightDecade: DashboardDecadeKey | null = null;
+
+    const defaultHighlightZh = oldestTrack
+      ? `最早藏曲 ${oldestTrack.year} · 《${oldestTrack.title}》`
+      : `共收藏 ${entries.length} 首曲目`;
+    const defaultHighlightEn = oldestTrack
+      ? `Oldest gem ${oldestTrack.year} · ${oldestTrack.title}`
+      : `${entries.length} collected tracks`;
+
+    let dailySpotlight: DashboardPassportSpotlightDto = {
+      kind: 'nomad_panorama',
+      editionNumber: dayOfYear,
+      labelZh: '曲库全景',
+      labelEn: 'Library Panorama',
+      headlineZh: titleZh,
+      headlineEn: titleEn,
+      sublineZh: `${connectedPlatforms.length || 1} 个平台共同拼出的私人唱片室`,
+      sublineEn: `Your personal listening room across ${connectedPlatforms.length || 1} platform(s)`,
+      badgesZh: badgesZh.slice(0, 3),
+      badgesEn: badgesEn.slice(0, 3),
+      featuredArtistsLabelZh: '本命歌手',
+      featuredArtistsLabelEn: 'Most Collected',
+      featuredArtists: topArtists,
+      featuredHighlightZh: defaultHighlightZh,
+      featuredHighlightEn: defaultHighlightEn,
+    };
+
+    if (activeLens === 'artist_focus' && spotlightArtistPool.length >= 3) {
+      const focusIdx = (dayOfYear + normalizedOffset * 3) % spotlightArtistPool.length;
+      const primary = spotlightArtistPool[focusIdx] ?? spotlightArtistPool[0]!;
+      spotlightArtistKey = primary.displayName.toLowerCase();
+      const peers = spotlightArtistPool.filter((_, idx) => idx !== focusIdx);
+      const peer1 = peers[(dayOfYear * 5 + normalizedOffset) % peers.length];
+      const peer2 = peers[(dayOfYear * 7 + normalizedOffset + 1) % peers.length];
+      const featured = [primary, peer1, peer2]
+        .filter((x): x is ArtistAgg => Boolean(x))
+        .filter((x, idx, arr) => arr.findIndex((y) => y.displayName === x.displayName) === idx)
+        .slice(0, 3)
+        .map(toArtistDto);
+
+      const sBadgesZh: string[] = [`已收 ${primary.count} 首作品`];
+      const sBadgesEn: string[] = [`${primary.count} tracks saved`];
+      if (primary.platforms.size >= 2) {
+        sBadgesZh.push(`横跨 ${primary.platforms.size} 平台`);
+        sBadgesEn.push(`On ${primary.platforms.size} platforms`);
+      }
+      if (primary.earliestYear) {
+        sBadgesZh.push(`最早收藏 ${primary.earliestYear} 年`);
+        sBadgesEn.push(`Since ${primary.earliestYear}`);
+      }
+
+      dailySpotlight = {
+        kind: 'artist_focus',
+        editionNumber: dayOfYear,
+        labelZh: '今日焦点歌手',
+        labelEn: 'Artist Spotlight',
+        headlineZh: `今日焦点 · ${primary.displayName}`,
+        headlineEn: `Spotlight: ${primary.displayName}`,
+        sublineZh: primary.sampleTrackTitle
+          ? `从《${primary.sampleTrackTitle}》起，共收录 ${primary.count} 首 TA 的作品`
+          : `你的曲库里一共收藏了 ${primary.count} 首 TA 的作品`,
+        sublineEn: primary.sampleTrackTitle
+          ? `${primary.count} tracks collected, including "${primary.sampleTrackTitle}"`
+          : `${primary.count} tracks collected in your library`,
+        badgesZh: sBadgesZh.slice(0, 3),
+        badgesEn: sBadgesEn.slice(0, 3),
+        featuredArtistsLabelZh: '今日轮播阵营',
+        featuredArtistsLabelEn: 'Today on Rotation',
+        featuredArtists: featured,
+        featuredHighlightZh: primary.sampleTrackTitle
+          ? `今日代表作 · 《${primary.sampleTrackTitle}》`
+          : defaultHighlightZh,
+        featuredHighlightEn: primary.sampleTrackTitle
+          ? `Featured pick · ${primary.sampleTrackTitle}`
+          : defaultHighlightEn,
+      };
+    } else if (activeLens === 'era_focus' && richEras.length >= 1) {
+      const pickedEra = richEras[(dayOfYear + normalizedOffset) % richEras.length] ?? richEras[0]!;
+      spotlightDecade = pickedEra.decade;
+      const eraTopArtists = [...decadeArtists[pickedEra.decade].values()]
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 3)
+        .map(toArtistDto);
+      const eraLeadArtist = eraTopArtists[0];
+
+      const eBadgesZh = [
+        `${decadeLabelZh(pickedEra.decade)}占 ${pickedEra.percentage}%`,
+        `共 ${pickedEra.count} 首藏曲`,
+      ];
+      const eBadgesEn = [
+        `${pickedEra.percentage}% of library`,
+        `${pickedEra.count} tracks`,
+      ];
+      if (eraLeadArtist) {
+        eBadgesZh.push(`代表歌手 ${eraLeadArtist.name}`);
+        eBadgesEn.push(`Led by ${eraLeadArtist.name}`);
+      }
+
+      dailySpotlight = {
+        kind: 'era_focus',
+        editionNumber: dayOfYear,
+        labelZh: '今日年代切面',
+        labelEn: 'Era Spotlight',
+        headlineZh: `${decadeLabelZh(pickedEra.decade)}回声档案`,
+        headlineEn: `${decadeLabelEn(pickedEra.decade)} Archive`,
+        sublineZh: `这一年代占据你曲库的 ${pickedEra.percentage}%，留下 ${pickedEra.count} 首记忆坐标`,
+        sublineEn: `${pickedEra.count} tracks from the ${decadeLabelEn(pickedEra.decade)} (${pickedEra.percentage}% of dated library)`,
+        badgesZh: eBadgesZh.slice(0, 3),
+        badgesEn: eBadgesEn.slice(0, 3),
+        featuredArtistsLabelZh: `${decadeLabelZh(pickedEra.decade)}主力歌手`,
+        featuredArtistsLabelEn: `Top ${decadeLabelEn(pickedEra.decade)} Artists`,
+        featuredArtists: eraTopArtists.length > 0 ? eraTopArtists : topArtists,
+        featuredHighlightZh: `${decadeLabelZh(pickedEra.decade)}共收 ${pickedEra.count} 首`,
+        featuredHighlightEn: `${pickedEra.count} tracks from the ${decadeLabelEn(pickedEra.decade)}`,
+      };
+    } else if (activeLens === 'overlap_gems' && multiPlatformEntries.length >= 3) {
+      const overlapArtists = [...artistMap.values()]
+        .filter((a) => a.multiPlatformCount > 0)
+        .sort((a, b) => b.multiPlatformCount - a.multiPlatformCount || b.count - a.count)
+        .slice(0, 3)
+        .map((a) => ({
+          name: a.displayName,
+          trackCount: a.multiPlatformCount,
+          ...(a.coverUrl ? { coverUrl: a.coverUrl } : {}),
+          ...(a.sampleTrackTitle ? { sampleTrackTitle: a.sampleTrackTitle } : {}),
+        }));
+      const sampleGem = pickSeeded(multiPlatformEntries, lensRand);
+
+      dailySpotlight = {
+        kind: 'overlap_gems',
+        editionNumber: dayOfYear,
+        labelZh: '跨平台真爱图鉴',
+        labelEn: 'Multi-Platform Gems',
+        headlineZh: '多平台真爱收藏',
+        headlineEn: 'Cross-Platform Favorites',
+        sublineZh: `${multiPlatformEntries.length} 首曲目在至少 2 个平台反复出现，换软件也没舍得丢`,
+        sublineEn: `${multiPlatformEntries.length} tracks saved across 2+ music platforms`,
+        badgesZh: [
+          `${multiPlatformEntries.length} 首跨平台真爱`,
+          ...(multiPlatformGemsCount > 0 ? [`${multiPlatformGemsCount} 首 3 平台以上`] : []),
+          `跨 ${connectedPlatforms.length} 平台`,
+        ].slice(0, 3),
+        badgesEn: [
+          `${multiPlatformEntries.length} multi-platform picks`,
+          ...(multiPlatformGemsCount > 0 ? [`${multiPlatformGemsCount} on 3+ platforms`] : []),
+          `${connectedPlatforms.length} platforms`,
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '跨平台常驻歌手',
+        featuredArtistsLabelEn: 'Most Cross-Platform Artists',
+        featuredArtists: overlapArtists.length > 0 ? overlapArtists : topArtists,
+        featuredHighlightZh: sampleGem
+          ? `多平台常客 · 《${sampleGem.dto.title}》(${sampleGem.platforms.size} 平台)`
+          : defaultHighlightZh,
+        featuredHighlightEn: sampleGem
+          ? `Saved on ${sampleGem.platforms.size} platforms · ${sampleGem.dto.title}`
+          : defaultHighlightEn,
+      };
+    } else if (activeLens === 'vintage_echo' && oldestTrack && newestYear) {
+      const spanYears = Math.max(1, newestYear - oldestTrack.year);
+      const veteranArtists = [...artistMap.values()]
+        .filter((a) => a.earliestYear && a.count >= 2)
+        .sort((a, b) => (a.earliestYear ?? 9999) - (b.earliestYear ?? 9999))
+        .slice(0, 3)
+        .map(toArtistDto);
+
+      dailySpotlight = {
+        kind: 'vintage_echo',
+        editionNumber: dayOfYear,
+        labelZh: '时光跨度特辑',
+        labelEn: 'Time Span Edition',
+        headlineZh: `跨越 ${spanYears} 年的唱片架`,
+        headlineEn: `${spanYears}-Year Musical Timeline`,
+        sublineZh: `从 ${oldestTrack.year} 年的《${oldestTrack.title}》一路听到 ${newestYear} 年的新声`,
+        sublineEn: `Spanning from "${oldestTrack.title}" (${oldestTrack.year}) to ${newestYear} releases`,
+        badgesZh: [
+          `${oldestTrack.year} - ${newestYear}`,
+          `时间跨度 ${spanYears} 年`,
+          `录音室原版 ${studioRatio}%`,
+        ],
+        badgesEn: [
+          `${oldestTrack.year} - ${newestYear}`,
+          `${spanYears}-year span`,
+          `${studioRatio}% Studio`,
+        ],
+        featuredArtistsLabelZh: '时光常青歌手',
+        featuredArtistsLabelEn: 'Timeless Artists',
+        featuredArtists: veteranArtists.length >= 2 ? veteranArtists : topArtists,
+        featuredHighlightZh: defaultHighlightZh,
+        featuredHighlightEn: defaultHighlightEn,
+      };
+    }
+
+    // Build 12-cover real mosaic wall (daily rotating + tuned to today's spotlight lens!)
     const coverCandidates = entries.filter(
       (e) => Boolean(e.dto.coverUrl) && !e.dto.archived,
     );
-    const rand = seededRandom(hashSeed(`mosaic:${userId}:${dateKey}`));
-    // Score candidates preferring multi-platform & starred tracks, with daily shuffle jitter
+    const rand = seededRandom(hashSeed(`mosaic:${userId}:${dateKey}:${normalizedOffset}`));
     const scoredCovers = coverCandidates
-      .map((e) => ({
-        entry: e,
-        score:
-          (e.dto.starred ? 4 : 0) +
-          Math.min(3, e.platforms.size) +
-          rand() * 3.5,
-      }))
+      .map((e) => {
+        const primary = (e.dto.artists[0] || '').trim().toLowerCase();
+        const yr = parseReleaseYear(e.dto.releaseDate);
+        let lensBoost = 0;
+        if (activeLens === 'artist_focus' && spotlightArtistKey && primary === spotlightArtistKey) {
+          lensBoost = 5;
+        } else if (activeLens === 'era_focus' && spotlightDecade && yr && yearToDecade(yr) === spotlightDecade) {
+          lensBoost = 4.5;
+        } else if (activeLens === 'overlap_gems' && e.platforms.size >= 3) {
+          lensBoost = 4;
+        } else if (activeLens === 'vintage_echo' && yr && yr <= 2010) {
+          lensBoost = 4;
+        }
+        return {
+          entry: e,
+          score:
+            lensBoost +
+            (e.dto.starred ? 3 : 0) +
+            Math.min(3, e.platforms.size) +
+            rand() * 5.5,
+        };
+      })
       .sort((a, b) => b.score - a.score);
 
     const mosaicCovers: DashboardMosaicCoverDto[] = [];
@@ -451,7 +767,9 @@ export class DashboardHomeService {
       if (seenAlbumKeys.has(albumKey)) continue;
       const primary = (entry.dto.artists[0] || '').trim().toLowerCase();
       const artistUsed = artistCap.get(primary) ?? 0;
-      if (primary && artistUsed >= 2 && scoredCovers.length > 24) continue;
+      const maxForArtist =
+        activeLens === 'artist_focus' && primary === spotlightArtistKey ? 3 : 2;
+      if (primary && artistUsed >= maxForArtist && scoredCovers.length > 24) continue;
 
       seenCoverUrls.add(cover);
       seenAlbumKeys.add(albumKey);
@@ -492,6 +810,7 @@ export class DashboardHomeService {
         badgesZh: badgesZh.slice(0, 3),
         badgesEn: badgesEn.slice(0, 3),
       },
+      dailySpotlight,
       mosaicCovers,
     };
   }
@@ -665,15 +984,32 @@ export class DashboardHomeService {
       tryPickFrom(starredPool, 'artist_favorite');
     }
 
-    // Fill remaining slots up to 3 from general pool
+    // Slot 4: Starred favorite or deep cut (fill up to 4 tracks to match left pulse card height)
+    if (chosen.length < 4) {
+      const starredPool = usable.filter((e) => e.dto.starred);
+      tryPickFrom(starredPool, 'artist_favorite');
+    }
+
     let guard = 0;
-    while (chosen.length < 3 && guard < 12) {
+    while (chosen.length < 4 && guard < 16) {
       guard += 1;
       const ok = tryPickFrom(usable, 'deep_cut', (e) => {
         const yr = parseReleaseYear(e.dto.releaseDate);
         return yr ? String(yr) : undefined;
       });
-      if (!ok) break;
+      if (!ok) {
+        // Fallback allowing same artist if user has fewer than 4 distinct artists
+        const remaining = usable.filter((e) => !usedIds.has(e.dto.cacheKey));
+        const picked = pickSeeded(remaining, rand);
+        if (!picked) break;
+        usedIds.add(picked.dto.cacheKey);
+        const yr = parseReleaseYear(picked.dto.releaseDate);
+        chosen.push({
+          entry: picked,
+          tagKind: 'deep_cut',
+          tagMeta: yr ? String(yr) : undefined,
+        });
+      }
     }
 
     return chosen.map(({ entry, tagKind, tagMeta }) => {
@@ -760,6 +1096,7 @@ export class DashboardHomeService {
     dateKey: string,
     locale: 'zh' | 'en',
     aiAvailable: boolean,
+    needsEnrich = true,
   ): DashboardLinerNoteDto {
     const rep = pickRepresentativeVariant(entry);
     const yr = parseReleaseYear(entry.dto.releaseDate);
@@ -815,14 +1152,14 @@ export class DashboardHomeService {
         id: `local:${dateKey}:${entry.dto.cacheKey}`,
         dateKey,
         source: 'local',
+        sourceName: null,
+        sourceUrl: null,
         aiAvailable,
-        needsAiEnrich: aiAvailable,
+        needsAiEnrich: needsEnrich,
         category: 'library_memory',
         headline,
         story: parts.join(' '),
-        funFact: aiAvailable
-          ? null
-          : 'Configure an AI model in Settings to unlock daily songwriting stories, awards, and artist trivia.',
+        funFact: null,
         tags: tags.slice(0, 3),
         track: trackDto,
         generatedAt: Date.now(),
@@ -851,14 +1188,14 @@ export class DashboardHomeService {
       id: `local:${dateKey}:${entry.dto.cacheKey}`,
       dateKey,
       source: 'local',
+      sourceName: null,
+      sourceUrl: null,
       aiAvailable,
-      needsAiEnrich: aiAvailable,
+      needsAiEnrich: needsEnrich,
       category: 'library_memory',
       headline,
       story: parts.join(''),
-      funFact: aiAvailable
-        ? null
-        : '在「系统设置」接入 AI 模型后，这里每天会自动为你翻出歌曲创作幕后、获奖记录与歌手趣闻。',
+      funFact: null,
       tags: tags.slice(0, 3),
       track: trackDto,
       generatedAt: Date.now(),
@@ -892,12 +1229,15 @@ export class DashboardHomeService {
     const category = VALID_LINER_CATEGORIES.has(row.category as DashboardLinerNoteCategory)
       ? (row.category as DashboardLinerNoteCategory)
       : 'album_story';
-    const source = row.source === 'ai' ? 'ai' : 'local';
+    const source: DashboardLinerNoteDto['source'] =
+      row.source === 'ai' ? 'ai' : row.source === 'web' ? 'web' : 'local';
 
     return {
       id: row.id,
       dateKey: row.dateKey,
       source,
+      sourceName: row.sourceName ?? null,
+      sourceUrl: row.sourceUrl ?? null,
       aiAvailable,
       needsAiEnrich: source === 'local' && aiAvailable,
       category,
@@ -1000,21 +1340,22 @@ export class DashboardHomeService {
     };
   }
 
-  getHome(options: { shuffle?: number; locale?: 'zh' | 'en' } = {}): DashboardHomeDto {
+  getHome(options: { shuffle?: number; lens?: number; locale?: 'zh' | 'en' } = {}): DashboardHomeDto {
     const userId = getCurrentUserId();
     const locale = options.locale === 'en' ? 'en' : 'zh';
     const shuffle = Number.isFinite(options.shuffle) ? Math.floor(options.shuffle!) : 0;
+    const lens = Number.isFinite(options.lens) ? Math.floor(options.lens!) : 0;
     const dateKey = this.getTodayDateKey(userId);
     const lib = buildLibraryIndex(this.ctx);
     const entries = lib.entries;
     const aiAvailable = Boolean(this.resolveLlmConfig());
 
-    const passport = this.buildPassport(userId, entries, dateKey);
+    const passport = this.buildPassport(userId, entries, dateKey, lens);
     const todayPulse = this.buildTodayPulse(userId);
     const timeCapsule = this.buildTimeCapsule(userId, entries, dateKey, shuffle);
     const lightStatus = this.buildLightStatus(userId);
 
-    // Instant cached liner note for today (or fast local preview ready for async AI enrich)
+    // Instant cached liner note for today (or fast local preview ready for async online/AI enrich)
     const cachedRow = this.ctx.db
       .select()
       .from(dailyLinerNotes)
@@ -1041,6 +1382,7 @@ export class DashboardHomeService {
           dateKey,
           locale,
           aiAvailable,
+          true,
         );
       }
     }
@@ -1066,9 +1408,9 @@ export class DashboardHomeService {
     const aiCfg = this.resolveLlmConfig();
     const aiAvailable = Boolean(aiCfg);
 
-    // If not forcing next song and we already have today's AI note, return cached
+    // If not forcing next song and we already have today's enriched (AI or Web) note, return cached
     if (!options.forceNext) {
-      const existingAi = this.ctx.db
+      const existingToday = this.ctx.db
         .select()
         .from(dailyLinerNotes)
         .where(
@@ -1076,14 +1418,16 @@ export class DashboardHomeService {
             eq(dailyLinerNotes.userId, userId),
             eq(dailyLinerNotes.dateKey, dateKey),
             eq(dailyLinerNotes.locale, locale),
-            eq(dailyLinerNotes.source, 'ai'),
           ),
         )
         .orderBy(desc(dailyLinerNotes.createdAt))
         .limit(1)
         .get();
-      if (existingAi) {
-        return this.mapLinerNoteRow(existingAi, aiAvailable);
+      if (
+        existingToday &&
+        (existingToday.source === 'ai' || (existingToday.source === 'web' && !aiAvailable))
+      ) {
+        return this.mapLinerNoteRow(existingToday, aiAvailable);
       }
     }
 
@@ -1091,7 +1435,11 @@ export class DashboardHomeService {
     if (lib.entries.length === 0) return null;
 
     const recentRows = this.ctx.db
-      .select({ trackKey: dailyLinerNotes.trackKey })
+      .select({
+        trackKey: dailyLinerNotes.trackKey,
+        category: dailyLinerNotes.category,
+        dateKey: dailyLinerNotes.dateKey,
+      })
       .from(dailyLinerNotes)
       .where(eq(dailyLinerNotes.userId, userId))
       .orderBy(desc(dailyLinerNotes.createdAt))
@@ -1117,114 +1465,34 @@ export class DashboardHomeService {
       dateKey,
       locale,
       aiAvailable,
+      false,
     );
+    const tr = fallbackLocal.track;
 
-    if (!aiCfg) {
-      const id = crypto.randomUUID();
-      const now = Date.now();
-      this.ctx.db
-        .insert(dailyLinerNotes)
-        .values({
-          id,
-          userId,
-          dateKey,
-          locale,
-          trackKey: fallbackLocal.track.key,
-          source: 'local',
-          category: fallbackLocal.category,
-          headline: fallbackLocal.headline,
-          story: fallbackLocal.story,
-          funFact: fallbackLocal.funFact,
-          tagsJson: JSON.stringify(fallbackLocal.tags),
-          trackJson: JSON.stringify(fallbackLocal.track),
-          createdAt: now,
-        })
-        .run();
-      return { ...fallbackLocal, id, generatedAt: now };
+    // Pick a rotating editorial angle different from the immediately previous note
+    const dayOfYear = computeDayOfYear(dateKey);
+    const todayFlipCount = recentRows.filter((r) => r.dateKey === dateKey).length;
+    const prevCategory = recentRows[0]?.category;
+    let desiredAngle: EditorialLinerAngle =
+      ROTATING_EDITORIAL_ANGLES[(dayOfYear + todayFlipCount) % ROTATING_EDITORIAL_ANGLES.length]!;
+    if (prevCategory && prevCategory === desiredAngle) {
+      const nextIdx = (ROTATING_EDITORIAL_ANGLES.indexOf(desiredAngle) + 1) % ROTATING_EDITORIAL_ANGLES.length;
+      desiredAngle = ROTATING_EDITORIAL_ANGLES[nextIdx]!;
     }
 
-    try {
-      const baseURL =
-        aiCfg.mode === 'ollama'
-          ? aiCfg.baseUrl?.trim() || 'http://127.0.0.1:11434/v1'
-          : aiCfg.baseUrl?.trim() || 'https://api.openai.com/v1';
-      const apiKey =
-        aiCfg.mode === 'ollama'
-          ? aiCfg.apiKey?.trim() || 'ollama'
-          : aiCfg.apiKey?.trim() || '';
+    // Online encyclopedic lookup (Wikipedia public API, zero API key, 4.5s timeout, cached)
+    const wikiHit = await fetchMusicEncyclopediaContext(tr, desiredAngle, locale);
 
-      const client = new OpenAI({
-        baseURL,
-        apiKey,
-        timeout: 25_000,
-        maxRetries: 1,
-      });
-
-      const tr = fallbackLocal.track;
-      const systemPrompt =
-        locale === 'en'
-          ? [
-              'You are a music magazine editor writing concise, charming vinyl liner notes.',
-              'Given a song from the listener library, write one engaging, shareable note about its creative inspiration, notable awards/chart milestones, album story, or interesting artist trivia.',
-              'Rules:',
-              '1. Be grounded in real music history. If a song is lesser-known or you are not sure of specific awards, focus on the artist craft, album era, or musical style instead of guessing award names or years.',
-              '2. Keep it warm, vivid, and concise: headline under 9 words, story 45-75 words, funFact 1 punchy sentence, 2-3 short tags.',
-              '3. Return strict JSON only with keys: category ("inspiration"|"awards"|"artist_trivia"|"album_story"), headline, story, funFact, tags (string[]).',
-            ].join('\n')
-          : [
-              '你是一位资深音乐杂志编辑，正在为乐迷写一段简短有趣的黑胶唱片内页笔记（适合随手截屏分享给朋友）。',
-              '针对用户曲库里的这首歌，挑一个最有趣的切入点来写：创作源泉、获得的真实奖项/榜单里程碑、专辑幕后故事，或者歌手本人的音乐趣闻。',
-              '要求：',
-              '1. 尊重真实音乐史。如果你不确定某首冷门歌有没有得过奖，不要编造奖项或具体年份，改写这张专辑的音乐背景、编曲特点或这位歌手的真实趣事。',
-              '2. 文风克制有质感，像杂志专栏不像客服：headline 不超过 16 个字，story 85-150 字，funFact 一句精悍冷知识（20-45 字），tags 2-3 个短词。不要使用破折号。',
-              '3. 仅输出严格 JSON：{"category":"inspiration|awards|artist_trivia|album_story","headline":"...","story":"...","funFact":"...","tags":["..."]}',
-            ].join('\n');
-
-      const userPrompt = JSON.stringify({
-        title: tr.title,
-        artists: tr.artists,
-        ...(tr.album ? { album: tr.album } : {}),
-        ...(tr.releaseYear ? { releaseYear: tr.releaseYear } : {}),
-        savedPlatformsCount: tr.platforms.length,
-        artistTracksInUserLibrary: tr.artistTrackCount,
-      });
-
-      const completion = await client.chat.completions.create({
-        model: aiCfg.model,
-        temperature: 0.7,
-        max_tokens: 450,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      });
-
-      const content = completion.choices[0]?.message?.content ?? '';
-      const parsed = extractJsonObject(content);
-      const headline =
-        typeof parsed?.headline === 'string' ? cleanEditorialText(parsed.headline) : '';
-      const story = typeof parsed?.story === 'string' ? cleanEditorialText(parsed.story) : '';
-      const funFact =
-        typeof parsed?.funFact === 'string' && parsed.funFact.trim()
-          ? cleanEditorialText(parsed.funFact)
-          : null;
-      const rawCat = typeof parsed?.category === 'string' ? parsed.category.trim() : '';
-      const category: DashboardLinerNoteCategory = VALID_LINER_CATEGORIES.has(
-        rawCat as DashboardLinerNoteCategory,
-      )
-        ? (rawCat as DashboardLinerNoteCategory)
-        : 'album_story';
-      const tags = Array.isArray(parsed?.tags)
-        ? parsed.tags
-            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-            .map((x) => cleanEditorialText(x))
-            .slice(0, 3)
-        : fallbackLocal.tags;
-
-      if (!headline || !story) {
-        return { ...fallbackLocal, needsAiEnrich: false };
-      }
-
+    const persistNote = (note: {
+      source: 'ai' | 'web' | 'local';
+      sourceName: string | null;
+      sourceUrl: string | null;
+      category: DashboardLinerNoteCategory;
+      headline: string;
+      story: string;
+      funFact: string | null;
+      tags: string[];
+    }): DashboardLinerNoteDto => {
       const id = crypto.randomUUID();
       const now = Date.now();
       this.ctx.db
@@ -1235,33 +1503,181 @@ export class DashboardHomeService {
           dateKey,
           locale,
           trackKey: tr.key,
-          source: 'ai',
-          category,
-          headline,
-          story,
-          funFact,
-          tagsJson: JSON.stringify(tags),
+          source: note.source,
+          sourceName: note.sourceName,
+          sourceUrl: note.sourceUrl,
+          category: note.category,
+          headline: note.headline,
+          story: note.story,
+          funFact: note.funFact,
+          tagsJson: JSON.stringify(note.tags),
           trackJson: JSON.stringify(tr),
           createdAt: now,
         })
         .run();
-
       return {
         id,
         dateKey,
-        source: 'ai',
-        aiAvailable: true,
+        source: note.source,
+        sourceName: note.sourceName,
+        sourceUrl: note.sourceUrl,
+        aiAvailable,
         needsAiEnrich: false,
-        category,
-        headline,
-        story,
-        funFact,
-        tags,
+        category: note.category,
+        headline: note.headline,
+        story: note.story,
+        funFact: note.funFact,
+        tags: note.tags,
         track: tr,
         generatedAt: now,
       };
-    } catch {
-      return { ...fallbackLocal, needsAiEnrich: false };
+    };
+
+    // If AI is configured, ground the LLM in the fetched Wikipedia context + rotating angle
+    if (aiCfg) {
+      try {
+        const baseURL =
+          aiCfg.mode === 'ollama'
+            ? aiCfg.baseUrl?.trim() || 'http://127.0.0.1:11434/v1'
+            : aiCfg.baseUrl?.trim() || 'https://api.openai.com/v1';
+        const apiKey =
+          aiCfg.mode === 'ollama'
+            ? aiCfg.apiKey?.trim() || 'ollama'
+            : aiCfg.apiKey?.trim() || '';
+
+        const client = new OpenAI({
+          baseURL,
+          apiKey,
+          timeout: 25_000,
+          maxRetries: 1,
+        });
+
+        const angleGuideZh: Record<EditorialLinerAngle, string> = {
+          album_story: '侧重「唱片档案」：介绍这张专辑的企划概念、制作背景、风格转折或乐坛定位。',
+          inspiration: '侧重「创作源泉」：讲述这首歌的词曲灵感、编曲巧思、录音幕后或歌词含义。',
+          awards: '侧重「荣誉与奖项」：介绍歌曲或专辑获得的真实奖项、榜单里程碑或行业评价（如无明确奖项，可自然转向唱片档案或创作源泉）。',
+          artist_trivia: '侧重「歌手趣闻」：分享这位歌手/乐队有趣的音乐经历、创作习惯、冷门轶事或代表风格。',
+        };
+        const angleGuideEn: Record<EditorialLinerAngle, string> = {
+          album_story: 'Focus on "album_story": album concept, production story, musical direction, or place in the discography.',
+          inspiration: 'Focus on "inspiration": songwriting spark, lyric/arrangement craft, or recording backstory.',
+          awards: 'Focus on "awards": verified awards, chart milestones, or critical reception (if none are verified, naturally pivot to album_story or artist_trivia).',
+          artist_trivia: 'Focus on "artist_trivia": charming career anecdote, songwriting quirk, or artistic background of the artist.',
+        };
+
+        const targetAngle = wikiHit?.angle ?? desiredAngle;
+        const systemPrompt =
+          locale === 'en'
+            ? [
+                'You are a music magazine editor writing concise, charming vinyl liner notes.',
+                angleGuideEn[targetAngle],
+                'Rules:',
+                '1. Prioritize facts from the provided webReference when present. Never invent award names, chart positions, or years.',
+                '2. Keep it warm, vivid, and varied: headline under 10 words, story 50-85 words, funFact 1 punchy sentence, 2-3 short tags. Never use em-dashes.',
+                '3. Return strict JSON only: {"category":"inspiration|awards|artist_trivia|album_story","headline":"...","story":"...","funFact":"...","tags":["..."]}',
+              ].join('\n')
+            : [
+                '你是一位资深音乐杂志编辑，正在为乐迷写一段有趣耐读的黑胶唱片内页笔记（适合随手截屏分享给朋友）。',
+                angleGuideZh[targetAngle],
+                '要求：',
+                '1. 如提供了联网百科参考资料（webReference），优先基于其中真实史实提炼改写，让文字生动自然。绝不编造奖项名称、榜单名次或年份。',
+                '2. 避免千篇一律的曲库播报腔，像杂志专栏一样有质感：headline 不超过 18 字，story 90-160 字，funFact 一句精悍冷知识（20-50 字），tags 2-3 个短词。不要使用破折号。',
+                '3. 仅输出严格 JSON：{"category":"inspiration|awards|artist_trivia|album_story","headline":"...","story":"...","funFact":"...","tags":["..."]}',
+              ].join('\n');
+
+        const userPrompt = JSON.stringify({
+          desiredAngle: targetAngle,
+          title: tr.title,
+          artists: tr.artists,
+          ...(tr.album ? { album: tr.album } : {}),
+          ...(tr.releaseYear ? { releaseYear: tr.releaseYear } : {}),
+          savedPlatformsCount: tr.platforms.length,
+          artistTracksInUserLibrary: tr.artistTrackCount,
+          ...(wikiHit
+            ? {
+                webReference: {
+                  source: wikiHit.sourceName,
+                  articleTitle: wikiHit.pageTitle,
+                  excerpt: wikiHit.extract,
+                },
+              }
+            : {}),
+        });
+
+        const completion = await client.chat.completions.create({
+          model: aiCfg.model,
+          temperature: 0.75,
+          max_tokens: 480,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+        });
+
+        const content = completion.choices[0]?.message?.content ?? '';
+        const parsed = extractJsonObject(content);
+        const headline =
+          typeof parsed?.headline === 'string' ? cleanEditorialText(parsed.headline) : '';
+        const story = typeof parsed?.story === 'string' ? cleanEditorialText(parsed.story) : '';
+        const funFact =
+          typeof parsed?.funFact === 'string' && parsed.funFact.trim()
+            ? cleanEditorialText(parsed.funFact)
+            : wikiHit?.highlightFact ?? null;
+        const rawCat = typeof parsed?.category === 'string' ? parsed.category.trim() : '';
+        const category: DashboardLinerNoteCategory = VALID_LINER_CATEGORIES.has(
+          rawCat as DashboardLinerNoteCategory,
+        )
+          ? (rawCat as DashboardLinerNoteCategory)
+          : targetAngle;
+        const tags = Array.isArray(parsed?.tags)
+          ? parsed.tags
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => cleanEditorialText(x))
+              .slice(0, 3)
+          : fallbackLocal.tags;
+
+        if (headline && story) {
+          return persistNote({
+            source: 'ai',
+            sourceName: wikiHit ? wikiHit.sourceName : null,
+            sourceUrl: wikiHit ? wikiHit.sourceUrl : null,
+            category,
+            headline,
+            story,
+            funFact,
+            tags,
+          });
+        }
+      } catch {
+        // Fall through to Wikipedia web note or local fallback
+      }
     }
+
+    // Without AI (or if LLM failed), synthesize a rich, real liner note directly from Wikipedia!
+    if (wikiHit) {
+      const webNote = synthesizeWebLinerNote(tr, wikiHit, locale);
+      return persistNote({
+        source: 'web',
+        sourceName: webNote.sourceName,
+        sourceUrl: webNote.sourceUrl,
+        category: webNote.category,
+        headline: webNote.headline,
+        story: webNote.story,
+        funFact: webNote.funFact,
+        tags: webNote.tags,
+      });
+    }
+
+    // Offline / no web match fallback
+    return persistNote({
+      source: 'local',
+      sourceName: null,
+      sourceUrl: null,
+      category: fallbackLocal.category,
+      headline: fallbackLocal.headline,
+      story: fallbackLocal.story,
+      funFact: fallbackLocal.funFact,
+      tags: fallbackLocal.tags,
+    });
   }
 }

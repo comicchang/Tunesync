@@ -492,6 +492,8 @@ CREATE TABLE IF NOT EXISTS daily_liner_notes (
   locale TEXT NOT NULL DEFAULT 'zh',
   track_key TEXT NOT NULL,
   source TEXT NOT NULL DEFAULT 'local',
+  source_name TEXT,
+  source_url TEXT,
   category TEXT NOT NULL DEFAULT 'library_memory',
   headline TEXT NOT NULL,
   story TEXT NOT NULL,
@@ -697,6 +699,19 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     }
     if (!radarColNames.has('error_message')) {
       sqlite.exec('ALTER TABLE release_radar_runs ADD COLUMN error_message TEXT');
+    }
+  }
+
+  const linerCols = sqlite
+    .prepare('PRAGMA table_info(daily_liner_notes)')
+    .all() as Array<{ name: string }>;
+  if (linerCols.length > 0) {
+    const linerColNames = new Set(linerCols.map((c) => c.name));
+    if (!linerColNames.has('source_name')) {
+      sqlite.exec('ALTER TABLE daily_liner_notes ADD COLUMN source_name TEXT');
+    }
+    if (!linerColNames.has('source_url')) {
+      sqlite.exec('ALTER TABLE daily_liner_notes ADD COLUMN source_url TEXT');
     }
   }
 

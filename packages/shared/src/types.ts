@@ -2139,6 +2139,31 @@ export interface DashboardPlatformFootprintDto {
   percentage: number;
 }
 
+export type DashboardPassportLensKind =
+  | 'nomad_panorama'
+  | 'artist_focus'
+  | 'era_focus'
+  | 'overlap_gems'
+  | 'vintage_echo';
+
+export interface DashboardPassportSpotlightDto {
+  kind: DashboardPassportLensKind;
+  editionNumber: number;
+  labelZh: string;
+  labelEn: string;
+  headlineZh: string;
+  headlineEn: string;
+  sublineZh: string;
+  sublineEn: string;
+  badgesZh: string[];
+  badgesEn: string[];
+  featuredArtistsLabelZh: string;
+  featuredArtistsLabelEn: string;
+  featuredArtists: DashboardTopArtistDto[];
+  featuredHighlightZh: string;
+  featuredHighlightEn: string;
+}
+
 export interface DashboardPassportDto {
   totalTracks: number;
   totalArtists: number;
@@ -2162,6 +2187,7 @@ export interface DashboardPassportDto {
     badgesZh: string[];
     badgesEn: string[];
   };
+  dailySpotlight: DashboardPassportSpotlightDto;
   mosaicCovers: DashboardMosaicCoverDto[];
 }
 
@@ -2238,7 +2264,9 @@ export interface DashboardLinerNoteTrackDto {
 export interface DashboardLinerNoteDto {
   id: string;
   dateKey: string;
-  source: 'ai' | 'local';
+  source: 'ai' | 'web' | 'local';
+  sourceName?: string | null;
+  sourceUrl?: string | null;
   aiAvailable: boolean;
   needsAiEnrich: boolean;
   category: DashboardLinerNoteCategory;

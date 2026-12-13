@@ -6,6 +6,7 @@ import {
   BookOpen,
   Dices,
   Disc3,
+  ExternalLink,
   Loader2,
   Music2,
   Pause,
@@ -38,6 +39,7 @@ import { Button, EmptyState, cn } from '../components/ui';
 import { localizeEventMessage, useI18n } from '../lib/i18n';
 
 interface Props {
+  currentUserId: string;
   accounts: PlatformAccountDto[];
   rules: SyncRuleDto[];
   runs: SyncRunDto[];
@@ -69,6 +71,24 @@ interface Props {
   ) => void;
   onNotify?: (msg: string, isError?: boolean) => void;
   busyRuleIds: ReadonlySet<string>;
+}
+
+interface CachedDashboardHomeEntry {
+  home: DashboardHomeDto;
+  linerNote: DashboardLinerNoteDto | null;
+  shuffleSeed: number;
+  lensOffset: number;
+  fetchedAt: number;
+  runsSignature: string;
+}
+
+const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
+const dashboardHomeCache = new Map<string, CachedDashboardHomeEntry>();
+const enrichedLinerKeys = new Set<string>();
+
+export function clearDashboardHomeCache(): void {
+  dashboardHomeCache.clear();
+  enrichedLinerKeys.clear();
 }
 
 interface PlayableHomeTrack {
@@ -178,8 +198,10 @@ function getCapsuleTagLabel(
 }
 
 export function DashboardPage({
+  currentUserId,
   accounts,
   rules,
+  runs,
   reviews,
   events,
   onSyncAllRules,
@@ -190,6 +212,10 @@ export function DashboardPage({
 }: Props) {
   const { locale, isEn, t } = useI18n();
   const langParam: 'zh' | 'en' = isEn ? 'en' : 'zh';
+  const cacheKey = `${currentUserId}:${langParam}`;
+  const runsSignature = `${runs.length}:${runs[0]?.id ?? ''}:${runs[0]?.status ?? ''}:${accounts.length}`;
+  const initialCached = dashboardHomeCache.get(cacheKey);
+
   const notify = useCallback(
     (msg: string, isError = false) => {
       onNotify?.(msg, isError);
@@ -197,16 +223,19 @@ export function DashboardPage({
     [onNotify],
   );
 
-  const [home, setHome] = useState<DashboardHomeDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [home, setHome] = useState<DashboardHomeDto | null>(() => initialCached?.home ?? null);
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
+  const [shuffleSeed, setShuffleSeed] = useState<number>(() => initialCached?.shuffleSeed ?? 0);
   const [shuffling, setShuffling] = useState(false);
+  const [lensOffset, setLensOffset] = useState<number>(() => initialCached?.lensOffset ?? 0);
+  const [cyclingLens, setCyclingLens] = useState(false);
 
   // Daily Liner Note state
-  const [linerNote, setLinerNote] = useState<DashboardLinerNoteDto | null>(null);
+  const [linerNote, setLinerNote] = useState<DashboardLinerNoteDto | null>(
+    () => initialCached?.linerNote ?? null,
+  );
   const [enrichingNote, setEnrichingNote] = useState(false);
   const [flippingNote, setFlippingNote] = useState(false);
-  const enrichedDateRef = useRef<string | null>(null);
 
   // Audio preview player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -226,27 +255,56 @@ export function DashboardPage({
   const [muted, setMuted] = useState(false);
   const [draggingVolume, setDraggingVolume] = useState(false);
 
+  const saveToCache = useCallback(
+    (
+      nextHome: DashboardHomeDto,
+      nextLinerNote: DashboardLinerNoteDto | null,
+      nextShuffle: number,
+      nextLens: number,
+    ) => {
+      dashboardHomeCache.set(cacheKey, {
+        home: nextHome,
+        linerNote: nextLinerNote,
+        shuffleSeed: nextShuffle,
+        lensOffset: nextLens,
+        fetchedAt: Date.now(),
+        runsSignature,
+      });
+    },
+    [cacheKey, runsSignature],
+  );
+
   const loadHome = useCallback(
-    async (nextShuffle: number, silent = false) => {
+    async (nextShuffle: number, nextLens: number, silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const data = await api.getDashboardHome({ shuffle: nextShuffle, locale: langParam });
+        const data = await api.getDashboardHome({
+          shuffle: nextShuffle,
+          lens: nextLens,
+          locale: langParam,
+        });
         setHome(data);
         setLinerNote(data.linerNote);
+        saveToCache(data, data.linerNote, nextShuffle, nextLens);
 
-        // Kick off non-blocking background AI liner-note enrichment once per day/locale
-        const enrichKey = `${data.dateKey}:${langParam}`;
-        if (
-          data.linerNote?.aiAvailable &&
-          data.linerNote.needsAiEnrich &&
-          enrichedDateRef.current !== enrichKey
-        ) {
-          enrichedDateRef.current = enrichKey;
+        // Kick off non-blocking background online/AI liner-note enrichment once per day/user/locale
+        const enrichKey = `${currentUserId}:${data.dateKey}:${langParam}`;
+        if (data.linerNote?.needsAiEnrich && !enrichedLinerKeys.has(enrichKey)) {
+          enrichedLinerKeys.add(enrichKey);
           setEnrichingNote(true);
           api
             .generateDashboardLinerNote({ forceNext: false, locale: langParam })
             .then((res) => {
-              if (res.linerNote) setLinerNote(res.linerNote);
+              if (res.linerNote) {
+                setLinerNote(res.linerNote);
+                const latest = dashboardHomeCache.get(cacheKey);
+                if (latest) {
+                  dashboardHomeCache.set(cacheKey, {
+                    ...latest,
+                    linerNote: res.linerNote,
+                  });
+                }
+              }
             })
             .catch(() => {
               // keep local fallback quietly
@@ -261,24 +319,68 @@ export function DashboardPage({
         if (!silent) setLoading(false);
       }
     },
-    [langParam, notify],
+    [cacheKey, currentUserId, langParam, notify, saveToCache],
   );
 
   useEffect(() => {
-    void loadHome(0, false);
-  }, [loadHome]);
+    const cached = dashboardHomeCache.get(cacheKey);
+    if (cached) {
+      setHome(cached.home);
+      setLinerNote(cached.linerNote);
+      setShuffleSeed(cached.shuffleSeed);
+      setLensOffset(cached.lensOffset);
+      setLoading(false);
+      const isStale = Date.now() - cached.fetchedAt > DASHBOARD_CACHE_TTL_MS;
+      const runsChanged = cached.runsSignature !== runsSignature;
+      if (isStale || runsChanged) {
+        void loadHome(cached.shuffleSeed, cached.lensOffset, true);
+      }
+      return;
+    }
+    void loadHome(0, 0, false);
+  }, [cacheKey, loadHome, runsSignature]);
 
   const handleShuffleCapsule = async () => {
     const next = shuffleSeed + 1;
     setShuffleSeed(next);
     setShuffling(true);
     try {
-      const data = await api.getDashboardHome({ shuffle: next, locale: langParam });
-      setHome((prev) => (prev ? { ...prev, timeCapsule: data.timeCapsule } : data));
+      const data = await api.getDashboardHome({
+        shuffle: next,
+        lens: lensOffset,
+        locale: langParam,
+      });
+      setHome((prev) => {
+        const merged = prev ? { ...prev, timeCapsule: data.timeCapsule } : data;
+        saveToCache(merged, linerNote ?? data.linerNote, next, lensOffset);
+        return merged;
+      });
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
     } finally {
       setShuffling(false);
+    }
+  };
+
+  const handleCyclePassportLens = async () => {
+    const next = lensOffset + 1;
+    setLensOffset(next);
+    setCyclingLens(true);
+    try {
+      const data = await api.getDashboardHome({
+        shuffle: shuffleSeed,
+        lens: next,
+        locale: langParam,
+      });
+      setHome((prev) => {
+        const merged = prev ? { ...prev, passport: data.passport } : data;
+        saveToCache(merged, linerNote ?? data.linerNote, shuffleSeed, next);
+        return merged;
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setCyclingLens(false);
     }
   };
 
@@ -288,6 +390,13 @@ export function DashboardPage({
       const res = await api.generateDashboardLinerNote({ forceNext: true, locale: langParam });
       if (res.linerNote) {
         setLinerNote(res.linerNote);
+        const latest = dashboardHomeCache.get(cacheKey);
+        if (latest) {
+          dashboardHomeCache.set(cacheKey, {
+            ...latest,
+            linerNote: res.linerNote,
+          });
+        }
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : String(err), true);
@@ -497,46 +606,51 @@ export function DashboardPage({
     <div className={cn('space-y-6', playerTrack && 'pb-24')}>
       {/* 1. Silent Ops Strip */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3 flex-wrap min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100 leading-tight">
             {t(getTimeGreetingKey())}
           </h1>
-          <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
-            {formattedToday}
-          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 leading-none">
+              {formattedToday}
+            </span>
 
-          {accounts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate('accounts')}
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11.5px] text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 transition-colors cursor-pointer"
-            >
-              <span className="size-1.5 rounded-full bg-emerald-500" />
-              <span>{t('home.platformsOnline', { count: activeAccountsCount })}</span>
-            </button>
-          )}
+            {accounts.length > 0 && (
+              <>
+                <span className="text-slate-300 dark:text-zinc-700 text-xs leading-none">·</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('accounts')}
+                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] leading-none text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 transition-colors cursor-pointer"
+                >
+                  <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span>{t('home.platformsOnline', { count: activeAccountsCount })}</span>
+                </button>
+              </>
+            )}
 
-          {expiredAccounts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate('accounts')}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 hover:bg-amber-100/70 transition-colors cursor-pointer"
-            >
-              <AlertTriangle className="size-3" />
-              <span>{t('home.expiredAlertChip', { count: expiredAccounts.length })}</span>
-            </button>
-          )}
+            {expiredAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigate('accounts')}
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] leading-none font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 hover:bg-amber-100/70 transition-colors cursor-pointer"
+              >
+                <AlertTriangle className="size-3 shrink-0" />
+                <span>{t('home.expiredAlertChip', { count: expiredAccounts.length })}</span>
+              </button>
+            )}
 
-          {reviews.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate('reviews')}
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors cursor-pointer"
-            >
-              <span className="size-1.5 rounded-full bg-blue-500" />
-              <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
-            </button>
-          )}
+            {reviews.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigate('reviews')}
+                className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] leading-none font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors cursor-pointer"
+              >
+                <span className="size-1.5 rounded-full bg-blue-500 shrink-0" />
+                <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -621,6 +735,8 @@ export function DashboardPage({
                 isrc: cover.isrc,
               })
             }
+            onCycleLens={() => void handleCyclePassportLens()}
+            cyclingLens={cyclingLens}
             onNotify={notify}
           />
 
@@ -754,6 +870,19 @@ export function DashboardPage({
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0">
+                      {linerNote.sourceUrl && linerNote.sourceName && (
+                        <a
+                          href={linerNote.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 transition-colors"
+                        >
+                          <span>
+                            {t('home.linerSourcePrefix')}: {linerNote.sourceName}
+                          </span>
+                          <ExternalLink className="size-3" />
+                        </a>
+                      )}
                       {linerNote.track.artistTrackCount >= 2 && (
                         <span className="text-[11px] text-stone-400 dark:text-zinc-500 hidden md:inline">
                           {t('home.linerArtistCount', {
@@ -924,7 +1053,7 @@ export function DashboardPage({
               )}
             </section>
 
-            {/* Right: Library Time Capsule (Random 3 Tracks Blind Box) */}
+            {/* Right: Library Time Capsule (Random 4 Tracks Blind Box, height-matched to left card) */}
             <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 flex flex-col overflow-hidden shadow-2xs">
               <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -962,7 +1091,7 @@ export function DashboardPage({
                     return (
                       <div
                         key={item.key}
-                        className="px-5 py-3.5 flex items-center gap-3.5 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+                        className="px-5 py-3 flex items-center gap-3 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
                       >
                         <button
                           type="button"
@@ -977,7 +1106,7 @@ export function DashboardPage({
                               isrc: item.isrc,
                             })
                           }
-                          className="group/c relative size-12 rounded-lg overflow-hidden shrink-0 ring-1 ring-stone-200/80 dark:ring-zinc-700 cursor-pointer"
+                          className="group/c relative size-11 rounded-lg overflow-hidden shrink-0 ring-1 ring-stone-200/80 dark:ring-zinc-700 cursor-pointer"
                         >
                           <CoverThumb src={item.coverUrl} alt={item.title} className="size-full" />
                           <span
@@ -1021,17 +1150,17 @@ export function DashboardPage({
             </section>
           </div>
 
-          {/* 5. Minimal Monochrome Utility Strip (Zero Rainbow Pastel Boxes) */}
+          {/* 5. Minimal Monochrome Utility Strip (Zero Rainbow Pastel Boxes, Aligned 3-Line Rhythm) */}
           <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 overflow-hidden shadow-2xs">
             <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-stone-100 dark:divide-zinc-800">
               {/* Music Inbox */}
               <button
                 type="button"
                 onClick={() => onNavigate('transfer')}
-                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+                className="px-5 py-4 text-left flex items-start justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500 leading-none">
                     {t('home.utilityInboxTitle')}
                   </div>
                   <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
@@ -1041,13 +1170,11 @@ export function DashboardPage({
                         })
                       : t('home.utilityInboxEmpty')}
                   </div>
-                  {home.lightStatus.latestInboxTitle && (
-                    <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
-                      {home.lightStatus.latestInboxTitle}
-                    </div>
-                  )}
+                  <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                    {home.lightStatus.latestInboxTitle || t('home.utilityInboxEmptyHint')}
+                  </div>
                 </div>
-                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ArrowRight className="size-4 self-center text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
 
               {/* Release Radar & Health */}
@@ -1058,10 +1185,10 @@ export function DashboardPage({
                     ? onNavigate('dead-tracks')
                     : onNavigate('daily-discovery', { dailyDiscoverySubTab: 'radar' })
                 }
-                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+                className="px-5 py-4 text-left flex items-start justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500 leading-none">
                     {t('home.utilityRadarTitle')}
                   </div>
                   <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
@@ -1075,37 +1202,37 @@ export function DashboardPage({
                           })
                         : t('home.utilityLibraryHealthy')}
                   </div>
-                  {home.lightStatus.latestRadarDate && (
-                    <div className="text-xs text-stone-500 dark:text-zinc-400 font-mono">
-                      {home.lightStatus.latestRadarDate}
-                    </div>
-                  )}
+                  <div className="text-xs text-stone-500 dark:text-zinc-400 truncate font-mono">
+                    {home.lightStatus.latestRadarDate || t('home.utilityLibraryHealthyHint')}
+                  </div>
                 </div>
-                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ArrowRight className="size-4 self-center text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
 
               {/* Background Automation Quiet Summary */}
               <button
                 type="button"
                 onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}
-                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+                className="px-5 py-4 text-left flex items-start justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
               >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500 leading-none">
                     {t('home.utilityScheduleTitle')}
                   </div>
-                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate flex items-center gap-1.5">
-                    {scheduleSummaryParts.length > 0 && (
-                      <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {scheduleSummaryParts.length > 0
-                        ? scheduleSummaryParts.join(' · ')
-                        : t('home.utilityScheduleIdle')}
-                    </span>
+                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                    {scheduleSummaryParts.length > 0
+                      ? t('home.utilityScheduleActiveCount', {
+                          count: scheduleSummaryParts.length,
+                        })
+                      : t('home.utilityScheduleIdle')}
+                  </div>
+                  <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                    {scheduleSummaryParts.length > 0
+                      ? scheduleSummaryParts.join(' · ')
+                      : t('home.utilityScheduleIdleHint')}
                   </div>
                 </div>
-                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ArrowRight className="size-4 self-center text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             </div>
           </section>

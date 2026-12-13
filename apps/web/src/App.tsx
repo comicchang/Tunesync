@@ -47,7 +47,7 @@ import { PlatformLogo } from './components/PlatformLogos';
 import { getPlatformLabel } from './components/Badges';
 import { LoginScreen } from './components/LoginScreen';
 import tunesyncLogoSvg from './assets/tunesync-logo.svg';
-import { DashboardPage } from './pages/DashboardPage';
+import { DashboardPage, clearDashboardHomeCache } from './pages/DashboardPage';
 import { DailyDiscoveryPage, type DailyDiscoverySubTab } from './pages/DailyDiscoveryPage';
 import { LibraryPage, type LibrarySubTab } from './pages/LibraryPage';
 import { AccountsPage } from './pages/AccountsPage';
@@ -310,6 +310,7 @@ export function App() {
   const currentUserId = authStatus?.currentUser?.id ?? 'default';
 
   const clearUserSessionState = useCallback(() => {
+    clearDashboardHomeCache();
     setAccounts([]);
     setRules([]);
     setRuns([]);
@@ -1203,7 +1204,10 @@ export function App() {
               variant="ghost"
               size="sm"
               iconOnly
-              onClick={() => refreshAll()}
+              onClick={() => {
+                clearDashboardHomeCache();
+                void refreshAll();
+              }}
               disabled={refreshing}
               aria-label={t('app.refresh')}
               title={t('app.refresh')}
@@ -1275,6 +1279,7 @@ export function App() {
           >
             {tab === 'dashboard' && (
               <DashboardPage
+                currentUserId={currentUserId}
                 accounts={accounts}
                 rules={rules}
                 runs={runs}

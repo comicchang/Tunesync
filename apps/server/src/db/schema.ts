@@ -463,7 +463,9 @@ export const dailyLinerNotes = sqliteTable('daily_liner_notes', {
   dateKey: text('date_key').notNull(),
   locale: text('locale').notNull().default('zh'),
   trackKey: text('track_key').notNull(),
-  source: text('source').notNull().default('local'), // 'ai' | 'local'
+  source: text('source').notNull().default('local'), // 'ai' | 'web' | 'local'
+  sourceName: text('source_name'),
+  sourceUrl: text('source_url'),
   category: text('category').notNull().default('library_memory'),
   headline: text('headline').notNull(),
   story: text('story').notNull(),

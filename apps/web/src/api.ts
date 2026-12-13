@@ -1933,9 +1933,10 @@ export const api = {
     }),
 
   // Music Home (Redesigned Dashboard)
-  getDashboardHome: (params?: { shuffle?: number; locale?: 'zh' | 'en' }) => {
+  getDashboardHome: (params?: { shuffle?: number; lens?: number; locale?: 'zh' | 'en' }) => {
     const qs = new URLSearchParams();
     if (params?.shuffle !== undefined) qs.set('shuffle', String(params.shuffle));
+    if (params?.lens !== undefined) qs.set('lens', String(params.lens));
     if (params?.locale) qs.set('locale', params.locale);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<DashboardHomeDto>(`/api/dashboard/home${suffix}`);
