@@ -1545,7 +1545,7 @@ export function MusicInboxPanel({
                                         rowProcessed && 'opacity-65',
                                       )}
                                     >
-                                      {/* Square Cover Art with overlays */}
+                                      {/* Square Cover Art with overlays (pixel-aligned with LibraryPage) */}
                                       <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-zinc-800 border-b border-slate-200/70 dark:border-zinc-800">
                                         <InboxCoverArt
                                           src={tr.track.coverUrl}
@@ -1554,11 +1554,12 @@ export function MusicInboxPanel({
                                           iconClassName="size-10"
                                         />
 
-                                        <div className="pointer-events-none absolute inset-x-0 top-0 h-11 bg-gradient-to-b from-slate-950/40 to-transparent" />
+                                        {/* Subtle top scrim for legible pills */}
+                                        <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-slate-950/35 to-transparent" />
 
-                                        {/* Top bar: Checkbox left, Index & Duration right */}
-                                        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5">
-                                          <div className="flex items-center gap-1">
+                                        {/* Top overlays: collapsible checkbox + index left, duration right */}
+                                        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5 pointer-events-none">
+                                          <div className="flex items-center gap-1 flex-wrap pointer-events-auto">
                                             {!rowProcessed && (
                                               <button
                                                 type="button"
@@ -1566,80 +1567,86 @@ export function MusicInboxPanel({
                                                   void toggleTrackSelected(item, tr, !tr.selected)
                                                 }
                                                 className={cn(
-                                                  'size-5 rounded-md flex items-center justify-center backdrop-blur-xs transition-all cursor-pointer',
+                                                  'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
                                                   tr.selected
-                                                    ? 'bg-blue-600 text-white opacity-100'
+                                                    ? 'w-5 bg-blue-600 text-white opacity-100'
                                                     : counts.selectedTracks > 0
-                                                      ? 'bg-slate-950/60 text-white/90 opacity-100 hover:bg-blue-600'
-                                                      : 'bg-slate-950/55 text-white/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-blue-600',
+                                                      ? 'w-5 bg-slate-950/60 text-white/90 opacity-100 hover:bg-blue-600'
+                                                      : 'w-0 -mr-1 opacity-0 bg-slate-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-blue-600',
                                                 )}
                                               >
                                                 {tr.selected ? (
-                                                  <CheckSquare className="size-3.5" />
+                                                  <CheckSquare className="size-3.5 shrink-0" aria-hidden="true" />
                                                 ) : (
-                                                  <Square className="size-3.5" />
+                                                  <Square className="size-3.5 shrink-0" aria-hidden="true" />
                                                 )}
                                               </button>
                                             )}
-                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-950/55 text-white/90 backdrop-blur-xs">
+                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs">
                                               #{tr.sourceIndex + 1}
                                             </span>
                                           </div>
                                           {tr.track.durationMs && tr.track.durationMs > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs tabular-nums">
+                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs tabular-nums shrink-0">
                                               {formatDuration(tr.track.durationMs)}
                                             </span>
                                           )}
                                         </div>
 
-                                        {/* Bottom-right Play / Pause floating button */}
+                                        {/* Floating Preview Play button (matching LibraryPage) */}
                                         <button
                                           type="button"
                                           onClick={() => void handlePreviewTrack(tr)}
+                                          disabled={isPreviewLoading}
                                           title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
                                           className={cn(
-                                            'absolute bottom-2.5 right-2.5 size-9 rounded-full flex items-center justify-center shadow-md transition-all cursor-pointer',
-                                            isCurrentPlayer || isPreviewLoading
-                                              ? 'bg-blue-600 text-white opacity-100 scale-100'
-                                              : 'bg-white/95 dark:bg-zinc-900/95 text-slate-900 dark:text-zinc-100 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 hover:bg-blue-600 hover:text-white',
+                                            'absolute bottom-2 right-2 size-8 rounded-full flex items-center justify-center shadow-lg transition-[opacity,transform] duration-150 ease-out active:scale-90 cursor-pointer',
+                                            isTrackPlaying || isPreviewLoading
+                                              ? 'bg-blue-600 text-white opacity-100 translate-y-0 scale-100'
+                                              : 'bg-blue-600/95 hover:bg-blue-700 text-white opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
                                           )}
                                         >
                                           {isPreviewLoading ? (
-                                            <Loader2 className="size-4 animate-spin" />
+                                            <Loader2 className="size-3.5 animate-spin" />
                                           ) : isTrackPlaying ? (
-                                            <Pause className="size-4" />
+                                            <Pause className="size-3.5" />
                                           ) : (
-                                            <Play className="size-4 translate-x-[1px]" />
+                                            <Play className="size-3.5 translate-x-[1px]" />
                                           )}
                                         </button>
                                       </div>
 
-                                      {/* Card Metadata Footer */}
-                                      <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
+                                      {/* Card Metadata Body (matching LibraryPage rhythm) */}
+                                      <div className="p-3 flex-1 flex flex-col justify-between gap-2 min-w-0">
                                         <div className="min-w-0 space-y-0.5">
-                                          <div className="flex items-center gap-1 min-w-0">
-                                            {isTrackPlaying && (
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            {isCurrentPlayer && (
                                               <AudioEqualizer
-                                                playing
+                                                playing={isPlaying}
                                                 className="text-blue-600 dark:text-blue-400 shrink-0"
                                               />
                                             )}
-                                            <div
-                                              className="text-[12.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate"
+                                            <h3
+                                              className={cn(
+                                                'text-[13px] font-semibold truncate leading-snug',
+                                                isCurrentPlayer
+                                                  ? 'text-blue-700 dark:text-blue-300'
+                                                  : 'text-slate-900 dark:text-zinc-100',
+                                              )}
                                               title={tr.track.title}
                                             >
                                               {tr.track.title}
-                                            </div>
+                                            </h3>
                                           </div>
                                           <p
-                                            className="text-[11px] text-slate-500 dark:text-zinc-400 truncate"
+                                            className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate"
                                             title={subtitle}
                                           >
                                             {subtitle}
                                           </p>
                                         </div>
 
-                                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800/80 min-h-[24px]">
+                                        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 dark:border-zinc-800/80 min-h-[26px]">
                                           <div className="flex items-center gap-1 min-w-0">
                                             {renderSavedPlatformsStack(tr.savedPlatforms)}
                                             {renderTrackStatusPill(tr)}
