@@ -270,15 +270,19 @@ function scoreWikiCandidate(
 
   let score = 0;
   if (normTitle === normTarget) {
-    score += 10;
-  } else if (normTitle.startsWith(`${normTarget} `) || normTitle.includes(normTarget)) {
-    score += 7;
-  } else if (normTarget.length >= 4 && normTarget.includes(normTitle)) {
+    score += 12;
+  } else if (
+    normTitle.startsWith(`${normTarget} `) ||
+    normTitle.startsWith(`${normTarget}(`) ||
+    normTitle.includes(normTarget)
+  ) {
+    score += 8;
+  } else if (normTarget.length >= 4 && normTarget.includes(normTitle) && normTitle.length >= 2) {
     score += 4;
   } else {
-    // Target entity must appear at least in the snippet if not in title
-    if (!plainSnippet.includes(normTarget)) return -1;
-    score += 2;
+    // Reject articles whose title does not actually match the requested song/album/artist
+    // (prevents matching an unrelated lyricist/producer bio where the song is only mentioned in passing)
+    return -1;
   }
 
   if (normArtist && (normTitle.includes(normArtist) || plainSnippet.includes(normArtist))) {
@@ -438,7 +442,7 @@ export async function fetchMusicEncyclopediaContext(
   track: DashboardLinerNoteTrackDto,
   desiredAngle: EditorialLinerAngle,
   locale: 'zh' | 'en',
-  options: { allowNetworkInTests?: boolean } = {},
+  options: { allowNetworkInTests?: boolean; allowCrossLanguageFallback?: boolean } = {},
 ): Promise<MusicEncyclopediaHit | null> {
   if (process.env.VITEST === 'true' && !options.allowNetworkInTests) {
     return null;
@@ -449,11 +453,18 @@ export async function fetchMusicEncyclopediaContext(
   const primaryArtist = (track.artists[0] || '').trim();
   if (!primaryArtist && !cleanTitle) return null;
 
-  const cacheKey = `${locale}:${desiredAngle}:${cleanTitle.toLowerCase()}:${cleanAlbum.toLowerCase()}:${primaryArtist.toLowerCase()}`;
+  const allowCrossLang = Boolean(options.allowCrossLanguageFallback);
+  const cacheKey = `${locale}:${allowCrossLang ? 'x' : 'same'}:${desiredAngle}:${cleanTitle.toLowerCase()}:${cleanAlbum.toLowerCase()}:${primaryArtist.toLowerCase()}`;
   const cached = getCache(cacheKey);
   if (cached.found) return cached.hit;
 
-  const wikiOrder: Array<'zh' | 'en'> = locale === 'en' ? ['en', 'zh'] : ['zh', 'en'];
+  // Always search ALL attempts in the user's UI language first;
+  // only try cross-language wiki when AI is available to translate & synthesize cleanly.
+  const wikiOrder: Array<'zh' | 'en'> = allowCrossLang
+    ? locale === 'en'
+      ? ['en', 'zh']
+      : ['zh', 'en']
+    : [locale];
 
   // Build ordered search attempts tailored to the requested editorial angle
   interface SearchAttempt {
@@ -546,8 +557,9 @@ export async function fetchMusicEncyclopediaContext(
     });
   }
 
-  for (const attempt of attempts) {
-    for (const wikiLang of wikiOrder) {
+  // Outer loop by wiki language: exhaust song -> album -> artist in the UI language BEFORE any fallback
+  for (const wikiLang of wikiOrder) {
+    for (const attempt of attempts) {
       const q = wikiLang === 'zh' ? attempt.queryZh : attempt.queryEn;
       const hit = await queryWikipedia(wikiLang, q, attempt.targetEntity, primaryArtist);
       if (!hit) continue;

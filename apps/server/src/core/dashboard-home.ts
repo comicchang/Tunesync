@@ -1351,7 +1351,10 @@ export class DashboardHomeService {
     }
 
     // Online encyclopedic lookup (Wikipedia public API, zero API key, 4.5s timeout, cached)
-    const wikiHit = await fetchMusicEncyclopediaContext(tr, desiredAngle, locale);
+    // Only allow cross-language Wikipedia fallback when AI is available to translate cleanly into UI language
+    const wikiHit = await fetchMusicEncyclopediaContext(tr, desiredAngle, locale, {
+      allowCrossLanguageFallback: aiAvailable,
+    });
 
     const persistNote = (note: {
       source: 'ai' | 'web' | 'local';
@@ -1523,8 +1526,8 @@ export class DashboardHomeService {
       }
     }
 
-    // Without AI (or if LLM failed), synthesize a rich, real liner note directly from Wikipedia!
-    if (wikiHit) {
+    // Without AI (or if LLM failed), synthesize a rich liner note only when Wikipedia matches the UI language!
+    if (wikiHit && wikiHit.wikiLang === locale) {
       const webNote = synthesizeWebLinerNote(tr, wikiHit, locale);
       return persistNote({
         source: 'web',
