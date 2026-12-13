@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
   ExternalLink,
   Headphones,
   Loader2,
@@ -8,7 +7,6 @@ import {
   Pause,
   Play,
   RefreshCw,
-  X,
 } from 'lucide-react';
 import type { DashboardIntroQuizDto, DashboardIntroQuizMode, Platform } from '@tunesync/shared';
 import { api } from '../api';
@@ -54,6 +52,46 @@ const LAUNCH_ORDER: Platform[] = [
   'youtube_music',
   'qobuz',
 ];
+
+function HandwrittenCheckMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M3.8 13.4c1.9 1.4 3.6 3.3 5.1 5.4.35.48 1.05.42 1.34-.1 2.2-4.05 5.65-9.15 10.35-13.65"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.6 18.3c.4.45.95.4 1.25-.1 1.3-2.35 3.1-5.2 5.4-8.05"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        opacity="0.3"
+      />
+    </svg>
+  );
+}
+
+function HandwrittenCrossMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M5.6 6.4c3.9 3.2 8.1 7.4 12.8 11.9"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M19.1 5.3c-4.6 4.1-9.4 8.7-14.2 13.5"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
@@ -576,10 +614,10 @@ export function DailyIntroQuizCard({
                 </div>
 
                 {showRight && (
-                  <Check className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <HandwrittenCheckMark className="size-[18px] text-emerald-700 dark:text-emerald-400 shrink-0" />
                 )}
                 {showWrong && (
-                  <X className="size-3.5 text-rose-500/85 dark:text-rose-400 shrink-0" />
+                  <HandwrittenCrossMark className="size-[18px] text-rose-500/85 dark:text-rose-400 shrink-0" />
                 )}
               </button>
             );
