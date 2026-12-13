@@ -1963,10 +1963,15 @@ export const api = {
       `/api/dashboard/lyric-quote${suffix}`,
     );
   },
-  getDashboardIntroQuiz: (params?: { round?: number; excludeKey?: string }) => {
+  getDashboardIntroQuiz: (params?: {
+    round?: number;
+    excludeKey?: string;
+    mode?: 'mixed' | 'title' | 'artist';
+  }) => {
     const qs = new URLSearchParams();
     if (params?.round !== undefined) qs.set('round', String(params.round));
     if (params?.excludeKey) qs.set('excludeKey', params.excludeKey);
+    if (params?.mode) qs.set('mode', params.mode);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<{ quiz: DashboardIntroQuizDto | null }>(`/api/dashboard/intro-quiz${suffix}`);
   },

@@ -56,11 +56,13 @@ export function registerDashboardRoutes(
   });
 
   app.get('/api/dashboard/intro-quiz', async (req) => {
-    const q = (req.query ?? {}) as { round?: string; excludeKey?: string };
+    const q = (req.query ?? {}) as { round?: string; excludeKey?: string; mode?: string };
     const round = q.round !== undefined ? Number(q.round) : 0;
+    const mode = q.mode === 'title' || q.mode === 'artist' ? q.mode : 'mixed';
     const quiz = dashboardHomeService.getIntroQuizRound({
       round: Number.isFinite(round) ? round : 0,
       excludeKey: q.excludeKey?.trim() || undefined,
+      mode,
     });
     return { quiz };
   });

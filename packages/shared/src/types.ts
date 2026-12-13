@@ -2377,10 +2377,14 @@ export interface DashboardLyricQuoteDto {
   };
 }
 
+export type DashboardIntroQuizMode = 'mixed' | 'title' | 'artist';
+export type DashboardIntroQuizQuestionType = 'guess_title' | 'guess_artist';
+
 export interface DashboardIntroQuizOptionDto {
   key: string;
   title: string;
   artists: string[];
+  primaryArtist: string;
   album?: string;
   releaseYear?: number;
 }
@@ -2389,6 +2393,8 @@ export interface DashboardIntroQuizDto {
   quizId: string;
   dateKey: string;
   round: number;
+  questionType: DashboardIntroQuizQuestionType;
+  sameArtistChallenge?: boolean;
   answerKey: string;
   answer: {
     key: string;

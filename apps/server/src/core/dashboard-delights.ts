@@ -1,7 +1,9 @@
 import { ne } from 'drizzle-orm';
 import type {
   DashboardIntroQuizDto,
+  DashboardIntroQuizMode,
   DashboardIntroQuizOptionDto,
+  DashboardIntroQuizQuestionType,
   DashboardLyricQuoteDto,
   DashboardLyricSnippetDto,
   DashboardOnThisDayDto,
@@ -9,7 +11,7 @@ import type {
   Platform,
 } from '@tunesync/shared';
 import { lyricsCache, type DbContext } from '../db/index.js';
-import { inferTrackLanguage, type EnrichedLibraryEntry } from './library.js';
+import { type EnrichedLibraryEntry } from './library.js';
 import { fetchTrackLyrics } from './lyrics.js';
 
 const MUSIC_PLATFORMS = new Set<Platform>([
@@ -220,84 +222,354 @@ export function buildOnThisDay(
   };
 }
 
+type QuizScript = 'zh_pure' | 'en_pure' | 'ja' | 'ko' | 'bilingual' | 'other';
+
+const GENERIC_ARTIST_RE =
+  /^(various\s+artists?|群星|华语群星|soundtrack|original\s+soundtrack|ost|英雄联盟|league\s+of\s+legends|valorant|genshin\s+impact|hoyo-mix|unknown\s+artist)$/i;
+
+function isGenericArtistName(name: string): boolean {
+  return GENERIC_ARTIST_RE.test(name.trim());
+}
+
+function classifyQuizScript(title: string, artists: string[]): QuizScript {
+  const cleanTitle = title.replace(/[\s\p{P}\p{S}\d]+/gu, '');
+  const primaryArtist = (artists[0] || '').trim();
+  const combined = `${cleanTitle}${primaryArtist.replace(/[\s\p{P}\p{S}\d]+/gu, '')}`;
+
+  const kana = (combined.match(/[\u3040-\u30ff]/g) ?? []).length;
+  const hangul = (combined.match(/[\uac00-\ud7af]/g) ?? []).length;
+  if (kana > 0) return 'ja';
+  if (hangul > 0) return 'ko';
+
+  const titleHan = (cleanTitle.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const titleLatin = (cleanTitle.match(/[a-zA-Z]/g) ?? []).length;
+  const artistHan = (primaryArtist.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const artistLatin = (primaryArtist.match(/[a-zA-Z]/g) ?? []).length;
+
+  // Bilingual titles (e.g. "Legends Never Die 传奇永不熄") have substantial Latin alongside Han
+  if (titleHan > 0 && titleLatin >= 4) {
+    if (artistLatin > artistHan * 2 || titleLatin >= titleHan * 2) {
+      return 'bilingual';
+    }
+  }
+  if (titleHan > 0 && titleLatin === 0) return 'zh_pure';
+  if (titleHan > 0 && titleLatin < 4) return 'zh_pure';
+  if (titleLatin > 0 && titleHan === 0) {
+    // Chinese artist singing an English-titled track (e.g. "Waiting For You" by Jay Chou)
+    if (artistHan > 0 && artistLatin === 0) return 'bilingual';
+    return 'en_pure';
+  }
+  if (artistHan > 0 && artistLatin === 0) return 'zh_pure';
+  if (artistLatin > 0 && artistHan === 0) return 'en_pure';
+  return 'other';
+}
+
+function normalizedTitleLength(title: string): number {
+  return title
+    .replace(/\([^)]*\)|（[^）]*）|\[[^\]]*\]/g, '')
+    .replace(/\s+/g, '')
+    .trim().length;
+}
+
+function medianYearOf(years: number[]): number | undefined {
+  if (years.length === 0) return undefined;
+  const sorted = [...years].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 export function buildIntroQuiz(
   userId: string,
   entries: EnrichedLibraryEntry[],
   dateKey: string,
   round = 0,
   excludeKey?: string,
+  mode: DashboardIntroQuizMode = 'mixed',
 ): DashboardIntroQuizDto | null {
   const usable = entries.filter(
     (e) =>
       !e.dto.archived &&
       e.dto.title.trim().length > 0 &&
       e.dto.artists.length > 0 &&
+      (e.dto.artists[0] || '').trim().length > 0 &&
       e.dto.versionType !== 'INSTRUMENTAL',
   );
   if (usable.length < 4) return null;
 
-  const artistCounts = new Map<string, number>();
-  for (const e of usable) {
-    const a = (e.dto.artists[0] || '').trim().toLowerCase();
-    if (a) artistCounts.set(a, (artistCounts.get(a) ?? 0) + 1);
+  // Group tracks by primary artist (deduplicated by normalized title per artist)
+  interface ArtistProfile {
+    key: string;
+    displayName: string;
+    tracks: EnrichedLibraryEntry[];
+    distinctTitles: number;
+    dominantScript: QuizScript;
+    medianYear?: number;
+    generic: boolean;
   }
 
-  // Prefer well-known tracks with cover art & ISRC/preview so 30s audio resolves reliably
-  const rankedAnswers = [...usable]
-    .filter((e) => !excludeKey || e.dto.cacheKey !== excludeKey)
-    .sort((a, b) => {
-      const aScore =
-        (a.dto.previewUrl ? 6 : 0) +
-        (a.dto.isrc ? 4 : 0) +
-        (a.dto.coverUrl ? 3 : 0) +
-        Math.min(8, artistCounts.get((a.dto.artists[0] || '').trim().toLowerCase()) ?? 1);
-      const bScore =
-        (b.dto.previewUrl ? 6 : 0) +
-        (b.dto.isrc ? 4 : 0) +
-        (b.dto.coverUrl ? 3 : 0) +
-        Math.min(8, artistCounts.get((b.dto.artists[0] || '').trim().toLowerCase()) ?? 1);
-      return bScore - aScore;
-    });
+  const artistTracksMap = new Map<string, EnrichedLibraryEntry[]>();
+  for (const e of usable) {
+    const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+    if (!aKey) continue;
+    const list = artistTracksMap.get(aKey) ?? [];
+    list.push(e);
+    artistTracksMap.set(aKey, list);
+  }
 
-  const answerSlice = rankedAnswers.slice(0, Math.min(180, rankedAnswers.length));
-  const seed = hashSeed(`intro-quiz:${userId}:${dateKey}:${round}`);
+  const artistProfiles = new Map<string, ArtistProfile>();
+  for (const [aKey, list] of artistTracksMap.entries()) {
+    const displayName = (list[0]?.dto.artists[0] || '').trim();
+    const titleSet = new Set(list.map((t) => t.dto.title.trim().toLowerCase()));
+    const scriptCounts = new Map<QuizScript, number>();
+    const years: number[] = [];
+    for (const t of list) {
+      const sc = classifyQuizScript(t.dto.title, t.dto.artists);
+      scriptCounts.set(sc, (scriptCounts.get(sc) ?? 0) + 1);
+      const yr = parseReleaseYear(t.dto.releaseDate);
+      if (yr) years.push(yr);
+    }
+    const dominantScript =
+      [...scriptCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'other';
+    artistProfiles.set(aKey, {
+      key: aKey,
+      displayName,
+      tracks: list,
+      distinctTitles: titleSet.size,
+      dominantScript,
+      ...(years.length > 0 ? { medianYear: medianYearOf(years) } : {}),
+      generic: isGenericArtistName(displayName),
+    });
+  }
+
+  const seed = hashSeed(`intro-quiz:${userId}:${dateKey}:${mode}:${round}`);
   const rand = seededRandom(seed);
-  const answerEntry = answerSlice[Math.floor(rand() * answerSlice.length)] ?? answerSlice[0];
+
+  // Decide questionType: mixed alternates cleanly between guess_title & guess_artist
+  const cleanArtistCount = [...artistProfiles.values()].filter((p) => !p.generic).length;
+  const canGuessArtist = artistProfiles.size >= 4;
+  let questionType: DashboardIntroQuizQuestionType;
+  if (mode === 'artist' && canGuessArtist) {
+    questionType = 'guess_artist';
+  } else if (mode === 'title' || !canGuessArtist) {
+    questionType = 'guess_title';
+  } else {
+    const dayParity = hashSeed(`intro-quiz-parity:${userId}:${dateKey}`) % 2;
+    questionType = (dayParity + round) % 2 === 0 ? 'guess_title' : 'guess_artist';
+  }
+
+  const rankQuality = (e: EnrichedLibraryEntry): number => {
+    const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+    const profile = artistProfiles.get(aKey);
+    return (
+      (e.dto.previewUrl ? 7 : 0) +
+      (e.dto.isrc ? 4 : 0) +
+      (e.dto.coverUrl ? 3 : 0) +
+      (profile?.generic ? -6 : 3) +
+      Math.min(8, profile?.distinctTitles ?? 1)
+    );
+  };
+
+  const toOption = (e: EnrichedLibraryEntry): DashboardIntroQuizOptionDto => {
+    const yr = parseReleaseYear(e.dto.releaseDate);
+    return {
+      key: e.dto.cacheKey,
+      title: e.dto.title,
+      artists: e.dto.artists,
+      primaryArtist: (e.dto.artists[0] || '').trim(),
+      ...(e.dto.album ? { album: e.dto.album } : {}),
+      ...(yr ? { releaseYear: yr } : {}),
+    };
+  };
+
+  const buildResult = (
+    answerEntry: EnrichedLibraryEntry,
+    distractors: EnrichedLibraryEntry[],
+    qType: DashboardIntroQuizQuestionType,
+    sameArtistChallenge: boolean,
+  ): DashboardIntroQuizDto => {
+    const options = shuffleSeeded([answerEntry, ...distractors].map(toOption), rand);
+    const answerYr = parseReleaseYear(answerEntry.dto.releaseDate);
+    return {
+      quizId: `quiz:${dateKey}:${mode}:${round}:${answerEntry.dto.cacheKey}`,
+      dateKey,
+      round,
+      questionType: qType,
+      ...(sameArtistChallenge ? { sameArtistChallenge: true } : {}),
+      answerKey: answerEntry.dto.cacheKey,
+      answer: {
+        key: answerEntry.dto.cacheKey,
+        title: answerEntry.dto.title,
+        artists: answerEntry.dto.artists,
+        ...(answerEntry.dto.album ? { album: answerEntry.dto.album } : {}),
+        ...(answerEntry.dto.coverUrl ? { coverUrl: answerEntry.dto.coverUrl } : {}),
+        ...(answerEntry.dto.previewUrl ? { previewUrl: answerEntry.dto.previewUrl } : {}),
+        ...(answerEntry.dto.isrc ? { isrc: answerEntry.dto.isrc } : {}),
+        platform: answerEntry.dto.platform,
+        trackId: answerEntry.dto.trackId,
+        platformTracks: extractPlatformTracks(answerEntry),
+        ...(answerYr ? { releaseYear: answerYr } : {}),
+      },
+      options,
+    };
+  };
+
+  // --- MODE A: GUESS ARTIST (4 distinct high-confusion peer artists) ---
+  if (questionType === 'guess_artist') {
+    const artistAnswerCandidates = [...usable]
+      .filter((e) => {
+        if (excludeKey && e.dto.cacheKey === excludeKey) return false;
+        const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+        const prof = artistProfiles.get(aKey);
+        return cleanArtistCount >= 4 ? !prof?.generic : true;
+      })
+      .sort((a, b) => rankQuality(b) - rankQuality(a));
+
+    const slice = artistAnswerCandidates.slice(0, Math.min(160, artistAnswerCandidates.length));
+    const answerEntry = slice[Math.floor(rand() * slice.length)] ?? slice[0];
+    if (!answerEntry) return null;
+
+    const answerArtistSet = new Set(
+      answerEntry.dto.artists.map((a) => a.trim().toLowerCase()).filter(Boolean),
+    );
+    const answerPrimaryKey = (answerEntry.dto.artists[0] || '').trim().toLowerCase();
+    const answerProfile = artistProfiles.get(answerPrimaryKey);
+    const answerScript = classifyQuizScript(answerEntry.dto.title, answerEntry.dto.artists);
+    const answerYear = parseReleaseYear(answerEntry.dto.releaseDate) ?? answerProfile?.medianYear;
+
+    const scoredArtists = [...artistProfiles.values()]
+      .filter((p) => !answerArtistSet.has(p.key))
+      .map((p) => {
+        let score = 0;
+        // Strict script matching so English / game OST artists don't leak into Chinese ballads
+        if (p.dominantScript === answerScript) {
+          score += 50;
+        } else if (answerScript === 'bilingual' && (p.dominantScript === 'en_pure' || p.dominantScript === 'zh_pure')) {
+          score += 18;
+        } else {
+          score -= 25;
+        }
+        // Era proximity
+        if (answerYear && p.medianYear) {
+          const diff = Math.abs(p.medianYear - answerYear);
+          if (diff <= 3) score += 26;
+          else if (diff <= 6) score += 16;
+          else if (diff <= 10) score += 8;
+        }
+        // Similar familiarity in user's library (avoid obscure 1-track noise against favorites)
+        if (p.distinctTitles >= 2) score += 12;
+        if (p.distinctTitles >= 5) score += 6;
+        if (!p.generic) score += 18;
+        return { profile: p, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const bestArtistScore = scoredArtists[0]?.score ?? 0;
+    const tightArtistPeers = scoredArtists.filter(
+      (item) => !item.profile.generic && item.score >= bestArtistScore - 24,
+    );
+    const orderedArtistPeers = [
+      ...shuffleSeeded(tightArtistPeers.slice(0, 12), rand),
+      ...scoredArtists.filter((item) => !tightArtistPeers.includes(item)),
+    ];
+    const distractors: EnrichedLibraryEntry[] = [];
+    for (const item of orderedArtistPeers) {
+      if (distractors.length >= 3) break;
+      // Pick a clean representative track for that artist (for post-reveal display)
+      const rep = [...item.profile.tracks].sort((a, b) => rankQuality(b) - rankQuality(a))[0];
+      if (rep) distractors.push(rep);
+    }
+    if (distractors.length < 3) {
+      for (const item of scoredArtists) {
+        if (distractors.length >= 3) break;
+        const rep = item.profile.tracks[0];
+        if (rep && !distractors.some((d) => d.dto.cacheKey === rep.dto.cacheKey)) {
+          distractors.push(rep);
+        }
+      }
+    }
+    if (distractors.length < 3) return null;
+    return buildResult(answerEntry, distractors, 'guess_artist', false);
+  }
+
+  // --- MODE B: GUESS TITLE (hard same-artist showcase OR tightly matched peer titles) ---
+  const prolificArtists = [...artistProfiles.values()].filter(
+    (p) => p.distinctTitles >= 4 && !p.generic,
+  );
+  const wantSameArtistChallenge = prolificArtists.length > 0 && rand() < 0.55;
+
+  let answerEntry: EnrichedLibraryEntry | undefined;
+  let sameArtistChallenge = false;
+
+  if (wantSameArtistChallenge) {
+    const eligibleTracks = prolificArtists
+      .flatMap((p) => p.tracks)
+      .filter((e) => !excludeKey || e.dto.cacheKey !== excludeKey)
+      .sort((a, b) => rankQuality(b) - rankQuality(a));
+    const slice = eligibleTracks.slice(0, Math.min(140, eligibleTracks.length));
+    answerEntry = slice[Math.floor(rand() * slice.length)] ?? slice[0];
+    if (answerEntry) {
+      const aKey = (answerEntry.dto.artists[0] || '').trim().toLowerCase();
+      const prof = artistProfiles.get(aKey);
+      if (prof && prof.distinctTitles >= 4) {
+        sameArtistChallenge = true;
+      }
+    }
+  }
+
+  if (!answerEntry) {
+    const rankedAnswers = [...usable]
+      .filter((e) => !excludeKey || e.dto.cacheKey !== excludeKey)
+      .sort((a, b) => rankQuality(b) - rankQuality(a));
+    const slice = rankedAnswers.slice(0, Math.min(160, rankedAnswers.length));
+    answerEntry = slice[Math.floor(rand() * slice.length)] ?? slice[0];
+  }
   if (!answerEntry) return null;
 
-  const answerLang = inferTrackLanguage(
-    answerEntry.dto.title,
-    answerEntry.dto.artists,
-    answerEntry.dto.album,
-  );
+  const answerScript = classifyQuizScript(answerEntry.dto.title, answerEntry.dto.artists);
   const answerYear = parseReleaseYear(answerEntry.dto.releaseDate);
   const answerArtist = (answerEntry.dto.artists[0] || '').trim().toLowerCase();
   const answerTitleNorm = answerEntry.dto.title.trim().toLowerCase();
+  const answerTitleLen = normalizedTitleLength(answerEntry.dto.title);
 
-  // Build smart distractors: same language & nearby era (+ optional 1 same-artist decoy)
   const otherTracks = usable.filter(
     (e) =>
       e.dto.cacheKey !== answerEntry.dto.cacheKey &&
       e.dto.title.trim().toLowerCase() !== answerTitleNorm,
   );
 
-  const sameArtistPool = shuffleSeeded(
-    otherTracks.filter((e) => (e.dto.artists[0] || '').trim().toLowerCase() === answerArtist),
-    rand,
-  );
-  const similarPool = shuffleSeeded(
-    otherTracks.filter((e) => {
-      const a = (e.dto.artists[0] || '').trim().toLowerCase();
-      if (a === answerArtist) return false;
-      const lang = inferTrackLanguage(e.dto.title, e.dto.artists, e.dto.album);
-      if (answerLang !== 'other' && lang !== answerLang) return false;
-      const yr = parseReleaseYear(e.dto.releaseDate);
-      if (answerYear && yr && Math.abs(yr - answerYear) > 10) return false;
-      return true;
-    }),
-    rand,
-  );
-  const fallbackPool = shuffleSeeded(otherTracks, rand);
+  const scoreTitleConfusion = (e: EnrichedLibraryEntry): number => {
+    let score = 0;
+    const sc = classifyQuizScript(e.dto.title, e.dto.artists);
+    if (sc === answerScript) {
+      score += 48;
+    } else if (
+      answerScript === 'bilingual' &&
+      (sc === 'zh_pure' || sc === 'en_pure')
+    ) {
+      score += 14;
+    } else {
+      score -= 30;
+    }
+
+    const yr = parseReleaseYear(e.dto.releaseDate);
+    if (answerYear && yr) {
+      const diff = Math.abs(yr - answerYear);
+      if (diff <= 2) score += 26;
+      else if (diff <= 5) score += 16;
+      else if (diff <= 9) score += 8;
+    }
+
+    const lenDiff = Math.abs(normalizedTitleLength(e.dto.title) - answerTitleLen);
+    if (lenDiff <= 1) score += 20;
+    else if (lenDiff <= 3) score += 12;
+    else if (lenDiff <= 5) score += 4;
+    else score -= 8;
+
+    const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+    const prof = artistProfiles.get(aKey);
+    if (prof && !prof.generic) score += 10;
+    if (prof && prof.distinctTitles >= 2) score += 6;
+    return score;
+  };
 
   const distractors: EnrichedLibraryEntry[] = [];
   const usedTitles = new Set<string>([answerTitleNorm]);
@@ -310,54 +582,62 @@ export function buildIntroQuiz(
     distractors.push(cand);
   };
 
-  // Up to 1 same-artist decoy makes the intro quiz genuinely exciting
-  if (sameArtistPool.length > 0 && rand() < 0.6) {
-    tryAddDistractor(sameArtistPool[0]);
+  const sameArtistSorted = otherTracks
+    .filter((e) => (e.dto.artists[0] || '').trim().toLowerCase() === answerArtist)
+    .map((e) => ({ entry: e, score: scoreTitleConfusion(e) }))
+    .sort((a, b) => b.score - a.score);
+
+  if (sameArtistChallenge) {
+    // Pick ALL 3 distractors from the EXACT same artist (sampling from top 8 closest matches)
+    const pool = shuffleSeeded(
+      sameArtistSorted.slice(0, Math.min(8, sameArtistSorted.length)),
+      rand,
+    );
+    for (const item of pool) {
+      if (distractors.length >= 3) break;
+      tryAddDistractor(item.entry);
+    }
+    for (const item of sameArtistSorted) {
+      if (distractors.length >= 3) break;
+      tryAddDistractor(item.entry);
+    }
+  } else {
+    // Include up to 2 same-artist decoys when available so recognizing the voice isn't enough!
+    const sameTarget = Math.min(2, sameArtistSorted.length);
+    const samePickPool = shuffleSeeded(
+      sameArtistSorted.slice(0, Math.min(6, sameArtistSorted.length)),
+      rand,
+    );
+    for (let i = 0; i < sameTarget && i < samePickPool.length; i++) {
+      tryAddDistractor(samePickPool[i]?.entry);
+    }
   }
-  for (const c of similarPool) {
-    if (distractors.length >= 3) break;
-    tryAddDistractor(c);
+
+  // Fill any remaining slots with tightly matched peer-artist tracks (strict same script + era + length)
+  if (distractors.length < 3) {
+    const peerScored = otherTracks
+      .filter((e) => (e.dto.artists[0] || '').trim().toLowerCase() !== answerArtist)
+      .map((e) => ({ entry: e, score: scoreTitleConfusion(e) }))
+      .sort((a, b) => b.score - a.score);
+
+    const bestPeerScore = peerScored[0]?.score ?? 0;
+    const tightTrackPeers = peerScored.filter((item) => item.score >= bestPeerScore - 24);
+    const orderedTrackPeers = [
+      ...shuffleSeeded(tightTrackPeers.slice(0, 16), rand),
+      ...peerScored.filter((item) => !tightTrackPeers.includes(item)),
+    ];
+    for (const item of orderedTrackPeers) {
+      if (distractors.length >= 3) break;
+      tryAddDistractor(item.entry);
+    }
   }
-  for (const c of fallbackPool) {
-    if (distractors.length >= 3) break;
-    tryAddDistractor(c);
-  }
+
   if (distractors.length < 3) return null;
 
-  const toOption = (e: EnrichedLibraryEntry): DashboardIntroQuizOptionDto => {
-    const yr = parseReleaseYear(e.dto.releaseDate);
-    return {
-      key: e.dto.cacheKey,
-      title: e.dto.title,
-      artists: e.dto.artists,
-      ...(e.dto.album ? { album: e.dto.album } : {}),
-      ...(yr ? { releaseYear: yr } : {}),
-    };
-  };
-
-  const options = shuffleSeeded([answerEntry, ...distractors].map(toOption), rand);
-  const answerYr = parseReleaseYear(answerEntry.dto.releaseDate);
-
-  return {
-    quizId: `quiz:${dateKey}:${round}:${answerEntry.dto.cacheKey}`,
-    dateKey,
-    round,
-    answerKey: answerEntry.dto.cacheKey,
-    answer: {
-      key: answerEntry.dto.cacheKey,
-      title: answerEntry.dto.title,
-      artists: answerEntry.dto.artists,
-      ...(answerEntry.dto.album ? { album: answerEntry.dto.album } : {}),
-      ...(answerEntry.dto.coverUrl ? { coverUrl: answerEntry.dto.coverUrl } : {}),
-      ...(answerEntry.dto.previewUrl ? { previewUrl: answerEntry.dto.previewUrl } : {}),
-      ...(answerEntry.dto.isrc ? { isrc: answerEntry.dto.isrc } : {}),
-      platform: answerEntry.dto.platform,
-      trackId: answerEntry.dto.trackId,
-      platformTracks: extractPlatformTracks(answerEntry),
-      ...(answerYr ? { releaseYear: answerYr } : {}),
-    },
-    options,
-  };
+  const allSameArtist = distractors.every(
+    (d) => (d.dto.artists[0] || '').trim().toLowerCase() === answerArtist,
+  );
+  return buildResult(answerEntry, distractors, 'guess_title', allSameArtist);
 }
 
 function parseLrcMap(raw?: string | null): Array<{ ts: string | null; text: string }> {

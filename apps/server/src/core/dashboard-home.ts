@@ -1306,12 +1306,15 @@ export class DashboardHomeService {
   getIntroQuizRound(options: {
     round?: number;
     excludeKey?: string;
+    mode?: 'mixed' | 'title' | 'artist';
   } = {}): DashboardIntroQuizDto | null {
     const userId = getCurrentUserId();
     const dateKey = this.getTodayDateKey(userId);
     const lib = buildLibraryIndex(this.ctx);
     const round = Number.isFinite(options.round) ? Math.floor(options.round!) : 0;
-    return buildIntroQuiz(userId, lib.entries, dateKey, round, options.excludeKey);
+    const mode =
+      options.mode === 'title' || options.mode === 'artist' ? options.mode : 'mixed';
+    return buildIntroQuiz(userId, lib.entries, dateKey, round, options.excludeKey, mode);
   }
 
   async generateLinerNote(options: {

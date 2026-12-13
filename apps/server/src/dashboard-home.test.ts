@@ -4,7 +4,11 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildServer, type ServerBundle } from './app.js';
 import { isAllowedCoverProxyUrl } from './core/dashboard-home.js';
-import { buildOnThisDay, extractPoeticLyricQuotes } from './core/dashboard-delights.js';
+import {
+  buildIntroQuiz,
+  buildOnThisDay,
+  extractPoeticLyricQuotes,
+} from './core/dashboard-delights.js';
 import { synthesizeWebLinerNote } from './core/music-encyclopedia.js';
 import { encryptJson } from './db/crypto.js';
 import { platformAccounts, syncRules, syncTrackMappings, trackCatalogCache } from './db/index.js';
@@ -213,14 +217,89 @@ describe('Music Home (Dashboard Redesign)', () => {
     expect(body.introQuiz.options.some((o: { key: string }) => o.key === body.introQuiz.answerKey)).toBe(true);
     expect(body.lightStatus.scheduledRulesCount).toBe(1);
 
-    // Bonus intro quiz endpoint rotates to a fresh round
+    // Bonus intro quiz endpoint rotates to a fresh round and supports mode param
     const quizRes = await bundle.app.inject({
       method: 'GET',
-      url: `/api/dashboard/intro-quiz?round=1&excludeKey=${encodeURIComponent(body.introQuiz.answerKey)}`,
+      url: `/api/dashboard/intro-quiz?round=1&mode=title&excludeKey=${encodeURIComponent(body.introQuiz.answerKey)}`,
     });
     expect(quizRes.statusCode).toBe(200);
     expect(quizRes.json().quiz).not.toBeNull();
+    expect(quizRes.json().quiz.questionType).toBe('guess_title');
     expect(quizRes.json().quiz.answerKey).not.toBe(body.introQuiz.answerKey);
+
+    // Hard intro quiz modes: guess_artist returns 4 distinct peer artists without bilingual OST leaks,
+    // and guess_title triggers same-artist challenges when an artist has 4+ tracks
+    const makeEntry = (
+      id: string,
+      title: string,
+      artist: string,
+      releaseDate: string,
+    ) => ({
+      dto: {
+        cacheKey: `netease:${id}`,
+        platform: 'netease' as const,
+        trackId: id,
+        title,
+        artists: [artist],
+        album: `${title} 专辑`,
+        releaseDate,
+        coverUrl: `https://example.com/${id}.jpg`,
+        versionType: 'STUDIO' as const,
+        classifierSource: 'RULE' as const,
+        versionConfidence: 0.95,
+        updatedAt: now,
+        isDead: false,
+        rules: [],
+        mappedPlatforms: ['netease' as const],
+        mappings: [],
+        otherVersions: [],
+        tags: [],
+        starred: false,
+        archived: false,
+        language: 'zh' as const,
+        decade: '2010s' as const,
+      },
+      memberKeys: new Set([`netease:${id}`]),
+      ruleIds: new Set<string>(),
+      accountIds: new Set<string>(),
+      platforms: new Set(['netease' as const]),
+      versionTypes: new Set(['STUDIO' as const]),
+      searchHaystack: `${title} ${artist}`,
+      normalizedArtists: new Set([artist.toLowerCase()]),
+      normalizedAlbum: `${title} 专辑`,
+    });
+
+    const richLibrary = [
+      makeEntry('z1', '绽放', '张杰', '2024-05-01'),
+      makeEntry('z2', '逆战', '张杰', '2012-03-01'),
+      makeEntry('z3', '天下', '张杰', '2008-09-01'),
+      makeEntry('z4', '着魔', '张杰', '2011-08-01'),
+      makeEntry('l1', '江南', '林俊杰', '2004-06-04'),
+      makeEntry('l2', '修炼爱情', '林俊杰', '2013-03-13'),
+      makeEntry('j1', '晴天', '周杰伦', '2003-07-31'),
+      makeEntry('j2', '搁浅', '周杰伦', '2004-08-03'),
+      makeEntry('e1', '富士山下', '陈奕迅', '2006-11-23'),
+      makeEntry('e2', '十年', '陈奕迅', '2003-04-01'),
+      makeEntry('ost1', 'Legends Never Die 传奇永不熄', '英雄联盟', '2017-09-14'),
+    ];
+
+    const artistRound = buildIntroQuiz('u1', richLibrary, '2026-12-14', 1, undefined, 'artist');
+    expect(artistRound).not.toBeNull();
+    expect(artistRound!.questionType).toBe('guess_artist');
+    const optionArtists = new Set(artistRound!.options.map((o) => o.primaryArtist));
+    expect(optionArtists.size).toBe(4);
+    expect(optionArtists.has('英雄联盟')).toBe(false);
+
+    // Across a few title rounds, same-artist hard rounds should appear with all 4 options by the same artist
+    const titleRounds = Array.from({ length: 8 }, (_, idx) =>
+      buildIntroQuiz('u1', richLibrary, '2026-12-14', idx, undefined, 'title'),
+    ).filter((r): r is NonNullable<typeof r> => Boolean(r));
+    expect(titleRounds.every((r) => r.questionType === 'guess_title')).toBe(true);
+    const sameArtistRound = titleRounds.find((r) => r.sameArtistChallenge);
+    expect(sameArtistRound).toBeDefined();
+    expect(
+      new Set(sameArtistRound!.options.map((o) => o.primaryArtist)).size,
+    ).toBe(1);
 
     // Poetic lyric quote extractor filters out credits and pairs real lines cleanly
     const quotes = extractPoeticLyricQuotes(

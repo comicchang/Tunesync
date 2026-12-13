@@ -10,7 +10,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import type { DashboardIntroQuizDto, Platform } from '@tunesync/shared';
+import type { DashboardIntroQuizDto, DashboardIntroQuizMode, Platform } from '@tunesync/shared';
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { getTrackLinks } from './TrackOpenLinks';
@@ -58,7 +58,6 @@ function recordDailyCorrectStreak(userId: string, dateKey: string): number {
   const prev = readStreak(userId);
   if (prev.lastCorrectDate === dateKey) return prev.streak;
 
-  // Check if previous date was yesterday
   let nextStreak = 1;
   if (prev.lastCorrectDate) {
     const prevDate = new Date(`${prev.lastCorrectDate}T00:00:00Z`);
@@ -86,6 +85,7 @@ export function DailyIntroQuizCard({
 }: DailyIntroQuizCardProps) {
   const { t } = useI18n();
   const [quiz, setQuiz] = useState<DashboardIntroQuizDto | null>(initialQuiz);
+  const [mode, setMode] = useState<DashboardIntroQuizMode>('mixed');
   const [round, setRound] = useState<number>(initialQuiz?.round ?? 0);
   const [loadingNext, setLoadingNext] = useState(false);
 
@@ -190,15 +190,15 @@ export function DailyIntroQuizCard({
     }
   };
 
-  const handleNextRound = async () => {
+  const fetchQuizRound = async (nextRound: number, nextMode: DashboardIntroQuizMode) => {
     stopQuizAudio();
-    const nextRound = round + 1;
     setLoadingNext(true);
     setNoPreview(false);
     try {
       const res = await api.getDashboardIntroQuiz({
         round: nextRound,
         excludeKey: quiz?.answerKey,
+        mode: nextMode,
       });
       if (res.quiz) {
         setQuiz(res.quiz);
@@ -211,6 +211,16 @@ export function DailyIntroQuizCard({
     } finally {
       setLoadingNext(false);
     }
+  };
+
+  const handleNextRound = () => {
+    void fetchQuizRound(round + 1, mode);
+  };
+
+  const handleSwitchMode = (nextMode: DashboardIntroQuizMode) => {
+    if (nextMode === mode && !loadingNext) return;
+    setMode(nextMode);
+    void fetchQuizRound(round + 1, nextMode);
   };
 
   const handleOpenAnswerInApp = () => {
@@ -243,11 +253,33 @@ export function DailyIntroQuizCard({
   if (!quiz) return null;
 
   const isCorrect = revealed && selectedKey === quiz.answerKey;
+  const questionType = quiz.questionType ?? 'guess_title';
+  const isGuessArtist = questionType === 'guess_artist';
+  const isSameArtistHard = !isGuessArtist && Boolean(quiz.sameArtistChallenge);
+  const answerArtistText = quiz.answer.artists[0] || quiz.answer.artists.join(' / ');
+
+  const modeTabs: Array<{ id: DashboardIntroQuizMode; label: string }> = [
+    { id: 'mixed', label: t('home.quizModeMixed') },
+    { id: 'title', label: t('home.quizModeTitle') },
+    { id: 'artist', label: t('home.quizModeArtist') },
+  ];
+
+  const questionBadge = isGuessArtist
+    ? t('home.quizBadgeArtist')
+    : isSameArtistHard
+      ? t('home.quizBadgeSameArtist')
+      : t('home.quizBadgeTitle');
+
+  const unrevealedHint = isGuessArtist
+    ? t('home.quizPlayHintArtist')
+    : isSameArtistHard
+      ? t('home.quizPlayHintSameArtist')
+      : t('home.quizPlayHintTitle');
 
   return (
     <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 flex flex-col justify-between overflow-hidden shadow-2xs h-full">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap">
+      <div className="px-5 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           <Headphones className="size-4 text-stone-500 dark:text-zinc-400 shrink-0" />
           <h3 className="text-[14px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
@@ -258,18 +290,46 @@ export function DailyIntroQuizCard({
               ? t('home.quizDailyTag')
               : t('home.quizBonusTag', { round: quiz.round })}
           </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
           {streak > 0 && (
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
+            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 shrink-0">
               {t('home.quizStreak', { count: streak })}
             </span>
           )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            role="tablist"
+            aria-label={t('home.quizEyebrow')}
+            className="inline-flex items-center h-7 p-0.5 rounded-lg bg-stone-100/90 dark:bg-zinc-800/80 border border-stone-200/60 dark:border-zinc-700/60"
+          >
+            {modeTabs.map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  disabled={loadingNext}
+                  onClick={() => handleSwitchMode(tab.id)}
+                  className={cn(
+                    'h-6 px-2 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50',
+                    active
+                      ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-2xs'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             disabled={loadingNext}
-            onClick={() => void handleNextRound()}
+            onClick={handleNextRound}
             className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-xs font-medium text-stone-600 dark:text-zinc-300 bg-stone-100/80 dark:bg-zinc-800/80 hover:bg-stone-200/70 dark:hover:bg-zinc-700/80 transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={cn('size-3', loadingNext && 'animate-spin')} />
@@ -280,9 +340,9 @@ export function DailyIntroQuizCard({
 
       {/* Audio Prompt + Choices */}
       <div className="p-5 flex-1 flex flex-col gap-4">
-        {/* Mystery Cover + Play Bar */}
-        <div className="flex items-center gap-3.5">
-          <div className="relative size-14 rounded-xl overflow-hidden shrink-0 ring-1 ring-stone-200/90 dark:ring-zinc-700 bg-stone-100 dark:bg-zinc-800">
+        {/* Mystery Cover + Play Bar (exact 72px vertical lock: cover top == button top, cover bottom == status bottom) */}
+        <div className="flex items-stretch gap-3.5">
+          <div className="relative size-[72px] rounded-xl overflow-hidden shrink-0 ring-1 ring-stone-200/90 dark:ring-zinc-700 bg-stone-100 dark:bg-zinc-800">
             {quiz.answer.coverUrl ? (
               <img
                 src={quiz.answer.coverUrl}
@@ -299,41 +359,54 @@ export function DailyIntroQuizCard({
               </div>
             )}
             {!revealed && (
-              <span className="absolute inset-0 grid place-items-center text-white font-mono text-sm font-semibold">
+              <span className="absolute inset-0 grid place-items-center text-white font-mono text-base font-semibold">
                 ?
               </span>
             )}
           </div>
 
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={loadingAudio}
-                onClick={() => void handleTogglePlay()}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
-              >
-                {loadingAudio ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : playing ? (
-                  <Pause className="size-3.5" />
-                ) : (
-                  <Play className="size-3.5 translate-x-[0.5px]" />
-                )}
-                <span>
-                  {loadingAudio
-                    ? t('home.quizLoadingAudio')
-                    : playing
-                      ? t('home.quizPauseBtn')
-                      : t('home.quizPlayBtn')}
+          <div className="min-w-0 flex-1 h-[72px] flex flex-col justify-between">
+            <div className="h-8 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  disabled={loadingAudio}
+                  onClick={() => void handleTogglePlay()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  {loadingAudio ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : playing ? (
+                    <Pause className="size-3.5" />
+                  ) : (
+                    <Play className="size-3.5 translate-x-[0.5px]" />
+                  )}
+                  <span>
+                    {loadingAudio
+                      ? t('home.quizLoadingAudio')
+                      : playing
+                        ? t('home.quizPauseBtn')
+                        : t('home.quizPlayBtn')}
+                  </span>
+                </button>
+
+                <span
+                  className={cn(
+                    'inline-flex items-center h-6 px-2 rounded-md text-[11px] font-medium truncate',
+                    isSameArtistHard
+                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
+                      : 'bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300',
+                  )}
+                >
+                  {questionBadge}
                 </span>
-              </button>
+              </div>
 
               {!revealed ? (
                 <button
                   type="button"
                   onClick={() => setRevealed(true)}
-                  className="text-xs text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 transition-colors cursor-pointer"
+                  className="text-xs text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 transition-colors cursor-pointer shrink-0"
                 >
                   {t('home.quizRevealBtn')}
                 </button>
@@ -341,7 +414,7 @@ export function DailyIntroQuizCard({
                 <button
                   type="button"
                   onClick={handleOpenAnswerInApp}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
                 >
                   <span>{t('home.quizOpenApp')}</span>
                   <ExternalLink className="size-3" />
@@ -356,38 +429,55 @@ export function DailyIntroQuizCard({
               />
             </div>
 
-            {noPreview ? (
-              <p className="text-[11.5px] text-amber-600 dark:text-amber-400">
-                {t('home.quizNoPreview')}
-              </p>
-            ) : revealed ? (
-              <p
-                className={cn(
-                  'text-[11.5px] font-medium truncate',
-                  isCorrect
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-stone-600 dark:text-zinc-300',
-                )}
-              >
-                {isCorrect
-                  ? t('home.quizCorrect')
-                  : t('home.quizWrong', { title: quiz.answer.title })}
-              </p>
-            ) : (
-              <p className="text-[11.5px] text-stone-400 dark:text-zinc-500 truncate">
-                {t('home.quizPlayHint')}
-              </p>
-            )}
+            <div className="h-4 flex items-center min-w-0">
+              {noPreview ? (
+                <p className="text-[11.5px] leading-none text-amber-600 dark:text-amber-400 truncate">
+                  {t('home.quizNoPreview')}
+                </p>
+              ) : revealed ? (
+                <p
+                  className={cn(
+                    'text-[11.5px] leading-none font-medium truncate',
+                    isCorrect
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-stone-600 dark:text-zinc-300',
+                  )}
+                >
+                  {isCorrect
+                    ? t('home.quizCorrectDetail', {
+                        artist: answerArtistText,
+                        title: quiz.answer.title,
+                      })
+                    : t('home.quizWrongDetail', {
+                        artist: answerArtistText,
+                        title: quiz.answer.title,
+                      })}
+                </p>
+              ) : (
+                <p className="text-[11.5px] leading-none text-stone-400 dark:text-zinc-500 truncate">
+                  {unrevealedHint}
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* 4 Multiple Choice Options (2x2 clean grid) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-auto">
+        {/* 4 Multiple Choice Options (2x2 clean grid, hides spoilers before answering!) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-auto">
           {quiz.options.map((opt, idx) => {
             const isAnswer = opt.key === quiz.answerKey;
             const isPicked = opt.key === selectedKey;
             const showRight = revealed && isAnswer;
             const showWrong = revealed && isPicked && !isAnswer;
+            const primaryLabel = isGuessArtist
+              ? opt.primaryArtist || opt.artists[0] || opt.title
+              : opt.title;
+            const revealedSub = isGuessArtist
+              ? isAnswer
+                ? `${quiz.answer.title}${quiz.answer.releaseYear ? ` · ${quiz.answer.releaseYear}` : ''}`
+                : `${opt.title}${opt.releaseYear ? ` · ${opt.releaseYear}` : ''}`
+              : `${opt.artists.join(' / ')}${opt.releaseYear ? ` · ${opt.releaseYear}` : ''}`;
+
             return (
               <button
                 key={opt.key}
@@ -395,7 +485,7 @@ export function DailyIntroQuizCard({
                 disabled={revealed}
                 onClick={() => handleChooseOption(opt.key)}
                 className={cn(
-                  'rounded-xl border px-3 py-2 text-left flex items-center gap-2.5 transition-colors min-w-0',
+                  'min-h-[54px] rounded-xl border px-3 py-2 text-left flex items-center gap-2.5 transition-colors min-w-0',
                   !revealed &&
                     'border-stone-200/90 dark:border-zinc-800 bg-stone-50/50 dark:bg-zinc-950/40 hover:border-stone-400 dark:hover:border-zinc-600 hover:bg-stone-100/70 dark:hover:bg-zinc-800/70 cursor-pointer',
                   showRight &&
@@ -427,13 +517,14 @@ export function DailyIntroQuizCard({
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate">
-                    {opt.title}
+                  <div className="text-[12.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                    {primaryLabel}
                   </div>
-                  <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
-                    {opt.artists.join(' / ')}
-                    {revealed && opt.releaseYear ? ` · ${opt.releaseYear}` : ''}
-                  </div>
+                  {revealed && (
+                    <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                      {revealedSub}
+                    </div>
+                  )}
                 </div>
               </button>
             );
