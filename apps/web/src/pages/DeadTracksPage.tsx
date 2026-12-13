@@ -36,9 +36,12 @@ import type {
   DeadTrackScanRecord,
   DeadTrackScanScope,
   DeadTrackStatus,
+  LibraryFiltersDto,
+  LibraryTrackDto,
   Platform,
   PlatformAccountDto,
   PlaylistSummary,
+  SyncRuleDto,
 } from '@tunesync/shared';
 import { api } from '../api';
 import {
@@ -56,6 +59,8 @@ import {
 } from '../lib/i18n';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { PlaylistPolishPanel } from '../components/PlaylistPolishPanel';
+import { LibraryAuditPanel } from '../components/LibraryAuditPanel';
+import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
   AlertBanner,
@@ -69,7 +74,9 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageTabs,
   Pill,
+  SegmentedControl,
   Select,
   StatCard,
   Switch,
@@ -78,14 +85,22 @@ import {
   type SemanticTone,
 } from '../components/ui';
 
+export type DeadTracksSubTab = 'findings' | 'polish' | 'upgrade' | 'purifier';
+
 interface DeadTracksPageProps {
   accounts: PlatformAccountDto[];
+  rules?: SyncRuleDto[];
   initialStatus?: DeadTrackMonitorStatusDto | null;
   onNotify: (msg: string, isError?: boolean) => void;
   onRefreshBadge: (nextStatus?: DeadTrackMonitorStatusDto) => Promise<void> | void;
+  onRefreshGlobal?: () => Promise<void>;
+  onNavigateAccounts?: () => void;
+  initialTab?: DeadTracksSubTab;
+  initialTabNonce?: number;
+  openScheduleNonce?: number;
 }
 
-type MonitorTab = 'findings' | 'polish' | 'upgrade' | 'schedule';
+type MonitorTab = DeadTracksSubTab;
 type StatusFilter = 'ALL' | DeadTrackStatus;
 
 const ALL_PLATFORMS: Platform[] = [
@@ -278,13 +293,47 @@ function TrackCover({
 
 export function DeadTracksPage({
   accounts,
+  rules = [],
   initialStatus = null,
   onNotify,
   onRefreshBadge,
+  onRefreshGlobal,
+  onNavigateAccounts,
+  initialTab,
+  initialTabNonce,
+  openScheduleNonce,
 }: DeadTracksPageProps) {
   const { t, isEn } = useI18n();
-  const [activeTab, setActiveTab] = useState<MonitorTab>('findings');
+  const [activeTab, setActiveTab] = useState<MonitorTab>(() => initialTab ?? 'findings');
+  const [cleanupMode, setCleanupMode] = useState<'single' | 'library'>('single');
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [libraryFiltersMeta, setLibraryFiltersMeta] = useState<LibraryFiltersDto | null>(null);
+  const [auditPreviewKey, setAuditPreviewKey] = useState<string | null>(null);
+  const [auditPreviewLoadingKey, setAuditPreviewLoadingKey] = useState<string | null>(null);
   const [status, setStatus] = useState<DeadTrackMonitorStatusDto | null>(initialStatus);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, initialTabNonce]);
+
+  useEffect(() => {
+    if (openScheduleNonce && openScheduleNonce > 0) {
+      setScheduleModalOpen(true);
+    }
+  }, [openScheduleNonce]);
+
+  useEffect(() => {
+    if (activeTab === 'polish' && cleanupMode === 'library' && !libraryFiltersMeta) {
+      api
+        .getLibraryFilters()
+        .then((res) => setLibraryFiltersMeta(res))
+        .catch(() => {
+          // non-fatal
+        });
+    }
+  }, [activeTab, cleanupMode, libraryFiltersMeta]);
   const [findings, setFindings] = useState<DeadTrackFindingDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1051,6 +1100,41 @@ export function DeadTracksPage({
   const hasNeverScanned = !loading && !status?.lastScan && findings.length === 0;
   const isScanning = scanningAll || Boolean(status?.running);
 
+  const handleAuditPreview = useCallback(
+    async (tr: LibraryTrackDto) => {
+      if (auditPreviewKey === tr.cacheKey && playingPreviewUrl) {
+        stopPreviewAudio();
+        setAuditPreviewKey(null);
+        return;
+      }
+      if (tr.previewUrl) {
+        setAuditPreviewKey(tr.cacheKey);
+        togglePreviewAudio(tr.previewUrl);
+        return;
+      }
+      setAuditPreviewLoadingKey(tr.cacheKey);
+      try {
+        const res = await api.getLibraryPreview({
+          title: tr.title,
+          artist: tr.artists[0],
+          isrc: tr.isrc,
+          cacheKey: tr.cacheKey,
+        });
+        if (res.previewUrl) {
+          setAuditPreviewKey(tr.cacheKey);
+          togglePreviewAudio(res.previewUrl);
+        } else {
+          onNotify(t('library.no30sAudioPreview'), true);
+        }
+      } catch (err) {
+        onNotify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setAuditPreviewLoadingKey(null);
+      }
+    },
+    [auditPreviewKey, playingPreviewUrl, stopPreviewAudio, togglePreviewAudio, onNotify, t],
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -1058,6 +1142,20 @@ export function DeadTracksPage({
         description={t('deadTracks.periodicallyScanPlaylistsFor')}
         actions={
           <>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setScheduleModalOpen(true)}
+            >
+              <Clock className="size-4" />
+              {t('deadTracks.scheduleSettingsBtn')}
+              {status?.settings.enabled && (
+                <span
+                  className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+            </Button>
             <Button
               variant="secondary"
               size="md"
@@ -1176,129 +1274,77 @@ export function DeadTracksPage({
         />
       </div>
 
-      {/* 2 Clean Top Tabs (matching SettingsPage tab bar style) */}
-      <div>
-        <div
-          role="tablist"
-          aria-label={t('deadTracks.deadTrackMonitorViews')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 w-full sm:w-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'findings'}
-            onClick={() => setActiveTab('findings')}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-              activeTab === 'findings'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
-            )}
-          >
-            <ShieldAlert
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'findings'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
-              )}
-            />
-            <span>{t('deadTracks.deadTracks')}</span>
-            <span
-              className={cn(
-                'text-[10.5px] font-mono px-1.5 py-0.5 rounded-full leading-none',
-                summary.open > 0
-                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-                  : 'bg-slate-200/80 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300',
-              )}
-            >
-              {summary.open > 0 ? summary.open : summary.total}
-            </span>
-          </button>
+      <PageTabs<MonitorTab>
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel={t('deadTracks.deadTrackMonitorViews')}
+        options={[
+          {
+            value: 'findings',
+            label: t('deadTracks.deadTracks'),
+            icon: ShieldAlert,
+            badge: summary.open > 0 ? summary.open : summary.total || undefined,
+          },
+          {
+            value: 'polish',
+            label: t('deadTracks.tabCleanup'),
+            icon: ArrowUpDown,
+          },
+          {
+            value: 'upgrade',
+            label: t('playlistPolish.tabUpgrade'),
+            icon: Sparkles,
+          },
+          {
+            value: 'purifier',
+            label: t('deadTracks.tabPurifier'),
+            icon: Layers,
+          },
+        ]}
+      />
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'polish'}
-            onClick={() => setActiveTab('polish')}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-              activeTab === 'polish'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
-            )}
-          >
-            <ArrowUpDown
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'polish'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
-              )}
-            />
-            <span>{t('playlistPolish.tabPolish')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'upgrade'}
-            onClick={() => setActiveTab('upgrade')}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-              activeTab === 'upgrade'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
-            )}
-          >
-            <Sparkles
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'upgrade'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
-              )}
-            />
-            <span>{t('playlistPolish.tabUpgrade')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'schedule'}
-            onClick={() => setActiveTab('schedule')}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-              activeTab === 'schedule'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
-            )}
-          >
-            <Clock
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'schedule'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
-              )}
-            />
-            <span>{t('deadTracks.scheduleHistory')}</span>
-            {status?.settings.enabled && (
-              <span
-                className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
-                aria-hidden="true"
-              />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Tab: Playlist Polish & Version Upgrade */}
+      {/* Tab: Dedupe & Cleanup (Single Playlist Polish + Library Duplicate Audit unified) */}
       {activeTab === 'polish' && (
-        <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
+        <div className="space-y-4 animate-ts-page">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <SegmentedControl<'single' | 'library'>
+              value={cleanupMode}
+              onChange={setCleanupMode}
+              options={[
+                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
+                { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
+              ]}
+            />
+          </div>
+          {cleanupMode === 'single' ? (
+            <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
+          ) : (
+            <LibraryAuditPanel
+              accounts={accounts}
+              rules={rules}
+              filtersMeta={libraryFiltersMeta}
+              activePreviewKey={playingPreviewUrl ? auditPreviewKey : null}
+              previewLoadingKey={auditPreviewLoadingKey}
+              isPlaying={Boolean(playingPreviewUrl)}
+              onPlayPreview={(tr) => void handleAuditPreview(tr)}
+              onNotify={onNotify}
+              onLibraryChanged={onRefreshGlobal}
+            />
+          )}
+        </div>
       )}
+
       {activeTab === 'upgrade' && (
         <PlaylistPolishPanel mode="upgrade" accounts={accounts} onNotify={onNotify} />
+      )}
+
+      {activeTab === 'purifier' && (
+        <MusicPurifierPanel
+          accounts={accounts}
+          onNotify={onNotify}
+          onRefreshGlobal={onRefreshGlobal}
+          onNavigateAccounts={onNavigateAccounts}
+        />
       )}
 
       {/* Tab 1: Abnormal Tracks Findings List */}
@@ -1709,9 +1755,15 @@ export function DeadTracksPage({
         </div>
       )}
 
-      {/* Tab 2: Schedule Settings & Scan History */}
-      {activeTab === 'schedule' && (
-        <div className="max-w-3xl space-y-6">
+      {/* Schedule Settings & Scan History Modal */}
+      <Modal
+        open={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+        title={t('deadTracks.scheduleHistory')}
+        description={t('deadTracks.automaticallyCheckTrackAvailability')}
+        size="lg"
+      >
+        <div className="space-y-6">
           {/* Scheduled Scan Settings Card */}
           <Card>
             <CardHeader
@@ -2057,7 +2109,7 @@ export function DeadTracksPage({
             )}
           </Card>
         </div>
-      )}
+      </Modal>
 
       {/* Targeted Playlist Scan Modal */}
       <Modal

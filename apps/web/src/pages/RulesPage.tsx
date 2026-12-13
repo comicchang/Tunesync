@@ -14,16 +14,17 @@ import {
   FolderPlus,
   GitCompareArrows,
   GripVertical,
+  History,
   Layers,
   ListMusic,
   Moon,
   Pencil,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   RotateCcw,
   Search,
-  Sparkles,
   Square,
   Trash2,
   X,
@@ -41,7 +42,9 @@ import {
   type RuleDiffDuplicateItem,
   type RuleSourceInput,
   type SyncMode,
+  type SyncProgressEvent,
   type SyncRuleDto,
+  type SyncRunDto,
   type VideoMatchOptions,
 } from '@tunesync/shared';
 import { api } from '../api';
@@ -55,8 +58,9 @@ import {
   VersionPriorityPicker,
   type VersionPriorityValue,
 } from '../components/VersionPriorityPicker';
-import { SmartPlaylistsPanel } from '../components/SmartPlaylistsPanel';
 import { EphemeralArchivePanel } from '../components/EphemeralArchivePanel';
+import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
+import { HistoryPage } from './HistoryPage';
 import {
   formatDuration,
   getPlatformLabel,
@@ -95,9 +99,14 @@ import {
   type SelectOption,
 } from '../components/ui';
 
+export type RulesSubTab = 'standard' | 'ephemeral' | 'creators' | 'history';
+
 interface Props {
   accounts: PlatformAccountDto[];
   rules: SyncRuleDto[];
+  runs: SyncRunDto[];
+  events: SyncProgressEvent[];
+  onClearEvents: () => void;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
   onSyncRule: (ruleId: string) => void;
@@ -105,6 +114,8 @@ interface Props {
   onSyncAllRules: () => void;
   syncingAll: boolean;
   busyRuleIds: ReadonlySet<string>;
+  initialTab?: RulesSubTab;
+  initialTabNonce?: number;
 }
 
 interface TargetSlot {
@@ -228,6 +239,9 @@ function isPublicOnlyAccount(acc: PlatformAccountDto | undefined): boolean {
 export function RulesPage({
   accounts,
   rules,
+  runs,
+  events,
+  onClearEvents,
   onRefresh,
   onNotify,
   onSyncRule,
@@ -235,19 +249,35 @@ export function RulesPage({
   onSyncAllRules,
   syncingAll,
   busyRuleIds,
+  initialTab,
+  initialTabNonce,
 }: Props) {
   const { t, isEn, locale } = useI18n();
   const syncModeLabels = isEn ? SYNC_MODE_LABELS_EN : SYNC_MODE_LABELS;
 
-  const [rulesTab, setRulesTab] = useState<'standard' | 'smart' | 'ephemeral'>(() => {
+  const [rulesTab, setRulesTab] = useState<RulesSubTab>(() => {
+    if (initialTab) return initialTab;
     try {
       const saved = window.localStorage.getItem('tunesync:rules-tab');
-      if (saved === 'standard' || saved === 'smart' || saved === 'ephemeral') return saved;
+      if (
+        saved === 'standard' ||
+        saved === 'ephemeral' ||
+        saved === 'creators' ||
+        saved === 'history'
+      ) {
+        return saved;
+      }
     } catch {
       // ignore storage errors
     }
     return 'standard';
   });
+
+  useEffect(() => {
+    if (initialTab) {
+      setRulesTab(initialTab);
+    }
+  }, [initialTab, initialTabNonce]);
 
   // Optimistic rule ordering state (supports drag-and-drop & up/down arrows)
   const [orderedRules, setOrderedRules] = useState<SyncRuleDto[]>(rules);
@@ -304,7 +334,7 @@ export function RulesPage({
     void commitRuleOrder(next);
   };
 
-  const handleRulesTabChange = (next: 'standard' | 'smart' | 'ephemeral') => {
+  const handleRulesTabChange = (next: RulesSubTab) => {
     setRulesTab(next);
     try {
       window.localStorage.setItem('tunesync:rules-tab', next);
@@ -1577,7 +1607,7 @@ export function RulesPage({
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2.5 flex-wrap">
-            <span>{t('common.syncRules')}</span>
+            <span>{t('app.automationRules')}</span>
             {rulesTab === 'standard' && rules.length > 0 && (
               <Pill tone="neutral" mono>
                 {t('rules.active', { enabledCount, rulesLength: rules.length })}
@@ -1623,20 +1653,22 @@ export function RulesPage({
         }
       />
 
-      <PageTabs
+      <PageTabs<RulesSubTab>
         value={rulesTab}
         onChange={handleRulesTabChange}
-        ariaLabel={t('common.syncRules')}
+        ariaLabel={t('app.automationRules')}
         options={[
           { value: 'standard', label: t('rules.tabStandard'), icon: ListMusic },
-          { value: 'smart', label: t('rules.tabSmart'), icon: Sparkles },
           { value: 'ephemeral', label: t('rules.tabEphemeral'), icon: Archive },
+          { value: 'creators', label: t('rules.tabCreators'), icon: Radio },
+          {
+            value: 'history',
+            label: t('rules.tabHistory'),
+            icon: History,
+            badge: runs.filter((r) => r.status === 'RUNNING').length || undefined,
+          },
         ]}
       />
-
-      {rulesTab === 'smart' && (
-        <SmartPlaylistsPanel accounts={accounts} onNotify={onNotify} />
-      )}
 
       {rulesTab === 'ephemeral' && (
         <EphemeralArchivePanel
@@ -1645,6 +1677,25 @@ export function RulesPage({
           onSyncRule={onSyncRule}
           onRefreshParent={onRefresh}
           busyRuleIds={busyRuleIds}
+        />
+      )}
+
+      {rulesTab === 'creators' && (
+        <VideoCreatorFeedPanel
+          accounts={accounts}
+          onNotify={onNotify}
+          onRefreshGlobal={onRefresh}
+        />
+      )}
+
+      {rulesTab === 'history' && (
+        <HistoryPage
+          rules={rules}
+          runs={runs}
+          events={events}
+          onClearEvents={onClearEvents}
+          onRefreshRuns={onRefresh}
+          embedded
         />
       )}
 

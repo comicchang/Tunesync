@@ -3,13 +3,11 @@ import {
   AlertCircle,
   ArrowLeftRight,
   ArrowUpCircle,
-  BarChart3,
   CheckCircle2,
   CheckSquare,
   ChevronRight,
   Compass,
   Disc3,
-  History,
   Languages,
   LayoutDashboard,
   ListMusic,
@@ -24,7 +22,6 @@ import {
   Sun,
   User,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import type {
@@ -49,15 +46,12 @@ import { getPlatformLabel } from './components/Badges';
 import { LoginScreen } from './components/LoginScreen';
 import tunesyncLogoSvg from './assets/tunesync-logo.svg';
 import { DashboardPage } from './pages/DashboardPage';
-import { DailyDiscoveryPage } from './pages/DailyDiscoveryPage';
-import { LibraryPage } from './pages/LibraryPage';
-import { VideoLibraryPage } from './pages/VideoLibraryPage';
-import { InsightsPage } from './pages/InsightsPage';
+import { DailyDiscoveryPage, type DailyDiscoverySubTab } from './pages/DailyDiscoveryPage';
+import { LibraryPage, type LibrarySubTab } from './pages/LibraryPage';
 import { AccountsPage } from './pages/AccountsPage';
-import { RulesPage } from './pages/RulesPage';
-import { HistoryPage } from './pages/HistoryPage';
+import { RulesPage, type RulesSubTab } from './pages/RulesPage';
 import { ReviewsPage } from './pages/ReviewsPage';
-import { DeadTracksPage } from './pages/DeadTracksPage';
+import { DeadTracksPage, type DeadTracksSubTab } from './pages/DeadTracksPage';
 import { PlaylistTransferPage } from './pages/PlaylistTransferPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -65,16 +59,28 @@ type Tab =
   | 'dashboard'
   | 'daily-discovery'
   | 'library'
-  | 'video-library'
-  | 'insights'
   | 'accounts'
   | 'rules'
-  | 'history'
   | 'reviews'
   | 'dead-tracks'
   | 'transfer'
   | 'settings';
 type SseStatus = 'connecting' | 'connected' | 'stale';
+
+interface NavigateOptions {
+  rulesSubTab?: RulesSubTab;
+  librarySubTab?: LibrarySubTab;
+  deadTracksSubTab?: DeadTracksSubTab;
+  dailyDiscoverySubTab?: DailyDiscoverySubTab;
+  openDeadTrackSchedule?: boolean;
+  transferVideoUrl?: string;
+}
+
+interface ResolvedRoute {
+  tab: Tab;
+  rulesSubTab?: RulesSubTab;
+  librarySubTab?: LibrarySubTab;
+}
 
 interface NavItem {
   id: Tab;
@@ -97,10 +103,7 @@ const TAB_PATHS: Record<Tab, string> = {
   dashboard: '/',
   'daily-discovery': '/daily-discovery',
   library: '/library',
-  'video-library': '/video-library',
-  insights: '/insights',
   rules: '/rules',
-  history: '/history',
   reviews: '/reviews',
   'dead-tracks': '/dead-tracks',
   transfer: '/transfer',
@@ -108,40 +111,48 @@ const TAB_PATHS: Record<Tab, string> = {
   settings: '/settings',
 };
 
-function resolveTabFromLocation(pathname: string, search: string): Tab {
+function resolveRouteFromLocation(pathname: string, search: string): ResolvedRoute {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
-  if (cleanPath === '/daily-discovery') return 'daily-discovery';
-  if (cleanPath === '/library') return 'library';
-  if (cleanPath === '/video-library') return 'video-library';
-  if (cleanPath === '/insights') return 'insights';
-  if (cleanPath === '/rules') return 'rules';
-  if (cleanPath === '/history') return 'history';
-  if (cleanPath === '/reviews') return 'reviews';
-  if (cleanPath === '/dead-tracks') return 'dead-tracks';
-  if (cleanPath === '/transfer') return 'transfer';
-  if (cleanPath === '/accounts') return 'accounts';
-  if (cleanPath === '/settings') return 'settings';
-  if (cleanPath === '/dashboard') return 'dashboard';
+  const params = new URLSearchParams(search);
+  const sectionParam = params.get('section');
+
+  if (cleanPath === '/daily-discovery') return { tab: 'daily-discovery' };
+  if (cleanPath === '/library') return { tab: 'library' };
+  if (cleanPath === '/video-library') return { tab: 'library', librarySubTab: 'videos' };
+  if (cleanPath === '/insights') {
+    return {
+      tab: 'library',
+      librarySubTab: sectionParam === 'scrobble' ? 'scrobble' : 'stats',
+    };
+  }
+  if (cleanPath === '/rules') return { tab: 'rules' };
+  if (cleanPath === '/history') return { tab: 'rules', rulesSubTab: 'history' };
+  if (cleanPath === '/reviews') return { tab: 'reviews' };
+  if (cleanPath === '/dead-tracks') return { tab: 'dead-tracks' };
+  if (cleanPath === '/transfer') return { tab: 'transfer' };
+  if (cleanPath === '/accounts') return { tab: 'accounts' };
+  if (cleanPath === '/settings') return { tab: 'settings' };
+  if (cleanPath === '/dashboard') return { tab: 'dashboard' };
 
   // Backwards compatibility for legacy ?tab=... query links
-  const param = new URLSearchParams(search).get('tab');
+  const param = params.get('tab');
+  if (param === 'history') return { tab: 'rules', rulesSubTab: 'history' };
+  if (param === 'video-library') return { tab: 'library', librarySubTab: 'videos' };
+  if (param === 'insights') return { tab: 'library', librarySubTab: 'stats' };
   if (
     param === 'dashboard' ||
     param === 'daily-discovery' ||
     param === 'library' ||
-    param === 'video-library' ||
-    param === 'insights' ||
     param === 'accounts' ||
     param === 'rules' ||
-    param === 'history' ||
     param === 'reviews' ||
     param === 'dead-tracks' ||
     param === 'transfer' ||
     param === 'settings'
   ) {
-    return param;
+    return { tab: param };
   }
-  return 'dashboard';
+  return { tab: 'dashboard' };
 }
 
 function readSidebarCollapsed(): boolean {
@@ -153,9 +164,29 @@ function readSidebarCollapsed(): boolean {
 }
 
 export function App() {
-  const [tab, setTab] = useState<Tab>(() =>
-    resolveTabFromLocation(window.location.pathname, window.location.search),
-  );
+  const initialRoute = resolveRouteFromLocation(window.location.pathname, window.location.search);
+  const [tab, setTab] = useState<Tab>(initialRoute.tab);
+  const [rulesSubTabTarget, setRulesSubTabTarget] = useState<{
+    tab?: RulesSubTab;
+    nonce: number;
+  }>({ tab: initialRoute.rulesSubTab, nonce: initialRoute.rulesSubTab ? 1 : 0 });
+  const [librarySubTabTarget, setLibrarySubTabTarget] = useState<{
+    tab?: LibrarySubTab;
+    nonce: number;
+  }>({ tab: initialRoute.librarySubTab, nonce: initialRoute.librarySubTab ? 1 : 0 });
+  const [deadTracksTarget, setDeadTracksTarget] = useState<{
+    tab?: DeadTracksSubTab;
+    nonce: number;
+    scheduleNonce: number;
+  }>({ nonce: 0, scheduleNonce: 0 });
+  const [dailyDiscoveryTarget, setDailyDiscoveryTarget] = useState<{
+    tab?: DailyDiscoverySubTab;
+    nonce: number;
+  }>({ nonce: 0 });
+  const [transferVideoTarget, setTransferVideoTarget] = useState<{
+    url?: string;
+    nonce: number;
+  }>({ nonce: 0 });
 
   const { theme, toggleTheme } = useTheme();
   const { isEn, toggleLocale, t } = useI18n();
@@ -351,8 +382,9 @@ export function App() {
       setTab('accounts');
       window.history.replaceState({}, '', TAB_PATHS.accounts);
     } else {
-      // Normalize legacy /?tab=xxx or unknown paths to canonical route path
-      const canonical = TAB_PATHS[resolveTabFromLocation(window.location.pathname, window.location.search)];
+      // Normalize legacy /?tab=xxx or merged routes (/history, /video-library, /insights) to canonical route path
+      const resolved = resolveRouteFromLocation(window.location.pathname, window.location.search);
+      const canonical = TAB_PATHS[resolved.tab];
       if (window.location.pathname !== canonical || params.has('tab')) {
         window.history.replaceState({}, '', canonical);
       }
@@ -361,7 +393,14 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setTab(resolveTabFromLocation(window.location.pathname, window.location.search));
+      const resolved = resolveRouteFromLocation(window.location.pathname, window.location.search);
+      setTab(resolved.tab);
+      if (resolved.rulesSubTab) {
+        setRulesSubTabTarget((prev) => ({ tab: resolved.rulesSubTab, nonce: prev.nonce + 1 }));
+      }
+      if (resolved.librarySubTab) {
+        setLibrarySubTabTarget((prev) => ({ tab: resolved.librarySubTab, nonce: prev.nonce + 1 }));
+      }
       setMobileNavOpen(false);
     };
     window.addEventListener('popstate', onPopState);
@@ -445,8 +484,33 @@ export function App() {
     });
   };
 
-  const handleNavigate = useCallback((nextTab: Tab) => {
+  const handleNavigate = useCallback((nextTab: Tab, options?: NavigateOptions) => {
     setTab(nextTab);
+    if (options?.rulesSubTab) {
+      setRulesSubTabTarget((prev) => ({ tab: options.rulesSubTab, nonce: prev.nonce + 1 }));
+    }
+    if (options?.librarySubTab) {
+      setLibrarySubTabTarget((prev) => ({ tab: options.librarySubTab, nonce: prev.nonce + 1 }));
+    }
+    if (options?.deadTracksSubTab || options?.openDeadTrackSchedule) {
+      setDeadTracksTarget((prev) => ({
+        tab: options.deadTracksSubTab ?? prev.tab,
+        nonce: options.deadTracksSubTab ? prev.nonce + 1 : prev.nonce,
+        scheduleNonce: options.openDeadTrackSchedule ? prev.scheduleNonce + 1 : prev.scheduleNonce,
+      }));
+    }
+    if (options?.dailyDiscoverySubTab) {
+      setDailyDiscoveryTarget((prev) => ({
+        tab: options.dailyDiscoverySubTab,
+        nonce: prev.nonce + 1,
+      }));
+    }
+    if (options?.transferVideoUrl) {
+      setTransferVideoTarget((prev) => ({
+        url: options.transferVideoUrl,
+        nonce: prev.nonce + 1,
+      }));
+    }
     setMobileNavOpen(false);
     const nextPath = TAB_PATHS[nextTab];
     if (window.location.pathname !== nextPath || window.location.search) {
@@ -544,15 +608,9 @@ export function App() {
         { id: 'dashboard', label: t('common.overview'), icon: LayoutDashboard },
         {
           id: 'rules',
-          label: t('common.syncRules'),
+          label: t('app.automationRules'),
           icon: ListMusic,
-          badge: rules.length || undefined,
-        },
-        {
-          id: 'history',
-          label: t('app.history'),
-          icon: History,
-          badge: runningRunsCount > 0 ? runningRunsCount : undefined,
+          badge: runningRunsCount > 0 ? runningRunsCount : rules.length || undefined,
           activeSync: runningRunsCount > 0,
         },
         {
@@ -568,10 +626,7 @@ export function App() {
       id: 'library',
       label: t('app.library'),
       items: [
-        { id: 'daily-discovery', label: t('app.dailyDiscovery'), icon: Compass },
         { id: 'library', label: t('common.myLibrary'), icon: Disc3 },
-        { id: 'video-library', label: t('app.videoLibrary'), icon: Video },
-        { id: 'insights', label: t('app.insights'), icon: BarChart3 },
         {
           id: 'dead-tracks',
           label: t('app.deadTracks'),
@@ -579,6 +634,7 @@ export function App() {
           badge: deadTrackOpenCount > 0 ? deadTrackOpenCount : undefined,
           attention: deadTrackOpenCount > 0,
         },
+        { id: 'daily-discovery', label: t('app.dailyDiscovery'), icon: Compass },
         { id: 'transfer', label: t('app.importExport'), icon: ArrowLeftRight },
       ],
     },
@@ -1175,6 +1231,7 @@ export function App() {
                 runs={runs}
                 reviews={reviews}
                 events={events}
+                deadTrackStatus={deadTrackStatus}
                 onClearEvents={() => setEvents([])}
                 onSyncRule={handleSyncRule}
                 onCancelSyncRule={handleCancelSyncRule}
@@ -1185,21 +1242,28 @@ export function App() {
               />
             )}
             {tab === 'daily-discovery' && (
-              <DailyDiscoveryPage accounts={accounts} rules={rules} onNotify={notify} />
+              <DailyDiscoveryPage
+                accounts={accounts}
+                rules={rules}
+                onNotify={notify}
+                initialTab={dailyDiscoveryTarget.tab}
+                initialTabNonce={dailyDiscoveryTarget.nonce}
+              />
             )}
             {tab === 'library' && (
-              <LibraryPage accounts={accounts} rules={rules} onNotify={notify} />
-            )}
-            {tab === 'video-library' && (
-              <VideoLibraryPage
+              <LibraryPage
                 accounts={accounts}
                 rules={rules}
                 onNotify={notify}
                 onRefresh={refreshAll}
                 onNavigateAccounts={() => handleNavigate('accounts')}
+                onExtractChapters={(videoUrl) =>
+                  handleNavigate('transfer', { transferVideoUrl: videoUrl })
+                }
+                initialTab={librarySubTabTarget.tab}
+                initialTabNonce={librarySubTabTarget.nonce}
               />
             )}
-            {tab === 'insights' && <InsightsPage accounts={accounts} onNotify={notify} />}
             {tab === 'accounts' && (
               <AccountsPage accounts={accounts} onRefresh={refreshAll} onNotify={notify} />
             )}
@@ -1207,6 +1271,9 @@ export function App() {
               <RulesPage
                 accounts={accounts}
                 rules={rules}
+                runs={runs}
+                events={events}
+                onClearEvents={() => setEvents([])}
                 onRefresh={refreshAll}
                 onNotify={notify}
                 onSyncRule={handleSyncRule}
@@ -1214,15 +1281,8 @@ export function App() {
                 onSyncAllRules={handleSyncAllRules}
                 syncingAll={syncingAll}
                 busyRuleIds={busyRuleIds}
-              />
-            )}
-            {tab === 'history' && (
-              <HistoryPage
-                rules={rules}
-                runs={runs}
-                events={events}
-                onClearEvents={() => setEvents([])}
-                onRefreshRuns={refreshAll}
+                initialTab={rulesSubTabTarget.tab}
+                initialTabNonce={rulesSubTabTarget.nonce}
               />
             )}
             {tab === 'reviews' && (
@@ -1236,13 +1296,27 @@ export function App() {
             {tab === 'dead-tracks' && (
               <DeadTracksPage
                 accounts={accounts}
+                rules={rules}
                 initialStatus={deadTrackStatus}
                 onNotify={notify}
                 onRefreshBadge={refreshDeadTrackBadge}
+                onRefreshGlobal={refreshAll}
+                onNavigateAccounts={() => handleNavigate('accounts')}
+                initialTab={deadTracksTarget.tab}
+                initialTabNonce={deadTracksTarget.nonce}
+                openScheduleNonce={deadTracksTarget.scheduleNonce}
               />
             )}
             {tab === 'transfer' && (
-              <PlaylistTransferPage accounts={accounts} onNotify={notify} />
+              <PlaylistTransferPage
+                accounts={accounts}
+                onNotify={notify}
+                initialVideoUrl={transferVideoTarget.url}
+                initialVideoNonce={transferVideoTarget.nonce}
+                onClearInitialVideoUrl={() =>
+                  setTransferVideoTarget((prev) => ({ url: undefined, nonce: prev.nonce }))
+                }
+              />
             )}
             {tab === 'settings' && (
               <SettingsPage

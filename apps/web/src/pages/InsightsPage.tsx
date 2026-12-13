@@ -43,6 +43,7 @@ import {
 interface InsightsPageProps {
   accounts: PlatformAccountDto[];
   onNotify: (msg: string, isError?: boolean) => void;
+  embeddedSection?: 'library' | 'scrobble';
 }
 
 interface VersionVisualMeta {
@@ -147,10 +148,11 @@ function InsightsSkeleton() {
   );
 }
 
-export function InsightsPage({ accounts, onNotify }: InsightsPageProps) {
+export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPageProps) {
   const { t, locale, isEn } = useI18n();
   const isDark = useIsDarkTheme();
   const [insightsTab, setInsightsTab] = useState<'library' | 'scrobble'>(() => {
+    if (embeddedSection) return embeddedSection;
     try {
       const saved = window.localStorage.getItem('tunesync:insights-tab');
       if (saved === 'library' || saved === 'scrobble') return saved;
@@ -159,6 +161,7 @@ export function InsightsPage({ accounts, onNotify }: InsightsPageProps) {
     }
     return 'library';
   });
+  const effectiveTab = embeddedSection ?? insightsTab;
   const handleInsightsTabChange = (next: 'library' | 'scrobble') => {
     setInsightsTab(next);
     try {
@@ -725,11 +728,48 @@ export function InsightsPage({ accounts, onNotify }: InsightsPageProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t('insights.libraryInsights')}
-        description={t('insights.crossPlatformCatalogCoverage')}
-        actions={
-          insightsTab === 'library' ? (
+      {!embeddedSection ? (
+        <>
+          <PageHeader
+            title={t('insights.libraryInsights')}
+            description={t('insights.crossPlatformCatalogCoverage')}
+            actions={
+              effectiveTab === 'library' ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={refreshing}
+                  onClick={() => void loadInsights(range, true)}
+                >
+                  {!refreshing && <RefreshCw className="size-3.5" aria-hidden="true" />}
+                  {t('insights.refresh')}
+                </Button>
+              ) : undefined
+            }
+          />
+
+          <PageTabs
+            value={effectiveTab}
+            onChange={handleInsightsTabChange}
+            ariaLabel={t('insights.libraryInsights')}
+            options={[
+              { value: 'library', label: t('insights.tabLibrary'), icon: BarChart3 },
+              { value: 'scrobble', label: t('insights.tabScrobble'), icon: Headphones },
+            ]}
+            right={
+              effectiveTab === 'library' ? (
+                <SegmentedControl options={rangeOptions} value={range} onChange={setRange} />
+              ) : undefined
+            }
+          />
+        </>
+      ) : effectiveTab === 'library' ? (
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {t('insights.crossPlatformCatalogCoverage')}
+          </p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <SegmentedControl options={rangeOptions} value={range} onChange={setRange} />
             <Button
               variant="secondary"
               size="sm"
@@ -739,26 +779,11 @@ export function InsightsPage({ accounts, onNotify }: InsightsPageProps) {
               {!refreshing && <RefreshCw className="size-3.5" aria-hidden="true" />}
               {t('insights.refresh')}
             </Button>
-          ) : undefined
-        }
-      />
+          </div>
+        </div>
+      ) : null}
 
-      <PageTabs
-        value={insightsTab}
-        onChange={handleInsightsTabChange}
-        ariaLabel={t('insights.libraryInsights')}
-        options={[
-          { value: 'library', label: t('insights.tabLibrary'), icon: BarChart3 },
-          { value: 'scrobble', label: t('insights.tabScrobble'), icon: Headphones },
-        ]}
-        right={
-          insightsTab === 'library' ? (
-            <SegmentedControl options={rangeOptions} value={range} onChange={setRange} />
-          ) : undefined
-        }
-      />
-
-      {insightsTab === 'scrobble' ? (
+      {effectiveTab === 'scrobble' ? (
         <ScrobbleInsightsPanel accounts={accounts} onNotify={onNotify} />
       ) : (
       <>

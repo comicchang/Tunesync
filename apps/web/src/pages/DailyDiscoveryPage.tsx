@@ -56,16 +56,21 @@ import {
   PageHeader,
   PageTabs,
   Pill,
+  SegmentedControl,
   Select,
   TimePicker,
   cn,
 } from '../components/ui';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 
+export type DailyDiscoverySubTab = 'today' | 'radar' | 'curator' | 'settings';
+
 interface DailyDiscoveryPageProps {
   accounts: PlatformAccountDto[];
   rules: SyncRuleDto[];
   onNotify: (msg: string, isError?: boolean) => void;
+  initialTab?: DailyDiscoverySubTab;
+  initialTabNonce?: number;
 }
 
 const FOCUS_TAG_OPTIONS: Array<{ value: string; labelKey: TranslationKey }> = [
@@ -97,7 +102,7 @@ function formatRunDateTime(ts: number): string {
   });
 }
 
-type DiscoveryTab = 'today' | 'radar' | 'curator' | 'artists' | 'settings';
+type DiscoveryTab = DailyDiscoverySubTab;
 
 function isWritableMusicAccount(acc: PlatformAccountDto): boolean {
   if (acc.platform === 'bilibili' || acc.platform === 'youtube') return false;
@@ -144,9 +149,25 @@ function getPlatformExternalUrl(platform: Platform, trackId: string, url?: strin
   return null;
 }
 
-export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscoveryPageProps) {
+export function DailyDiscoveryPage({
+  accounts,
+  rules,
+  onNotify,
+  initialTab,
+  initialTabNonce,
+}: DailyDiscoveryPageProps) {
   const { t, isEn } = useI18n();
-  const [subTab, setSubTab] = useState<DiscoveryTab>('today');
+  const [subTab, setSubTab] = useState<DiscoveryTab>(() => initialTab ?? 'today');
+  const [prefsSubView, setPrefsSubView] = useState<'strategy' | 'artists'>('strategy');
+
+  useEffect(() => {
+    if (initialTab) {
+      setSubTab(initialTab);
+      if (initialTab === 'settings') {
+        setPrefsSubView('strategy');
+      }
+    }
+  }, [initialTab, initialTabNonce]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [manualTrackCount, setManualTrackCount] = useState<number>(25);
@@ -919,14 +940,8 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
             icon: Wand2,
           },
           {
-            value: 'artists',
-            label: t('dailyDiscovery.tabArtists'),
-            icon: Users,
-            badge: artists.length || undefined,
-          },
-          {
             value: 'settings',
-            label: t('dailyDiscovery.tabSettings'),
+            label: t('dailyDiscovery.tabPreferences'),
             icon: Settings2,
             badge: config?.targets.length || undefined,
           },
@@ -1513,7 +1528,23 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
             }
           }}
         />
-      ) : subTab === 'artists' ? (
+      ) : (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <SegmentedControl<'strategy' | 'artists'>
+              value={prefsSubView}
+              onChange={setPrefsSubView}
+              options={[
+                { value: 'strategy', label: t('dailyDiscovery.tabSettings') },
+                {
+                  value: 'artists',
+                  label: `${t('dailyDiscovery.tabArtists')}${artists.length > 0 ? ` (${artists.length})` : ''}`,
+                },
+              ]}
+            />
+          </div>
+
+          {prefsSubView === 'artists' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Top Library Artists Affinity List */}
           <Card className="lg:col-span-8">
@@ -1723,7 +1754,7 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
             </CardBody>
           </Card>
         </div>
-      ) : (
+          ) : (
         /* Settings & Target Playlists Tab */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Target Playlists Card */}
@@ -2180,6 +2211,8 @@ export function DailyDiscoveryPage({ accounts, rules, onNotify }: DailyDiscovery
                 </div>
               </CardBody>
             </Card>
+          )}
+        </div>
           )}
         </div>
       )}

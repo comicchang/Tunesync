@@ -11,10 +11,8 @@ import {
   ListVideo,
   Music2,
   Play,
-  Radio,
   RefreshCw,
   Search,
-  Sparkles,
   Video,
 } from 'lucide-react';
 import {
@@ -33,9 +31,6 @@ import { formatDuration, PlatformBadge, VersionBadge } from '../components/Badge
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from '../components/VideoEmbedPlayer';
-import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
-import { VideoChaptersExtractorPanel } from '../components/VideoChaptersExtractorPanel';
-import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
 import {
   Button,
   Card,
@@ -44,7 +39,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PageTabs,
   SegmentedControl,
   Select,
   Switch,
@@ -59,10 +53,11 @@ interface Props {
   onNotify: (msg: string, isError?: boolean) => void;
   onRefresh: () => Promise<void>;
   onNavigateAccounts: () => void;
+  onExtractChapters?: (videoUrl: string) => void;
+  embedded?: boolean;
 }
 
 type StatusFilter = 'all' | 'linked' | 'unlinked' | 'dead';
-type VideoPageSection = 'library' | 'subscriptions' | 'chapters' | 'purifier';
 
 const STORAGE_KEY = 'tunesync:video-library-selection';
 
@@ -151,7 +146,15 @@ function getVideoUrl(track: CanonicalTrack): string {
   return `https://www.youtube.com/watch?v=${encodeURIComponent(track.trackId)}`;
 }
 
-export function VideoLibraryPage({ accounts, rules, onNotify, onRefresh, onNavigateAccounts }: Props) {
+export function VideoLibraryPage({
+  accounts,
+  rules,
+  onNotify,
+  onRefresh,
+  onNavigateAccounts,
+  onExtractChapters,
+  embedded = false,
+}: Props) {
   const { t } = useI18n();
   const videoAccounts = useMemo(() => {
     const ruleAccIds = new Set<string>();
@@ -221,8 +224,6 @@ export function VideoLibraryPage({ accounts, rules, onNotify, onRefresh, onNavig
     bilibili: PreferredCreator[];
     youtube: PreferredCreator[];
   }>({ bilibili: [], youtube: [] });
-  const [activeSection, setActiveSection] = useState<VideoPageSection>('library');
-  const [chaptersInitialUrl, setChaptersInitialUrl] = useState<string | undefined>(undefined);
   const [previewItem, setPreviewItem] = useState<VideoLibraryItemDto | null>(null);
   const [replaceEmbedTarget, setReplaceEmbedTarget] = useState<VideoEmbedTarget | null>(null);
 
@@ -778,44 +779,14 @@ export function VideoLibraryPage({ accounts, rules, onNotify, onRefresh, onNavig
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title={t('videoLibrary.pageTitle')}
-        description={t('videoLibrary.pageDesc')}
-      />
+      {!embedded && (
+        <PageHeader
+          title={t('videoLibrary.pageTitle')}
+          description={t('videoLibrary.pageDesc')}
+        />
+      )}
 
-      <PageTabs<VideoPageSection>
-        value={activeSection}
-        onChange={setActiveSection}
-        ariaLabel={t('videoLibrary.pageTitle')}
-        options={[
-          { value: 'library', label: t('videoLibrary.tabLibrary'), icon: Video },
-          { value: 'subscriptions', label: t('videoLibrary.tabSubscriptions'), icon: Radio },
-          { value: 'chapters', label: t('videoLibrary.tabChapters'), icon: ListVideo },
-          { value: 'purifier', label: t('videoLibrary.tabPurifier'), icon: Sparkles },
-        ]}
-      />
-
-      {activeSection === 'subscriptions' ? (
-        <VideoCreatorFeedPanel
-          accounts={accounts}
-          onNotify={onNotify}
-          onRefreshGlobal={onRefresh}
-        />
-      ) : activeSection === 'chapters' ? (
-        <VideoChaptersExtractorPanel
-          accounts={accounts}
-          initialUrl={chaptersInitialUrl}
-          onClearInitialUrl={() => setChaptersInitialUrl(undefined)}
-          onNotify={onNotify}
-        />
-      ) : activeSection === 'purifier' ? (
-        <MusicPurifierPanel
-          accounts={accounts}
-          onNotify={onNotify}
-          onRefreshGlobal={onRefresh}
-          onNavigateAccounts={onNavigateAccounts}
-        />
-      ) : videoAccounts.length === 0 ? (
+      {videoAccounts.length === 0 ? (
         <Card>
           <CardBody>
             <EmptyState
@@ -1151,23 +1122,21 @@ export function VideoLibraryPage({ accounts, rules, onNotify, onRefresh, onNavig
                       <ArrowRightLeft className="size-3.5" />
                       {isDead ? t('videoLibrary.rescueVideo') : t('videoLibrary.replaceVideo')}
                     </Button>
-                    {((video.videoPartsCount && video.videoPartsCount > 1) ||
-                      (video.durationMs && video.durationMs >= 8 * 60_000)) && (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        className="h-8 w-8"
-                        title={t('videoLibrary.extractChaptersQuick')}
-                        aria-label={t('videoLibrary.extractChaptersQuick')}
-                        onClick={() => {
-                          setChaptersInitialUrl(watchUrl);
-                          setActiveSection('chapters');
-                        }}
-                      >
-                        <ListVideo className="size-3.5" />
-                      </Button>
-                    )}
+                    {onExtractChapters &&
+                      ((video.videoPartsCount && video.videoPartsCount > 1) ||
+                        (video.durationMs && video.durationMs >= 8 * 60_000)) && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          className="h-8 w-8"
+                          title={t('videoLibrary.extractChaptersQuick')}
+                          aria-label={t('videoLibrary.extractChaptersQuick')}
+                          onClick={() => onExtractChapters(watchUrl)}
+                        >
+                          <ListVideo className="size-3.5" />
+                        </Button>
+                      )}
                     <a
                       href={watchUrl}
                       target="_blank"
@@ -1391,22 +1360,22 @@ export function VideoLibraryPage({ accounts, rules, onNotify, onRefresh, onNavig
                   <ArrowRightLeft className="size-3.5" />
                   {t('videoLibrary.replaceVideo')}
                 </Button>
-                {((previewItem.video.videoPartsCount && previewItem.video.videoPartsCount > 1) ||
-                  (previewItem.video.durationMs && previewItem.video.durationMs >= 8 * 60_000)) && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      const url = getVideoUrl(previewItem.video);
-                      setPreviewItem(null);
-                      setChaptersInitialUrl(url);
-                      setActiveSection('chapters');
-                    }}
-                  >
-                    <ListVideo className="size-3.5" />
-                    {t('videoLibrary.extractChaptersQuick')}
-                  </Button>
-                )}
+                {onExtractChapters &&
+                  ((previewItem.video.videoPartsCount && previewItem.video.videoPartsCount > 1) ||
+                    (previewItem.video.durationMs && previewItem.video.durationMs >= 8 * 60_000)) && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        const url = getVideoUrl(previewItem.video);
+                        setPreviewItem(null);
+                        onExtractChapters(url);
+                      }}
+                    >
+                      <ListVideo className="size-3.5" />
+                      {t('videoLibrary.extractChaptersQuick')}
+                    </Button>
+                  )}
               </div>
               <Button variant="ghost" size="sm" onClick={() => setPreviewItem(null)}>
                 {t('common.close')}

@@ -25,6 +25,7 @@ import {
   KeyRound,
   Link2,
   ListMusic,
+  ListVideo,
   Music2,
   Pause,
   Play,
@@ -76,6 +77,7 @@ import {
   VideoMatchOptionsPanel,
 } from '../components/VideoMatchOptionsPanel';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from '../components/VideoEmbedPlayer';
+import { VideoChaptersExtractorPanel } from '../components/VideoChaptersExtractorPanel';
 import { LocalMusicFolderPanel } from '../components/LocalMusicFolderPanel';
 import {
   AlertBanner,
@@ -102,10 +104,13 @@ import {
 interface PlaylistTransferPageProps {
   accounts: PlatformAccountDto[];
   onNotify: (msg: string, isError?: boolean) => void;
+  initialVideoUrl?: string;
+  initialVideoNonce?: number;
+  onClearInitialVideoUrl?: () => void;
 }
 
 type MainTab = 'import' | 'export' | 'local_folders';
-type ImportSourceMode = 'file' | 'link' | 'discogs';
+type ImportSourceMode = 'file' | 'link' | 'video_chapters' | 'discogs';
 type TargetPlaylistMode = 'existing' | 'new';
 type ExportSourceMode = 'account' | 'link' | 'parsed';
 type MatchFilter = 'ALL' | TransferMatchStatus;
@@ -263,12 +268,27 @@ function getActiveCandidate(
   return item.selectedCandidate ?? null;
 }
 
-export function PlaylistTransferPage({ accounts, onNotify }: PlaylistTransferPageProps) {
+export function PlaylistTransferPage({
+  accounts,
+  onNotify,
+  initialVideoUrl,
+  initialVideoNonce,
+  onClearInitialVideoUrl,
+}: PlaylistTransferPageProps) {
   const { t, isEn } = useI18n();
   const [activeTab, setActiveTab] = useState<MainTab>('import');
 
   // ==================== Import Tab State ====================
-  const [importMode, setImportMode] = useState<ImportSourceMode>('file');
+  const [importMode, setImportMode] = useState<ImportSourceMode>(() =>
+    initialVideoUrl ? 'video_chapters' : 'file',
+  );
+
+  useEffect(() => {
+    if (initialVideoUrl) {
+      setActiveTab('import');
+      setImportMode('video_chapters');
+    }
+  }, [initialVideoUrl, initialVideoNonce]);
   const [fileName, setFileName] = useState('');
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [fileContent, setFileContent] = useState('');
@@ -1347,7 +1367,7 @@ export function PlaylistTransferPage({ accounts, onNotify }: PlaylistTransferPag
             />
             <CardBody className="space-y-5">
               {/* Sub-mode cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {(
                   [
                     {
@@ -1361,6 +1381,12 @@ export function PlaylistTransferPage({ accounts, onNotify }: PlaylistTransferPag
                       title: t('transfer.pastePublicShareLink'),
                       desc: t('transfer.supportsPublicShareLinks'),
                       icon: <Link2 className="size-3.5" />,
+                    },
+                    {
+                      value: 'video_chapters' as ImportSourceMode,
+                      title: t('transfer.videoChaptersCard'),
+                      desc: t('transfer.videoChaptersCardDesc'),
+                      icon: <ListVideo className="size-3.5" />,
                     },
                     {
                       value: 'discogs' as ImportSourceMode,
@@ -1897,7 +1923,19 @@ export function PlaylistTransferPage({ accounts, onNotify }: PlaylistTransferPag
                 </div>
               )}
 
-              {parseError && (
+              {/* Video Chapters Extractor Mode (unified from Video Library) */}
+              {importMode === 'video_chapters' && (
+                <div className="pt-1">
+                  <VideoChaptersExtractorPanel
+                    accounts={accounts}
+                    initialUrl={initialVideoUrl}
+                    onClearInitialUrl={onClearInitialVideoUrl}
+                    onNotify={onNotify}
+                  />
+                </div>
+              )}
+
+              {parseError && importMode !== 'video_chapters' && (
                 <AlertBanner
                   tone="error"
                   title={t('transfer.parseFailed')}
@@ -1908,7 +1946,7 @@ export function PlaylistTransferPage({ accounts, onNotify }: PlaylistTransferPag
           </Card>
 
           {/* Step 2: Preview Parsed Tracks & Configure Target */}
-          {parseResult && (
+          {parseResult && importMode !== 'video_chapters' && (
             <div className="space-y-6">
               <Card>
                 <CardHeader

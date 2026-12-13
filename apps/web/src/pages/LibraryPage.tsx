@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
+  BarChart3,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
@@ -28,6 +29,7 @@ import {
   Star,
   Tag,
   User,
+  Video,
   Volume1,
   Volume2,
   VolumeX,
@@ -55,13 +57,16 @@ import type {
 import { api } from '../api';
 import { localizeDeadDetail, useI18n } from '../lib/i18n';
 import { getPlatformLabel, PlatformBadge, VersionBadge, formatDuration } from '../components/Badges';
-import { LibraryAuditPanel } from '../components/LibraryAuditPanel';
 import { LibraryAlbumsGrid, LibraryArtistsGrid } from '../components/LibraryGroupViews';
 import {
   LibraryAddToPlaylistModal,
   LibraryAutoTagModal,
   LibraryTagModal,
 } from '../components/LibraryOrganizeModals';
+import { SmartPlaylistsPanel } from '../components/SmartPlaylistsPanel';
+import { ScrobbleInsightsPanel } from '../components/ScrobbleInsightsPanel';
+import { VideoLibraryPage } from './VideoLibraryPage';
+import { InsightsPage } from './InsightsPage';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
@@ -82,7 +87,7 @@ import {
 } from '../components/ui';
 
 type ViewMode = 'grid' | 'list';
-type LibrarySection = 'browse' | 'audit';
+export type LibrarySubTab = 'browse' | 'videos' | 'smart' | 'stats' | 'scrobble';
 type LibraryDimension = 'tracks' | 'artists' | 'albums';
 type SortMode = 'recent' | 'title' | 'artist' | 'duration' | 'starred' | 'platforms';
 type GroupSortMode = 'tracks' | 'name' | 'platforms' | 'recent';
@@ -311,14 +316,30 @@ export function LibraryPage({
   accounts = [],
   rules = [],
   onNotify,
+  onRefresh,
+  onNavigateAccounts,
+  onExtractChapters,
+  initialTab,
+  initialTabNonce,
 }: {
   accounts?: PlatformAccountDto[];
   rules?: SyncRuleDto[];
   onNotify: (msg: string, isError?: boolean) => void;
+  onRefresh?: () => Promise<void>;
+  onNavigateAccounts?: () => void;
+  onExtractChapters?: (videoUrl: string) => void;
+  initialTab?: LibrarySubTab;
+  initialTabNonce?: number;
 }) {
   const { t, isEn } = useI18n();
 
-  const [section, setSection] = useState<LibrarySection>('browse');
+  const [section, setSection] = useState<LibrarySubTab>(() => initialTab ?? 'browse');
+
+  useEffect(() => {
+    if (initialTab) {
+      setSection(initialTab);
+    }
+  }, [initialTab, initialTabNonce]);
   const [viewMode, setViewMode] = useState<ViewMode>(readStoredViewMode);
   const [filtersMeta, setFiltersMeta] = useState<LibraryFiltersDto | null>(null);
 
@@ -1550,13 +1571,16 @@ export function LibraryPage({
         }
       />
 
-      <PageTabs<LibrarySection>
+      <PageTabs<LibrarySubTab>
         value={section}
         onChange={setSection}
         ariaLabel={t('common.myLibrary')}
         options={[
-          { value: 'browse', label: t('library.audit.tabBrowse'), icon: Music2 },
-          { value: 'audit', label: t('library.audit.tabAudit'), icon: Layers },
+          { value: 'browse', label: t('library.tabMusic'), icon: Music2 },
+          { value: 'videos', label: t('library.tabVideos'), icon: Video },
+          { value: 'smart', label: t('library.tabSmart'), icon: Sparkles },
+          { value: 'stats', label: t('library.tabStats'), icon: BarChart3 },
+          { value: 'scrobble', label: t('library.tabScrobble'), icon: Headphones },
         ]}
         right={
           section === 'browse' && dimension === 'tracks' ? (
@@ -1588,19 +1612,29 @@ export function LibraryPage({
         }
       />
 
-      {section === 'audit' ? (
-        <div key="library-audit" className="animate-ts-page">
-          <LibraryAuditPanel
+      {section === 'videos' ? (
+        <div key="library-videos" className="animate-ts-page">
+          <VideoLibraryPage
             accounts={accounts}
             rules={rules}
-            filtersMeta={filtersMeta}
-            activePreviewKey={playerTrack?.cacheKey ?? null}
-            previewLoadingKey={previewLoadingKey}
-            isPlaying={isPlaying}
-            onPlayPreview={(tr) => void handlePreviewTrack(tr)}
             onNotify={onNotify}
-            onLibraryChanged={handleRefreshAll}
+            onRefresh={onRefresh ?? handleRefreshAll}
+            onNavigateAccounts={onNavigateAccounts ?? (() => {})}
+            onExtractChapters={onExtractChapters}
+            embedded
           />
+        </div>
+      ) : section === 'smart' ? (
+        <div key="library-smart" className="animate-ts-page">
+          <SmartPlaylistsPanel accounts={accounts} onNotify={onNotify} />
+        </div>
+      ) : section === 'stats' ? (
+        <div key="library-stats" className="animate-ts-page">
+          <InsightsPage accounts={accounts} onNotify={onNotify} embeddedSection="library" />
+        </div>
+      ) : section === 'scrobble' ? (
+        <div key="library-scrobble" className="animate-ts-page">
+          <ScrobbleInsightsPanel accounts={accounts} onNotify={onNotify} />
         </div>
       ) : (
         <div key="library-browse" className="space-y-5 animate-ts-page">

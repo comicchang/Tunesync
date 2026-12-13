@@ -1,23 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
+  CalendarClock,
+  Compass,
   ListMusic,
   Play,
+  ShieldAlert,
   Square,
   Terminal,
   Trash2,
   Users,
 } from 'lucide-react';
 import type {
+  DailyDiscoveryConfigDto,
+  DeadTrackMonitorStatusDto,
   PlatformAccountDto,
   ReviewItemDto,
   SyncProgressEvent,
   SyncRuleDto,
   SyncRunDto,
 } from '@tunesync/shared';
+import { api } from '../api';
 import {
   HealthBadge,
   PlatformBadge,
@@ -48,6 +54,7 @@ interface Props {
   runs: SyncRunDto[];
   reviews: ReviewItemDto[];
   events: SyncProgressEvent[];
+  deadTrackStatus?: DeadTrackMonitorStatusDto | null;
   onClearEvents: () => void;
   onSyncRule: (ruleId: string) => void;
   onCancelSyncRule: (ruleId: string) => void;
@@ -56,15 +63,19 @@ interface Props {
   onNavigate: (
     tab:
       | 'dashboard'
+      | 'daily-discovery'
       | 'library'
-      | 'insights'
       | 'accounts'
       | 'rules'
-      | 'history'
       | 'reviews'
       | 'dead-tracks'
       | 'transfer'
       | 'settings',
+    options?: {
+      rulesSubTab?: 'standard' | 'ephemeral' | 'creators' | 'history';
+      dailyDiscoverySubTab?: 'today' | 'radar' | 'curator' | 'settings';
+      openDeadTrackSchedule?: boolean;
+    },
   ) => void;
   busyRuleIds: ReadonlySet<string>;
 }
@@ -75,6 +86,7 @@ export function DashboardPage({
   runs,
   reviews,
   events,
+  deadTrackStatus,
   onClearEvents,
   onSyncRule,
   onCancelSyncRule,
@@ -84,12 +96,23 @@ export function DashboardPage({
   busyRuleIds,
 }: Props) {
   const { locale, isEn, t } = useI18n();
+  const [discoveryConfig, setDiscoveryConfig] = useState<DailyDiscoveryConfigDto | null>(null);
   const activeAccountsCount = accounts.filter((a) => a.healthStatus === 'ACTIVE').length;
   const expiredAccounts = accounts.filter((a) => a.healthStatus !== 'ACTIVE');
   const enabledRulesCount = rules.filter((r) => r.enabled).length;
+  const scheduledRulesCount = rules.filter((r) => r.enabled && r.pollIntervalMinutes > 0).length;
   const totalAddedCount = runs.reduce((acc, r) => acc + r.addedCount, 0);
   const ruleMap = new Map(rules.map((r) => [r.id, r]));
   const terminalRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    api
+      .getDailyDiscoveryConfig()
+      .then((res) => setDiscoveryConfig(res))
+      .catch(() => {
+        // non-fatal
+      });
+  }, []);
 
   useEffect(() => {
     const el = terminalRef.current;
@@ -163,7 +186,7 @@ export function DashboardPage({
           value={runs.length}
           meta={t('dashboard.tracksAdded', { totalAddedCount })}
           icon={<Activity className="size-4" />}
-          onClick={() => onNavigate('history')}
+          onClick={() => onNavigate('rules', { rulesSubTab: 'history' })}
         />
       </div>
 
@@ -399,7 +422,11 @@ export function DashboardPage({
             title={t('dashboard.recentSyncRuns')}
             description={t('dashboard.showingResultsFromThe')}
             action={
-              <Button variant="ghost" size="sm" onClick={() => onNavigate('history')}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigate('rules', { rulesSubTab: 'history' })}
+              >
                 {t('dashboard.viewAll')}
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Button>
@@ -614,6 +641,104 @@ export function DashboardPage({
           )}
         </Card>
       </div>
+
+      {/* Unified Background Schedules Overview */}
+      <Card className="overflow-hidden">
+        <CardHeader
+          title={t('dashboard.schedulesTitle')}
+          description={t('dashboard.schedulesDesc')}
+          icon={<CalendarClock className="size-4" />}
+        />
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800">
+          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="size-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0">
+                <ListMusic className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                  {t('dashboard.scheduleSyncRules')}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  {scheduledRulesCount > 0 ? (
+                    <Pill tone="success" mono>
+                      {t('dashboard.scheduleEnabledCount', { count: scheduledRulesCount })}
+                    </Pill>
+                  ) : (
+                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Button variant="ghost" size="xs" onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}>
+              {t('dashboard.scheduleConfigure')}
+              <ArrowRight className="size-3" />
+            </Button>
+          </div>
+
+          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="size-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 grid place-items-center shrink-0">
+                <ShieldAlert className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                  {t('dashboard.scheduleDeadTracks')}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  {deadTrackStatus?.settings.enabled ? (
+                    <Pill tone="success">
+                      {t('dashboard.scheduleActive')}
+                      {deadTrackStatus.settings.timeOfDay ? ` · ${deadTrackStatus.settings.timeOfDay}` : ''}
+                    </Pill>
+                  ) : (
+                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => onNavigate('dead-tracks', { openDeadTrackSchedule: true })}
+            >
+              {t('dashboard.scheduleConfigure')}
+              <ArrowRight className="size-3" />
+            </Button>
+          </div>
+
+          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="size-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 grid place-items-center shrink-0">
+                <Compass className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                  {t('dashboard.scheduleDailyDiscovery')}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  {discoveryConfig?.enabled ? (
+                    <Pill tone="success">
+                      {t('dashboard.scheduleActive')}
+                      {discoveryConfig.scheduleTime ? ` · ${discoveryConfig.scheduleTime}` : ''}
+                    </Pill>
+                  ) : (
+                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => onNavigate('daily-discovery', { dailyDiscoverySubTab: 'settings' })}
+            >
+              {t('dashboard.scheduleConfigure')}
+              <ArrowRight className="size-3" />
+            </Button>
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }

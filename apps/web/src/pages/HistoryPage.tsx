@@ -54,6 +54,7 @@ interface Props {
   events: SyncProgressEvent[];
   onClearEvents: () => void;
   onRefreshRuns: () => Promise<void>;
+  embedded?: boolean;
 }
 
 type HistorySubTab = 'tracks' | 'runs';
@@ -191,7 +192,14 @@ function PaginationBar({
   );
 }
 
-export function HistoryPage({ rules, runs, events, onClearEvents, onRefreshRuns }: Props) {
+export function HistoryPage({
+  rules,
+  runs,
+  events,
+  onClearEvents,
+  onRefreshRuns,
+  embedded = false,
+}: Props) {
   const { t, isEn, locale } = useI18n();
   const [subTab, setSubTab] = useState<HistorySubTab>('tracks');
   const [ruleFilter, setRuleFilter] = useState('');
@@ -381,38 +389,49 @@ export function HistoryPage({ rules, runs, events, onClearEvents, onRefreshRuns 
     );
   };
 
+  const actionButtons = (
+    <div className="flex items-center gap-2 flex-wrap">
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setShowTerminal((v) => !v)}
+      >
+        <Terminal className="size-3.5" />
+        {showTerminal
+          ? t('history.hideLiveLogs')
+          : t('history.liveLogs', { eventsLength: events.length > 0 ? ` (${events.length})` : '' })}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        loading={loading}
+        onClick={() => {
+          loadMappings();
+          onRefreshRuns();
+        }}
+      >
+        {!loading && <RefreshCw className="size-3.5" />}
+        {t('history.refresh')}
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('history.syncHistory')}
-        description={t('history.inspectPerTrackMappings')}
-        actions={
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowTerminal((v) => !v)}
-            >
-              <Terminal className="size-3.5" />
-              {showTerminal
-                ? t('history.hideLiveLogs')
-                : t('history.liveLogs', { eventsLength: events.length > 0 ? ` (${events.length})` : '' })}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={loading}
-              onClick={() => {
-                loadMappings();
-                onRefreshRuns();
-              }}
-            >
-              {!loading && <RefreshCw className="size-3.5" />}
-              {t('history.refresh')}
-            </Button>
-          </div>
-        }
-      />
+    <div className="space-y-5">
+      {embedded ? (
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {t('history.inspectPerTrackMappings')}
+          </p>
+          {actionButtons}
+        </div>
+      ) : (
+        <PageHeader
+          title={t('history.syncHistory')}
+          description={t('history.inspectPerTrackMappings')}
+          actions={actionButtons}
+        />
+      )}
 
       {/* Collapsible Real-Time SSE Log Terminal (Chronological: oldest -> newest, auto-scrolls bottom) */}
       {showTerminal && (
