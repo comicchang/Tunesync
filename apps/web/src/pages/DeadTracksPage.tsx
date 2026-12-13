@@ -305,7 +305,7 @@ export function DeadTracksPage({
 }: DeadTracksPageProps) {
   const { t, isEn } = useI18n();
   const [activeTab, setActiveTab] = useState<MonitorTab>(() => initialTab ?? 'findings');
-  const [cleanupMode, setCleanupMode] = useState<'single' | 'library'>('single');
+  const [cleanupMode, setCleanupMode] = useState<'library' | 'single'>('library');
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [libraryFiltersMeta, setLibraryFiltersMeta] = useState<LibraryFiltersDto | null>(null);
   const [auditPreviewKey, setAuditPreviewKey] = useState<string | null>(null);
@@ -1303,22 +1303,20 @@ export function DeadTracksPage({
         ]}
       />
 
-      {/* Tab: Dedupe & Cleanup (Single Playlist Polish + Library Duplicate Audit unified) */}
+      {/* Tab: Dedupe & Sort (LibraryAuditPanel for all dedupe + PlaylistPolishPanel for sorting only) */}
       {activeTab === 'polish' && (
         <div className="space-y-4 animate-ts-page">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl<'single' | 'library'>
+            <SegmentedControl<'library' | 'single'>
               value={cleanupMode}
               onChange={setCleanupMode}
               options={[
-                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
                 { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
+                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
               ]}
             />
           </div>
-          {cleanupMode === 'single' ? (
-            <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
-          ) : (
+          {cleanupMode === 'library' ? (
             <LibraryAuditPanel
               accounts={accounts}
               rules={rules}
@@ -1330,6 +1328,8 @@ export function DeadTracksPage({
               onNotify={onNotify}
               onLibraryChanged={onRefreshGlobal}
             />
+          ) : (
+            <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
           )}
         </div>
       )}

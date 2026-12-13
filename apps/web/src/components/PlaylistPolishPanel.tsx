@@ -4,7 +4,6 @@ import {
   ArrowUpDown,
   Check,
   CheckCircle2,
-  CopyMinus,
   Disc3,
   Loader2,
   Sparkles,
@@ -58,12 +57,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
   const [loadingPlaylists, setLoadingPlaylists] = useState(false);
   const [playlistId, setPlaylistId] = useState('');
 
-  // Polish state
+  // Polish (Sort) state
   const [sortBy, setSortBy] = useState<PlaylistPolishSortBy>('artist_asc');
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [preview, setPreview] = useState<PlaylistPolishPreviewDto | null>(null);
-  const [selectedDupKeys, setSelectedDupKeys] = useState<Set<string>>(new Set());
-  const [deduping, setDeduping] = useState(false);
   const [sorting, setSorting] = useState(false);
 
   // Upgrade state (persisted background runs)
@@ -175,7 +172,6 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
           sortBy: overrideSortBy ?? sortBy,
         });
         setPreview(res);
-        setSelectedDupKeys(new Set(res.duplicateGroups.map((g) => g.key)));
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       } finally {
@@ -184,31 +180,6 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
     },
     [accountId, playlistId, currentPlaylist?.name, sortBy, onNotify],
   );
-
-  const handleDeduplicate = async () => {
-    if (!preview) return;
-    const removals = preview.duplicateGroups
-      .filter((g) => selectedDupKeys.has(g.key))
-      .map((g) => ({
-        keepTrackId: g.keepTrackId,
-        duplicateTrackIds: g.duplicateTrackIds,
-      }));
-    if (removals.length === 0) return;
-    setDeduping(true);
-    try {
-      const res = await api.applyPlaylistDeduplicate({
-        accountId: preview.accountId,
-        playlistId: preview.playlistId,
-        removals,
-      });
-      onNotify(t('playlistPolish.dedupSuccess', { count: res.removedCount }));
-      await handleLoadPreview();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setDeduping(false);
-    }
-  };
 
   const handleApplySort = async () => {
     if (!preview || !preview.orderChanged) return;
@@ -451,94 +422,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
         </CardBody>
       </Card>
 
-      {/* Mode 1: Polish (Deduplicate & Sort) */}
+      {/* Mode 1: Playlist Sort Preview */}
       {mode === 'polish' && preview && (
         <div className="space-y-4">
-          {/* Duplicates card */}
-          <Card>
-            <CardHeader
-              icon={<CopyMinus className="size-4 text-amber-600 dark:text-amber-400" />}
-              title={t('playlistPolish.duplicatesTitle')}
-              description={t('playlistPolish.duplicatesStats', {
-                total: preview.totalTracks,
-                dupes: preview.duplicateCount,
-              })}
-              action={
-                preview.duplicateGroups.length > 0 ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={deduping || selectedDupKeys.size === 0 || !preview.canModify}
-                    onClick={() => void handleDeduplicate()}
-                  >
-                    {deduping ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                    {t('playlistPolish.applyDedupBtn', { count: selectedDupKeys.size })}
-                  </Button>
-                ) : undefined
-              }
-            />
-            {preview.duplicateGroups.length === 0 ? (
-              <CardBody className="py-6 text-center text-sm text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-2">
-                <CheckCircle2 className="size-4" />
-                {t('playlistPolish.noDuplicates')}
-              </CardBody>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                {preview.duplicateGroups.map((g) => {
-                  const checked = selectedDupKeys.has(g.key);
-                  return (
-                    <label
-                      key={g.key}
-                      className="px-4 py-3 flex items-start gap-3 hover:bg-slate-50/70 dark:hover:bg-zinc-800/40 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          setSelectedDupKeys((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(g.key);
-                            else next.delete(g.key);
-                            return next;
-                          });
-                        }}
-                        className="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">
-                            {g.title}
-                          </span>
-                          <span className="text-xs text-slate-500 dark:text-zinc-400">
-                            {g.artists.join(' / ')}
-                          </span>
-                          <Pill tone="warning">
-                            {t('playlistPolish.occurrencesBadge', { count: g.occurrences.length })}
-                          </Pill>
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-zinc-400 flex flex-wrap gap-2">
-                          {g.occurrences.map((occ) => (
-                            <span
-                              key={`${occ.trackId}-${occ.index}`}
-                              className={cn(
-                                'px-2 py-0.5 rounded border',
-                                !occ.isDuplicateOccurrence
-                                  ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
-                                  : 'border-rose-200 dark:border-rose-900 bg-rose-50/60 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 line-through',
-                              )}
-                            >
-                              #{occ.index + 1} {occ.album || occ.title}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
           {/* Sort preview card */}
           <Card>
             <CardHeader

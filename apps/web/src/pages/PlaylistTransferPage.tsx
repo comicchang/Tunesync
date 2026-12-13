@@ -8,6 +8,7 @@ import {
   type DragEvent,
 } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -110,10 +111,67 @@ interface PlaylistTransferPageProps {
 }
 
 type MainTab = 'import' | 'export' | 'local_folders';
-type ImportSourceMode = 'file' | 'link' | 'video_chapters' | 'discogs';
+type ImportSourceMode = 'file' | 'link' | 'discogs';
 type TargetPlaylistMode = 'existing' | 'new';
 type ExportSourceMode = 'account' | 'link' | 'parsed';
 type MatchFilter = 'ALL' | TransferMatchStatus;
+
+function detectVideoChapterUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^BV[0-9A-Za-z]{10}$/.test(trimmed)) {
+    return `https://www.bilibili.com/video/${trimmed}`;
+  }
+  const urlMatch = trimmed.match(/https?:\/\/[^\s\u3000<>"'「」『』《》【】（）()，。！？；：、]+/i);
+  const candidate = (urlMatch?.[0] ?? trimmed).replace(/[.,;:!?'"`>\]}）》】」』，。！？；：、]+$/, '');
+  if (!/^https?:\/\//i.test(candidate)) return null;
+
+  try {
+    const parsed = new URL(candidate);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname;
+
+    // Bilibili video / multi-part / space collection (excluding favorite folders)
+    if (host === 'b23.tv' || host.endsWith('.b23.tv')) {
+      return candidate;
+    }
+    if (host.endsWith('bilibili.com')) {
+      if (/\/favlist/i.test(path) || parsed.searchParams.has('fid') || /\/ml\d+/i.test(path)) {
+        return null;
+      }
+      if (
+        /\/video\/(?:BV[0-9A-Za-z]{10}|av\d+)/i.test(path) ||
+        /\/\d+\/lists\/\d+/i.test(path) ||
+        /\/channel\/(?:collectiondetail|seriesdetail)/i.test(path)
+      ) {
+        return candidate;
+      }
+      return null;
+    }
+
+    // YouTube single video / live (without playlist list= parameter)
+    if (
+      host === 'youtube.com' ||
+      host === 'www.youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'youtu.be'
+    ) {
+      if (parsed.searchParams.has('list')) {
+        return null;
+      }
+      if (
+        host === 'youtu.be' ||
+        (path === '/watch' && parsed.searchParams.has('v')) ||
+        /^\/live\/[A-Za-z0-9_-]{11}/i.test(path)
+      ) {
+        return candidate;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 const CORE_PLATFORMS: Platform[] = [
   'qqmusic',
@@ -280,13 +338,18 @@ export function PlaylistTransferPage({
 
   // ==================== Import Tab State ====================
   const [importMode, setImportMode] = useState<ImportSourceMode>(() =>
-    initialVideoUrl ? 'video_chapters' : 'file',
+    initialVideoUrl ? 'link' : 'file',
+  );
+  const [activeVideoChapterUrl, setActiveVideoChapterUrl] = useState<string | null>(
+    () => initialVideoUrl ?? null,
   );
 
   useEffect(() => {
     if (initialVideoUrl) {
       setActiveTab('import');
-      setImportMode('video_chapters');
+      setImportMode('link');
+      setShareLinkInput(initialVideoUrl);
+      setActiveVideoChapterUrl(initialVideoUrl);
     }
   }, [initialVideoUrl, initialVideoNonce]);
   const [fileName, setFileName] = useState('');
@@ -764,6 +827,16 @@ export function PlaylistTransferPage({
       );
       return;
     }
+    const detectedVideoUrl = detectVideoChapterUrl(shareLinkInput);
+    if (detectedVideoUrl) {
+      setParseError(null);
+      setParseResult(null);
+      setMatchResult(null);
+      setCommitResult(null);
+      setActiveVideoChapterUrl(detectedVideoUrl);
+      return;
+    }
+    setActiveVideoChapterUrl(null);
     setParsing(true);
     setParseError(null);
     try {
@@ -1367,7 +1440,7 @@ export function PlaylistTransferPage({
             />
             <CardBody className="space-y-5">
               {/* Sub-mode cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {(
                   [
                     {
@@ -1381,12 +1454,6 @@ export function PlaylistTransferPage({
                       title: t('transfer.pastePublicShareLink'),
                       desc: t('transfer.supportsPublicShareLinks'),
                       icon: <Link2 className="size-3.5" />,
-                    },
-                    {
-                      value: 'video_chapters' as ImportSourceMode,
-                      title: t('transfer.videoChaptersCard'),
-                      desc: t('transfer.videoChaptersCardDesc'),
-                      icon: <ListVideo className="size-3.5" />,
                     },
                     {
                       value: 'discogs' as ImportSourceMode,
@@ -1412,6 +1479,9 @@ export function PlaylistTransferPage({
                       onClick={() => {
                         setImportMode(opt.value);
                         setParseError(null);
+                        if (opt.value !== 'link') {
+                          setActiveVideoChapterUrl(null);
+                        }
                       }}
                       className={cn(
                         'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
@@ -1630,8 +1700,35 @@ export function PlaylistTransferPage({
                 </div>
               )}
 
-              {/* Share Link Mode */}
+              {/* Share Link Mode (auto-detects playlists vs Bilibili/YouTube video chapters) */}
               {importMode === 'link' && (
+                activeVideoChapterUrl ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap px-3.5 py-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/60">
+                      <div className="flex items-center gap-2 text-xs font-medium text-blue-800 dark:text-blue-200">
+                        <ListVideo className="size-4 shrink-0" />
+                        <span>{t('transfer.videoChaptersDetectedHint')}</span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setActiveVideoChapterUrl(null);
+                          onClearInitialVideoUrl?.();
+                        }}
+                      >
+                        <ArrowLeft className="size-3.5" />
+                        {t('transfer.backToLinkInput')}
+                      </Button>
+                    </div>
+                    <VideoChaptersExtractorPanel
+                      accounts={accounts}
+                      initialUrl={activeVideoChapterUrl}
+                      onClearInitialUrl={onClearInitialVideoUrl}
+                      onNotify={onNotify}
+                    />
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   {/* Supported Platform Badges */}
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1692,6 +1789,7 @@ export function PlaylistTransferPage({
                     </Button>
                   </div>
                 </div>
+                )
               )}
 
               {/* Discogs Physical Vinyl / CD Collection Mode */}
@@ -1923,19 +2021,7 @@ export function PlaylistTransferPage({
                 </div>
               )}
 
-              {/* Video Chapters Extractor Mode (unified from Video Library) */}
-              {importMode === 'video_chapters' && (
-                <div className="pt-1">
-                  <VideoChaptersExtractorPanel
-                    accounts={accounts}
-                    initialUrl={initialVideoUrl}
-                    onClearInitialUrl={onClearInitialVideoUrl}
-                    onNotify={onNotify}
-                  />
-                </div>
-              )}
-
-              {parseError && importMode !== 'video_chapters' && (
+              {parseError && !(importMode === 'link' && activeVideoChapterUrl) && (
                 <AlertBanner
                   tone="error"
                   title={t('transfer.parseFailed')}
@@ -1946,7 +2032,7 @@ export function PlaylistTransferPage({
           </Card>
 
           {/* Step 2: Preview Parsed Tracks & Configure Target */}
-          {parseResult && importMode !== 'video_chapters' && (
+          {parseResult && !(importMode === 'link' && activeVideoChapterUrl) && (
             <div className="space-y-6">
               <Card>
                 <CardHeader
