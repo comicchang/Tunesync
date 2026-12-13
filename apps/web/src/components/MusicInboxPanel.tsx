@@ -1847,14 +1847,13 @@ export function MusicInboxPanel({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-slate-300 hover:text-white hover:bg-white/10"
+            <button
+              type="button"
               onClick={() => void handleBulkTrackAction(selectedTrackIdsAcrossItems, { selected: false })}
+              className="h-7 px-2.5 rounded-lg text-xs font-medium text-slate-100 bg-white/10 hover:bg-white/20 border border-white/15 transition-colors cursor-pointer"
             >
               {t('inbox.clearSelection')}
-            </Button>
+            </button>
             <Button
               variant="secondary"
               size="xs"
