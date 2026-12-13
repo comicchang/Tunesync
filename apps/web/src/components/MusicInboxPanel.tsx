@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
   Check,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Inbox,
+  LayoutGrid,
+  List,
   ListPlus,
   Loader2,
   Music2,
@@ -17,9 +22,14 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Square,
   Trash2,
   Undo2,
   Upload,
+  Volume1,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import {
   isVideoPlatform,
@@ -39,6 +49,7 @@ import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
 import {
   AlertBanner,
+  AudioEqualizer,
   Button,
   Card,
   CardBody,
@@ -46,6 +57,7 @@ import {
   Input,
   Modal,
   Pill,
+  SegmentedControl,
   Select,
   Switch,
   Textarea,
@@ -61,8 +73,16 @@ interface MusicInboxPanelProps {
   refreshNonce?: number;
 }
 
+type TrackViewMode = 'grid' | 'list';
+type PreviewSource = 'CACHE' | 'DEEZER' | 'ITUNES';
+
 const RECENT_TARGETS_KEY = 'tunesync:inbox:recent-targets';
+const VIEW_MODE_KEY = 'tunesync:inbox:view-mode';
+const VOLUME_STORAGE_KEY = 'tunesync:library:volume';
+const MUTED_STORAGE_KEY = 'tunesync:library:muted';
 const CREATE_NEW_VALUE = '__CREATE_NEW__';
+const GRID_PAGE_SIZE = 30;
+const LIST_PAGE_SIZE = 50;
 
 const FAVORITE_PLAYLIST_IDS = new Set([
   'spotify:liked_songs',
@@ -106,6 +126,44 @@ function saveRecentTarget(entry: RecentTargetEntry): void {
   }
 }
 
+function readStoredViewMode(): TrackViewMode {
+  try {
+    const raw = window.localStorage.getItem(VIEW_MODE_KEY);
+    if (raw === 'grid' || raw === 'list') return raw;
+  } catch {
+    // ignore
+  }
+  return 'grid';
+}
+
+function readStoredVolume(): number {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    if (raw !== null) {
+      const parsed = Number.parseFloat(raw);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return 1;
+}
+
+function readStoredMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MUTED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function formatMiniTime(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 function isWritableAccount(acc: PlatformAccountDto): boolean {
   if (isVideoPlatform(acc.platform)) return false;
   if (acc.authMode === 'public_only') return false;
@@ -126,6 +184,46 @@ function getDateBucket(ts: number): 'today' | 'yesterday' | 'earlier' {
   if (ts >= startToday) return 'today';
   if (ts >= startYesterday) return 'yesterday';
   return 'earlier';
+}
+
+function InboxCoverArt({
+  src,
+  alt,
+  className,
+  iconClassName = 'size-5',
+}: {
+  src?: string | null;
+  alt: string;
+  className?: string;
+  iconClassName?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  return (
+    <div
+      className={cn(
+        'relative overflow-hidden bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-400 dark:text-zinc-500 select-none',
+        className,
+      )}
+    >
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="size-full object-cover"
+        />
+      ) : (
+        <Music2 className={iconClassName} aria-hidden="true" />
+      )}
+    </div>
+  );
 }
 
 export function MusicInboxPanel({
@@ -149,8 +247,9 @@ export function MusicInboxPanel({
     existingTitle: string;
   } | null>(null);
 
-  // List & filter state
+  // List, view mode & pagination state
   const [bucket, setBucket] = useState<InboxFilterBucket>('pending');
+  const [viewMode, setViewMode] = useState<TrackViewMode>(readStoredViewMode);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -163,16 +262,31 @@ export function MusicInboxPanel({
     selectedItems: 0,
   });
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [pageByItemId, setPageByItemId] = useState<Record<string, number>>({});
   const [manualOpenId, setManualOpenId] = useState<string | null>(null);
   const [manualTitle, setManualTitle] = useState('');
   const [manualArtist, setManualArtist] = useState('');
   const [manualAlbum, setManualAlbum] = useState('');
   const [savingManual, setSavingManual] = useState(false);
 
-  // Audio preview state (uses lazy /api/library/preview fallback)
+  // Bottom 30s Audio Preview Mini-Player state (matching LibraryPage)
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const volumeBarRef = useRef<HTMLDivElement | null>(null);
+  const scrubTimeRef = useRef<number | null>(null);
+  const draggingVolumeRef = useRef(false);
+  const previewSeqRef = useRef(0);
+
+  const [playerTrack, setPlayerTrack] = useState<InboxTrackDto | null>(null);
+  const [playerSource, setPlayerSource] = useState<PreviewSource | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [loadingPreviewTrackId, setLoadingPreviewTrackId] = useState<string | null>(null);
+  const [audioTimeMs, setAudioTimeMs] = useState(0);
+  const [audioDurationMs, setAudioDurationMs] = useState(30_000);
+  const [scrubTimeMs, setScrubTimeMs] = useState<number | null>(null);
+  const [volume, setVolume] = useState<number>(readStoredVolume);
+  const [muted, setMuted] = useState<boolean>(readStoredMuted);
+  const [draggingVolume, setDraggingVolume] = useState(false);
 
   // Commit modal state
   const [commitModalOpen, setCommitModalOpen] = useState(false);
@@ -189,22 +303,124 @@ export function MusicInboxPanel({
   const [committing, setCommitting] = useState(false);
   const commitReqIdRef = useRef<string>('');
 
+  const handleViewModeChange = (next: TrackViewMode) => {
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_MODE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 220);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const stopPreview = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.removeAttribute('src');
-      audioRef.current.load();
-      audioRef.current = null;
+  // Sync volume & mute to audio element and localStorage
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.volume = muted ? 0 : volume;
+      audio.muted = muted;
     }
-    setPlayingTrackId(null);
+  }, [volume, muted]);
+
+  const applyVolumeLevel = useCallback((nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, Number(nextVol.toFixed(2))));
+    setVolume(clamped);
+    setMuted(clamped === 0);
+    try {
+      window.localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped));
+      window.localStorage.setItem(MUTED_STORAGE_KEY, clamped === 0 ? '1' : '0');
+    } catch {
+      // ignore
+    }
   }, []);
 
-  useEffect(() => () => stopPreview(), [stopPreview]);
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      if (!next && volume === 0) {
+        setVolume(0.7);
+        try {
+          window.localStorage.setItem(VOLUME_STORAGE_KEY, '0.7');
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        window.localStorage.setItem(MUTED_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, [volume]);
+
+  const closePlayer = useCallback(() => {
+    previewSeqRef.current += 1;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    setPlayerTrack(null);
+    setPlayerSource(null);
+    setIsPlaying(false);
+    setAudioTimeMs(0);
+    setAudioDurationMs(30_000);
+    setScrubTimeMs(null);
+    setLoadingPreviewTrackId(null);
+  }, []);
+
+  useEffect(() => () => closePlayer(), [closePlayer]);
+
+  const togglePlayerPlayPause = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !playerTrack) return;
+    if (audio.paused) {
+      void audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          setIsPlaying(false);
+          onNotify(t('common.browserBlockedOrFailed'), true);
+        });
+    } else {
+      audio.pause();
+      setIsPlaying(false);
+    }
+  }, [playerTrack, onNotify, t]);
+
+  const seekAudioMs = useCallback((targetMs: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const clamped = Math.max(0, Math.min(audioDurationMs, targetMs));
+    audio.currentTime = clamped / 1000;
+    setAudioTimeMs(clamped);
+  }, [audioDurationMs]);
+
+  const computeScrubMsFromClientX = useCallback(
+    (clientX: number): number => {
+      const bar = progressBarRef.current;
+      if (!bar) return audioTimeMs;
+      const rect = bar.getBoundingClientRect();
+      if (rect.width <= 0) return audioTimeMs;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      return Math.round(ratio * audioDurationMs);
+    },
+    [audioDurationMs, audioTimeMs],
+  );
+
+  const computeVolumeFromClientX = useCallback((clientX: number): number => {
+    const bar = volumeBarRef.current;
+    if (!bar) return volume;
+    const rect = bar.getBoundingClientRect();
+    if (rect.width <= 0) return volume;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }, [volume]);
 
   const loadInbox = useCallback(
     async (silent = false) => {
@@ -234,7 +450,6 @@ export function MusicInboxPanel({
     void loadInbox(false);
   }, [loadInbox, refreshNonce]);
 
-  // Auto-poll silently while any visible item is PARSING
   const hasParsingItems = useMemo(
     () => items.some((it) => it.parseStatus === 'PARSING'),
     [items],
@@ -248,7 +463,6 @@ export function MusicInboxPanel({
     return () => window.clearInterval(timer);
   }, [hasParsingItems, loadInbox]);
 
-  // Default target account for commit modal
   useEffect(() => {
     if (!targetAccountId && writableAccounts.length > 0) {
       const recents = readRecentTargets();
@@ -259,7 +473,6 @@ export function MusicInboxPanel({
     }
   }, [targetAccountId, writableAccounts]);
 
-  // Fetch target playlists whenever commit modal opens or targetAccountId changes
   useEffect(() => {
     if (!commitModalOpen || !targetAccountId) return;
     let active = true;
@@ -348,44 +561,69 @@ export function MusicInboxPanel({
   };
 
   const handlePreviewTrack = async (trackRow: InboxTrackDto) => {
-    if (playingTrackId === trackRow.id) {
-      stopPreview();
+    if (playerTrack?.id === trackRow.id) {
+      togglePlayerPlayPause();
       return;
     }
-    stopPreview();
+
+    const reqSeq = ++previewSeqRef.current;
     setLoadingPreviewTrackId(trackRow.id);
     try {
-      const res = await api.getLibraryPreview({
-        title: trackRow.track.title,
-        artist: trackRow.track.artists[0],
-        isrc: trackRow.track.isrc,
-      });
-      if (!res.previewUrl) {
+      let rawUrl = trackRow.track.previewUrl || null;
+      let resolvedSource: PreviewSource = rawUrl ? 'CACHE' : 'DEEZER';
+
+      if (!rawUrl) {
+        const res = await api.getLibraryPreview({
+          title: trackRow.track.title,
+          artist: trackRow.track.artists[0],
+          isrc: trackRow.track.isrc,
+        });
+        if (reqSeq !== previewSeqRef.current) return;
+        rawUrl = res.previewUrl || null;
+        if (res.source === 'ITUNES') resolvedSource = 'ITUNES';
+        else if (res.source === 'DEEZER') resolvedSource = 'DEEZER';
+        else resolvedSource = 'CACHE';
+      }
+
+      if (!rawUrl) {
         onNotify(t('library.no30sAudioPreview'), true);
         return;
       }
-      const playableUrl = /dzcdn\.net/i.test(res.previewUrl)
-        ? api.getLibraryPreviewStreamUrl(res.previewUrl)
-        : res.previewUrl;
-      const audio = new Audio(playableUrl);
-      audioRef.current = audio;
-      audio.onended = () => setPlayingTrackId(null);
-      audio.onerror = () => {
-        setPlayingTrackId(null);
-        onNotify(t('common.browserBlockedOrFailed'), true);
-      };
-      setPlayingTrackId(trackRow.id);
+
+      const playableUrl = /dzcdn\.net/i.test(rawUrl)
+        ? api.getLibraryPreviewStreamUrl(rawUrl)
+        : rawUrl;
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      audio.pause();
+      audio.src = playableUrl;
+      audio.currentTime = 0;
+      audio.volume = muted ? 0 : volume;
+      audio.muted = muted;
+
+      setPlayerTrack(trackRow);
+      setPlayerSource(resolvedSource);
+      setAudioTimeMs(0);
+      setAudioDurationMs(30_000);
+      setScrubTimeMs(null);
+
       await audio.play();
+      if (reqSeq !== previewSeqRef.current) return;
+      setIsPlaying(true);
     } catch (err) {
-      setPlayingTrackId(null);
-      onNotify(err instanceof Error ? err.message : String(err), true);
+      if (reqSeq === previewSeqRef.current) {
+        setIsPlaying(false);
+        onNotify(err instanceof Error ? err.message : t('common.browserBlockedOrFailed'), true);
+      }
     } finally {
-      setLoadingPreviewTrackId(null);
+      if (reqSeq === previewSeqRef.current) {
+        setLoadingPreviewTrackId(null);
+      }
     }
   };
 
   const toggleTrackSelected = async (item: InboxItemDto, tr: InboxTrackDto, nextSelected: boolean) => {
-    // Optimistic update
     setItems((prev) =>
       prev.map((it) =>
         it.id === item.id
@@ -473,6 +711,7 @@ export function MusicInboxPanel({
     try {
       await api.deleteInboxItem(itemId);
       if (lastCreatedId === itemId) setLastCreatedId(null);
+      if (playerTrack?.itemId === itemId) closePlayer();
       await loadInbox(true);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -662,8 +901,16 @@ export function MusicInboxPanel({
     [targetPlaylists],
   );
 
+  const displayedAudioTimeMs = scrubTimeMs ?? audioTimeMs;
+  const progressPct =
+    audioDurationMs > 0
+      ? Math.max(0, Math.min(100, (displayedAudioTimeMs / audioDurationMs) * 100))
+      : 0;
+  const effectiveVolume = muted ? 0 : volume;
+  const volumePct = Math.round(effectiveVolume * 100);
+
   return (
-    <div className="space-y-5">
+    <div className={cn('space-y-5', playerTrack && 'pb-24')}>
       {/* Unified Quick-Capture Input Card */}
       <Card>
         <CardBody className="space-y-3">
@@ -752,7 +999,7 @@ export function MusicInboxPanel({
         </CardBody>
       </Card>
 
-      {/* Filter Toolbar */}
+      {/* Filter Toolbar + Grid/List View Toggle */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800">
           {(
@@ -786,8 +1033,8 @@ export function MusicInboxPanel({
           })}
         </div>
 
-        <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
-          <div className="relative flex-1 sm:w-60">
+        <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end flex-wrap">
+          <div className="relative flex-1 sm:w-56">
             <Search className="size-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
               size="sm"
@@ -797,6 +1044,30 @@ export function MusicInboxPanel({
               className="pl-8"
             />
           </div>
+          <SegmentedControl<TrackViewMode>
+            value={viewMode}
+            onChange={handleViewModeChange}
+            options={[
+              {
+                value: 'grid',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <LayoutGrid className="size-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('library.grid')}</span>
+                  </span>
+                ),
+              },
+              {
+                value: 'list',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <List className="size-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">{t('library.list')}</span>
+                  </span>
+                ),
+              },
+            ]}
+          />
           {bucket === 'processed' && counts.processedItems > 0 && (
             <Button
               variant="ghost"
@@ -855,17 +1126,27 @@ export function MusicInboxPanel({
                 <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400 px-1">
                   {grp.label}
                 </h3>
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {list.map((item) => {
                     const isSingle = item.parseStatus === 'READY' && item.totalTracks === 1;
                     const singleRow = isSingle ? item.tracks[0]! : null;
                     const isExpanded = expandedIds.has(item.id);
                     const isManualOpen = manualOpenId === item.id;
                     const isProcessed = item.parseStatus === 'READY' && item.pendingTracks === 0;
+                    const itemCover = item.coverUrl || item.tracks[0]?.track.coverUrl || null;
+
+                    const pageSize = viewMode === 'grid' ? GRID_PAGE_SIZE : LIST_PAGE_SIZE;
+                    const currentPage = pageByItemId[item.id] ?? 1;
+                    const totalPages = Math.max(1, Math.ceil(item.tracks.length / pageSize));
+                    const safePage = Math.min(currentPage, totalPages);
+                    const pagedTracks = item.tracks.slice(
+                      (safePage - 1) * pageSize,
+                      safePage * pageSize,
+                    );
 
                     return (
                       <Card key={item.id} className="overflow-hidden">
-                        {/* Card Header / Single Row */}
+                        {/* Card Header / Single Track Row */}
                         <div className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             {isSingle && singleRow ? (
@@ -883,24 +1164,43 @@ export function MusicInboxPanel({
                                 <button
                                   type="button"
                                   onClick={() => void handlePreviewTrack(singleRow)}
-                                  className="size-8 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-700 dark:text-zinc-200 grid place-items-center shrink-0 cursor-pointer"
+                                  className="group/thumb relative size-12 rounded-lg overflow-hidden shrink-0 cursor-pointer ring-1 ring-slate-200/80 dark:ring-zinc-700"
                                   title={t('reviews.playPreview')}
                                 >
-                                  {loadingPreviewTrackId === singleRow.id ? (
-                                    <Loader2 className="size-3.5 animate-spin" />
-                                  ) : playingTrackId === singleRow.id ? (
-                                    <Pause className="size-3.5 text-blue-600 dark:text-blue-400" />
-                                  ) : (
-                                    <Play className="size-3.5" />
-                                  )}
+                                  <InboxCoverArt
+                                    src={singleRow.track.coverUrl || item.coverUrl}
+                                    alt={singleRow.track.title}
+                                    className="size-full"
+                                    iconClassName="size-5"
+                                  />
+                                  <span
+                                    className={cn(
+                                      'absolute inset-0 bg-slate-950/45 text-white grid place-items-center transition-opacity',
+                                      playerTrack?.id === singleRow.id ||
+                                        loadingPreviewTrackId === singleRow.id
+                                        ? 'opacity-100'
+                                        : 'opacity-0 group-hover/thumb:opacity-100',
+                                    )}
+                                  >
+                                    {loadingPreviewTrackId === singleRow.id ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : playerTrack?.id === singleRow.id && isPlaying ? (
+                                      <Pause className="size-4" />
+                                    ) : (
+                                      <Play className="size-4 translate-x-[1px]" />
+                                    )}
+                                  </span>
                                 </button>
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                                    {playerTrack?.id === singleRow.id && isPlaying && (
+                                      <AudioEqualizer
+                                        playing
+                                        className="text-blue-600 dark:text-blue-400"
+                                      />
+                                    )}
+                                    <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
                                       {singleRow.track.title}
-                                    </span>
-                                    <span className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                                      {singleRow.track.artists.join(' / ')}
                                     </span>
                                     {singleRow.track.durationMs && (
                                       <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
@@ -909,6 +1209,11 @@ export function MusicInboxPanel({
                                     )}
                                     {renderTrackStatusPill(singleRow)}
                                   </div>
+                                  <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
+                                    {[singleRow.track.artists.join(' / '), singleRow.track.album]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </p>
                                   {singleRow.lastError && (
                                     <p className="text-xs text-rose-600 dark:text-rose-400 mt-0.5 truncate">
                                       {singleRow.lastError}
@@ -946,9 +1251,17 @@ export function MusicInboxPanel({
                                     )}
                                   </span>
                                 )}
+                                {itemCover && (
+                                  <InboxCoverArt
+                                    src={itemCover}
+                                    alt={item.title}
+                                    className="size-10 rounded-lg shrink-0 ring-1 ring-slate-200/80 dark:ring-zinc-700"
+                                    iconClassName="size-4"
+                                  />
+                                )}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                                    <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
                                       {item.title}
                                     </span>
                                     {item.parseStatus === 'PARSING' && (
@@ -1128,11 +1441,11 @@ export function MusicInboxPanel({
                           </div>
                         )}
 
-                        {/* Expanded Multi-Track List */}
+                        {/* Expanded Multi-Track Area (Music Cards Grid OR List) */}
                         {isExpanded && item.totalTracks > 1 && (
                           <div className="border-t border-slate-100 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-950/40">
-                            <div className="px-4 py-2 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-zinc-800/80 text-xs">
-                              <div className="flex items-center gap-2">
+                            <div className="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-zinc-800/80 text-xs flex-wrap">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <Button
                                   variant="ghost"
                                   size="xs"
@@ -1148,98 +1461,355 @@ export function MusicInboxPanel({
                                   </span>
                                 )}
                               </div>
-                              {item.selectedTracks > 0 && (
-                                <Button
-                                  variant="primary"
-                                  size="xs"
-                                  onClick={() =>
-                                    openCommitModal(
-                                      item.tracks
-                                        .filter((tr) => tr.selected && (tr.status === 'PENDING' || tr.status === 'VERIFYING'))
-                                        .map((tr) => tr.id),
-                                    )
-                                  }
-                                >
-                                  <ListPlus className="size-3.5" />
-                                  {t('inbox.addToPlaylistBtn')} ({item.selectedTracks})
-                                </Button>
-                              )}
+                              <div className="flex items-center gap-2">
+                                {totalPages > 1 && (
+                                  <div className="inline-flex items-center gap-1 text-[11.5px] font-mono text-slate-500 dark:text-zinc-400">
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      iconOnly
+                                      disabled={safePage <= 1}
+                                      onClick={() =>
+                                        setPageByItemId((p) => ({ ...p, [item.id]: safePage - 1 }))
+                                      }
+                                    >
+                                      <ChevronLeft className="size-3.5" />
+                                    </Button>
+                                    <span>
+                                      {safePage} / {totalPages}
+                                    </span>
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      iconOnly
+                                      disabled={safePage >= totalPages}
+                                      onClick={() =>
+                                        setPageByItemId((p) => ({ ...p, [item.id]: safePage + 1 }))
+                                      }
+                                    >
+                                      <ChevronRight className="size-3.5" />
+                                    </Button>
+                                  </div>
+                                )}
+                                {item.selectedTracks > 0 && (
+                                  <Button
+                                    variant="primary"
+                                    size="xs"
+                                    onClick={() =>
+                                      openCommitModal(
+                                        item.tracks
+                                          .filter(
+                                            (tr) =>
+                                              tr.selected &&
+                                              (tr.status === 'PENDING' || tr.status === 'VERIFYING'),
+                                          )
+                                          .map((tr) => tr.id),
+                                      )
+                                    }
+                                  >
+                                    <ListPlus className="size-3.5" />
+                                    {t('inbox.addToPlaylistBtn')} ({item.selectedTracks})
+                                  </Button>
+                                )}
+                              </div>
                             </div>
 
-                            <div className="divide-y divide-slate-100 dark:divide-zinc-800/70 max-h-[420px] overflow-y-auto">
-                              {item.tracks.map((tr) => {
-                                const rowProcessed =
-                                  tr.status === 'ADDED' ||
-                                  tr.status === 'ALREADY_EXISTS' ||
-                                  tr.status === 'ARCHIVED';
-                                return (
-                                  <div
-                                    key={tr.id}
-                                    className={cn(
-                                      'px-4 py-2 flex items-center justify-between gap-3 text-xs hover:bg-white/70 dark:hover:bg-zinc-900/60',
-                                      rowProcessed && 'opacity-60',
-                                    )}
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                      <input
-                                        type="checkbox"
-                                        disabled={rowProcessed}
-                                        checked={tr.selected}
-                                        onChange={(e) =>
-                                          void toggleTrackSelected(item, tr, e.target.checked)
-                                        }
-                                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
-                                      />
-                                      <span className="w-6 font-mono text-[11px] text-slate-400 dark:text-zinc-500 text-right shrink-0">
-                                        {tr.sourceIndex + 1}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => void handlePreviewTrack(tr)}
-                                        className="size-6 rounded-md bg-slate-100 dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-600 dark:text-zinc-300 grid place-items-center shrink-0 cursor-pointer"
-                                      >
-                                        {loadingPreviewTrackId === tr.id ? (
-                                          <Loader2 className="size-3 animate-spin" />
-                                        ) : playingTrackId === tr.id ? (
-                                          <Pause className="size-3 text-blue-600" />
-                                        ) : (
-                                          <Play className="size-3" />
-                                        )}
-                                      </button>
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                          <span className="font-medium text-slate-800 dark:text-zinc-100 truncate">
-                                            {tr.track.title}
-                                          </span>
-                                          <span className="text-slate-500 dark:text-zinc-400 truncate">
-                                            {tr.track.artists.join(' / ')}
-                                          </span>
-                                          {renderTrackStatusPill(tr)}
+                            {viewMode === 'grid' ? (
+                              /* Music Cards Grid View (matching LibraryPage) */
+                              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+                                {pagedTracks.map((tr) => {
+                                  const rowProcessed =
+                                    tr.status === 'ADDED' ||
+                                    tr.status === 'ALREADY_EXISTS' ||
+                                    tr.status === 'ARCHIVED';
+                                  const isCurrentPlayer = playerTrack?.id === tr.id;
+                                  const isTrackPlaying = isCurrentPlayer && isPlaying;
+                                  const isPreviewLoading = loadingPreviewTrackId === tr.id;
+                                  const subtitle = [
+                                    tr.track.artists.join(' / ') || t('common.unknownArtist'),
+                                    tr.track.album,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ');
+
+                                  return (
+                                    <div
+                                      key={tr.id}
+                                      className={cn(
+                                        'group bg-white dark:bg-zinc-900 border rounded-xl shadow-xs overflow-hidden flex flex-col transition-all',
+                                        tr.selected
+                                          ? 'border-blue-500 ring-1 ring-blue-500/30'
+                                          : isCurrentPlayer
+                                            ? 'border-blue-400 dark:border-blue-500 ring-1 ring-blue-500/25 shadow-sm'
+                                            : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700',
+                                        rowProcessed && 'opacity-65',
+                                      )}
+                                    >
+                                      {/* Square Cover Art with overlays */}
+                                      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-zinc-800 border-b border-slate-200/70 dark:border-zinc-800">
+                                        <InboxCoverArt
+                                          src={tr.track.coverUrl}
+                                          alt={tr.track.title}
+                                          className="size-full transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                                          iconClassName="size-10"
+                                        />
+
+                                        <div className="pointer-events-none absolute inset-x-0 top-0 h-11 bg-gradient-to-b from-slate-950/40 to-transparent" />
+
+                                        {/* Top bar: Checkbox left, Index & Duration right */}
+                                        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5">
+                                          <div className="flex items-center gap-1">
+                                            {!rowProcessed && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  void toggleTrackSelected(item, tr, !tr.selected)
+                                                }
+                                                className={cn(
+                                                  'size-5 rounded-md flex items-center justify-center backdrop-blur-xs transition-all cursor-pointer',
+                                                  tr.selected
+                                                    ? 'bg-blue-600 text-white opacity-100'
+                                                    : counts.selectedTracks > 0
+                                                      ? 'bg-slate-950/60 text-white/90 opacity-100 hover:bg-blue-600'
+                                                      : 'bg-slate-950/55 text-white/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-blue-600',
+                                                )}
+                                              >
+                                                {tr.selected ? (
+                                                  <CheckSquare className="size-3.5" />
+                                                ) : (
+                                                  <Square className="size-3.5" />
+                                                )}
+                                              </button>
+                                            )}
+                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-950/55 text-white/90 backdrop-blur-xs">
+                                              #{tr.sourceIndex + 1}
+                                            </span>
+                                          </div>
+                                          {tr.track.durationMs && tr.track.durationMs > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs tabular-nums">
+                                              {formatDuration(tr.track.durationMs)}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        {/* Bottom-right Play / Pause floating button */}
+                                        <button
+                                          type="button"
+                                          onClick={() => void handlePreviewTrack(tr)}
+                                          title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
+                                          className={cn(
+                                            'absolute bottom-2.5 right-2.5 size-9 rounded-full flex items-center justify-center shadow-md transition-all cursor-pointer',
+                                            isCurrentPlayer || isPreviewLoading
+                                              ? 'bg-blue-600 text-white opacity-100 scale-100'
+                                              : 'bg-white/95 dark:bg-zinc-900/95 text-slate-900 dark:text-zinc-100 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 hover:bg-blue-600 hover:text-white',
+                                          )}
+                                        >
+                                          {isPreviewLoading ? (
+                                            <Loader2 className="size-4 animate-spin" />
+                                          ) : isTrackPlaying ? (
+                                            <Pause className="size-4" />
+                                          ) : (
+                                            <Play className="size-4 translate-x-[1px]" />
+                                          )}
+                                        </button>
+                                      </div>
+
+                                      {/* Card Metadata Footer */}
+                                      <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
+                                        <div className="min-w-0 space-y-0.5">
+                                          <div className="flex items-center gap-1 min-w-0">
+                                            {isTrackPlaying && (
+                                              <AudioEqualizer
+                                                playing
+                                                className="text-blue-600 dark:text-blue-400 shrink-0"
+                                              />
+                                            )}
+                                            <div
+                                              className="text-[12.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate"
+                                              title={tr.track.title}
+                                            >
+                                              {tr.track.title}
+                                            </div>
+                                          </div>
+                                          <p
+                                            className="text-[11px] text-slate-500 dark:text-zinc-400 truncate"
+                                            title={subtitle}
+                                          >
+                                            {subtitle}
+                                          </p>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800/80 min-h-[24px]">
+                                          <div className="flex items-center gap-1 min-w-0">
+                                            {renderSavedPlatformsStack(tr.savedPlatforms)}
+                                            {renderTrackStatusPill(tr)}
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => openCommitModal([tr.id])}
+                                              title={t('inbox.addToPlaylistBtn')}
+                                              className="size-6 rounded-md inline-grid place-items-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
+                                            >
+                                              <ListPlus className="size-3.5" />
+                                            </button>
+                                            {tr.track.externalUrl && (
+                                              <a
+                                                href={tr.track.externalUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="size-6 rounded-md inline-grid place-items-center text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                                              >
+                                                <ExternalLink className="size-3" />
+                                              </a>
+                                            )}
+                                          </div>
                                         </div>
                                       </div>
                                     </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                      {renderSavedPlatformsStack(tr.savedPlatforms)}
-                                      {tr.track.durationMs && (
-                                        <span className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
-                                          {formatDuration(tr.track.durationMs)}
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              /* Compact List View with Cover Thumbnails */
+                              <div className="divide-y divide-slate-100 dark:divide-zinc-800/70 max-h-[480px] overflow-y-auto">
+                                {pagedTracks.map((tr) => {
+                                  const rowProcessed =
+                                    tr.status === 'ADDED' ||
+                                    tr.status === 'ALREADY_EXISTS' ||
+                                    tr.status === 'ARCHIVED';
+                                  const isCurrentPlayer = playerTrack?.id === tr.id;
+                                  const isTrackPlaying = isCurrentPlayer && isPlaying;
+                                  return (
+                                    <div
+                                      key={tr.id}
+                                      className={cn(
+                                        'px-4 py-2 flex items-center justify-between gap-3 text-xs hover:bg-white/70 dark:hover:bg-zinc-900/60',
+                                        isCurrentPlayer && 'bg-blue-50/40 dark:bg-blue-950/20',
+                                        rowProcessed && 'opacity-60',
+                                      )}
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                        <input
+                                          type="checkbox"
+                                          disabled={rowProcessed}
+                                          checked={tr.selected}
+                                          onChange={(e) =>
+                                            void toggleTrackSelected(item, tr, e.target.checked)
+                                          }
+                                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                                        />
+                                        <span className="w-6 font-mono text-[11px] text-slate-400 dark:text-zinc-500 text-right shrink-0">
+                                          {tr.sourceIndex + 1}
                                         </span>
-                                      )}
-                                      {tr.track.externalUrl && (
-                                        <a
-                                          href={tr.track.externalUrl}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+                                        <button
+                                          type="button"
+                                          onClick={() => void handlePreviewTrack(tr)}
+                                          className="group/rowthumb relative size-9 rounded-md overflow-hidden shrink-0 cursor-pointer ring-1 ring-slate-200/80 dark:ring-zinc-700"
                                         >
-                                          <ExternalLink className="size-3" />
-                                        </a>
-                                      )}
+                                          <InboxCoverArt
+                                            src={tr.track.coverUrl}
+                                            alt={tr.track.title}
+                                            className="size-full"
+                                            iconClassName="size-4"
+                                          />
+                                          <span
+                                            className={cn(
+                                              'absolute inset-0 bg-slate-950/45 text-white grid place-items-center transition-opacity',
+                                              isCurrentPlayer || loadingPreviewTrackId === tr.id
+                                                ? 'opacity-100'
+                                                : 'opacity-0 group-hover/rowthumb:opacity-100',
+                                            )}
+                                          >
+                                            {loadingPreviewTrackId === tr.id ? (
+                                              <Loader2 className="size-3.5 animate-spin" />
+                                            ) : isTrackPlaying ? (
+                                              <Pause className="size-3.5" />
+                                            ) : (
+                                              <Play className="size-3.5 translate-x-[0.5px]" />
+                                            )}
+                                          </span>
+                                        </button>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            {isTrackPlaying && (
+                                              <AudioEqualizer
+                                                playing
+                                                className="text-blue-600 dark:text-blue-400 shrink-0"
+                                              />
+                                            )}
+                                            <span className="font-medium text-slate-800 dark:text-zinc-100 truncate">
+                                              {tr.track.title}
+                                            </span>
+                                            <span className="text-slate-500 dark:text-zinc-400 truncate">
+                                              {tr.track.artists.join(' / ')}
+                                            </span>
+                                            {renderTrackStatusPill(tr)}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        {renderSavedPlatformsStack(tr.savedPlatforms)}
+                                        {tr.track.durationMs && (
+                                          <span className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
+                                            {formatDuration(tr.track.durationMs)}
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => openCommitModal([tr.id])}
+                                          title={t('inbox.addToPlaylistBtn')}
+                                          className="text-slate-400 hover:text-blue-600 cursor-pointer"
+                                        >
+                                          <ListPlus className="size-3.5" />
+                                        </button>
+                                        {tr.track.externalUrl && (
+                                          <a
+                                            href={tr.track.externalUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+                                          >
+                                            <ExternalLink className="size-3" />
+                                          </a>
+                                        )}
+                                      </div>
                                     </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Bottom Pagination Footer when multi-page */}
+                            {totalPages > 1 && (
+                              <div className="px-4 py-2.5 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-center gap-2 text-xs font-mono text-slate-500 dark:text-zinc-400">
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  disabled={safePage <= 1}
+                                  onClick={() =>
+                                    setPageByItemId((p) => ({ ...p, [item.id]: safePage - 1 }))
+                                  }
+                                >
+                                  <ChevronLeft className="size-3.5" />
+                                  {t('common.prevPage')}
+                                </Button>
+                                <span>
+                                  {safePage} / {totalPages}
+                                </span>
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  disabled={safePage >= totalPages}
+                                  onClick={() =>
+                                    setPageByItemId((p) => ({ ...p, [item.id]: safePage + 1 }))
+                                  }
+                                >
+                                  {t('common.nextPage')}
+                                  <ChevronRight className="size-3.5" />
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         )}
                       </Card>
@@ -1252,9 +1822,14 @@ export function MusicInboxPanel({
         </div>
       )}
 
-      {/* Sticky Cross-Card Selection Bar */}
+      {/* Sticky Cross-Card Selection Bar (lifts cleanly above Bottom Mini-Player when active) */}
       {counts.selectedTracks > 0 && (
-        <div className="sticky bottom-4 z-20 rounded-xl bg-slate-900/95 dark:bg-zinc-900/95 text-white border border-slate-700/80 shadow-lg px-4 py-3 flex items-center justify-between gap-3 flex-wrap backdrop-blur-xs">
+        <div
+          className={cn(
+            'sticky z-20 rounded-xl bg-slate-900/95 dark:bg-zinc-900/95 text-white border border-slate-700/80 shadow-lg px-4 py-3 flex items-center justify-between gap-3 flex-wrap backdrop-blur-xs',
+            playerTrack ? 'bottom-[88px]' : 'bottom-4',
+          )}
+        >
           <div className="text-xs font-medium flex items-center gap-2">
             <CheckCircle2 className="size-4 text-blue-400 shrink-0" />
             <span>
@@ -1292,6 +1867,251 @@ export function MusicInboxPanel({
           </div>
         </div>
       )}
+
+      {/* Hidden Persistent Audio Element */}
+      <audio
+        ref={audioRef}
+        preload="auto"
+        playsInline
+        className="hidden"
+        onLoadedMetadata={() => {
+          const audio = audioRef.current;
+          if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+            setAudioDurationMs(Math.round(audio.duration * 1000));
+          }
+        }}
+        onTimeUpdate={() => {
+          const audio = audioRef.current;
+          if (audio && scrubTimeRef.current === null) {
+            setAudioTimeMs(Math.round(audio.currentTime * 1000));
+          }
+        }}
+        onEnded={() => {
+          setIsPlaying(false);
+          setAudioTimeMs(0);
+        }}
+        onError={() => {
+          setIsPlaying(false);
+          onNotify(t('common.browserBlockedOrFailed'), true);
+        }}
+      />
+
+      {/* Sticky Bottom 30s Audio Preview Mini-Player (Portaled to body, matching LibraryPage) */}
+      {playerTrack &&
+        createPortal(
+          <div className="fixed bottom-4 left-4 right-4 lg:left-[268px] z-40 pointer-events-none flex justify-center">
+            <div className="pointer-events-auto w-full max-w-4xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-700 rounded-2xl shadow-xl px-3.5 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 animate-ts-player">
+              <div
+                key={playerTrack.id}
+                className="flex items-center gap-3 min-w-0 sm:w-64 shrink-0 animate-ts-page"
+              >
+                <InboxCoverArt
+                  src={playerTrack.track.coverUrl}
+                  alt={playerTrack.track.title}
+                  className={cn(
+                    'size-11 rounded-lg shrink-0 transition-transform duration-300',
+                    isPlaying && 'ring-2 ring-blue-500/35',
+                  )}
+                  iconClassName="size-5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AudioEqualizer
+                      playing={isPlaying}
+                      className={cn(
+                        'transition-colors duration-200 shrink-0',
+                        isPlaying
+                          ? 'text-blue-600 dark:text-blue-400'
+                          : 'text-slate-300 dark:text-zinc-600',
+                      )}
+                    />
+                    <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                      {playerTrack.track.title}
+                    </span>
+                    {playerSource && (
+                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 shrink-0">
+                        {playerSource === 'CACHE' ? t('library.cache') : playerSource} · {t('library.previewClipTag')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate">
+                    {playerTrack.track.artists.join(' / ') || t('common.unknownArtist')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Play/Pause + Interactive Progress Bar */}
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  iconOnly
+                  onClick={togglePlayerPlayPause}
+                  aria-label={isPlaying ? t('library.pause') : t('library.play')}
+                  className="rounded-full"
+                >
+                  {isPlaying ? (
+                    <Pause className="size-4" />
+                  ) : (
+                    <Play className="size-4 translate-x-[1px]" />
+                  )}
+                </Button>
+
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums w-9 text-right shrink-0">
+                    {formatMiniTime(displayedAudioTimeMs)}
+                  </span>
+
+                  <div
+                    ref={progressBarRef}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t('library.previewProgress')}
+                    aria-valuemin={0}
+                    aria-valuemax={audioDurationMs}
+                    aria-valuenow={displayedAudioTimeMs}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      const nextMs = computeScrubMsFromClientX(e.clientX);
+                      scrubTimeRef.current = nextMs;
+                      setScrubTimeMs(nextMs);
+                    }}
+                    onPointerMove={(e) => {
+                      if (scrubTimeRef.current === null) return;
+                      const nextMs = computeScrubMsFromClientX(e.clientX);
+                      scrubTimeRef.current = nextMs;
+                      setScrubTimeMs(nextMs);
+                    }}
+                    onPointerUp={(e) => {
+                      if (scrubTimeRef.current === null) return;
+                      const finalMs = computeScrubMsFromClientX(e.clientX);
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      scrubTimeRef.current = null;
+                      setScrubTimeMs(null);
+                      seekAudioMs(finalMs);
+                    }}
+                    onPointerCancel={(e) => {
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      scrubTimeRef.current = null;
+                      setScrubTimeMs(null);
+                    }}
+                    className="relative py-2.5 flex-1 flex items-center cursor-pointer touch-none select-none group/bar focus-visible:outline-none"
+                  >
+                    <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
+                      <div
+                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                      <span
+                        className={cn(
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                          scrubTimeMs !== null
+                            ? 'scale-115 opacity-100'
+                            : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100',
+                        )}
+                        style={{ left: `${progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums w-9 shrink-0">
+                    {formatMiniTime(audioDurationMs)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Right controls: Volume + Quick Add + Close */}
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 pr-1 sm:border-r sm:border-slate-200/80 dark:sm:border-zinc-800 sm:pr-2.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    onClick={toggleMute}
+                    aria-label={effectiveVolume === 0 ? t('library.unmute') : t('library.mute')}
+                  >
+                    {effectiveVolume === 0 ? (
+                      <VolumeX className="size-4 text-slate-400 dark:text-zinc-500" />
+                    ) : effectiveVolume <= 0.5 ? (
+                      <Volume1 className="size-4" />
+                    ) : (
+                      <Volume2 className="size-4" />
+                    )}
+                  </Button>
+                  <div
+                    ref={volumeBarRef}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t('library.volume')}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={volumePct}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      draggingVolumeRef.current = true;
+                      setDraggingVolume(true);
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                    }}
+                    onPointerMove={(e) => {
+                      if (!draggingVolumeRef.current) return;
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                    }}
+                    onPointerUp={(e) => {
+                      if (!draggingVolumeRef.current) return;
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      draggingVolumeRef.current = false;
+                      setDraggingVolume(false);
+                    }}
+                    className="relative py-2 w-16 flex items-center cursor-pointer touch-none select-none group/vol"
+                  >
+                    <div className="relative h-1.5 w-full rounded-full bg-slate-200 dark:bg-zinc-800">
+                      <div
+                        className="h-full rounded-full bg-slate-600 dark:bg-zinc-300"
+                        style={{ width: `${volumePct}%` }}
+                      />
+                      <span
+                        className={cn(
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-slate-700 dark:bg-zinc-200 ring-2 ring-white dark:ring-zinc-900 shadow-xs transition-opacity',
+                          draggingVolume ? 'opacity-100' : 'opacity-0 group-hover/vol:opacity-100',
+                        )}
+                        style={{ left: `${volumePct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => openCommitModal([playerTrack.id])}
+                >
+                  <ListPlus className="size-3.5" />
+                  {t('inbox.addToPlaylistBtn')}
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  onClick={closePlayer}
+                  aria-label={t('common.close')}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Add to Target Playlist Modal */}
       <Modal

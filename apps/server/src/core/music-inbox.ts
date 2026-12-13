@@ -249,9 +249,13 @@ export class MusicInboxService {
   private buildSavedPlatformsLookup(userId: string): {
     byIsrc: Map<string, Set<Platform>>;
     byTitleArtist: Map<string, Set<Platform>>;
+    coverByIsrc: Map<string, string>;
+    coverByTitleArtist: Map<string, string>;
   } {
     const byIsrc = new Map<string, Set<Platform>>();
     const byTitleArtist = new Map<string, Set<Platform>>();
+    const coverByIsrc = new Map<string, string>();
+    const coverByTitleArtist = new Map<string, string>();
 
     // Restrict catalog lookup to platforms / rules belonging to this user
     const userRuleIds = this.ctx.db
@@ -262,13 +266,13 @@ export class MusicInboxService {
       .map((r) => r.id);
 
     if (userRuleIds.length === 0) {
-      return { byIsrc, byTitleArtist };
+      return { byIsrc, byTitleArtist, coverByIsrc, coverByTitleArtist };
     }
 
     const placeholders = userRuleIds.map(() => '?').join(',');
     const rows = this.ctx.sqlite
       .prepare(
-        `SELECT DISTINCT t.platform, t.title, t.artists_json, t.isrc
+        `SELECT DISTINCT t.platform, t.title, t.artists_json, t.isrc, t.cover_url
          FROM track_catalog_cache t
          WHERE EXISTS (
            SELECT 1 FROM sync_track_mappings m
@@ -281,6 +285,7 @@ export class MusicInboxService {
       title: string;
       artists_json: string;
       isrc: string | null;
+      cover_url: string | null;
     }>;
 
     for (const row of rows) {
@@ -292,6 +297,9 @@ export class MusicInboxService {
           byIsrc.set(isrcKey, set);
         }
         set.add(row.platform);
+        if (row.cover_url && !coverByIsrc.has(isrcKey)) {
+          coverByIsrc.set(isrcKey, row.cover_url);
+        }
       }
 
       let artists: string[] = [];
@@ -310,27 +318,39 @@ export class MusicInboxService {
           byTitleArtist.set(key, set);
         }
         set.add(row.platform);
+        if (row.cover_url && !coverByTitleArtist.has(key)) {
+          coverByTitleArtist.set(key, row.cover_url);
+        }
       }
     }
 
-    return { byIsrc, byTitleArtist };
+    return { byIsrc, byTitleArtist, coverByIsrc, coverByTitleArtist };
   }
 
   private resolveSavedPlatforms(
     track: ParsedTransferTrack,
-    lookup: { byIsrc: Map<string, Set<Platform>>; byTitleArtist: Map<string, Set<Platform>> },
-  ): Platform[] {
+    lookup: {
+      byIsrc: Map<string, Set<Platform>>;
+      byTitleArtist: Map<string, Set<Platform>>;
+      coverByIsrc: Map<string, string>;
+      coverByTitleArtist: Map<string, string>;
+    },
+  ): { platforms: Platform[]; fallbackCoverUrl?: string } {
     const found = new Set<Platform>();
+    let fallbackCoverUrl: string | undefined;
     const isrcKey = normalizeIsrcKey(track.isrc);
     if (isrcKey) {
       for (const p of lookup.byIsrc.get(isrcKey) ?? []) found.add(p);
+      fallbackCoverUrl = lookup.coverByIsrc.get(isrcKey);
     }
     const normTitle = normalizeLookupText(track.title);
     const normArtist = normalizeLookupText(track.artists[0] ?? '');
     if (normTitle) {
-      for (const p of lookup.byTitleArtist.get(`${normTitle}::${normArtist}`) ?? []) found.add(p);
+      const key = `${normTitle}::${normArtist}`;
+      for (const p of lookup.byTitleArtist.get(key) ?? []) found.add(p);
+      if (!fallbackCoverUrl) fallbackCoverUrl = lookup.coverByTitleArtist.get(key);
     }
-    return [...found];
+    return { platforms: [...found], fallbackCoverUrl };
   }
 
   private hydrateItems(
@@ -382,6 +402,10 @@ export class MusicInboxService {
           } catch {
             parsedTrack = { index: tr.sourceIndex, title: 'Unknown', artists: ['Unknown Artist'] };
           }
+          const resolved = lookup ? this.resolveSavedPlatforms(parsedTrack, lookup) : null;
+          if (!parsedTrack.coverUrl && resolved?.fallbackCoverUrl) {
+            parsedTrack = { ...parsedTrack, coverUrl: resolved.fallbackCoverUrl };
+          }
           tracks.push({
             id: tr.id,
             itemId: tr.itemId,
@@ -395,7 +419,7 @@ export class MusicInboxService {
             committedPlaylistName: tr.committedPlaylistName ?? null,
             committedTrackId: tr.committedTrackId ?? null,
             committedAt: tr.committedAt ?? null,
-            savedPlatforms: lookup ? this.resolveSavedPlatforms(parsedTrack, lookup) : [],
+            savedPlatforms: resolved?.platforms ?? [],
             updatedAt: tr.updatedAt,
           });
         }
@@ -970,6 +994,7 @@ export class MusicInboxService {
           sourceUrl: playlistRes.resolvedUrl || fallbackUrl,
           rawInput: playlistRes.resolvedUrl || row.rawInput,
           title: playlistRes.playlistName || row.title,
+          coverUrl: playlistRes.tracks.find((t) => t.coverUrl)?.coverUrl ?? row.coverUrl ?? null,
           parseStatus: 'READY',
           parseError: null,
           leaseExpiresAt: null,

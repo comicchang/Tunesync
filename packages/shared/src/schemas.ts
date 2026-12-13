@@ -1193,6 +1193,8 @@ export const ParsedTransferTrackSchema = z.object({
   isrc: z.string().optional(),
   sourcePlatform: PlatformSchema.optional(),
   sourceTrackId: z.string().optional(),
+  coverUrl: z.string().optional(),
+  previewUrl: z.string().optional(),
   externalUrl: z.string().optional(),
   rawLine: z.string().optional(),
 });
