@@ -107,6 +107,14 @@ function cleanWikiText(raw: string): string {
     .trim();
 }
 
+function isCompleteSentence(s: string, locale: 'zh' | 'en'): boolean {
+  const trimmed = s.trim();
+  if (!trimmed || trimmed.endsWith('...') || trimmed.endsWith('…')) return false;
+  return locale === 'zh'
+    ? /[。！？）」』"]$/.test(trimmed)
+    : /[.!?'")]$/.test(trimmed);
+}
+
 function splitSentences(text: string, locale: 'zh' | 'en'): string[] {
   const cleaned = cleanWikiText(text);
   if (!cleaned) return [];
@@ -114,9 +122,42 @@ function splitSentences(text: string, locale: 'zh' | 'en'): string[] {
     locale === 'zh'
       ? cleaned.split(/(?<=[。！？\n])/)
       : cleaned.split(/(?<=[.!?])\s+|\n+/);
-  return rawParts
+  const filtered = rawParts
     .map((s) => s.trim())
     .filter((s) => s.length >= (locale === 'zh' ? 12 : 25));
+  // Drop trailing Wikipedia exchars cut-off fragment if it lacks sentence-ending punctuation
+  while (filtered.length > 1 && !isCompleteSentence(filtered[filtered.length - 1]!, locale)) {
+    filtered.pop();
+  }
+  return filtered;
+}
+
+function trimToCleanClause(text: string, maxChars: number, locale: 'zh' | 'en'): string {
+  if (text.length <= maxChars) return text;
+  const sliced = text.slice(0, maxChars);
+  const lastStop = Math.max(
+    sliced.lastIndexOf('。'),
+    sliced.lastIndexOf('！'),
+    sliced.lastIndexOf('？'),
+    sliced.lastIndexOf('. '),
+    sliced.lastIndexOf('! '),
+    sliced.lastIndexOf('? '),
+  );
+  if (lastStop >= Math.floor(maxChars * 0.45)) {
+    return sliced.slice(0, lastStop + 1).trim();
+  }
+  // Fall back to clause boundary (semicolon or comma) and close cleanly with period instead of dangling "..."
+  const lastClause = Math.max(
+    sliced.lastIndexOf('；'),
+    sliced.lastIndexOf('，'),
+    sliced.lastIndexOf('; '),
+    sliced.lastIndexOf(', '),
+  );
+  if (lastClause >= Math.floor(maxChars * 0.45)) {
+    const base = sliced.slice(0, lastClause).trim();
+    return locale === 'zh' ? `${base}。` : `${base}.`;
+  }
+  return text;
 }
 
 function truncateClean(text: string, maxChars: number): string {
@@ -129,10 +170,10 @@ function truncateClean(text: string, maxChars: number): string {
     sliced.lastIndexOf('. '),
     sliced.lastIndexOf('! '),
   );
-  if (lastStop >= Math.floor(maxChars * 0.55)) {
+  if (lastStop >= Math.floor(maxChars * 0.5)) {
     return sliced.slice(0, lastStop + 1).trim();
   }
-  return `${sliced.trim()}...`;
+  return sliced.trim();
 }
 
 function setCache(key: string, hit: MusicEncyclopediaHit | null): void {
@@ -284,7 +325,7 @@ async function queryWikipedia(
   }
   if (!best) return null;
 
-  const extractUrl = `https://${host}/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&exchars=1600&pageids=${best.pageid}&utf8=1&format=json${variantParam}`;
+  const extractUrl = `https://${host}/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&exchars=2000&pageids=${best.pageid}&utf8=1&format=json${variantParam}`;
   const extractData = await fetchJsonWithTimeout<WikiExtractResponse>(extractUrl, 4500);
   const page = extractData?.query?.pages?.[String(best.pageid)];
   const rawExtract = page?.extract?.trim();
@@ -324,7 +365,7 @@ function pickAngleSentences(
   const sentences = splitSentences(extract, wikiLang);
   if (sentences.length === 0) {
     return {
-      focusedSnippet: truncateClean(extract, wikiLang === 'zh' ? 180 : 320),
+      focusedSnippet: trimToCleanClause(extract, wikiLang === 'zh' ? 240 : 420, wikiLang),
       highlightFact: null,
     };
   }
@@ -339,25 +380,57 @@ function pickAngleSentences(
           : INSPIRATION_PATTERNS;
 
   const matched = sentences.filter((s) => pattern.test(s));
-  const lead = sentences.slice(0, 2);
+  const sep = wikiLang === 'zh' ? '' : ' ';
+  const storyBudget = wikiLang === 'zh' ? 250 : 440;
+  const factBudget = wikiLang === 'zh' ? 165 : 290;
 
-  // Pick a distinct interesting fact sentence if available
+  // Assemble story strictly from complete sentences (no mid-sentence "..." cuts)
+  const chosen: string[] = [];
+  let totalLen = 0;
+  const tryAddStory = (s: string) => {
+    if (chosen.includes(s)) return;
+    if (chosen.length === 0) {
+      chosen.push(s);
+      totalLen = s.length;
+      return;
+    }
+    if (totalLen + sep.length + s.length <= storyBudget && chosen.length < 3) {
+      chosen.push(s);
+      totalLen += sep.length + s.length;
+    }
+  };
+
+  for (const s of sentences.slice(0, 2)) {
+    tryAddStory(s);
+  }
+  for (const m of matched) {
+    tryAddStory(m);
+  }
+
+  // Pick a distinct complete sentence for "Did you know" that isn't already in the main story
+  const unused = sentences.filter((s) => !chosen.includes(s));
+  const unusedMatched = matched.filter((s) => !chosen.includes(s));
   const factCandidate =
-    matched.find((s) => !lead.includes(s)) ||
-    sentences.find((s, idx) => idx >= 2 && s.length <= (wikiLang === 'zh' ? 75 : 160)) ||
+    unusedMatched.find((s) => s.length <= factBudget) ||
+    unused.find((s) => s.length <= factBudget) ||
+    unusedMatched[0] ||
+    unused[0] ||
     null;
 
-  // Build focused snippet (lead + best angle-matching sentence)
-  const chosen: string[] = [...lead];
-  for (const m of matched) {
-    if (!chosen.includes(m) && chosen.length < 3) {
-      chosen.push(m);
-    }
-  }
-  const joined = chosen.join(wikiLang === 'zh' ? '' : ' ');
+  const focusedSnippet =
+    chosen.length === 1 && chosen[0]!.length > storyBudget + 60
+      ? trimToCleanClause(chosen[0]!, storyBudget, wikiLang)
+      : chosen.join(sep);
+
+  const highlightFact = factCandidate
+    ? factCandidate.length <= factBudget + 30
+      ? factCandidate
+      : trimToCleanClause(factCandidate, factBudget, wikiLang)
+    : null;
+
   return {
-    focusedSnippet: truncateClean(joined, wikiLang === 'zh' ? 175 : 320),
-    highlightFact: factCandidate ? truncateClean(factCandidate, wikiLang === 'zh' ? 68 : 140) : null,
+    focusedSnippet,
+    highlightFact,
   };
 }
 
