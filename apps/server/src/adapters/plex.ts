@@ -49,9 +49,18 @@ interface PlexMediaContainer {
   machineIdentifier?: string;
   friendlyName?: string;
   version?: string;
+  size?: number;
+  totalSize?: number;
   Directory?: PlexDirectory[];
   Metadata?: PlexMetadataItem[];
   Hub?: PlexHub[];
+}
+
+export const PLEX_FAVORITES_PLAYLIST_ID = 'plex:favorites';
+
+export function isPlexFavoritesId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return lower === PLEX_FAVORITES_PLAYLIST_ID || lower === 'favorites';
 }
 
 interface PlexResponseEnvelope {
@@ -210,16 +219,49 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
   }
 
   async listUserPlaylists(account: AccountContext<PlexCredentials>): Promise<PlaylistSummary[]> {
+    const playlists: PlaylistSummary[] = [];
+
+    // Probe Plex 4-star+ rated tracks (userRating>=8 on Plex's 0-10 scale)
+    try {
+      const sectionId = await this.resolveMusicSectionId(account);
+      if (sectionId) {
+        const favMc = await this.request(
+          account,
+          `/library/sections/${encodeURIComponent(sectionId)}/all?type=10&userRating%3E%3D=8&X-Plex-Container-Start=0&X-Plex-Container-Size=1`,
+        );
+        const total =
+          typeof favMc.totalSize === 'number'
+            ? favMc.totalSize
+            : typeof favMc.size === 'number'
+              ? favMc.size
+              : undefined;
+        if (total !== undefined) {
+          playlists.push({
+            id: PLEX_FAVORITES_PLAYLIST_ID,
+            name: '高分收藏 (Rated 4★+)',
+            description: 'Plex 音乐库 4 星及以上评分曲目（写入时自动评 5 星）',
+            trackCount: total,
+            editable: true,
+          });
+        }
+      }
+    } catch {
+      // Best-effort: skip if music section or rating filter unavailable
+    }
+
     const mc = await this.request(account, '/playlists?playlistType=audio');
-    return (mc.Metadata ?? [])
-      .filter((p) => p.ratingKey !== undefined && p.ratingKey !== null)
-      .map((p) => ({
+    for (const p of (mc.Metadata ?? []).filter(
+      (item) => item.ratingKey !== undefined && item.ratingKey !== null,
+    )) {
+      playlists.push({
         id: String(p.ratingKey),
         name: String(p.title ?? ''),
         description: p.summary?.trim() || undefined,
         trackCount: typeof p.leafCount === 'number' ? p.leafCount : undefined,
         editable: !p.smart,
-      }));
+      });
+    }
+    return playlists;
   }
 
   async getPlaylistFingerprint(
@@ -234,6 +276,18 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
     account: AccountContext<PlexCredentials>,
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
+    if (isPlexFavoritesId(playlistId)) {
+      const sectionId = await this.resolveMusicSectionId(account);
+      if (!sectionId) return [];
+      const mc = await this.request(
+        account,
+        `/library/sections/${encodeURIComponent(sectionId)}/all?type=10&userRating%3E%3D=8`,
+      );
+      return (mc.Metadata ?? [])
+        .map(mapPlexTrack)
+        .filter((t): t is CanonicalTrack => t !== null);
+    }
+
     const mc = await this.request(account, `/playlists/${encodeURIComponent(playlistId)}/items`);
     const itemIdMap = new Map<string, string[]>();
     const tracks: CanonicalTrack[] = [];
@@ -374,6 +428,17 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
     const cleanIds = trackIds.map((id) => id.trim()).filter(Boolean);
     if (cleanIds.length === 0) return;
 
+    if (isPlexFavoritesId(playlistId)) {
+      for (const ratingKey of cleanIds) {
+        await this.request(
+          account,
+          `/:/rate?key=${encodeURIComponent(ratingKey)}&identifier=com.plexapp.plugins.library&rating=10`,
+          { method: 'PUT' },
+        );
+      }
+      return;
+    }
+
     const machineId = await this.resolveMachineIdentifier(account);
     for (const batch of chunkArray(cleanIds, 50)) {
       const uri = `server://${machineId}/com.plexapp.plugins.library/library/metadata/${batch.join(',')}`;
@@ -393,6 +458,17 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
   ): Promise<void> {
     const cleanIds = trackIds.map((id) => id.trim()).filter(Boolean);
     if (cleanIds.length === 0) return;
+
+    if (isPlexFavoritesId(playlistId)) {
+      for (const ratingKey of cleanIds) {
+        await this.request(
+          account,
+          `/:/rate?key=${encodeURIComponent(ratingKey)}&identifier=com.plexapp.plugins.library&rating=-1`,
+          { method: 'PUT' },
+        );
+      }
+      return;
+    }
 
     await this.getPlaylistTracks(account, playlistId);
     const itemIdMap = this.playlistItemCache.get(`${account.id}:${playlistId}`);

@@ -164,6 +164,14 @@ function normalizePlaylistInput(platform: string | undefined, raw: string): stri
     return trimmed;
   }
   if (platform === 'tidal') {
+    if (
+      /^(tidal:favorite_tracks|favorite_tracks|my_collection)$/i.test(trimmed) ||
+      /^https?:\/\/(?:listen\.|www\.)?tidal\.com\/(?:browse\/)?my-collection\/tracks(?:[/?#].*)?$/i.test(
+        trimmed,
+      )
+    ) {
+      return 'tidal:favorite_tracks';
+    }
     const m =
       trimmed.match(/playlist\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i) ??
       trimmed.match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
@@ -174,6 +182,9 @@ function normalizePlaylistInput(platform: string | undefined, raw: string): stri
     return m?.[1] ?? trimmed;
   }
   if (platform === 'qobuz') {
+    if (/^(qobuz:favorite_tracks|favorite_tracks)$/i.test(trimmed)) {
+      return 'qobuz:favorite_tracks';
+    }
     const m = trimmed.match(/playlist\/(\d+)/i) ?? trimmed.match(/^(\d+)$/);
     return m?.[1] ?? trimmed;
   }

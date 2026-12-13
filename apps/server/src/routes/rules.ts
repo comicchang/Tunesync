@@ -44,6 +44,7 @@ import { runMaybeAsync } from '../core/async-jobs.js';
 import { parseExtraSources } from '../core/multi-source.js';
 import { getCurrentUserId } from '../core/user-context.js';
 import {
+  extractAppleMusicPlaylistId,
   extractBilibiliPlaylistId,
   extractDeezerPlaylistId,
   extractNetEasePlaylistId,
@@ -91,6 +92,9 @@ function normalizePlaylistRef(platform: string | undefined, playlistId: string):
   }
   if (platform === 'spotify') {
     return extractSpotifyPlaylistId(trimmed);
+  }
+  if (platform === 'apple_music') {
+    return extractAppleMusicPlaylistId(trimmed);
   }
   if (platform === 'qqmusic') {
     return extractQQPlaylistId(trimmed);

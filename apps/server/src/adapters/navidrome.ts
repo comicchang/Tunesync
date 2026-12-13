@@ -56,6 +56,9 @@ interface SubsonicResponseBody {
     playlist?: SubsonicPlaylist | SubsonicPlaylist[];
   };
   playlist?: SubsonicPlaylist;
+  starred2?: {
+    song?: SubsonicSong | SubsonicSong[];
+  };
   searchResult3?: {
     song?: SubsonicSong | SubsonicSong[];
   };
@@ -67,6 +70,13 @@ interface SubsonicResponseBody {
 
 interface SubsonicEnvelope {
   'subsonic-response'?: SubsonicResponseBody;
+}
+
+export const NAVIDROME_STARRED_PLAYLIST_ID = 'navidrome:starred';
+
+export function isNavidromeStarredId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return lower === NAVIDROME_STARRED_PLAYLIST_ID || lower === 'starred';
 }
 
 export function normalizeNavidromeServerUrl(raw: string): string {
@@ -257,10 +267,32 @@ export class NavidromeAdapter implements MusicPlatformAdapter<NavidromeCredentia
   }
 
   async listUserPlaylists(account: AccountContext<NavidromeCredentials>): Promise<PlaylistSummary[]> {
+    const playlists: PlaylistSummary[] = [];
+
+    // Probe OpenSubsonic Starred Songs (getStarred2) so it appears first alongside normal playlists
+    try {
+      const starredRes = await this.request(account, 'getStarred2');
+      if (starredRes.starred2 !== undefined) {
+        const starredSongs = toArray(starredRes.starred2?.song);
+        playlists.push({
+          id: NAVIDROME_STARRED_PLAYLIST_ID,
+          name: '红心歌曲 (Starred Songs)',
+          description: 'Navidrome / OpenSubsonic Starred Songs',
+          trackCount: starredSongs.length,
+          editable: true,
+        });
+      }
+    } catch {
+      // Best-effort: skip if server/mock doesn't expose getStarred2
+    }
+
     const res = await this.request(account, 'getPlaylists');
-    return toArray(res.playlists?.playlist)
+    for (const p of toArray(res.playlists?.playlist)
       .map(mapSubsonicPlaylist)
-      .filter((p) => p.id.length > 0);
+      .filter((p) => p.id.length > 0)) {
+      playlists.push(p);
+    }
+    return playlists;
   }
 
   async getPlaylistFingerprint(
@@ -275,6 +307,11 @@ export class NavidromeAdapter implements MusicPlatformAdapter<NavidromeCredentia
     account: AccountContext<NavidromeCredentials>,
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
+    if (isNavidromeStarredId(playlistId)) {
+      const res = await this.request(account, 'getStarred2');
+      const entries = toArray(res.starred2?.song);
+      return entries.map(mapSubsonicSong).filter((t): t is CanonicalTrack => t !== null);
+    }
     const res = await this.request(account, 'getPlaylist', [['id', playlistId]]);
     const entries = toArray(res.playlist?.entry);
     return entries.map(mapSubsonicSong).filter((t): t is CanonicalTrack => t !== null);
@@ -353,6 +390,14 @@ export class NavidromeAdapter implements MusicPlatformAdapter<NavidromeCredentia
     const cleanIds = trackIds.map((id) => id.trim()).filter(Boolean);
     if (cleanIds.length === 0) return;
 
+    if (isNavidromeStarredId(playlistId)) {
+      for (const batch of chunkArray(cleanIds, 50)) {
+        const params: Array<[string, string]> = batch.map((id) => ['id', id]);
+        await this.request(account, 'star', params);
+      }
+      return;
+    }
+
     for (const batch of chunkArray(cleanIds, 50)) {
       const params: Array<[string, string]> = [['playlistId', playlistId]];
       for (const id of batch) {
@@ -369,6 +414,14 @@ export class NavidromeAdapter implements MusicPlatformAdapter<NavidromeCredentia
   ): Promise<void> {
     const removeSet = new Set(trackIds.map((id) => id.trim()).filter(Boolean));
     if (removeSet.size === 0) return;
+
+    if (isNavidromeStarredId(playlistId)) {
+      for (const batch of chunkArray([...removeSet], 50)) {
+        const params: Array<[string, string]> = batch.map((id) => ['id', id]);
+        await this.request(account, 'unstar', params);
+      }
+      return;
+    }
 
     const res = await this.request(account, 'getPlaylist', [['id', playlistId]]);
     const entries = toArray(res.playlist?.entry);

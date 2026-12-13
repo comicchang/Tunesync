@@ -102,9 +102,17 @@ interface QobuzTrackSearchResponse {
   };
 }
 
+export const QOBUZ_FAVORITE_TRACKS_PLAYLIST_ID = 'qobuz:favorite_tracks';
+
+export function isQobuzFavoriteTracksId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return lower === QOBUZ_FAVORITE_TRACKS_PLAYLIST_ID || lower === 'favorite_tracks';
+}
+
 export function extractQobuzPlaylistId(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return '';
+  if (isQobuzFavoriteTracksId(trimmed)) return QOBUZ_FAVORITE_TRACKS_PLAYLIST_ID;
   if (/^\d+$/.test(trimmed)) return trimmed;
 
   const qobuzMatch = trimmed.match(
@@ -361,6 +369,29 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
 
   async listUserPlaylists(account: AccountContext<QobuzCredentials>): Promise<PlaylistSummary[]> {
     const playlists: PlaylistSummary[] = [];
+
+    // Probe Qobuz Favorite Tracks (/favorite/getUserFavorites) so it appears first alongside normal playlists
+    try {
+      const favData = await this.apiGet<{ tracks?: { total?: number } }>(
+        account,
+        '/favorite/getUserFavorites?type=tracks&limit=1&offset=0',
+      );
+      if (favData?.tracks) {
+        playlists.push({
+          id: QOBUZ_FAVORITE_TRACKS_PLAYLIST_ID,
+          name: '收藏的曲目 (Favorite Tracks)',
+          description: 'Qobuz Favorite Tracks',
+          ...(typeof favData.tracks.total === 'number'
+            ? { trackCount: favData.tracks.total }
+            : {}),
+          editable: true,
+        });
+      }
+    } catch (err) {
+      if (err instanceof RateLimitError) throw err;
+      // Best-effort: skip if mock or endpoint unavailable
+    }
+
     const limit = 100;
     let offset = 0;
     let pages = 0;
@@ -403,6 +434,28 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
     const id = extractQobuzPlaylistId(playlistId);
+
+    if (isQobuzFavoriteTracksId(id)) {
+      const tracks: CanonicalTrack[] = [];
+      const limit = 500;
+      let offset = 0;
+      let pages = 0;
+      while (pages < 50) {
+        pages++;
+        const data = await this.apiGet<{
+          tracks?: { total?: number; items?: QobuzRawTrack[] };
+        }>(account, `/favorite/getUserFavorites?type=tracks&limit=${limit}&offset=${offset}`);
+        const items = data.tracks?.items ?? [];
+        for (const raw of items) {
+          const mapped = mapQobuzTrack(raw);
+          if (mapped) tracks.push(mapped);
+        }
+        offset += items.length;
+        const total = data.tracks?.total ?? offset;
+        if (items.length === 0 || offset >= total) break;
+      }
+      return tracks;
+    }
 
     // Clear stale cached playlist_track_id entries for this playlist
     const prefix = `${id}:`;
@@ -512,6 +565,16 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
     if (trackIds.length === 0) return;
     const id = extractQobuzPlaylistId(playlistId);
 
+    if (isQobuzFavoriteTracksId(id)) {
+      for (const batch of chunkArray(trackIds, 50)) {
+        await this.apiGet(
+          account,
+          `/favorite/create?track_ids=${encodeURIComponent(batch.join(','))}`,
+        );
+      }
+      return;
+    }
+
     for (const batch of chunkArray(trackIds, 50)) {
       await this.apiGet(
         account,
@@ -527,6 +590,16 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
   ): Promise<void> {
     if (trackIds.length === 0) return;
     const id = extractQobuzPlaylistId(playlistId);
+
+    if (isQobuzFavoriteTracksId(id)) {
+      for (const batch of chunkArray(trackIds, 50)) {
+        await this.apiGet(
+          account,
+          `/favorite/delete?track_ids=${encodeURIComponent(batch.join(','))}`,
+        );
+      }
+      return;
+    }
 
     // Always fetch playlist tracks to resolve authoritative playlist_track_id values
     await this.getPlaylistTracks(account, id);

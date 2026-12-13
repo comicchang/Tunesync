@@ -18,10 +18,26 @@ const DEFAULT_TIDAL_API_BASE = 'https://openapi.tidal.com/v2';
 const DEFAULT_TIDAL_AUTH_BASE = 'https://auth.tidal.com/v1/oauth2/token';
 const DEFAULT_TIDAL_AUTHORIZE_URL = 'https://login.tidal.com/authorize';
 
+export const TIDAL_FAVORITE_TRACKS_PLAYLIST_ID = 'tidal:favorite_tracks';
+
+export function isTidalFavoriteTracksId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return (
+    lower === TIDAL_FAVORITE_TRACKS_PLAYLIST_ID ||
+    lower === 'favorite_tracks' ||
+    lower === 'my_collection' ||
+    /^https?:\/\/(?:listen\.|www\.)?tidal\.com\/(?:browse\/)?my-collection\/tracks(?:[/?#].*)?$/i.test(
+      lower,
+    )
+  );
+}
+
 const TIDAL_SCOPES = [
   'user.read',
   'playlists.read',
   'playlists.write',
+  'collection.read',
+  'collection.write',
 ].join(' ');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -131,6 +147,7 @@ export async function exchangeTidalPkceCode(params: {
 export function extractTidalPlaylistId(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return '';
+  if (isTidalFavoriteTracksId(trimmed)) return TIDAL_FAVORITE_TRACKS_PLAYLIST_ID;
   if (UUID_REGEX.test(trimmed)) return trimmed;
 
   const uuidUrlMatch = trimmed.match(
@@ -598,6 +615,35 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     const cc = this.getCountryCode(account);
     const base = getTidalApiBase();
     const playlists: PlaylistSummary[] = [];
+
+    // Probe Tidal User Collection Tracks (Favorite Tracks) via OpenAPI v2
+    try {
+      const favProbe = await this.apiRequest<JsonApiDocument<JsonApiResource[]>>(
+        account,
+        `/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items?countryCode=${encodeURIComponent(cc)}`,
+      );
+      if (favProbe.status === 200) {
+        playlists.push({
+          id: TIDAL_FAVORITE_TRACKS_PLAYLIST_ID,
+          name: '收藏的曲目 (Favorite Tracks)',
+          description: 'Tidal My Collection Tracks',
+          editable: true,
+        });
+      }
+    } catch (err) {
+      if (err instanceof RateLimitError) throw err;
+      const status = (err as Error & { status?: number })?.status;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (status === 403 || msg.includes('HTTP 403')) {
+        playlists.push({
+          id: TIDAL_FAVORITE_TRACKS_PLAYLIST_ID,
+          name: '收藏的曲目 (Favorite Tracks)',
+          description: '请在「账号授权」页点击重新授权以授予 collection.read / collection.write 权限',
+          editable: true,
+        });
+      }
+    }
+
     let nextUrl: string | null =
       `/playlists?filter[owners.id]=${encodeURIComponent(userId)}&countryCode=${encodeURIComponent(cc)}`;
     let pages = 0;
@@ -640,6 +686,18 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     return playlists;
   }
 
+  private async resolveRequiredUserId(account: AccountContext<TidalCredentials>): Promise<string> {
+    let userId = account.credentials.userId?.trim();
+    if (!userId) {
+      const info = await this.resolveUserInfo(account);
+      userId = info.userId;
+    }
+    if (!userId) {
+      throw new Error('无法获取 Tidal 用户 ID，请先校验账号连接');
+    }
+    return userId;
+  }
+
   async getPlaylistTracks(
     account: AccountContext<TidalCredentials>,
     playlistId: string,
@@ -647,6 +705,50 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     const id = extractTidalPlaylistId(playlistId);
     const cc = this.getCountryCode(account);
     const base = getTidalApiBase();
+
+    if (isTidalFavoriteTracksId(id)) {
+      const userId = await this.resolveRequiredUserId(account);
+      const tracks: CanonicalTrack[] = [];
+      let nextUrl: string | null =
+        `/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items?countryCode=${encodeURIComponent(cc)}&include=items,items.artists,items.albums`;
+      let pages = 0;
+
+      while (nextUrl && pages < 500) {
+        pages++;
+        let res: { status: number; data: JsonApiDocument<JsonApiResource[]> | null };
+        try {
+          res = await this.apiRequest<JsonApiDocument<JsonApiResource[]>>(account, nextUrl);
+        } catch (err) {
+          if (err instanceof RateLimitError) throw err;
+          const status = (err as Error & { status?: number })?.status;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (status === 403 || msg.includes('HTTP 403')) {
+            throw new Error(
+              '读取 Tidal「收藏的曲目」缺少 collection.read 权限，请在「账号授权」页点击该 Tidal 账号的「重新授权」按钮补签权限后再试',
+            );
+          }
+          throw err;
+        }
+        const data = res.data;
+        const includedMap = buildIncludedMap(data?.included);
+        const relItems = Array.isArray(data?.data) ? data.data : [];
+
+        for (const item of relItems) {
+          if (!item?.id) continue;
+          const resolved = item.attributes
+            ? item
+            : includedMap.get(`${item.type}:${item.id}`) ??
+              includedMap.get(`tracks:${item.id}`) ??
+              includedMap.get(item.id);
+          const mapped = mapTidalTrackResource(resolved, includedMap);
+          if (mapped) tracks.push(mapped);
+        }
+
+        nextUrl = data?.links?.next ? resolveNextUrl(base, data.links.next) : null;
+      }
+
+      return tracks;
+    }
 
     // Clear stale cached itemIds for this playlist before repopulating
     const prefix = `${id}:`;
@@ -817,6 +919,36 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     const cc = this.getCountryCode(account);
     const batches = chunkArray(trackIds, 20);
 
+    if (isTidalFavoriteTracksId(id)) {
+      const userId = await this.resolveRequiredUserId(account);
+      for (const batch of batches) {
+        try {
+          await this.apiRequest(
+            account,
+            `/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items?countryCode=${encodeURIComponent(cc)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/vnd.api+json' },
+              body: JSON.stringify({
+                data: batch.map((tid) => ({ id: String(tid), type: 'tracks' })),
+              }),
+            },
+          );
+        } catch (err) {
+          if (err instanceof RateLimitError) throw err;
+          const status = (err as Error & { status?: number })?.status;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (status === 403 || msg.includes('HTTP 403')) {
+            throw new Error(
+              '写入 Tidal「收藏的曲目」缺少 collection.write 权限，请在「账号授权」页点击该 Tidal 账号的「重新授权」按钮补签权限后再试',
+            );
+          }
+          throw err;
+        }
+      }
+      return;
+    }
+
     for (const batch of batches) {
       await this.apiRequest(
         account,
@@ -840,6 +972,37 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     if (trackIds.length === 0) return;
     const id = extractTidalPlaylistId(playlistId);
     const cc = this.getCountryCode(account);
+
+    if (isTidalFavoriteTracksId(id)) {
+      const userId = await this.resolveRequiredUserId(account);
+      const batches = chunkArray(trackIds, 20);
+      for (const batch of batches) {
+        try {
+          await this.apiRequest(
+            account,
+            `/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items?countryCode=${encodeURIComponent(cc)}`,
+            {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/vnd.api+json' },
+              body: JSON.stringify({
+                data: batch.map((tid) => ({ id: String(tid), type: 'tracks' })),
+              }),
+            },
+          );
+        } catch (err) {
+          if (err instanceof RateLimitError) throw err;
+          const status = (err as Error & { status?: number })?.status;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (status === 403 || msg.includes('HTTP 403')) {
+            throw new Error(
+              '从 Tidal「收藏的曲目」移除曲目缺少 collection.write 权限，请在「账号授权」页点击该 Tidal 账号的「重新授权」按钮补签权限后再试',
+            );
+          }
+          throw err;
+        }
+      }
+      return;
+    }
 
     // Ensure itemId cache is populated for this playlist
     const needsRefresh = trackIds.some((tid) => !this.itemIdCache.get(`${id}:${tid}`)?.length);

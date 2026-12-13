@@ -50,6 +50,13 @@ interface JellyfinItemsResponse {
   TotalRecordCount?: number;
 }
 
+export const JELLYFIN_FAVORITES_PLAYLIST_ID = 'jellyfin:favorites';
+
+export function isJellyfinFavoritesId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return lower === JELLYFIN_FAVORITES_PLAYLIST_ID || lower === 'favorites';
+}
+
 export function normalizeJellyfinServerUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
 }
@@ -328,6 +335,34 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
 
   async listUserPlaylists(account: AccountContext<JellyfinCredentials>): Promise<PlaylistSummary[]> {
     const { baseUrl, token, userId } = await this.ensureAuth(account);
+    const playlists: PlaylistSummary[] = [];
+
+    // Probe Jellyfin/Emby Favorite Songs (Filters=IsFavorite)
+    try {
+      const favParams = new URLSearchParams({
+        IncludeItemTypes: 'Audio',
+        Filters: 'IsFavorite',
+        Recursive: 'true',
+        Limit: '1',
+      });
+      const favData = await this.requestJson<JellyfinItemsResponse>(
+        baseUrl,
+        token,
+        `/Users/${encodeURIComponent(userId)}/Items?${favParams.toString()}`,
+      );
+      if (favData && typeof favData.TotalRecordCount === 'number') {
+        playlists.push({
+          id: JELLYFIN_FAVORITES_PLAYLIST_ID,
+          name: '收藏歌曲 (Favorite Songs)',
+          description: 'Jellyfin / Emby Favorite Audio Tracks',
+          trackCount: favData.TotalRecordCount,
+          editable: true,
+        });
+      }
+    } catch {
+      // Best-effort: skip if mock or endpoint unavailable
+    }
+
     const params = new URLSearchParams({
       IncludeItemTypes: 'Playlist',
       Recursive: 'true',
@@ -339,15 +374,17 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
       `/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
     );
 
-    return (data?.Items ?? [])
-      .filter((item) => Boolean(item.Id))
-      .map((item) => ({
+    for (const item of (data?.Items ?? []).filter((it) => Boolean(it.Id))) {
+      playlists.push({
         id: String(item.Id),
         name: String(item.Name ?? ''),
         description: item.Overview?.trim() || undefined,
         trackCount: typeof item.ChildCount === 'number' ? item.ChildCount : undefined,
         editable: true,
-      }));
+      });
+    }
+
+    return playlists;
   }
 
   async getPlaylistFingerprint(
@@ -363,6 +400,42 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
     const { baseUrl, token, userId } = await this.ensureAuth(account);
+
+    if (isJellyfinFavoritesId(playlistId)) {
+      const pageSize = 200;
+      let startIndex = 0;
+      const tracks: CanonicalTrack[] = [];
+      while (true) {
+        const params = new URLSearchParams({
+          IncludeItemTypes: 'Audio',
+          Filters: 'IsFavorite',
+          Recursive: 'true',
+          Fields: 'ProviderIds,RunTimeTicks,ProductionYear,Artists,AlbumArtist',
+          StartIndex: String(startIndex),
+          Limit: String(pageSize),
+        });
+        const data = await this.requestJson<JellyfinItemsResponse>(
+          baseUrl,
+          token,
+          `/Users/${encodeURIComponent(userId)}/Items?${params.toString()}`,
+        );
+        const pageItems = data?.Items ?? [];
+        if (pageItems.length === 0) break;
+        for (const item of pageItems) {
+          const mapped = mapJellyfinAudioItem(item);
+          if (mapped) tracks.push(mapped);
+        }
+        startIndex += pageItems.length;
+        const total = data?.TotalRecordCount;
+        if (typeof total === 'number' && Number.isFinite(total)) {
+          if (startIndex >= total) break;
+        } else if (pageItems.length < pageSize) {
+          break;
+        }
+        if (startIndex >= 50_000) break;
+      }
+      return tracks;
+    }
     const pageSize = 200;
     let startIndex = 0;
     const allItems: JellyfinItem[] = [];
@@ -496,6 +569,18 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
     if (cleanIds.length === 0) return;
 
     const { baseUrl, token, userId } = await this.ensureAuth(account);
+    if (isJellyfinFavoritesId(playlistId)) {
+      for (const trackId of cleanIds) {
+        await this.requestJson<void>(
+          baseUrl,
+          token,
+          `/Users/${encodeURIComponent(userId)}/FavoriteItems/${encodeURIComponent(trackId)}`,
+          { method: 'POST' },
+        );
+      }
+      return;
+    }
+
     for (const batch of chunkArray(cleanIds, 50)) {
       const params = new URLSearchParams({
         ids: batch.join(','),
@@ -518,7 +603,19 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
     const cleanIds = trackIds.map((id) => id.trim()).filter(Boolean);
     if (cleanIds.length === 0) return;
 
-    const { baseUrl, token } = await this.ensureAuth(account);
+    const { baseUrl, token, userId } = await this.ensureAuth(account);
+    if (isJellyfinFavoritesId(playlistId)) {
+      for (const trackId of cleanIds) {
+        await this.requestJson<void>(
+          baseUrl,
+          token,
+          `/Users/${encodeURIComponent(userId)}/FavoriteItems/${encodeURIComponent(trackId)}`,
+          { method: 'DELETE' },
+        );
+      }
+      return;
+    }
+
     await this.getPlaylistTracks(account, playlistId);
     const entryMap = this.playlistEntryCache.get(`${account.id}:${playlistId}`);
     if (!entryMap) return;
