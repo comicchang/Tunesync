@@ -124,7 +124,8 @@ export function RadarScanEmblem({ className }: EmblemProps) {
 }
 
 /**
- * Two overlapping minimalist vinyl discs representing cross-platform daily mixes & overlaps.
+ * Two sleek overlapping minimalist vinyl discs with a clean geometric intersection lens.
+ * Represents cross-platform daily mixes & overlaps without noisy multi-color dots.
  */
 export function DailyMixOverlapEmblem({ className }: EmblemProps) {
   return (
@@ -134,45 +135,96 @@ export function DailyMixOverlapEmblem({ className }: EmblemProps) {
       aria-hidden="true"
       className={cn('size-16 select-none', className)}
     >
-      {/* Left disc */}
+      <defs>
+        <clipPath id="ts-daily-mix-left-clip">
+          <circle cx="24" cy="32" r="16.5" />
+        </clipPath>
+      </defs>
+      {/* Left disc base */}
       <circle
         cx="24"
-        cy="33"
-        r="16.5"
-        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
-        strokeWidth="1.5"
-      />
-      <circle
-        cx="24"
-        cy="33"
-        r="10.5"
-        className="stroke-slate-200 dark:stroke-zinc-700"
-        strokeWidth="1"
-      />
-      <circle cx="24" cy="33" r="3.5" className="fill-rose-500/85 dark:fill-rose-400/85" />
-      {/* Right overlapping disc */}
-      <circle
-        cx="40"
-        cy="31"
-        r="16.5"
-        className="fill-white/90 dark:fill-zinc-900/90 stroke-slate-300 dark:stroke-zinc-600"
-        strokeWidth="1.5"
-      />
-      <circle
-        cx="40"
-        cy="31"
-        r="10.5"
-        className="stroke-slate-200 dark:stroke-zinc-700"
-        strokeWidth="1"
-      />
-      <circle cx="40" cy="31" r="3.5" className="fill-emerald-600/85 dark:fill-emerald-400/85" />
-      {/* Subtle overlap accent dot at intersection */}
-      <circle
-        cx="32"
         cy="32"
-        r="4.2"
-        className="fill-amber-500 stroke-white dark:stroke-zinc-900"
+        r="16.5"
+        className="fill-slate-100/90 dark:fill-zinc-800/80 stroke-slate-300 dark:stroke-zinc-600"
         strokeWidth="1.5"
+      />
+      <circle
+        cx="24"
+        cy="32"
+        r="11.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1"
+      />
+      <circle
+        cx="24"
+        cy="32"
+        r="3.2"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.25"
+      />
+      {/* Right disc base */}
+      <circle
+        cx="40"
+        cy="32"
+        r="16.5"
+        className="fill-white/85 dark:fill-zinc-900/85 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="40"
+        cy="32"
+        r="11.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1"
+      />
+      <circle
+        cx="40"
+        cy="32"
+        r="3.2"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.25"
+      />
+      {/* Clean geometric Venn overlap lens in calm blue */}
+      <g clipPath="url(#ts-daily-mix-left-clip)">
+        <circle
+          cx="40"
+          cy="32"
+          r="16.5"
+          className="fill-blue-500/15 dark:fill-blue-400/20"
+        />
+      </g>
+      {/* Crisp overlap lens outline + subtle center rhythm bars */}
+      <path
+        d="M32 17.6A16.5 16.5 0 0 1 32 46.4A16.5 16.5 0 0 1 32 17.6Z"
+        className="stroke-blue-600/70 dark:stroke-blue-400/80"
+        strokeWidth="1.4"
+      />
+      <line
+        x1="32"
+        y1="27.5"
+        x2="32"
+        y2="36.5"
+        className="stroke-blue-600 dark:stroke-blue-400"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <line
+        x1="29"
+        y1="29.8"
+        x2="29"
+        y2="34.2"
+        className="stroke-blue-500/75 dark:stroke-blue-400/75"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <line
+        x1="35"
+        y1="29.8"
+        x2="35"
+        y2="34.2"
+        className="stroke-blue-500/75 dark:stroke-blue-400/75"
+        strokeWidth="1.5"
+        strokeLinecap="round"
       />
     </svg>
   );

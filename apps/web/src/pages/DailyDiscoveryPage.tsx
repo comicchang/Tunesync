@@ -7,9 +7,9 @@ import {
   Check,
   Clock,
   Compass,
+  Disc3,
   ExternalLink,
   EyeOff,
-  Flame,
   Loader2,
   Music2,
   Pause,
@@ -985,7 +985,7 @@ export function DailyDiscoveryPage({
                   value: 'official',
                   label: (
                     <span className="inline-flex items-center gap-1.5">
-                      <Flame className="size-3.5 text-amber-500" />
+                      <Disc3 className="size-3.5" />
                       {t('dailyMix.modeOfficial')}
                     </span>
                   ),
