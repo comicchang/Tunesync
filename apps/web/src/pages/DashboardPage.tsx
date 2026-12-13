@@ -365,13 +365,16 @@ export function DashboardPage({
   };
 
   const handleCyclePassportLens = async () => {
-    const next = lensOffset + 1;
+    // True random seed jump (non-sequential), excluding current category so every click feels fresh
+    const next = Math.floor(Math.random() * 900_000) + 100_000;
+    const currentKind = home?.passport.dailySpotlight?.kind;
     setLensOffset(next);
     setCyclingLens(true);
     try {
       const data = await api.getDashboardHome({
         shuffle: shuffleSeed,
         lens: next,
+        excludeLens: currentKind,
         locale: langParam,
       });
       setHome((prev) => {

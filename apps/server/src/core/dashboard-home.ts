@@ -296,6 +296,7 @@ export class DashboardHomeService {
     entries: EnrichedLibraryEntry[],
     dateKey: string,
     lensOffset = 0,
+    excludeLens?: string,
   ): DashboardPassportDto {
     const accounts = this.ctx.db
       .select()
@@ -553,6 +554,8 @@ export class DashboardHomeService {
       dateKey,
       dayOfYear,
       lensOffset,
+      excludeLens,
+      totalDurationMs,
       entries,
       connectedPlatforms,
       allRankedArtists,
@@ -574,7 +577,7 @@ export class DashboardHomeService {
       (e) => Boolean(e.dto.coverUrl) && !e.dto.archived,
     );
     const rand = seededRandom(
-      hashSeed(`mosaic:${userId}:${dateKey}:${dailySpotlight.kind}:${dailySpotlight.lensIndex}`),
+      hashSeed(`mosaic:${userId}:${dateKey}:${dailySpotlight.kind}:${lensOffset}`),
     );
     const scoredCovers = coverCandidates
       .map((e) => ({
@@ -1210,7 +1213,9 @@ export class DashboardHomeService {
     };
   }
 
-  getHome(options: { shuffle?: number; lens?: number; locale?: 'zh' | 'en' } = {}): DashboardHomeDto {
+  getHome(
+    options: { shuffle?: number; lens?: number; excludeLens?: string; locale?: 'zh' | 'en' } = {},
+  ): DashboardHomeDto {
     const userId = getCurrentUserId();
     const locale = options.locale === 'en' ? 'en' : 'zh';
     const shuffle = Number.isFinite(options.shuffle) ? Math.floor(options.shuffle!) : 0;
@@ -1220,7 +1225,7 @@ export class DashboardHomeService {
     const entries = lib.entries;
     const aiAvailable = Boolean(this.resolveLlmConfig());
 
-    const passport = this.buildPassport(userId, entries, dateKey, lens);
+    const passport = this.buildPassport(userId, entries, dateKey, lens, options.excludeLens);
     const todayPulse = this.buildTodayPulse(userId);
     const timeCapsule = this.buildTimeCapsule(userId, entries, dateKey, shuffle);
     const lightStatus = this.buildLightStatus(userId);

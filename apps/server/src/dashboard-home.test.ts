@@ -201,7 +201,6 @@ describe('Music Home (Dashboard Redesign)', () => {
     expect(body.passport.dailySpotlight).toBeDefined();
     expect(body.passport.dailySpotlight.editionNumber).toBeGreaterThanOrEqual(1);
     expect(body.passport.dailySpotlight.totalLenses).toBeGreaterThanOrEqual(3);
-    expect(body.passport.dailySpotlight.lensIndex).toBe(1);
     expect(body.passport.dailySpotlight.headlineZh.length).toBeGreaterThan(0);
     expect(body.timeCapsule).toHaveLength(4);
     expect(body.linerNote).not.toBeNull();
@@ -209,13 +208,12 @@ describe('Music Home (Dashboard Redesign)', () => {
     expect(body.linerNote.needsAiEnrich).toBe(true);
     expect(body.lightStatus.scheduledRulesCount).toBe(1);
 
-    // Switching passport lens produces distinct daily angles across the pool
+    // Random lens jump with excludeLens always switches away from current category
     const lensRes = await bundle.app.inject({
       method: 'GET',
-      url: '/api/dashboard/home?shuffle=0&lens=1&locale=zh',
+      url: `/api/dashboard/home?shuffle=0&lens=428191&excludeLens=${encodeURIComponent(body.passport.dailySpotlight.kind)}&locale=zh`,
     });
     expect(lensRes.statusCode).toBe(200);
-    expect(lensRes.json().passport.dailySpotlight.lensIndex).toBe(2);
     expect(lensRes.json().passport.dailySpotlight.kind).not.toBe(
       body.passport.dailySpotlight.kind,
     );

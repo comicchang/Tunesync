@@ -32,6 +32,8 @@ export interface PassportSpotlightContext {
   dateKey: string;
   dayOfYear: number;
   lensOffset: number;
+  excludeLens?: string;
+  totalDurationMs: number;
   entries: EnrichedLibraryEntry[];
   connectedPlatforms: Platform[];
   allRankedArtists: PassportArtistAgg[];
@@ -58,6 +60,79 @@ const OST_SHOW_RE =
   /(ost|soundtrack|motion picture|original score|电影|电视剧|网剧|动画|番剧|原声|主题曲|插曲|片尾曲|片头曲|我是歌手|歌手\s*\d|中国好声音|好声音|明日之子|声生不息|乐队的夏天|披荆斩棘|乘风破浪|天赐的声音|我们的歌|唱作人|舞台|live\s*show|unplugged)/i;
 
 const FEAT_RE = /\b(feat\.?|ft\.?|featuring)\b|合唱|对唱/i;
+
+const BAND_GROUP_RE =
+  /(s\.h\.e|五月天|mayday|beyond|苏打绿|鱼丁糸|告五人|草东没有派对|草东|落日飞车|新裤子|万能青年旅店|旅行团|痛仰|回春丹|逃跑计划|水木年华|羽泉|凤凰传奇|f\.i\.r|飞儿乐团|twins|动力火车|信乐团|草蜢|达明一派|纵贯线|南拳妈妈|房东的猫|好妹妹|康姆士|橘子海|刺猬|五条人|黑豹|唐朝|零点|花儿|乐队|乐团|组合|coldplay|maroon\s*5|imagine\s*dragons|linkin\s*park|queen|beatles|radiohead|oasis|green\s*day|onerepublic|blackpink|bts|newjeans|twice|exo|bigbang|yoasobi|radwimps|one\s*ok\s*rock|official\s*hige|back\s*number|king\s*gnu|mrs\.\s*green|fall\s*out\s*boy|twenty\s*one\s*pilots|arctic\s*monkeys|daft\s*punk|chainsmokers|westlife|backstreet|maroon|band\b|^the\s+)/i;
+
+const NUMBER_TITLE_RE =
+  /(\d+|[一二两三四五六七八九十百千万亿零]|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million)/i;
+
+const COLOR_TITLE_RE =
+  /(红|赤|朱|粉|橙|黄|金|绿|青|蓝|靛|紫|黑|白|银|灰|棕|red|blue|black|white|gold|golden|silver|pink|yellow|green|purple|violet|crimson|grey|gray|orange)/i;
+
+const NIGHT_SLOW_RE =
+  /(夜|晚|慢|雨|月|星|眠|静|安|孤|独|回忆|想念|告别|眼泪|温柔|night|midnight|slow|rain|moon|quiet|alone|blue|sad|dream|ballad|sleep|tender)/i;
+
+const ALT_VERSION_RE =
+  /(acoustic|unplugged|piano|remix|demo|deluxe|orchestral|stripped|version|不插电|吉他版|钢琴版|弦乐版|清唱|重制|混音|现场版)/i;
+
+function stripParensForTitleMetric(raw: string): string {
+  return raw
+    .replace(/\s*[\(\[（【][^)\]）】]*[\)\]）】]/g, '')
+    .replace(/\s*-\s*(live|remaster|acoustic|remix|feat).*$/i, '')
+    .trim();
+}
+
+function parseReleaseMonth(releaseDate?: string): number | undefined {
+  if (!releaseDate) return undefined;
+  const m = /^\d{4}-(\d{2})/.exec(releaseDate.trim());
+  if (!m) return undefined;
+  const mo = Number(m[1]);
+  if (mo < 1 || mo > 12) return undefined;
+  return mo;
+}
+
+type ReleaseSeasonKey = 'spring' | 'summer' | 'autumn' | 'winter';
+function monthToSeason(month: number): ReleaseSeasonKey {
+  if (month >= 3 && month <= 5) return 'spring';
+  if (month >= 6 && month <= 8) return 'summer';
+  if (month >= 9 && month <= 11) return 'autumn';
+  return 'winter';
+}
+
+const SEASON_META: Record<
+  ReleaseSeasonKey,
+  { nameZh: string; nameEn: string; monthsZh: string; headlineZh: string; headlineEn: string }
+> = {
+  spring: {
+    nameZh: '春季',
+    nameEn: 'Spring',
+    monthsZh: '3-5 月',
+    headlineZh: '诞生在春天的歌单',
+    headlineEn: 'Born in Spring (Mar-May)',
+  },
+  summer: {
+    nameZh: '夏季',
+    nameEn: 'Summer',
+    monthsZh: '6-8 月',
+    headlineZh: '盛夏发行的声音记忆',
+    headlineEn: 'Summer Releases (Jun-Aug)',
+  },
+  autumn: {
+    nameZh: '秋季',
+    nameEn: 'Autumn',
+    monthsZh: '9-11 月',
+    headlineZh: '秋日唱片发行特辑',
+    headlineEn: 'Autumn Drops (Sep-Nov)',
+  },
+  winter: {
+    nameZh: '冬季',
+    nameEn: 'Winter',
+    monthsZh: '12-2 月',
+    headlineZh: '冬日发行的温暖藏曲',
+    headlineEn: 'Winter Releases (Dec-Feb)',
+  },
+};
 
 interface TitleMoodDef {
   id: string;
@@ -291,6 +366,8 @@ export function buildDailyPassportSpotlight(
     dateKey,
     dayOfYear,
     lensOffset,
+    excludeLens,
+    totalDurationMs,
     entries,
     connectedPlatforms,
     allRankedArtists,
@@ -333,22 +410,46 @@ export function buildDailyPassportSpotlight(
   const duetEntries: EnrichedLibraryEntry[] = [];
   const freshEntries: EnrichedLibraryEntry[] = [];
   const ostEntries: EnrichedLibraryEntry[] = [];
+  const twoCharEntries: EnrichedLibraryEntry[] = [];
+  const longTitleEntries: EnrichedLibraryEntry[] = [];
+  const bandEntries: EnrichedLibraryEntry[] = [];
+  const altVersionEntries: EnrichedLibraryEntry[] = [];
+  const titleTrackAlbumEntries: EnrichedLibraryEntry[] = [];
+  const numberTitleEntries: EnrichedLibraryEntry[] = [];
+  const colorTitleEntries: EnrichedLibraryEntry[] = [];
+  const nightSlowEntries: EnrichedLibraryEntry[] = [];
+  const commuteEntries: EnrichedLibraryEntry[] = [];
+  const centuryTurnEntries: EnrichedLibraryEntry[] = [];
+  const seasonBuckets: Record<ReleaseSeasonKey, EnrichedLibraryEntry[]> = {
+    spring: [],
+    summer: [],
+    autumn: [],
+    winter: [],
+  };
   let durationSum = 0;
   let durationCount = 0;
   let longestEntry: EnrichedLibraryEntry | null = null;
   let shortestEntry: EnrichedLibraryEntry | null = null;
+  let longestTitleEntry: EnrichedLibraryEntry | null = null;
 
   const currentYear = Number(dateKey.slice(0, 4)) || new Date().getFullYear();
   const freshThreshold = currentYear - 3;
 
   for (const e of entries) {
     const dto = e.dto;
+    const cleanTitle = stripParensForTitleMetric(dto.title);
+    const cleanAlbum = dto.album ? stripParensForTitleMetric(dto.album) : '';
     const yr = parseReleaseYear(dto.releaseDate);
+    const mo = parseReleaseMonth(dto.releaseDate);
     if (yr) {
       const list = yearBuckets.get(yr);
       if (list) list.push(e);
       else yearBuckets.set(yr, [e]);
       if (yr >= freshThreshold) freshEntries.push(e);
+      if (yr >= 1998 && yr <= 2008) centuryTurnEntries.push(e);
+    }
+    if (mo) {
+      seasonBuckets[monthToSeason(mo)].push(e);
     }
 
     const lang = inferTrackLanguage(dto.title, dto.artists, dto.album);
@@ -361,6 +462,12 @@ export function buildDailyPassportSpotlight(
     if (dto.versionType === 'LIVE' || dto.versionType === 'ACOUSTIC') {
       liveEntries.push(e);
     }
+    if (
+      (dto.versionType && dto.versionType !== 'STUDIO' && dto.versionType !== 'UNKNOWN') ||
+      ALT_VERSION_RE.test(dto.title)
+    ) {
+      altVersionEntries.push(e);
+    }
     if (dto.starred) {
       starredEntries.push(e);
     }
@@ -370,11 +477,58 @@ export function buildDailyPassportSpotlight(
     if (OST_SHOW_RE.test(`${dto.title} ${dto.album ?? ''}`)) {
       ostEntries.push(e);
     }
+    if (dto.artists.some((a) => BAND_GROUP_RE.test(a.trim()))) {
+      bandEntries.push(e);
+    }
+
+    // Two-character CJK classics (e.g. 晴天/江南/泡沫/体面) or single-word concise English titles
+    if (
+      /^[\u4e00-\u9fff]{2}$/.test(cleanTitle) ||
+      (/^[A-Za-z]{3,10}$/.test(cleanTitle) && !cleanTitle.includes(' '))
+    ) {
+      twoCharEntries.push(e);
+    }
+
+    // Poetic long titles
+    const hasCjk = /[\u4e00-\u9fff]/.test(cleanTitle);
+    if ((hasCjk && cleanTitle.length >= 9) || (!hasCjk && cleanTitle.length >= 24)) {
+      longTitleEntries.push(e);
+    }
+    if (
+      cleanTitle.length > 0 &&
+      (!longestTitleEntry ||
+        cleanTitle.length > stripParensForTitleMetric(longestTitleEntry.dto.title).length)
+    ) {
+      longestTitleEntry = e;
+    }
+
+    // Title track matching album name
+    if (
+      cleanTitle.length >= 2 &&
+      cleanAlbum.length >= 2 &&
+      cleanTitle.toLowerCase() === cleanAlbum.toLowerCase()
+    ) {
+      titleTrackAlbumEntries.push(e);
+    }
+
+    if (NUMBER_TITLE_RE.test(cleanTitle)) {
+      numberTitleEntries.push(e);
+    }
+    if (COLOR_TITLE_RE.test(cleanTitle)) {
+      colorTitleEntries.push(e);
+    }
+
     if (dto.durationMs && dto.durationMs > 30_000 && dto.durationMs < 1_800_000) {
       durationSum += dto.durationMs;
       durationCount += 1;
       if (dto.durationMs >= 300_000) longEntries.push(e);
       if (dto.durationMs <= 185_000) shortEntries.push(e);
+      if (dto.durationMs >= 240_000 && dto.durationMs <= 360_000 && NIGHT_SLOW_RE.test(cleanTitle)) {
+        nightSlowEntries.push(e);
+      }
+      if (dto.durationMs >= 150_000 && dto.durationMs <= 240_000 && dto.versionType === 'STUDIO') {
+        commuteEntries.push(e);
+      }
       if (!longestEntry || dto.durationMs > (longestEntry.dto.durationMs ?? 0)) {
         longestEntry = e;
       }
@@ -409,7 +563,11 @@ export function buildDailyPassportSpotlight(
     items: entries.filter((e) => m.regex.test(e.dto.title)),
   })).filter((x) => x.items.length >= 4);
 
-  // Build available lens pool dynamically from real library richness (up to 20 categories!)
+  const richSeasons = (Object.entries(seasonBuckets) as Array<[ReleaseSeasonKey, EnrichedLibraryEntry[]]>)
+    .filter(([, list]) => list.length >= 5)
+    .sort((a, b) => b[1].length - a[1].length);
+
+  // Build available lens pool dynamically from real library richness (up to 32 distinct categories!)
   const rawPool: DashboardPassportLensKind[] = ['nomad_panorama'];
   if (spotlightArtistPool.length >= 3) rawPool.push('artist_focus');
   if (deepAlbums.length >= 1) rawPool.push('album_focus');
@@ -430,18 +588,50 @@ export function buildDailyPassportSpotlight(
   if (ostEntries.length >= 3) rawPool.push('ost_soundtrack');
   if (matchedTitleMoods.length >= 1) rawPool.push('title_vibes');
   if (timeMachineYears.length >= 3) rawPool.push('year_time_machine');
+  if (twoCharEntries.length >= 5) rawPool.push('two_char_titles');
+  if (longTitleEntries.length >= 4) rawPool.push('long_titles');
+  if (bandEntries.length >= 4) rawPool.push('band_groups');
+  if (altVersionEntries.length >= 3) rawPool.push('alt_versions');
+  if (titleTrackAlbumEntries.length >= 3) rawPool.push('title_track_albums');
+  if (numberTitleEntries.length >= 4) rawPool.push('number_titles');
+  if (colorTitleEntries.length >= 4) rawPool.push('color_palette');
+  if (nightSlowEntries.length >= 3) rawPool.push('night_owl_slow');
+  if (commuteEntries.length >= 8) rawPool.push('commute_energy');
+  if (centuryTurnEntries.length >= 5) rawPool.push('century_turn');
+  if (richSeasons.length >= 1) rawPool.push('release_season');
+  if (totalDurationMs >= 3_600_000) rawPool.push('marathon_calc');
 
-  // Shuffle lens order deterministically per day so every morning opens on a fresh surprise,
-  // while clicking "换视角" walks through all available lenses cleanly without early repeats!
-  const dailyOrder = shuffleSeeded(
+  // For default daily landing (lensOffset === 0):
+  // Shuffle once per year-cycle and index by dayOfYear so consecutive days are GUARANTEED
+  // to display a completely different category every single day without accidental back-to-back repeats!
+  const cycleId = Math.floor(dayOfYear / Math.max(1, rawPool.length));
+  const yearPrefix = dateKey.slice(0, 4);
+  const dailyDeck = shuffleSeeded(
     rawPool,
-    seededRandom(hashSeed(`lens-order:${userId}:${dateKey}`)),
+    seededRandom(hashSeed(`passport-deck:${userId}:${yearPrefix}:${cycleId}`)),
   );
-  const totalLenses = dailyOrder.length;
-  const normalizedIdx =
-    ((Math.floor(lensOffset) % totalLenses) + totalLenses) % totalLenses;
-  const activeLens = dailyOrder[normalizedIdx] ?? 'nomad_panorama';
-  const detailSeed = hashSeed(`lens-detail:${userId}:${dateKey}:${activeLens}:${normalizedIdx}`);
+  const totalLenses = dailyDeck.length;
+
+  let activeLens: DashboardPassportLensKind;
+  let normalizedIdx: number;
+
+  if (lensOffset === 0) {
+    normalizedIdx = dayOfYear % totalLenses;
+    activeLens = dailyDeck[normalizedIdx] ?? 'nomad_panorama';
+  } else {
+    // True random jump when clicking "换视角": pick randomly from all categories except the current one
+    const candidates =
+      excludeLens && dailyDeck.length > 1
+        ? dailyDeck.filter((k) => k !== excludeLens)
+        : dailyDeck;
+    const jumpRand = seededRandom(hashSeed(`passport-jump:${userId}:${dateKey}:${lensOffset}`));
+    const picked = candidates[Math.floor(jumpRand() * candidates.length)] ?? dailyDeck[0]!;
+    activeLens = picked;
+    normalizedIdx = Math.max(0, dailyDeck.indexOf(picked));
+  }
+
+  const detailSalt = lensOffset === 0 ? dayOfYear : dayOfYear + Math.abs(Math.floor(lensOffset));
+  const detailSeed = hashSeed(`lens-detail:${userId}:${dateKey}:${activeLens}:${detailSalt}`);
 
   const wrap = (
     partial: Omit<DashboardPassportSpotlightDto, 'kind' | 'editionNumber' | 'lensIndex' | 'totalLenses'>,
@@ -493,7 +683,7 @@ export function buildDailyPassportSpotlight(
 
   // 2. artist_focus
   if (activeLens === 'artist_focus' && spotlightArtistPool.length >= 3) {
-    const focusIdx = (dayOfYear + normalizedIdx * 3) % spotlightArtistPool.length;
+    const focusIdx = detailSalt % spotlightArtistPool.length;
     const primary = spotlightArtistPool[focusIdx] ?? spotlightArtistPool[0]!;
     const primaryKey = primary.displayName.toLowerCase();
     const peers = pickRotatingSlice(
@@ -543,7 +733,7 @@ export function buildDailyPassportSpotlight(
 
   // 3. album_focus
   if (activeLens === 'album_focus' && deepAlbums.length >= 1) {
-    const picked = deepAlbums[(dayOfYear + normalizedIdx) % deepAlbums.length] ?? deepAlbums[0]!;
+    const picked = deepAlbums[detailSalt % deepAlbums.length] ?? deepAlbums[0]!;
     const pickedKey = `${picked.albumName.toLowerCase()}::${picked.artistName.toLowerCase()}`;
     const others = pickRotatingSlice(
       deepAlbums.filter(
@@ -597,7 +787,7 @@ export function buildDailyPassportSpotlight(
 
   // 4. era_focus
   if (activeLens === 'era_focus' && richEras.length >= 1) {
-    const pickedEra = richEras[(dayOfYear + normalizedIdx) % richEras.length] ?? richEras[0]!;
+    const pickedEra = richEras[detailSalt % richEras.length] ?? richEras[0]!;
     const eraTop = [...decadeArtists[pickedEra.decade].values()]
       .sort((a, b) => b.count - a.count)
       .slice(0, 3)
@@ -636,7 +826,7 @@ export function buildDailyPassportSpotlight(
   if (activeLens === 'golden_year' && peakYears.length >= 1) {
     const topPeakSlice = peakYears.slice(0, Math.min(8, peakYears.length));
     const [peakYear, yearEntries] =
-      topPeakSlice[(dayOfYear + normalizedIdx) % topPeakSlice.length] ?? topPeakSlice[0]!;
+      topPeakSlice[detailSalt % topPeakSlice.length] ?? topPeakSlice[0]!;
     const yearArtists = summarizeTopArtistsFromEntries(yearEntries, 3);
     const yearRank = peakYears.findIndex(([y]) => y === peakYear) + 1;
 
@@ -741,7 +931,7 @@ export function buildDailyPassportSpotlight(
   // 8. language_focus
   if (activeLens === 'language_focus' && richLanguages.length >= 1) {
     const [pickedLang, langEntries] =
-      richLanguages[(dayOfYear + normalizedIdx) % richLanguages.length] ?? richLanguages[0]!;
+      richLanguages[detailSalt % richLanguages.length] ?? richLanguages[0]!;
     const meta = LANG_META[pickedLang];
     const langArtists = summarizeTopArtistsFromEntries(langEntries, 3);
     const langPct = Math.max(1, Math.round((langEntries.length / Math.max(1, totalTracks)) * 100));
@@ -1176,7 +1366,7 @@ export function buildDailyPassportSpotlight(
   // 19. title_vibes
   if (activeLens === 'title_vibes' && matchedTitleMoods.length >= 1) {
     const picked =
-      matchedTitleMoods[(dayOfYear + normalizedIdx) % matchedTitleMoods.length] ??
+      matchedTitleMoods[detailSalt % matchedTitleMoods.length] ??
       matchedTitleMoods[0]!;
     const moodArtists = summarizeTopArtistsFromEntries(picked.items, 3);
     const moodKeys = new Set(picked.items.map((e) => e.dto.cacheKey));
@@ -1217,7 +1407,7 @@ export function buildDailyPassportSpotlight(
   // 20. year_time_machine
   if (activeLens === 'year_time_machine' && timeMachineYears.length >= 3) {
     const [pickedYear, yEntries] =
-      timeMachineYears[(dayOfYear * 3 + normalizedIdx) % timeMachineYears.length] ??
+      timeMachineYears[(detailSalt * 3) % timeMachineYears.length] ??
       timeMachineYears[0]!;
     const yArtists = summarizeTopArtistsFromEntries(yEntries, 3);
     const sampleY = pickRotatingSlice(yEntries, 1, detailSeed)[0];
@@ -1251,6 +1441,454 @@ export function buildDailyPassportSpotlight(
           : defaultHighlightEn,
       },
       (e) => (parseReleaseYear(e.dto.releaseDate) === pickedYear ? 7.5 : 0),
+    );
+  }
+
+  // 21. two_char_titles
+  if (activeLens === 'two_char_titles' && twoCharEntries.length >= 5) {
+    const twoArtists = summarizeTopArtistsFromEntries(twoCharEntries, 3);
+    const twoKeys = new Set(twoCharEntries.map((e) => e.dto.cacheKey));
+    const samples = pickRotatingSlice(twoCharEntries, 3, detailSeed).map((e) =>
+      stripParensForTitleMetric(e.dto.title),
+    );
+    const twoPct = Math.max(1, Math.round((twoCharEntries.length / Math.max(1, totalTracks)) * 100));
+
+    return wrap(
+      {
+        labelZh: '极简歌名图鉴',
+        labelEn: 'Concise Title Gems',
+        headlineZh: '两字金曲与极简歌名',
+        headlineEn: 'Short Titles, Lasting Hooks',
+        sublineZh: `歌名越短越经典，你曲库里有 ${twoCharEntries.length} 首极简短歌名作品（如《${samples.slice(0, 2).join('》《')}》）`,
+        sublineEn: `${twoCharEntries.length} ultra-concise titles in your shelf, including "${samples[0] ?? ''}"`,
+        badgesZh: [
+          `${twoCharEntries.length} 首极简短歌名`,
+          `占曲库 ${twoPct}%`,
+          ...(twoArtists[0] ? [`最爱起短名 ${twoArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${twoCharEntries.length} concise titles`,
+          `${twoPct}% of library`,
+          ...(twoArtists[0] ? [`Top: ${twoArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '极简歌名大户',
+        featuredArtistsLabelEn: 'Masters of Brevity',
+        featuredArtists: twoArtists.length > 0 ? twoArtists : topArtists,
+        featuredHighlightZh: samples[0] ? `短名代表 · 《${samples[0]}》` : defaultHighlightZh,
+        featuredHighlightEn: samples[0] ? `Short pick · ${samples[0]}` : defaultHighlightEn,
+      },
+      (e) => (twoKeys.has(e.dto.cacheKey) ? 7.5 : 0),
+    );
+  }
+
+  // 22. long_titles
+  if (activeLens === 'long_titles' && longTitleEntries.length >= 4) {
+    const ltArtists = summarizeTopArtistsFromEntries(longTitleEntries, 3);
+    const ltKeys = new Set(longTitleEntries.map((e) => e.dto.cacheKey));
+    const championTitle = longestTitleEntry
+      ? stripParensForTitleMetric(longestTitleEntry.dto.title)
+      : '';
+
+    return wrap(
+      {
+        labelZh: '诗意长歌名',
+        labelEn: 'Poetic Long Titles',
+        headlineZh: '像一句话一样长的歌名',
+        headlineEn: 'Titles That Read Like Poetry',
+        sublineZh: `曲库里有 ${longTitleEntries.length} 首超长歌名，光看名字就已经自带故事感`,
+        sublineEn: `${longTitleEntries.length} long-form titles that read like miniature stories`,
+        badgesZh: [
+          `${longTitleEntries.length} 首超长歌名`,
+          ...(championTitle ? [`最长 ${championTitle.length} 字`] : []),
+          ...(ltArtists[0] ? [`代表歌手 ${ltArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${longTitleEntries.length} long titles`,
+          ...(championTitle ? [`Longest: ${championTitle.length} chars`] : []),
+          ...(ltArtists[0] ? [`Top: ${ltArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '长歌名高频歌手',
+        featuredArtistsLabelEn: 'Long-Title Storytellers',
+        featuredArtists: ltArtists.length > 0 ? ltArtists : topArtists,
+        featuredHighlightZh: championTitle ? `最长歌名 · 《${championTitle}》` : defaultHighlightZh,
+        featuredHighlightEn: championTitle ? `Longest · ${championTitle}` : defaultHighlightEn,
+      },
+      (e) => (ltKeys.has(e.dto.cacheKey) ? 7.5 : 0),
+    );
+  }
+
+  // 23. band_groups
+  if (activeLens === 'band_groups' && bandEntries.length >= 4) {
+    const bandArtists = summarizeTopArtistsFromEntries(bandEntries, 3);
+    const bandKeys = new Set(bandEntries.map((e) => e.dto.cacheKey));
+    const sampleBand = pickRotatingSlice(bandEntries, 1, detailSeed)[0];
+
+    return wrap(
+      {
+        labelZh: '乐队与组合声浪',
+        labelEn: 'Bands & Groups',
+        headlineZh: '乐队与组合能量集合',
+        headlineEn: 'Bands, Ensembles & Groups',
+        sublineZh: `从吉他鼓点到默契和声，曲库里一共收了 ${bandEntries.length} 首乐队与组合代表作`,
+        sublineEn: `${bandEntries.length} tracks powered by bands, rock outfits, and vocal groups`,
+        badgesZh: [
+          `${bandEntries.length} 首乐队组合作品`,
+          `占曲库 ${Math.max(1, Math.round((bandEntries.length / Math.max(1, totalTracks)) * 100))}%`,
+          ...(bandArtists[0] ? [`最常收 ${bandArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${bandEntries.length} band & group cuts`,
+          `${Math.max(1, Math.round((bandEntries.length / Math.max(1, totalTracks)) * 100))}% of library`,
+          ...(bandArtists[0] ? [`Top: ${bandArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '高频乐队与组合',
+        featuredArtistsLabelEn: 'Top Bands & Groups',
+        featuredArtists: bandArtists.length > 0 ? bandArtists : topArtists,
+        featuredHighlightZh: sampleBand ? `乐队精选 · 《${sampleBand.dto.title}》` : defaultHighlightZh,
+        featuredHighlightEn: sampleBand ? `Band cut · ${sampleBand.dto.title}` : defaultHighlightEn,
+      },
+      (e) => (bandKeys.has(e.dto.cacheKey) ? 8 : 0),
+    );
+  }
+
+  // 24. alt_versions
+  if (activeLens === 'alt_versions' && altVersionEntries.length >= 3) {
+    const altArtists = summarizeTopArtistsFromEntries(altVersionEntries, 3);
+    const altKeys = new Set(altVersionEntries.map((e) => e.dto.cacheKey));
+    const sampleAlt = pickRotatingSlice(altVersionEntries, 1, detailSeed)[0];
+
+    return wrap(
+      {
+        labelZh: '特别版本收藏癖',
+        labelEn: 'Alternate Editions',
+        headlineZh: '换一种编曲的特别版本',
+        headlineEn: 'Alternate, Acoustic & Special Cuts',
+        sublineZh: `除了标准录音室版，你还留了 ${altVersionEntries.length} 首不插电、现场、混音或特别编曲版`,
+        sublineEn: `${altVersionEntries.length} alternate takes, acoustic sessions, remixes, and live cuts`,
+        badgesZh: [
+          `${altVersionEntries.length} 首特别版本`,
+          '听同一首歌的不同面',
+          ...(altArtists[0] ? [`高频歌手 ${altArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${altVersionEntries.length} special editions`,
+          'Beyond standard mixes',
+          ...(altArtists[0] ? [`Top: ${altArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '特别版高频歌手',
+        featuredArtistsLabelEn: 'Alternate Cut Favorites',
+        featuredArtists: altArtists.length > 0 ? altArtists : topArtists,
+        featuredHighlightZh: sampleAlt ? `特别版本 · 《${sampleAlt.dto.title}》` : defaultHighlightZh,
+        featuredHighlightEn: sampleAlt ? `Alt cut · ${sampleAlt.dto.title}` : defaultHighlightEn,
+      },
+      (e) => (altKeys.has(e.dto.cacheKey) ? 7.5 : 0),
+    );
+  }
+
+  // 25. title_track_albums
+  if (activeLens === 'title_track_albums' && titleTrackAlbumEntries.length >= 3) {
+    const ttArtists = summarizeTopArtistsFromEntries(titleTrackAlbumEntries, 3);
+    const ttKeys = new Set(titleTrackAlbumEntries.map((e) => e.dto.cacheKey));
+    const sampleTt = pickRotatingSlice(titleTrackAlbumEntries, 1, detailSeed)[0];
+
+    return wrap(
+      {
+        labelZh: '专辑同名主打',
+        labelEn: 'Title Tracks',
+        headlineZh: '与专辑同名的门面主打',
+        headlineEn: 'Signature Album Title Tracks',
+        sublineZh: `整张专辑最核心的那一首往往和专辑同名，你曲库里收了 ${titleTrackAlbumEntries.length} 首这样的同名主打`,
+        sublineEn: `${titleTrackAlbumEntries.length} signature songs that share their exact name with their parent album`,
+        badgesZh: [
+          `${titleTrackAlbumEntries.length} 首专辑同名主打`,
+          '整张唱片的定调之作',
+          ...(ttArtists[0] ? [`高频歌手 ${ttArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${titleTrackAlbumEntries.length} title tracks`,
+          'Album centerpieces',
+          ...(ttArtists[0] ? [`Top: ${ttArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '同名主打代表',
+        featuredArtistsLabelEn: 'Title-Track Icons',
+        featuredArtists: ttArtists.length > 0 ? ttArtists : topArtists,
+        featuredHighlightZh: sampleTt ? `同名主打 · 《${sampleTt.dto.title}》` : defaultHighlightZh,
+        featuredHighlightEn: sampleTt ? `Title track · ${sampleTt.dto.title}` : defaultHighlightEn,
+      },
+      (e) => (ttKeys.has(e.dto.cacheKey) ? 8 : 0),
+    );
+  }
+
+  // 26. number_titles
+  if (activeLens === 'number_titles' && numberTitleEntries.length >= 4) {
+    const numArtists = summarizeTopArtistsFromEntries(numberTitleEntries, 3);
+    const numKeys = new Set(numberTitleEntries.map((e) => e.dto.cacheKey));
+    const samples = pickRotatingSlice(numberTitleEntries, 2, detailSeed).map((e) =>
+      stripParensForTitleMetric(e.dto.title),
+    );
+
+    return wrap(
+      {
+        labelZh: '歌名数字密码',
+        labelEn: 'Numbers in Titles',
+        headlineZh: '藏在歌名里的数字密码',
+        headlineEn: 'Counting Through Your Shelf',
+        sublineZh: `从一到万，你曲库里有 ${numberTitleEntries.length} 首歌把数字写进了歌名（如《${samples.join('》《')}》）`,
+        sublineEn: `${numberTitleEntries.length} songs with numbers woven straight into their titles`,
+        badgesZh: [
+          `${numberTitleEntries.length} 首含数字歌名`,
+          ...(samples[0] ? [`含《${samples[0]}》`] : []),
+          ...(numArtists[0] ? [`高频歌手 ${numArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${numberTitleEntries.length} numbered titles`,
+          ...(samples[0] ? [`incl. "${samples[0]}"`] : []),
+          ...(numArtists[0] ? [`Top: ${numArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '数字歌名常客',
+        featuredArtistsLabelEn: 'Numeric Title Artists',
+        featuredArtists: numArtists.length > 0 ? numArtists : topArtists,
+        featuredHighlightZh: samples[0] ? `数字一曲 · 《${samples[0]}》` : defaultHighlightZh,
+        featuredHighlightEn: samples[0] ? `Numeric pick · ${samples[0]}` : defaultHighlightEn,
+      },
+      (e) => (numKeys.has(e.dto.cacheKey) ? 7.5 : 0),
+    );
+  }
+
+  // 27. color_palette
+  if (activeLens === 'color_palette' && colorTitleEntries.length >= 4) {
+    const colArtists = summarizeTopArtistsFromEntries(colorTitleEntries, 3);
+    const colKeys = new Set(colorTitleEntries.map((e) => e.dto.cacheKey));
+    const samples = pickRotatingSlice(colorTitleEntries, 2, detailSeed).map((e) =>
+      stripParensForTitleMetric(e.dto.title),
+    );
+
+    return wrap(
+      {
+        labelZh: '曲库色彩盘',
+        labelEn: 'Sonic Color Palette',
+        headlineZh: '听得见的曲库色彩盘',
+        headlineEn: 'Songs Painted in Color',
+        sublineZh: `红白黑蓝金绿，共有 ${colorTitleEntries.length} 首歌把颜色写进了歌名（如《${samples.join('》《')}》）`,
+        sublineEn: `${colorTitleEntries.length} titles painted with color words across your library`,
+        badgesZh: [
+          `${colorTitleEntries.length} 首色彩歌名`,
+          ...(samples[0] ? [`含《${samples[0]}》`] : []),
+          ...(colArtists[0] ? [`高频歌手 ${colArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${colorTitleEntries.length} color-titled songs`,
+          ...(samples[0] ? [`incl. "${samples[0]}"`] : []),
+          ...(colArtists[0] ? [`Top: ${colArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '色彩歌名代表',
+        featuredArtistsLabelEn: 'Colorful Songwriters',
+        featuredArtists: colArtists.length > 0 ? colArtists : topArtists,
+        featuredHighlightZh: samples[0] ? `色彩一曲 · 《${samples[0]}》` : defaultHighlightZh,
+        featuredHighlightEn: samples[0] ? `Color pick · ${samples[0]}` : defaultHighlightEn,
+      },
+      (e) => (colKeys.has(e.dto.cacheKey) ? 8 : 0),
+    );
+  }
+
+  // 28. night_owl_slow
+  if (activeLens === 'night_owl_slow' && nightSlowEntries.length >= 3) {
+    const nightArtists = summarizeTopArtistsFromEntries(nightSlowEntries, 3);
+    const nightKeys = new Set(nightSlowEntries.map((e) => e.dto.cacheKey));
+    const sampleNight = pickRotatingSlice(nightSlowEntries, 1, detailSeed)[0];
+
+    return wrap(
+      {
+        labelZh: '深夜慢歌单',
+        labelEn: 'Late-Night Slow Cuts',
+        headlineZh: '凌晨耳机里的慢歌私藏',
+        headlineEn: 'Midnight Headphone Ballads',
+        sublineZh: `从曲库筛出 ${nightSlowEntries.length} 首 4 到 6 分钟的舒缓夜色慢歌，适合关灯单曲循环`,
+        sublineEn: `${nightSlowEntries.length} unhurried 4-6 minute ballads tailored for midnight listening`,
+        badgesZh: [
+          `${nightSlowEntries.length} 首深夜慢歌`,
+          '4-6 分钟舒缓节拍',
+          ...(nightArtists[0] ? [`深夜陪伴 ${nightArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${nightSlowEntries.length} late-night cuts`,
+          '4-6 min slow tempo',
+          ...(nightArtists[0] ? [`Companion: ${nightArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '深夜陪伴歌手',
+        featuredArtistsLabelEn: 'Midnight Companions',
+        featuredArtists: nightArtists.length > 0 ? nightArtists : topArtists,
+        featuredHighlightZh: sampleNight
+          ? `深夜一曲 · 《${sampleNight.dto.title}》`
+          : defaultHighlightZh,
+        featuredHighlightEn: sampleNight
+          ? `Midnight pick · ${sampleNight.dto.title}`
+          : defaultHighlightEn,
+      },
+      (e) => (nightKeys.has(e.dto.cacheKey) ? 8 : 0),
+    );
+  }
+
+  // 29. commute_energy
+  if (activeLens === 'commute_energy' && commuteEntries.length >= 8) {
+    const commuteArtists = summarizeTopArtistsFromEntries(commuteEntries, 3);
+    const commuteKeys = new Set(commuteEntries.map((e) => e.dto.cacheKey));
+    const commuteMs = commuteEntries.reduce((acc, e) => acc + (e.dto.durationMs ?? 200_000), 0);
+    const commuteTrips = Math.max(1, Math.round(commuteMs / (45 * 60_000)));
+
+    return wrap(
+      {
+        labelZh: '通勤节奏单',
+        labelEn: 'Commute Fuel',
+        headlineZh: `够听 ${commuteTrips} 趟不重样通勤路`,
+        headlineEn: `${commuteTrips} Commutes Without Repeats`,
+        sublineZh: `曲库里有 ${commuteEntries.length} 首节奏利落的 2.5 到 4 分钟原版单曲，足够撑起 ${commuteTrips} 趟 45 分钟通勤`,
+        sublineEn: `${commuteEntries.length} crisp 2.5-4 min studio cuts powering ${commuteTrips} full 45-min commutes`,
+        badgesZh: [
+          `${commuteEntries.length} 首标准节奏单曲`,
+          `可听 ${commuteTrips} 趟通勤`,
+          '2.5-4 分钟黄金时长',
+        ],
+        badgesEn: [
+          `${commuteEntries.length} brisk studio cuts`,
+          `${commuteTrips} × 45m trips`,
+          '2.5-4 min sweet spot',
+        ],
+        featuredArtistsLabelZh: '通勤高频歌手',
+        featuredArtistsLabelEn: 'Commute Headliners',
+        featuredArtists: commuteArtists.length > 0 ? commuteArtists : topArtists,
+        featuredHighlightZh: `够撑 ${commuteTrips} 趟 45 分钟通勤`,
+        featuredHighlightEn: `Enough for ${commuteTrips} commutes`,
+      },
+      (e) => (commuteKeys.has(e.dto.cacheKey) ? 6 : 0),
+    );
+  }
+
+  // 30. century_turn
+  if (activeLens === 'century_turn' && centuryTurnEntries.length >= 5) {
+    const ctArtists = summarizeTopArtistsFromEntries(centuryTurnEntries, 3);
+    const ctKeys = new Set(centuryTurnEntries.map((e) => e.dto.cacheKey));
+    const ctPct = Math.max(1, Math.round((centuryTurnEntries.length / Math.max(1, totalTracks)) * 100));
+    const sampleCt = pickRotatingSlice(centuryTurnEntries, 1, detailSeed)[0];
+
+    return wrap(
+      {
+        labelZh: '世纪之交黄金十年',
+        labelEn: '1998-2008 Golden Era',
+        headlineZh: '1998-2008 实体唱片黄金十年',
+        headlineEn: '1998-2008 Golden Decade',
+        sublineZh: `从磁带、CD 到 MP3 的十年爆发期，你至今珍藏着 ${centuryTurnEntries.length} 首那个神仙打架年代的作品`,
+        sublineEn: `${centuryTurnEntries.length} classics from the iconic 1998-2008 CD & MP3 era`,
+        badgesZh: [
+          `黄金十年收 ${centuryTurnEntries.length} 首`,
+          `占曲库 ${ctPct}%`,
+          ...(ctArtists[0] ? [`年代霸主 ${ctArtists[0].name}`] : []),
+        ].slice(0, 3),
+        badgesEn: [
+          `${centuryTurnEntries.length} tracks (1998-2008)`,
+          `${ctPct}% of library`,
+          ...(ctArtists[0] ? [`Icon: ${ctArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: '黄金十年主力',
+        featuredArtistsLabelEn: 'Icons of 1998-2008',
+        featuredArtists: ctArtists.length > 0 ? ctArtists : topArtists,
+        featuredHighlightZh: sampleCt ? `神仙打架 · 《${sampleCt.dto.title}》` : defaultHighlightZh,
+        featuredHighlightEn: sampleCt ? `Era classic · ${sampleCt.dto.title}` : defaultHighlightEn,
+      },
+      (e) => (ctKeys.has(e.dto.cacheKey) ? 7.5 : 0),
+    );
+  }
+
+  // 31. release_season
+  if (activeLens === 'release_season' && richSeasons.length >= 1) {
+    const [seasonKey, sEntries] =
+      richSeasons[detailSalt % richSeasons.length] ?? richSeasons[0]!;
+    const meta = SEASON_META[seasonKey];
+    const sArtists = summarizeTopArtistsFromEntries(sEntries, 3);
+    const sKeys = new Set(sEntries.map((e) => e.dto.cacheKey));
+    const totalSeasonDated = Object.values(seasonBuckets).reduce((acc, list) => acc + list.length, 0);
+    const sPct = Math.max(1, Math.round((sEntries.length / Math.max(1, totalSeasonDated)) * 100));
+
+    return wrap(
+      {
+        labelZh: `发行季节 · ${meta.nameZh}`,
+        labelEn: `Release Season · ${meta.nameEn}`,
+        headlineZh: meta.headlineZh,
+        headlineEn: meta.headlineEn,
+        sublineZh: `按发行月份统计，共有 ${sEntries.length} 首藏曲诞生在 ${meta.monthsZh}（占已知月份曲目的 ${sPct}%）`,
+        sublineEn: `${sEntries.length} tracks in your shelf originally dropped during ${meta.nameEn} (${sPct}%)`,
+        badgesZh: [
+          `${meta.nameZh}发行 ${sEntries.length} 首`,
+          `月份区间 ${meta.monthsZh}`,
+          `季节占比 ${sPct}%`,
+        ],
+        badgesEn: [
+          `${sEntries.length} ${meta.nameEn} drops`,
+          `${sPct}% seasonal share`,
+          ...(sArtists[0] ? [`Top: ${sArtists[0].name}`] : []),
+        ].slice(0, 3),
+        featuredArtistsLabelZh: `${meta.nameZh}发片常客`,
+        featuredArtistsLabelEn: `Top ${meta.nameEn} Artists`,
+        featuredArtists: sArtists.length > 0 ? sArtists : topArtists,
+        featuredHighlightZh: `${meta.monthsZh} 共诞生 ${sEntries.length} 首`,
+        featuredHighlightEn: `${sEntries.length} ${meta.nameEn} releases`,
+      },
+      (e) => (sKeys.has(e.dto.cacheKey) ? 7 : 0),
+    );
+  }
+
+  // 32. marathon_calc
+  if (activeLens === 'marathon_calc' && totalDurationMs >= 3_600_000) {
+    const totalHours = totalDurationMs / 3_600_000;
+    const flights = Math.max(1, Math.round(totalHours / 12));
+    const movies = Math.max(1, Math.round(totalHours / 2));
+    const marathons = Math.max(1, Math.round(totalHours / 4.2));
+    const pickMode = detailSalt % 3;
+    const headlineZh =
+      pickMode === 0
+        ? `够连飞 ${flights} 趟跨洋航班`
+        : pickMode === 1
+          ? `相当于一口气看 ${movies} 部电影`
+          : `够陪跑 ${marathons} 场全程马拉松`;
+    const headlineEn =
+      pickMode === 0
+        ? `Enough for ${flights} Long-Haul Flights`
+        : pickMode === 1
+          ? `Equal to ${movies} Feature Films`
+          : `Soundtrack for ${marathons} Full Marathons`;
+    const pickedArtists = pickRotatingSlice(
+      allRankedArtists.slice(0, Math.min(12, allRankedArtists.length)),
+      3,
+      detailSeed,
+    )
+      .sort((a, b) => b.count - a.count)
+      .map(toArtistDto);
+
+    return wrap(
+      {
+        labelZh: '曲库时长换算',
+        labelEn: 'Listening Scale',
+        headlineZh,
+        headlineEn,
+        sublineZh: `你的 ${totalTracks.toLocaleString()} 首曲目累计 ${totalHours.toFixed(1)} 小时，从头播到尾完全不重样`,
+        sublineEn: `${totalHours.toFixed(1)} hours of non-stop music across ${totalTracks.toLocaleString()} unique tracks`,
+        badgesZh: [
+          `总计 ${totalHours.toFixed(1)} 小时`,
+          `≈ ${flights} 趟 12h 航班`,
+          `≈ ${movies} 部电影时长`,
+        ],
+        badgesEn: [
+          `${totalHours.toFixed(1)} hrs total`,
+          `≈ ${flights} flights`,
+          `≈ ${movies} movies`,
+        ],
+        featuredArtistsLabelZh: '长途陪伴主力',
+        featuredArtistsLabelEn: 'Journey Headliners',
+        featuredArtists: pickedArtists.length > 0 ? pickedArtists : topArtists,
+        featuredHighlightZh: `累计播放时长 ${totalHours.toFixed(1)} 小时`,
+        featuredHighlightEn: `${totalHours.toFixed(1)} hours total runtime`,
+      },
+      (e) => (e.dto.durationMs && e.dto.durationMs >= 220_000 ? 3 : 0),
     );
   }
 

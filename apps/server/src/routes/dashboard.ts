@@ -9,13 +9,19 @@ export function registerDashboardRoutes(
   dashboardHomeService: DashboardHomeService,
 ): void {
   app.get('/api/dashboard/home', async (req) => {
-    const q = (req.query ?? {}) as { shuffle?: string; lens?: string; locale?: string };
+    const q = (req.query ?? {}) as {
+      shuffle?: string;
+      lens?: string;
+      excludeLens?: string;
+      locale?: string;
+    };
     const shuffle = q.shuffle !== undefined ? Number(q.shuffle) : 0;
     const lens = q.lens !== undefined ? Number(q.lens) : 0;
     const locale = q.locale === 'en' ? 'en' : 'zh';
     return dashboardHomeService.getHome({
       shuffle: Number.isFinite(shuffle) ? shuffle : 0,
       lens: Number.isFinite(lens) ? lens : 0,
+      excludeLens: q.excludeLens?.trim() || undefined,
       locale,
     });
   });

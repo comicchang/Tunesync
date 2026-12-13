@@ -2160,7 +2160,19 @@ export type DashboardPassportLensKind =
   | 'studio_purist'
   | 'ost_soundtrack'
   | 'title_vibes'
-  | 'year_time_machine';
+  | 'year_time_machine'
+  | 'two_char_titles'
+  | 'long_titles'
+  | 'band_groups'
+  | 'alt_versions'
+  | 'title_track_albums'
+  | 'number_titles'
+  | 'color_palette'
+  | 'night_owl_slow'
+  | 'commute_energy'
+  | 'century_turn'
+  | 'release_season'
+  | 'marathon_calc';
 
 export interface DashboardPassportSpotlightDto {
   kind: DashboardPassportLensKind;
