@@ -212,6 +212,12 @@ export class NetEaseAdapter implements MusicPlatformAdapter<NetEaseCredentials> 
     process.env.VITEST ? 0 : 400,
   );
   private useWeapiSearchUntil = 0;
+  private readonly playlistTitleById = new Map<string, string>();
+
+  getCachedPlaylistTitle(playlistId: string): string | null {
+    const pid = extractNetEasePlaylistId(playlistId);
+    return this.playlistTitleById.get(pid) ?? null;
+  }
 
   private buildCookieHeader(creds: NetEaseCredentials, forPlainSearch = false): string {
     const userCookie = creds.mode === 'cookie' ? creds.cookie?.trim() : '';
@@ -503,6 +509,7 @@ export class NetEaseAdapter implements MusicPlatformAdapter<NetEaseCredentials> 
       message?: string;
       privileges?: NetEaseRawPrivilege[];
       playlist?: {
+        name?: string;
         trackIds?: Array<{ id?: number | string }>;
         tracks?: NetEaseRawSong[];
       };
@@ -516,6 +523,10 @@ export class NetEaseAdapter implements MusicPlatformAdapter<NetEaseCredentials> 
       throw new Error(
         `拉取网易云音乐歌单 ${pid} 失败 (code=${detail.code})${detail.message ? `: ${detail.message}` : ''}`,
       );
+    }
+    const fetchedName = detail.playlist?.name?.trim();
+    if (fetchedName) {
+      this.playlistTitleById.set(pid, fetchedName);
     }
 
     const privilegeMap = new Map<string, NetEaseRawPrivilege>();

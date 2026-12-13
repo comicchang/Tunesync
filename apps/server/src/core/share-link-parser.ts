@@ -1277,11 +1277,53 @@ export async function parseShareLinkPlaylist(
       bilibili: `Bilibili 收藏夹 ${detected.playlistId}`,
     };
 
+    let resolvedPlaylistTitle: string | null =
+      (adapter as { getCachedPlaylistTitle?: (id: string) => string | null })
+        .getCachedPlaylistTitle?.(detected.playlistId) ?? null;
+
+    if (!resolvedPlaylistTitle) {
+      try {
+        if (detected.platform === 'deezer') {
+          const r = await fetchWithRetry(
+            `https://api.deezer.com/playlist/${encodeURIComponent(detected.playlistId)}`,
+            { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+            { retries: 0, timeoutMs: 6000 },
+          );
+          if (r.ok) {
+            const j = (await r.json()) as { title?: string };
+            if (j.title?.trim()) resolvedPlaylistTitle = j.title.trim();
+          }
+        } else if (detected.platform === 'bilibili') {
+          const r = await fetchWithRetry(
+            `https://api.bilibili.com/x/v3/fav/folder/info?media_id=${encodeURIComponent(detected.playlistId)}`,
+            { headers: { 'User-Agent': BROWSER_USER_AGENT, Referer: 'https://www.bilibili.com/' } },
+            { retries: 0, timeoutMs: 6000 },
+          );
+          if (r.ok) {
+            const j = (await r.json()) as { data?: { title?: string } };
+            if (j.data?.title?.trim()) resolvedPlaylistTitle = j.data.title.trim();
+          }
+        } else if (detected.platform === 'youtube_music') {
+          const r = await fetchWithRetry(
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/playlist?list=${detected.playlistId}`)}&format=json`,
+            { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+            { retries: 0, timeoutMs: 6000 },
+          );
+          if (r.ok) {
+            const j = (await r.json()) as { title?: string };
+            if (j.title?.trim()) resolvedPlaylistTitle = j.title.trim();
+          }
+        }
+      } catch {
+        // Non-fatal title lookup failure; fall back cleanly below
+      }
+    }
+
     return {
       sourceType: 'share_link',
       detectedFormat: 'share_link',
       detectedPlatform: detected.platform,
-      playlistName: titleHint || platformDefaultNames[detected.platform],
+      playlistName: resolvedPlaylistTitle || titleHint || platformDefaultNames[detected.platform],
       resolvedUrl: effectiveUrl,
       tracks: canonicalTracksToTransferTracks(normalizedTracks),
       warnings,
@@ -1325,11 +1367,27 @@ export async function parseShareLinkPlaylist(
         if (creds.accessToken || creds.refreshToken) {
           const adapter = adapters.get('spotify');
           const canonicalTracks = await adapter.getPlaylistTracks(accountCtx, detected.playlistId);
+          let spTitle: string | null = null;
+          if (creds.accessToken) {
+            try {
+              const metaRes = await fetchWithRetry(
+                `https://api.spotify.com/v1/playlists/${encodeURIComponent(detected.playlistId)}?fields=name`,
+                { headers: { Authorization: `Bearer ${creds.accessToken}` } },
+                { retries: 0, timeoutMs: 6000 },
+              );
+              if (metaRes.ok) {
+                const meta = (await metaRes.json()) as { name?: string };
+                if (meta.name?.trim()) spTitle = meta.name.trim();
+              }
+            } catch {
+              // non-fatal
+            }
+          }
           return {
             sourceType: 'share_link',
             detectedFormat: 'share_link',
             detectedPlatform: 'spotify',
-            playlistName: titleHint || `Spotify 歌单 ${detected.playlistId}`,
+            playlistName: spTitle || titleHint || `Spotify 歌单 ${detected.playlistId}`,
             resolvedUrl: effectiveUrl,
             tracks: canonicalTracksToTransferTracks(canonicalTracks),
             warnings,

@@ -196,6 +196,12 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
   private readonly songMetaByMid = new Map<string, { songId: number; songType: number }>();
   private readonly dirIdByTid = new Map<string, number>();
   private readonly expectedCountByTid = new Map<string, number>();
+  private readonly playlistTitleById = new Map<string, string>();
+
+  getCachedPlaylistTitle(playlistId: string): string | null {
+    const dissid = extractQQPlaylistId(playlistId);
+    return this.playlistTitleById.get(dissid) ?? null;
+  }
 
   private cacheRawSongs(songs: QQRawSong[]): void {
     for (const raw of songs) {
@@ -748,7 +754,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
             data?: {
               total_song_num?: number;
               hasmore?: number;
-              dirinfo?: { songnum?: number; dirid?: number };
+              dirinfo?: { songnum?: number; dirid?: number; title?: string; dissname?: string };
               songlist?: QQRawSong[];
             };
           };
@@ -780,6 +786,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
         const dirIdFromResp = Number(data?.dirinfo?.dirid ?? 0);
         if (Number.isFinite(dirIdFromResp) && dirIdFromResp > 0) {
           resolvedDirId = dirIdFromResp;
+        }
+        const titleFromDir = (data?.dirinfo?.title || data?.dirinfo?.dissname || '').trim();
+        if (titleFromDir) {
+          this.playlistTitleById.set(dissid, titleFromDir);
         }
 
         const pageSongs = data?.songlist;
@@ -852,6 +862,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
             code?: number;
             cdlist?: Array<{
               total_song_num?: number;
+              dissname?: string;
               songnum?: number;
               songids?: string;
               songtypes?: string;
@@ -864,6 +875,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
           }
 
           const cd = json.cdlist?.[0];
+          const fbTitle = (cd?.dissname || '').trim();
+          if (fbTitle) {
+            this.playlistTitleById.set(dissid, fbTitle);
+          }
           const reportedTotal = Math.max(
             Number(cd?.total_song_num ?? 0) || 0,
             Number(cd?.songnum ?? 0) || 0,
