@@ -1990,3 +1990,112 @@ export interface InboxCommitResultDto {
   message: string;
   updatedTrackIds: string[];
 }
+
+// Cross-Platform Daily Mix Aggregator & Overlap Radar
+export type DailyMixPlatform = 'netease' | 'qqmusic';
+
+export interface DailyMixSourceBindingDto {
+  platform: DailyMixPlatform;
+  accountId: string;
+}
+
+export interface DailyMixConfigDto {
+  enabled: boolean;
+  scheduleTime: string; // HH:mm
+  timezone: string; // IANA timezone, e.g. 'Asia/Shanghai'
+  sources: DailyMixSourceBindingDto[];
+  nextRunAt: number | null;
+  updatedAt: number;
+}
+
+export interface DailyMixSourceStatusDto {
+  platform: DailyMixPlatform;
+  accountId: string;
+  accountName: string;
+  playlistId: string;
+  status: 'SUCCESS' | 'FAILED' | 'NOT_FETCHED';
+  trackCount: number;
+  lastSuccessAt: number | null;
+  lastAttemptAt: number | null;
+  lastError: string | null;
+}
+
+export interface DailyMixOccurrenceDto {
+  platform: DailyMixPlatform;
+  accountId: string;
+  accountName: string;
+  rank: number; // 1-based original rank
+  track: CanonicalTrack;
+  versionType: TrackVersionType;
+}
+
+export interface DailyMixGroupDto {
+  groupKey: string;
+  title: string;
+  artists: string[];
+  album?: string;
+  durationMs?: number;
+  isrc?: string;
+  coverUrl?: string;
+  previewUrl?: string;
+  versionType: TrackVersionType;
+  platformCount: number;
+  isOverlap: boolean;
+  bestRank: number;
+  matchReason?: string | null;
+  occurrences: DailyMixOccurrenceDto[];
+  savedPlatforms: Platform[];
+}
+
+export interface DailyMixDateSummaryDto {
+  dateKey: string;
+  sourceCount: number;
+  totalTracks: number;
+}
+
+export interface DailyMixViewDto {
+  dateKey: string;
+  todayDateKey: string;
+  configuredSourcesCount: number;
+  successfulSourcesCount: number;
+  comparable: boolean;
+  interleavedZeroOverlap: boolean;
+  sources: DailyMixSourceStatusDto[];
+  summary: {
+    totalGroups: number;
+    overlapCount: number;
+    byPlatform: Partial<Record<DailyMixPlatform, number>>;
+  };
+  groups: DailyMixGroupDto[];
+  availableDates: DailyMixDateSummaryDto[];
+}
+
+export interface DailyMixMatchItemDto extends TransferMatchItemDto {
+  groupKey: string;
+}
+
+export interface DailyMixMatchResultDto {
+  targetAccountId: string;
+  targetPlatform: Platform;
+  targetPlaylistId: string | null;
+  aiMode?: TransferMatchResultDto['aiMode'];
+  summary: {
+    total: number;
+    matched: number;
+    alreadyExists: number;
+    needsReview: number;
+    notFound: number;
+  };
+  items: DailyMixMatchItemDto[];
+}
+
+export interface DailyMixCommitResultDto {
+  targetAccountId: string;
+  targetPlatform: Platform;
+  targetPlaylistId: string;
+  targetPlaylistName: string;
+  addedCount: number;
+  skippedExistingCount: number;
+  createdPlaylist: boolean;
+  message: string;
+}

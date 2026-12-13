@@ -430,3 +430,29 @@ export const inboxTracks = sqliteTable('inbox_tracks', {
   committedAt: integer('committed_at'),
   updatedAt: integer('updated_at').notNull(),
 });
+
+export const dailyMixConfigs = sqliteTable('daily_mix_configs', {
+  userId: text('user_id').primaryKey(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  scheduleTime: text('schedule_time').notNull().default('08:00'),
+  timezone: text('timezone').notNull().default('Asia/Shanghai'),
+  sourceAccountsJson: text('source_accounts_json').notNull().default('[]'),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const dailyMixSources = sqliteTable('daily_mix_sources', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().default('default'),
+  dateKey: text('date_key').notNull(), // YYYY-MM-DD in user's configured timezone
+  platform: text('platform').notNull(), // 'netease' | 'qqmusic'
+  accountId: text('account_id').notNull(),
+  accountName: text('account_name').notNull(),
+  playlistId: text('playlist_id').notNull(),
+  status: text('status').notNull().default('SUCCESS'), // 'SUCCESS' | 'FAILED'
+  tracksJson: text('tracks_json').notNull().default('[]'),
+  fingerprint: text('fingerprint'),
+  trackCount: integer('track_count').notNull().default(0),
+  lastSuccessAt: integer('last_success_at'),
+  lastAttemptAt: integer('last_attempt_at').notNull(),
+  lastError: text('last_error'),
+});

@@ -1863,3 +1863,45 @@ export const InboxCommitRequestSchema = z.object({
     .max(500),
 });
 export type InboxCommitRequest = z.infer<typeof InboxCommitRequestSchema>;
+
+// Cross-Platform Daily Mix Aggregator Schemas
+export const DailyMixPlatformSchema = z.enum(['netease', 'qqmusic']);
+
+export const DailyMixSourceBindingSchema = z.object({
+  platform: DailyMixPlatformSchema,
+  accountId: z.string().trim().min(1),
+});
+
+export const UpdateDailyMixConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  scheduleTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, '请输入 HH:mm 格式时间')
+    .optional(),
+  timezone: z.string().trim().min(1).max(80).optional(),
+  sources: z.array(DailyMixSourceBindingSchema).max(4).optional(),
+});
+export type UpdateDailyMixConfigInput = z.infer<typeof UpdateDailyMixConfigSchema>;
+
+export const DailyMixRefreshRequestSchema = z.object({
+  accountIds: z.array(z.string().trim().min(1)).max(4).optional(),
+  force: z.boolean().optional(),
+});
+export type DailyMixRefreshRequest = z.infer<typeof DailyMixRefreshRequestSchema>;
+
+export const DailyMixMatchRequestSchema = z.object({
+  dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  groupKeys: z.array(z.string().trim().min(1)).min(1).max(200),
+  targetAccountId: z.string().trim().min(1),
+  targetPlaylistId: z.string().trim().max(200).optional(),
+  versionPolicy: VersionPolicySchema.default('PREFER_STUDIO'),
+});
+export type DailyMixMatchRequest = z.infer<typeof DailyMixMatchRequestSchema>;
+
+export const DailyMixCommitRequestSchema = z.object({
+  targetAccountId: z.string().trim().min(1),
+  targetPlaylistId: z.string().trim().max(200).optional(),
+  createPlaylistName: z.string().trim().max(150).optional(),
+  trackIds: z.array(z.string().trim().min(1)).min(1).max(200),
+});
+export type DailyMixCommitRequest = z.infer<typeof DailyMixCommitRequestSchema>;

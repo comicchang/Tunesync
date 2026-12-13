@@ -31,6 +31,13 @@ import type {
   DailyDiscoveryTargetDto,
   DailyDiscoveryTargetMode,
   DailyDiscoveryTrackDto,
+  DailyMixCommitRequest,
+  DailyMixCommitResultDto,
+  DailyMixConfigDto,
+  DailyMixMatchRequest,
+  DailyMixMatchResultDto,
+  DailyMixRefreshRequest,
+  DailyMixViewDto,
   DeadTrackAlternativesDto,
   DeadTrackFindingDto,
   DeadTrackMonitorSettings,
@@ -153,6 +160,7 @@ import type {
   TransferParseResultDto,
   TunesyncBackupPayload,
   TunesyncEncryptedBackup,
+  UpdateDailyMixConfigInput,
   UpdateEphemeralArchiveInput,
   UpdateSmartPlaylistRuleInput,
   VideoChaptersParseInput,
@@ -1891,6 +1899,33 @@ export const api = {
     }),
   commitInboxTracks: (body: InboxCommitRequest) =>
     request<InboxCommitResultDto>('/api/inbox/commit', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // Official Daily Mix Aggregator & Overlap Radar
+  getDailyMixConfig: () => request<DailyMixConfigDto>('/api/daily-mix/config'),
+  updateDailyMixConfig: (body: UpdateDailyMixConfigInput) =>
+    request<DailyMixConfigDto>('/api/daily-mix/config', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  getDailyMix: (dateKey?: string) => {
+    const qs = dateKey ? `?date=${encodeURIComponent(dateKey)}` : '';
+    return request<DailyMixViewDto>(`/api/daily-mix${qs}`);
+  },
+  refreshDailyMix: (body: DailyMixRefreshRequest = {}) =>
+    request<DailyMixViewDto>('/api/daily-mix/refresh', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  matchDailyMix: (body: DailyMixMatchRequest) =>
+    request<DailyMixMatchResultDto>('/api/daily-mix/match', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  commitDailyMix: (body: DailyMixCommitRequest) =>
+    request<DailyMixCommitResultDto>('/api/daily-mix/commit', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

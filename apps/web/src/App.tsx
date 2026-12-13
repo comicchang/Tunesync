@@ -74,6 +74,7 @@ interface NavigateOptions {
   librarySubTab?: LibrarySubTab;
   deadTracksSubTab?: DeadTracksSubTab;
   dailyDiscoverySubTab?: DailyDiscoverySubTab;
+  dailyDiscoveryTodayView?: 'ai' | 'official';
   openDeadTrackSchedule?: boolean;
   transferVideoUrl?: string;
 }
@@ -82,6 +83,7 @@ interface ResolvedRoute {
   tab: Tab;
   rulesSubTab?: RulesSubTab;
   librarySubTab?: LibrarySubTab;
+  dailyDiscoveryTodayView?: 'ai' | 'official';
 }
 
 interface NavItem {
@@ -119,6 +121,9 @@ function resolveRouteFromLocation(pathname: string, search: string): ResolvedRou
   const sectionParam = params.get('section');
 
   if (cleanPath === '/daily-discovery') return { tab: 'daily-discovery' };
+  if (cleanPath === '/daily-mix') {
+    return { tab: 'daily-discovery', dailyDiscoveryTodayView: 'official' };
+  }
   if (cleanPath === '/library') return { tab: 'library' };
   if (cleanPath === '/video-library') return { tab: 'library', librarySubTab: 'videos' };
   if (cleanPath === '/insights') {
@@ -184,8 +189,12 @@ export function App() {
   }>({ nonce: 0, scheduleNonce: 0 });
   const [dailyDiscoveryTarget, setDailyDiscoveryTarget] = useState<{
     tab?: DailyDiscoverySubTab;
+    todayView?: 'ai' | 'official';
     nonce: number;
-  }>({ nonce: 0 });
+  }>({
+    todayView: initialRoute.dailyDiscoveryTodayView,
+    nonce: initialRoute.dailyDiscoveryTodayView ? 1 : 0,
+  });
   const [transferVideoTarget, setTransferVideoTarget] = useState<{
     url?: string;
     nonce: number;
@@ -509,9 +518,10 @@ export function App() {
         scheduleNonce: options.openDeadTrackSchedule ? prev.scheduleNonce + 1 : prev.scheduleNonce,
       }));
     }
-    if (options?.dailyDiscoverySubTab) {
+    if (options?.dailyDiscoverySubTab || options?.dailyDiscoveryTodayView) {
       setDailyDiscoveryTarget((prev) => ({
-        tab: options.dailyDiscoverySubTab,
+        tab: options.dailyDiscoverySubTab ?? prev.tab,
+        todayView: options.dailyDiscoveryTodayView ?? prev.todayView,
         nonce: prev.nonce + 1,
       }));
     }
@@ -1273,6 +1283,7 @@ export function App() {
                 rules={rules}
                 onNotify={notify}
                 initialTab={dailyDiscoveryTarget.tab}
+                initialTodayView={dailyDiscoveryTarget.todayView}
                 initialTabNonce={dailyDiscoveryTarget.nonce}
               />
             )}

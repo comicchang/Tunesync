@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CalendarClock,
   Compass,
+  Flame,
   ListMusic,
   Play,
   ShieldAlert,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   DailyDiscoveryConfigDto,
+  DailyMixConfigDto,
   DeadTrackMonitorStatusDto,
   PlatformAccountDto,
   ReviewItemDto,
@@ -74,6 +76,7 @@ interface Props {
     options?: {
       rulesSubTab?: 'standard' | 'ephemeral' | 'creators' | 'history';
       dailyDiscoverySubTab?: 'today' | 'radar' | 'curator' | 'settings';
+      dailyDiscoveryTodayView?: 'ai' | 'official';
       openDeadTrackSchedule?: boolean;
     },
   ) => void;
@@ -97,6 +100,7 @@ export function DashboardPage({
 }: Props) {
   const { locale, isEn, t } = useI18n();
   const [discoveryConfig, setDiscoveryConfig] = useState<DailyDiscoveryConfigDto | null>(null);
+  const [dailyMixConfig, setDailyMixConfig] = useState<DailyMixConfigDto | null>(null);
   const activeAccountsCount = accounts.filter((a) => a.healthStatus === 'ACTIVE').length;
   const expiredAccounts = accounts.filter((a) => a.healthStatus !== 'ACTIVE');
   const enabledRulesCount = rules.filter((r) => r.enabled).length;
@@ -109,6 +113,12 @@ export function DashboardPage({
     api
       .getDailyDiscoveryConfig()
       .then((res) => setDiscoveryConfig(res))
+      .catch(() => {
+        // non-fatal
+      });
+    api
+      .getDailyMixConfig()
+      .then((res) => setDailyMixConfig(res))
       .catch(() => {
         // non-fatal
       });
@@ -649,7 +659,7 @@ export function DashboardPage({
           description={t('dashboard.schedulesDesc')}
           icon={<CalendarClock className="size-4" />}
         />
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800">
           <div className="px-5 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="size-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0">
@@ -732,6 +742,42 @@ export function DashboardPage({
               variant="ghost"
               size="xs"
               onClick={() => onNavigate('daily-discovery', { dailyDiscoverySubTab: 'settings' })}
+            >
+              {t('dashboard.scheduleConfigure')}
+              <ArrowRight className="size-3" />
+            </Button>
+          </div>
+
+          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="size-8 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 grid place-items-center shrink-0">
+                <Flame className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
+                  {t('dailyMix.dashboardCardLabel')}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  {dailyMixConfig?.enabled ? (
+                    <Pill tone="success">
+                      {t('dashboard.scheduleActive')}
+                      {dailyMixConfig.scheduleTime ? ` · ${dailyMixConfig.scheduleTime}` : ''}
+                    </Pill>
+                  ) : (
+                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                onNavigate('daily-discovery', {
+                  dailyDiscoverySubTab: 'today',
+                  dailyDiscoveryTodayView: 'official',
+                })
+              }
             >
               {t('dashboard.scheduleConfigure')}
               <ArrowRight className="size-3" />

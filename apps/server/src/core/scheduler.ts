@@ -4,10 +4,12 @@ import type { AutoBackupSettings } from '@tunesync/shared';
 import { smartPlaylistRules, syncRules, type DbContext } from '../db/index.js';
 import type { AutoBackupService } from './auto-backup.js';
 import type { DailyDiscoveryService } from './daily-discovery.js';
+import type { DailyMixService } from './daily-mix.js';
 import type { DeadTrackMonitorService } from './dead-track-monitor.js';
 import type { ReleaseRadarService } from './release-radar.js';
 import type { SmartPlaylistService } from './smart-playlists.js';
 import type { SyncService } from './sync-engine.js';
+import { getCurrentUserId } from './user-context.js';
 
 export function parseTimeToMinutes(
   hhmm: string | null | undefined,
@@ -102,6 +104,7 @@ function autoBackupToCron(
 export class SyncScheduler {
   private readonly jobs = new Map<string, Cron>();
   private readonly smartJobs = new Map<string, Cron>();
+  private readonly dailyMixJobs = new Map<string, Cron>();
   private autoBackupJob: Cron | null = null;
   private deadTrackJob: Cron | null = null;
   private dailyDiscoveryJob: Cron | null = null;
@@ -115,6 +118,7 @@ export class SyncScheduler {
     private readonly smartPlaylistService?: SmartPlaylistService,
     private readonly dailyDiscoveryService?: DailyDiscoveryService,
     private readonly releaseRadarService?: ReleaseRadarService,
+    private readonly dailyMixService?: DailyMixService,
   ) {}
 
   startAll(): void {
@@ -140,6 +144,7 @@ export class SyncScheduler {
     this.reloadDeadTrackMonitor();
     this.reloadDailyDiscovery();
     this.reloadReleaseRadar();
+    this.rescheduleDailyMix();
   }
 
   scheduleRule(
@@ -402,6 +407,57 @@ export class SyncScheduler {
     return next;
   }
 
+  rescheduleDailyMix(): void {
+    for (const job of this.dailyMixJobs.values()) {
+      job.stop();
+    }
+    this.dailyMixJobs.clear();
+    if (!this.dailyMixService) {
+      return;
+    }
+    const configs = this.dailyMixService.listEnabledScheduleConfigs();
+    for (const cfg of configs) {
+      const expr = autoBackupToCron({
+        frequency: 'daily',
+        timeOfDay: cfg.scheduleTime || '08:00',
+        dayOfWeek: 0,
+      });
+      const job = new Cron(
+        expr,
+        { protect: true, timezone: cfg.timezone },
+        async () => {
+          try {
+            await this.dailyMixService?.runScheduledForUser(cfg.userId);
+          } catch (err) {
+            console.error(`[scheduler] Daily mix refresh failed for user ${cfg.userId}:`, err);
+          }
+        },
+      );
+      this.dailyMixJobs.set(cfg.userId, job);
+    }
+  }
+
+  getDailyMixNextRunAt(userId = getCurrentUserId()): number | null {
+    const active = this.dailyMixJobs.get(userId);
+    if (active) {
+      return active.nextRun()?.getTime() ?? null;
+    }
+    if (!this.dailyMixService) return null;
+    const cfg = this.dailyMixService.getConfig(userId);
+    if (!cfg.enabled) return null;
+    const probe = new Cron(
+      autoBackupToCron({
+        frequency: 'daily',
+        timeOfDay: cfg.scheduleTime || '08:00',
+        dayOfWeek: 0,
+      }),
+      { paused: true, timezone: cfg.timezone },
+    );
+    const next = probe.nextRun()?.getTime() ?? null;
+    probe.stop();
+    return next;
+  }
+
   stopAll(): void {
     for (const job of this.jobs.values()) {
       job.stop();
@@ -411,6 +467,10 @@ export class SyncScheduler {
       job.stop();
     }
     this.smartJobs.clear();
+    for (const job of this.dailyMixJobs.values()) {
+      job.stop();
+    }
+    this.dailyMixJobs.clear();
     if (this.autoBackupJob) {
       this.autoBackupJob.stop();
       this.autoBackupJob = null;
