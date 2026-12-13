@@ -78,13 +78,57 @@ interface CachedDashboardHomeEntry {
   linerNote: DashboardLinerNoteDto | null;
   shuffleSeed: number;
   lensOffset: number;
+  lensExclude?: string;
   fetchedAt: number;
   runsSignature: string;
 }
 
+interface PersistedDailyViewState {
+  dateKey: string;
+  lensOffset: number;
+  lensExclude?: string;
+  shuffleSeed: number;
+}
+
 const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
+const DAILY_VIEW_STATE_PREFIX = 'tunesync:dashboard-daily-view:';
 const dashboardHomeCache = new Map<string, CachedDashboardHomeEntry>();
 const enrichedLinerKeys = new Set<string>();
+
+function getLocalTodayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function readPersistedDailyView(userId: string): PersistedDailyViewState | null {
+  try {
+    const raw = window.localStorage.getItem(`${DAILY_VIEW_STATE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedDailyViewState>;
+    if (!parsed || parsed.dateKey !== getLocalTodayKey()) return null;
+    return {
+      dateKey: parsed.dateKey,
+      lensOffset: Number.isFinite(parsed.lensOffset) ? Number(parsed.lensOffset) : 0,
+      ...(typeof parsed.lensExclude === 'string' && parsed.lensExclude
+        ? { lensExclude: parsed.lensExclude }
+        : {}),
+      shuffleSeed: Number.isFinite(parsed.shuffleSeed) ? Number(parsed.shuffleSeed) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedDailyView(userId: string, state: PersistedDailyViewState): void {
+  try {
+    window.localStorage.setItem(`${DAILY_VIEW_STATE_PREFIX}${userId}`, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function clearDashboardHomeCache(): void {
   dashboardHomeCache.clear();
@@ -217,6 +261,7 @@ export function DashboardPage({
   const cacheKey = `${currentUserId}:${langParam}`;
   const runsSignature = `${runs.length}:${runs[0]?.id ?? ''}:${runs[0]?.status ?? ''}:${accounts.length}`;
   const initialCached = dashboardHomeCache.get(cacheKey);
+  const initialPersisted = initialCached ? null : readPersistedDailyView(currentUserId);
 
   const notify = useCallback(
     (msg: string, isError = false) => {
@@ -227,9 +272,16 @@ export function DashboardPage({
 
   const [home, setHome] = useState<DashboardHomeDto | null>(() => initialCached?.home ?? null);
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
-  const [shuffleSeed, setShuffleSeed] = useState<number>(() => initialCached?.shuffleSeed ?? 0);
+  const [shuffleSeed, setShuffleSeed] = useState<number>(
+    () => initialCached?.shuffleSeed ?? initialPersisted?.shuffleSeed ?? 0,
+  );
   const [shuffling, setShuffling] = useState(false);
-  const [lensOffset, setLensOffset] = useState<number>(() => initialCached?.lensOffset ?? 0);
+  const [lensOffset, setLensOffset] = useState<number>(
+    () => initialCached?.lensOffset ?? initialPersisted?.lensOffset ?? 0,
+  );
+  const [lensExclude, setLensExclude] = useState<string | undefined>(
+    () => initialCached?.lensExclude ?? initialPersisted?.lensExclude,
+  );
   const [cyclingLens, setCyclingLens] = useState(false);
 
   // Daily Liner Note state
@@ -263,31 +315,45 @@ export function DashboardPage({
       nextLinerNote: DashboardLinerNoteDto | null,
       nextShuffle: number,
       nextLens: number,
+      nextLensExclude?: string,
     ) => {
       dashboardHomeCache.set(cacheKey, {
         home: nextHome,
         linerNote: nextLinerNote,
         shuffleSeed: nextShuffle,
         lensOffset: nextLens,
+        ...(nextLensExclude ? { lensExclude: nextLensExclude } : {}),
         fetchedAt: Date.now(),
         runsSignature,
       });
+      writePersistedDailyView(currentUserId, {
+        dateKey: getLocalTodayKey(),
+        lensOffset: nextLens,
+        ...(nextLensExclude ? { lensExclude: nextLensExclude } : {}),
+        shuffleSeed: nextShuffle,
+      });
     },
-    [cacheKey, runsSignature],
+    [cacheKey, currentUserId, runsSignature],
   );
 
   const loadHome = useCallback(
-    async (nextShuffle: number, nextLens: number, silent = false) => {
+    async (
+      nextShuffle: number,
+      nextLens: number,
+      nextLensExclude?: string,
+      silent = false,
+    ) => {
       if (!silent) setLoading(true);
       try {
         const data = await api.getDashboardHome({
           shuffle: nextShuffle,
           lens: nextLens,
+          excludeLens: nextLensExclude,
           locale: langParam,
         });
         setHome(data);
         setLinerNote(data.linerNote);
-        saveToCache(data, data.linerNote, nextShuffle, nextLens);
+        saveToCache(data, data.linerNote, nextShuffle, nextLens, nextLensExclude);
 
         // Kick off non-blocking background online/AI liner-note enrichment once per day/user/locale
         const enrichKey = `${currentUserId}:${data.dateKey}:${langParam}`;
@@ -331,16 +397,24 @@ export function DashboardPage({
       setLinerNote(cached.linerNote);
       setShuffleSeed(cached.shuffleSeed);
       setLensOffset(cached.lensOffset);
+      setLensExclude(cached.lensExclude);
       setLoading(false);
       const isStale = Date.now() - cached.fetchedAt > DASHBOARD_CACHE_TTL_MS;
       const runsChanged = cached.runsSignature !== runsSignature;
       if (isStale || runsChanged) {
-        void loadHome(cached.shuffleSeed, cached.lensOffset, true);
+        void loadHome(cached.shuffleSeed, cached.lensOffset, cached.lensExclude, true);
       }
       return;
     }
-    void loadHome(0, 0, false);
-  }, [cacheKey, loadHome, runsSignature]);
+    const persisted = readPersistedDailyView(currentUserId);
+    const seedShuffle = persisted?.shuffleSeed ?? 0;
+    const seedLens = persisted?.lensOffset ?? 0;
+    const seedExclude = persisted?.lensExclude;
+    setShuffleSeed(seedShuffle);
+    setLensOffset(seedLens);
+    setLensExclude(seedExclude);
+    void loadHome(seedShuffle, seedLens, seedExclude, false);
+  }, [cacheKey, currentUserId, loadHome, runsSignature]);
 
   const handleShuffleCapsule = async () => {
     const next = shuffleSeed + 1;
@@ -350,11 +424,12 @@ export function DashboardPage({
       const data = await api.getDashboardHome({
         shuffle: next,
         lens: lensOffset,
+        excludeLens: lensExclude,
         locale: langParam,
       });
       setHome((prev) => {
         const merged = prev ? { ...prev, timeCapsule: data.timeCapsule } : data;
-        saveToCache(merged, linerNote ?? data.linerNote, next, lensOffset);
+        saveToCache(merged, linerNote ?? data.linerNote, next, lensOffset, lensExclude);
         return merged;
       });
     } catch (err) {
@@ -369,6 +444,7 @@ export function DashboardPage({
     const next = Math.floor(Math.random() * 900_000) + 100_000;
     const currentKind = home?.passport.dailySpotlight?.kind;
     setLensOffset(next);
+    setLensExclude(currentKind);
     setCyclingLens(true);
     try {
       const data = await api.getDashboardHome({
@@ -379,7 +455,7 @@ export function DashboardPage({
       });
       setHome((prev) => {
         const merged = prev ? { ...prev, passport: data.passport } : data;
-        saveToCache(merged, linerNote ?? data.linerNote, shuffleSeed, next);
+        saveToCache(merged, linerNote ?? data.linerNote, shuffleSeed, next, currentKind);
         return merged;
       });
     } catch (err) {
