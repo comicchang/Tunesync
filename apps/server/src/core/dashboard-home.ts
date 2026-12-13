@@ -1240,24 +1240,67 @@ export class DashboardHomeService {
     const timeCapsule = this.buildTimeCapsule(userId, entries, dateKey, shuffle);
     const lightStatus = this.buildLightStatus(userId);
 
-    // Instant cached liner note for today (or fast local preview ready for async online/AI enrich)
-    const cachedRow = this.ctx.db
+    // Instant cached liner note for today synced to the active track across locales
+    const latestAnyRow = this.ctx.db
       .select()
       .from(dailyLinerNotes)
-      .where(
-        and(
-          eq(dailyLinerNotes.userId, userId),
-          eq(dailyLinerNotes.dateKey, dateKey),
-          eq(dailyLinerNotes.locale, locale),
-        ),
-      )
+      .where(and(eq(dailyLinerNotes.userId, userId), eq(dailyLinerNotes.dateKey, dateKey)))
       .orderBy(desc(dailyLinerNotes.createdAt))
       .limit(1)
       .get();
 
+    const findEntryForTrackKey = (
+      trackKey: string,
+    ): { entry: EnrichedLibraryEntry; artistTrackCount: number } | null => {
+      const hit = entries.find((e) => e.dto.cacheKey === trackKey);
+      if (!hit) return null;
+      const primary = (hit.dto.artists[0] || '').trim().toLowerCase();
+      let count = 1;
+      if (primary) {
+        count = entries.filter(
+          (e) => (e.dto.artists[0] || '').trim().toLowerCase() === primary,
+        ).length;
+      }
+      return { entry: hit, artistTrackCount: Math.max(1, count) };
+    };
+
     let linerNote: DashboardLinerNoteDto | null = null;
-    if (cachedRow) {
-      linerNote = this.mapLinerNoteRow(cachedRow, aiAvailable);
+    if (latestAnyRow) {
+      const localeRow =
+        latestAnyRow.locale === locale
+          ? latestAnyRow
+          : this.ctx.db
+              .select()
+              .from(dailyLinerNotes)
+              .where(
+                and(
+                  eq(dailyLinerNotes.userId, userId),
+                  eq(dailyLinerNotes.dateKey, dateKey),
+                  eq(dailyLinerNotes.trackKey, latestAnyRow.trackKey),
+                  eq(dailyLinerNotes.locale, locale),
+                ),
+              )
+              .orderBy(desc(dailyLinerNotes.createdAt))
+              .limit(1)
+              .get();
+
+      if (localeRow) {
+        linerNote = this.mapLinerNoteRow(localeRow, aiAvailable);
+      } else {
+        const pinned =
+          findEntryForTrackKey(latestAnyRow.trackKey) ??
+          this.pickLinerNoteCandidate(userId, entries, dateKey, new Set(), 'today');
+        if (pinned) {
+          linerNote = this.buildLocalLinerNote(
+            pinned.entry,
+            pinned.artistTrackCount,
+            dateKey,
+            locale,
+            aiAvailable,
+            true,
+          );
+        }
+      }
     } else if (entries.length > 0) {
       const candidate = this.pickLinerNoteCandidate(userId, entries, dateKey, new Set(), 'today');
       if (candidate) {
@@ -1327,26 +1370,48 @@ export class DashboardHomeService {
     const aiCfg = this.resolveLlmConfig();
     const aiAvailable = Boolean(aiCfg);
 
-    // If not forcing next song and we already have today's enriched (AI or Web) note, return cached
+    // If not forcing next song, stay locked to today's active track across locales
+    let pinnedTrackKey: string | null = null;
+    let pinnedCategory: EditorialLinerAngle | null = null;
     if (!options.forceNext) {
-      const existingToday = this.ctx.db
+      const latestAnyToday = this.ctx.db
         .select()
         .from(dailyLinerNotes)
-        .where(
-          and(
-            eq(dailyLinerNotes.userId, userId),
-            eq(dailyLinerNotes.dateKey, dateKey),
-            eq(dailyLinerNotes.locale, locale),
-          ),
-        )
+        .where(and(eq(dailyLinerNotes.userId, userId), eq(dailyLinerNotes.dateKey, dateKey)))
         .orderBy(desc(dailyLinerNotes.createdAt))
         .limit(1)
         .get();
-      if (
-        existingToday &&
-        (existingToday.source === 'ai' || (existingToday.source === 'web' && !aiAvailable))
-      ) {
-        return this.mapLinerNoteRow(existingToday, aiAvailable);
+
+      if (latestAnyToday) {
+        pinnedTrackKey = latestAnyToday.trackKey;
+        if (ROTATING_EDITORIAL_ANGLES.includes(latestAnyToday.category as EditorialLinerAngle)) {
+          pinnedCategory = latestAnyToday.category as EditorialLinerAngle;
+        }
+        const existingSameTrackLocale =
+          latestAnyToday.locale === locale
+            ? latestAnyToday
+            : this.ctx.db
+                .select()
+                .from(dailyLinerNotes)
+                .where(
+                  and(
+                    eq(dailyLinerNotes.userId, userId),
+                    eq(dailyLinerNotes.dateKey, dateKey),
+                    eq(dailyLinerNotes.trackKey, latestAnyToday.trackKey),
+                    eq(dailyLinerNotes.locale, locale),
+                  ),
+                )
+                .orderBy(desc(dailyLinerNotes.createdAt))
+                .limit(1)
+                .get();
+
+        if (
+          existingSameTrackLocale &&
+          (existingSameTrackLocale.source === 'ai' ||
+            (existingSameTrackLocale.source === 'web' && !aiAvailable))
+        ) {
+          return this.mapLinerNoteRow(existingSameTrackLocale, aiAvailable);
+        }
       }
     }
 
@@ -1368,14 +1433,32 @@ export class DashboardHomeService {
       ? new Set(recentRows.map((r) => r.trackKey))
       : new Set<string>();
 
-    const salt = options.forceNext ? String(Date.now()) : 'today';
-    const candidate = this.pickLinerNoteCandidate(
-      userId,
-      lib.entries,
-      dateKey,
-      excludeKeys,
-      salt,
-    );
+    let candidate: { entry: EnrichedLibraryEntry; artistTrackCount: number } | null = null;
+    if (pinnedTrackKey) {
+      const pinnedEntry = lib.entries.find((e) => e.dto.cacheKey === pinnedTrackKey);
+      if (pinnedEntry) {
+        const primary = (pinnedEntry.dto.artists[0] || '').trim().toLowerCase();
+        const artistTrackCount = primary
+          ? Math.max(
+              1,
+              lib.entries.filter(
+                (e) => (e.dto.artists[0] || '').trim().toLowerCase() === primary,
+              ).length,
+            )
+          : 1;
+        candidate = { entry: pinnedEntry, artistTrackCount };
+      }
+    }
+    if (!candidate) {
+      const salt = options.forceNext ? String(Date.now()) : 'today';
+      candidate = this.pickLinerNoteCandidate(
+        userId,
+        lib.entries,
+        dateKey,
+        excludeKeys,
+        salt,
+      );
+    }
     if (!candidate) return null;
 
     const fallbackLocal = this.buildLocalLinerNote(
@@ -1388,14 +1471,16 @@ export class DashboardHomeService {
     );
     const tr = fallbackLocal.track;
 
-    // Pick a rotating editorial angle different from the immediately previous note
+    // Pick a rotating editorial angle (preserving active angle when translating across locales)
     const dayOfYear = computeDayOfYear(dateKey);
     const todayFlipCount = recentRows.filter((r) => r.dateKey === dateKey).length;
     const prevCategory = recentRows[0]?.category;
     let desiredAngle: EditorialLinerAngle =
+      pinnedCategory ??
       ROTATING_EDITORIAL_ANGLES[(dayOfYear + todayFlipCount) % ROTATING_EDITORIAL_ANGLES.length]!;
-    if (prevCategory && prevCategory === desiredAngle) {
-      const nextIdx = (ROTATING_EDITORIAL_ANGLES.indexOf(desiredAngle) + 1) % ROTATING_EDITORIAL_ANGLES.length;
+    if (!pinnedCategory && prevCategory && prevCategory === desiredAngle) {
+      const nextIdx =
+        (ROTATING_EDITORIAL_ANGLES.indexOf(desiredAngle) + 1) % ROTATING_EDITORIAL_ANGLES.length;
       desiredAngle = ROTATING_EDITORIAL_ANGLES[nextIdx]!;
     }
 

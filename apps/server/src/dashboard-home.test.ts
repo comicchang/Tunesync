@@ -399,8 +399,37 @@ describe('Music Home (Dashboard Redesign)', () => {
       payload: { forceNext: true, locale: 'zh' },
     });
     expect(flipRes.statusCode).toBe(200);
-    expect(flipRes.json().linerNote).not.toBeNull();
-    expect(flipRes.json().linerNote.headline.length).toBeGreaterThan(0);
+    const flippedZh = flipRes.json().linerNote;
+    expect(flippedZh).not.toBeNull();
+    expect(flippedZh.headline.length).toBeGreaterThan(0);
+
+    // Switching language to English stays locked to the exact same active track & translates cleanly
+    const enHomeRes = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dashboard/home?shuffle=0&locale=en',
+    });
+    expect(enHomeRes.statusCode).toBe(200);
+    const enHomeNote = enHomeRes.json().linerNote;
+    expect(enHomeNote).not.toBeNull();
+    expect(enHomeNote.track.key).toBe(flippedZh.track.key);
+    expect(enHomeNote.needsAiEnrich).toBe(true);
+
+    const enGenRes = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/dashboard/liner-note',
+      payload: { forceNext: false, locale: 'en' },
+    });
+    expect(enGenRes.statusCode).toBe(200);
+    expect(enGenRes.json().linerNote.track.key).toBe(flippedZh.track.key);
+
+    // Switching back to Chinese returns the cached Chinese note for the exact same track
+    const zhBackRes = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dashboard/home?shuffle=0&locale=zh',
+    });
+    expect(zhBackRes.statusCode).toBe(200);
+    expect(zhBackRes.json().linerNote.track.key).toBe(flippedZh.track.key);
+    expect(zhBackRes.json().linerNote.id).toBe(flippedZh.id);
 
     // Cover proxy rejects unsafe host cleanly with 400
     const badProxy = await bundle.app.inject({

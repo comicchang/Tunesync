@@ -100,6 +100,7 @@ const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
 const DAILY_VIEW_STATE_PREFIX = 'tunesync:dashboard-daily-view:';
 const dashboardHomeCache = new Map<string, CachedDashboardHomeEntry>();
 const enrichedLinerKeys = new Set<string>();
+const activeLinerTrackByUser = new Map<string, string>();
 
 function getLocalTodayKey(): string {
   const now = new Date();
@@ -296,6 +297,10 @@ export function DashboardPage({
   );
   const [enrichingNote, setEnrichingNote] = useState(false);
   const [flippingNote, setFlippingNote] = useState(false);
+  const activeCacheKeyRef = useRef<string>(cacheKey);
+  activeCacheKeyRef.current = cacheKey;
+  const activeUserRef = useRef<string>(currentUserId);
+  activeUserRef.current = currentUserId;
 
   // Daily Lyric Bookmark state (non-blocking background load, cached in SWR map)
   const [lyricQuote, setLyricQuote] = useState<DashboardLyricQuoteDto | null>(
@@ -364,30 +369,40 @@ export function DashboardPage({
       nextLensExclude?: string,
       silent = false,
     ) => {
+      const reqCacheKey = cacheKey;
+      const reqLocale = langParam;
+      const reqUserId = currentUserId;
       if (!silent) setLoading(true);
       try {
         const data = await api.getDashboardHome({
           shuffle: nextShuffle,
           lens: nextLens,
           excludeLens: nextLensExclude,
-          locale: langParam,
+          locale: reqLocale,
         });
+        // Guard against stale response after user switched language or account mid-flight
+        if (activeCacheKeyRef.current !== reqCacheKey) return;
+
         setHome(data);
         setLinerNote(data.linerNote);
+        if (data.linerNote) {
+          activeLinerTrackByUser.set(reqUserId, data.linerNote.track.key);
+        }
         saveToCache(data, data.linerNote, nextShuffle, nextLens, nextLensExclude);
 
         // Kick off non-blocking background lyric bookmark load once per user/day
-        const lyricLoadKey = `${currentUserId}:${data.dateKey}`;
+        const lyricLoadKey = `${reqUserId}:${data.dateKey}`;
         if (data.passport.totalTracks > 0 && lyricLoadedForRef.current !== lyricLoadKey) {
           lyricLoadedForRef.current = lyricLoadKey;
           setLoadingLyric(true);
           api
             .getDashboardLyricQuote({ seed: 0 })
             .then((res) => {
+              if (activeUserRef.current !== reqUserId) return;
               setLyricQuote(res.lyricQuote);
-              const latest = dashboardHomeCache.get(cacheKey);
+              const latest = dashboardHomeCache.get(activeCacheKeyRef.current);
               if (latest) {
-                dashboardHomeCache.set(cacheKey, {
+                dashboardHomeCache.set(activeCacheKeyRef.current, {
                   ...latest,
                   lyricQuote: res.lyricQuote,
                   lyricSeed: 0,
@@ -395,48 +410,62 @@ export function DashboardPage({
               }
             })
             .catch(() => {
-              setLyricQuote(null);
+              if (activeUserRef.current === reqUserId) setLyricQuote(null);
             })
-            .finally(() => setLoadingLyric(false));
+            .finally(() => {
+              if (activeUserRef.current === reqUserId) setLoadingLyric(false);
+            });
         }
 
-        // Kick off non-blocking background online/AI liner-note enrichment once per day/user/locale
-        const enrichKey = `${currentUserId}:${data.dateKey}:${langParam}`;
+        // Kick off non-blocking background online/AI liner-note enrichment per user/day/track/locale
+        const trackKey = data.linerNote?.track.key ?? '';
+        const enrichKey = `${reqUserId}:${data.dateKey}:${trackKey}:${reqLocale}`;
         if (data.linerNote?.needsAiEnrich && !enrichedLinerKeys.has(enrichKey)) {
           enrichedLinerKeys.add(enrichKey);
           setEnrichingNote(true);
           api
-            .generateDashboardLinerNote({ forceNext: false, locale: langParam })
+            .generateDashboardLinerNote({ forceNext: false, locale: reqLocale })
             .then((res) => {
-              if (res.linerNote) {
-                setLinerNote(res.linerNote);
-                const latest = dashboardHomeCache.get(cacheKey);
-                if (latest) {
-                  dashboardHomeCache.set(cacheKey, {
-                    ...latest,
-                    linerNote: res.linerNote,
-                  });
-                }
+              if (!res.linerNote) return;
+              const latestForLocale = dashboardHomeCache.get(reqCacheKey);
+              if (latestForLocale) {
+                dashboardHomeCache.set(reqCacheKey, {
+                  ...latestForLocale,
+                  linerNote: res.linerNote,
+                });
               }
+              // Only update visible state if user is still on the same user + locale
+              if (activeCacheKeyRef.current !== reqCacheKey) return;
+              setLinerNote(res.linerNote);
+              activeLinerTrackByUser.set(reqUserId, res.linerNote.track.key);
             })
             .catch(() => {
-              // keep local fallback quietly
+              // Allow retry on next visit if enrichment transiently failed
+              enrichedLinerKeys.delete(enrichKey);
             })
-            .finally(() => setEnrichingNote(false));
+            .finally(() => {
+              if (activeCacheKeyRef.current === reqCacheKey) {
+                setEnrichingNote(false);
+              }
+            });
+        } else if (activeCacheKeyRef.current === reqCacheKey) {
+          setEnrichingNote(false);
         }
       } catch (err) {
-        if (!silent) {
+        if (!silent && activeCacheKeyRef.current === reqCacheKey) {
           notify(err instanceof Error ? err.message : String(err), true);
         }
       } finally {
-        if (!silent) setLoading(false);
+        if (!silent && activeCacheKeyRef.current === reqCacheKey) setLoading(false);
       }
     },
     [cacheKey, currentUserId, langParam, notify, saveToCache],
   );
 
   useEffect(() => {
+    setEnrichingNote(false);
     const cached = dashboardHomeCache.get(cacheKey);
+    const activeTrackForUser = activeLinerTrackByUser.get(currentUserId);
     if (cached) {
       setHome(cached.home);
       setLinerNote(cached.linerNote);
@@ -446,7 +475,13 @@ export function DashboardPage({
       setLoading(false);
       const isStale = Date.now() - cached.fetchedAt > DASHBOARD_CACHE_TTL_MS;
       const runsChanged = cached.runsSignature !== runsSignature;
-      if (isStale || runsChanged) {
+      const linerTrackOutdated = Boolean(
+        activeTrackForUser &&
+          cached.linerNote &&
+          cached.linerNote.track.key !== activeTrackForUser,
+      );
+      const needsEnrich = Boolean(cached.linerNote?.needsAiEnrich);
+      if (isStale || runsChanged || linerTrackOutdated || needsEnrich) {
         void loadHome(cached.shuffleSeed, cached.lensOffset, cached.lensExclude, true);
       }
       return;
@@ -458,8 +493,18 @@ export function DashboardPage({
     setShuffleSeed(seedShuffle);
     setLensOffset(seedLens);
     setLensExclude(seedExclude);
-    void loadHome(seedShuffle, seedLens, seedExclude, false);
-  }, [cacheKey, currentUserId, loadHome, runsSignature]);
+    // If the user only toggled language while data for this account is already on screen,
+    // revalidate silently so the page doesn't flash a blank loader
+    const otherLocaleCache = dashboardHomeCache.get(
+      `${currentUserId}:${langParam === 'en' ? 'zh' : 'en'}`,
+    );
+    const canSilentSwitch = Boolean(otherLocaleCache);
+    if (otherLocaleCache) {
+      setHome(otherLocaleCache.home);
+      setLoading(false);
+    }
+    void loadHome(seedShuffle, seedLens, seedExclude, canSilentSwitch);
+  }, [cacheKey, currentUserId, langParam, loadHome, runsSignature]);
 
   const handleShuffleCapsule = async () => {
     const next = shuffleSeed + 1;
@@ -536,23 +581,36 @@ export function DashboardPage({
   };
 
   const handleFlipLinerNote = async () => {
+    const reqCacheKey = cacheKey;
+    const reqLocale = langParam;
+    const reqUserId = currentUserId;
     setFlippingNote(true);
     try {
-      const res = await api.generateDashboardLinerNote({ forceNext: true, locale: langParam });
+      const res = await api.generateDashboardLinerNote({ forceNext: true, locale: reqLocale });
       if (res.linerNote) {
-        setLinerNote(res.linerNote);
-        const latest = dashboardHomeCache.get(cacheKey);
+        activeLinerTrackByUser.set(reqUserId, res.linerNote.track.key);
+        const latest = dashboardHomeCache.get(reqCacheKey);
         if (latest) {
-          dashboardHomeCache.set(cacheKey, {
+          dashboardHomeCache.set(reqCacheKey, {
             ...latest,
             linerNote: res.linerNote,
           });
         }
+        // Invalidate opposite locale's cached linerNote so switching languages syncs to this song
+        const otherCacheKey = `${reqUserId}:${reqLocale === 'en' ? 'zh' : 'en'}`;
+        dashboardHomeCache.delete(otherCacheKey);
+        if (activeCacheKeyRef.current === reqCacheKey) {
+          setLinerNote(res.linerNote);
+        }
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), true);
+      if (activeCacheKeyRef.current === reqCacheKey) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      }
     } finally {
-      setFlippingNote(false);
+      if (activeCacheKeyRef.current === reqCacheKey) {
+        setFlippingNote(false);
+      }
     }
   };
 
