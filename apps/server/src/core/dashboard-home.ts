@@ -13,8 +13,6 @@ import type {
   DashboardLinerNoteTrackDto,
   DashboardMosaicCoverDto,
   DashboardPassportDto,
-  DashboardPassportLensKind,
-  DashboardPassportSpotlightDto,
   DashboardPlatformFootprintDto,
   DashboardPulseTrackDto,
   DashboardTimeCapsuleTrackDto,
@@ -27,6 +25,7 @@ import {
   synthesizeWebLinerNote,
   type EditorialLinerAngle,
 } from './music-encyclopedia.js';
+import { buildDailyPassportSpotlight } from './passport-lenses.js';
 import {
   dailyDiscoveryRuns,
   dailyDiscoveryTracks,
@@ -543,263 +542,48 @@ export class DashboardHomeService {
       badgesEn.push(`Top: ${topArtists[0].name}`);
     }
 
-    // Build daily rotating spotlight edition so the Hero feels fresh every day
+    // Build daily rotating spotlight edition (up to 20 data-driven categories with daily micro-variation)
     const dayOfYear = computeDayOfYear(dateKey);
-    const lensPool: DashboardPassportLensKind[] = ['nomad_panorama'];
-    const spotlightArtistPool = allRankedArtists.slice(0, Math.min(18, allRankedArtists.length));
-    if (spotlightArtistPool.length >= 3) lensPool.push('artist_focus');
-    const richEras = eras.filter((e) => e.count >= 2 && e.percentage >= 5);
-    if (richEras.length >= 1) lensPool.push('era_focus');
-    const deepAlbums = [...albumMap.values()]
-      .filter((a) => a.count >= 3)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 15);
-    if (deepAlbums.length >= 1) lensPool.push('album_focus');
-    if (oldestTrack && newestYear && newestYear - oldestTrack.year >= 5) {
-      lensPool.push('vintage_echo');
-    }
-
-    const normalizedOffset = ((Math.floor(lensOffset) % lensPool.length) + lensPool.length) % lensPool.length;
-    const activeLens = lensPool[(dayOfYear + normalizedOffset) % lensPool.length] ?? 'nomad_panorama';
-
-    let spotlightArtistKey: string | null = null;
-    let spotlightDecade: DashboardDecadeKey | null = null;
-    let spotlightAlbumKey: string | null = null;
-
-    const defaultHighlightZh = oldestTrack
-      ? `最早藏曲 ${oldestTrack.year} · 《${oldestTrack.title}》`
-      : `共收藏 ${entries.length} 首曲目`;
-    const defaultHighlightEn = oldestTrack
-      ? `Oldest gem ${oldestTrack.year} · ${oldestTrack.title}`
-      : `${entries.length} collected tracks`;
-
-    let dailySpotlight: DashboardPassportSpotlightDto = {
-      kind: 'nomad_panorama',
-      editionNumber: dayOfYear,
-      labelZh: '曲库全景',
-      labelEn: 'Library Panorama',
-      headlineZh: titleZh,
-      headlineEn: titleEn,
-      sublineZh: `${connectedPlatforms.length || 1} 个平台共同拼出的私人唱片室`,
-      sublineEn: `Your personal listening room across ${connectedPlatforms.length || 1} platform(s)`,
-      badgesZh: badgesZh.slice(0, 3),
-      badgesEn: badgesEn.slice(0, 3),
-      featuredArtistsLabelZh: '本命歌手',
-      featuredArtistsLabelEn: 'Most Collected',
-      featuredArtists: topArtists,
-      featuredHighlightZh: defaultHighlightZh,
-      featuredHighlightEn: defaultHighlightEn,
-    };
-
-    if (activeLens === 'artist_focus' && spotlightArtistPool.length >= 3) {
-      const focusIdx = (dayOfYear + normalizedOffset * 3) % spotlightArtistPool.length;
-      const primary = spotlightArtistPool[focusIdx] ?? spotlightArtistPool[0]!;
-      spotlightArtistKey = primary.displayName.toLowerCase();
-      const peers = spotlightArtistPool.filter((_, idx) => idx !== focusIdx);
-      const peer1 = peers[(dayOfYear * 5 + normalizedOffset) % peers.length];
-      const peer2 = peers[(dayOfYear * 7 + normalizedOffset + 1) % peers.length];
-      const featured = [primary, peer1, peer2]
-        .filter((x): x is ArtistAgg => Boolean(x))
-        .filter((x, idx, arr) => arr.findIndex((y) => y.displayName === x.displayName) === idx)
-        .slice(0, 3)
-        .map(toArtistDto);
-
-      const sBadgesZh: string[] = [`已收 ${primary.count} 首作品`];
-      const sBadgesEn: string[] = [`${primary.count} tracks saved`];
-      if (primary.platforms.size >= 2) {
-        sBadgesZh.push(`横跨 ${primary.platforms.size} 平台`);
-        sBadgesEn.push(`On ${primary.platforms.size} platforms`);
-      }
-      if (primary.earliestYear) {
-        sBadgesZh.push(`最早收藏 ${primary.earliestYear} 年`);
-        sBadgesEn.push(`Since ${primary.earliestYear}`);
-      }
-
-      dailySpotlight = {
-        kind: 'artist_focus',
-        editionNumber: dayOfYear,
-        labelZh: '今日焦点歌手',
-        labelEn: 'Artist Spotlight',
-        headlineZh: `今日焦点 · ${primary.displayName}`,
-        headlineEn: `Spotlight: ${primary.displayName}`,
-        sublineZh: primary.sampleTrackTitle
-          ? `从《${primary.sampleTrackTitle}》起，共收录 ${primary.count} 首 TA 的作品`
-          : `你的曲库里一共收藏了 ${primary.count} 首 TA 的作品`,
-        sublineEn: primary.sampleTrackTitle
-          ? `${primary.count} tracks collected, including "${primary.sampleTrackTitle}"`
-          : `${primary.count} tracks collected in your library`,
-        badgesZh: sBadgesZh.slice(0, 3),
-        badgesEn: sBadgesEn.slice(0, 3),
-        featuredArtistsLabelZh: '今日轮播阵营',
-        featuredArtistsLabelEn: 'Today on Rotation',
-        featuredArtists: featured,
-        featuredHighlightZh: primary.sampleTrackTitle
-          ? `今日代表作 · 《${primary.sampleTrackTitle}》`
-          : defaultHighlightZh,
-        featuredHighlightEn: primary.sampleTrackTitle
-          ? `Featured pick · ${primary.sampleTrackTitle}`
-          : defaultHighlightEn,
-      };
-    } else if (activeLens === 'era_focus' && richEras.length >= 1) {
-      const pickedEra = richEras[(dayOfYear + normalizedOffset) % richEras.length] ?? richEras[0]!;
-      spotlightDecade = pickedEra.decade;
-      const eraTopArtists = [...decadeArtists[pickedEra.decade].values()]
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 3)
-        .map(toArtistDto);
-      const eraLeadArtist = eraTopArtists[0];
-
-      const eBadgesZh = [
-        `${decadeLabelZh(pickedEra.decade)}占 ${pickedEra.percentage}%`,
-        `共 ${pickedEra.count} 首藏曲`,
-      ];
-      const eBadgesEn = [
-        `${pickedEra.percentage}% of library`,
-        `${pickedEra.count} tracks`,
-      ];
-      if (eraLeadArtist) {
-        eBadgesZh.push(`代表歌手 ${eraLeadArtist.name}`);
-        eBadgesEn.push(`Led by ${eraLeadArtist.name}`);
-      }
-
-      dailySpotlight = {
-        kind: 'era_focus',
-        editionNumber: dayOfYear,
-        labelZh: '今日年代切面',
-        labelEn: 'Era Spotlight',
-        headlineZh: `${decadeLabelZh(pickedEra.decade)}回声档案`,
-        headlineEn: `${decadeLabelEn(pickedEra.decade)} Archive`,
-        sublineZh: `这一年代占据你曲库的 ${pickedEra.percentage}%，留下 ${pickedEra.count} 首记忆坐标`,
-        sublineEn: `${pickedEra.count} tracks from the ${decadeLabelEn(pickedEra.decade)} (${pickedEra.percentage}% of dated library)`,
-        badgesZh: eBadgesZh.slice(0, 3),
-        badgesEn: eBadgesEn.slice(0, 3),
-        featuredArtistsLabelZh: `${decadeLabelZh(pickedEra.decade)}主力歌手`,
-        featuredArtistsLabelEn: `Top ${decadeLabelEn(pickedEra.decade)} Artists`,
-        featuredArtists: eraTopArtists.length > 0 ? eraTopArtists : topArtists,
-        featuredHighlightZh: `${decadeLabelZh(pickedEra.decade)}共收 ${pickedEra.count} 首`,
-        featuredHighlightEn: `${pickedEra.count} tracks from the ${decadeLabelEn(pickedEra.decade)}`,
-      };
-    } else if (activeLens === 'album_focus' && deepAlbums.length >= 1) {
-      const pickedAlbum = deepAlbums[(dayOfYear + normalizedOffset) % deepAlbums.length] ?? deepAlbums[0]!;
-      spotlightAlbumKey = `${pickedAlbum.albumName.toLowerCase()}::${pickedAlbum.artistName.toLowerCase()}`;
-      spotlightArtistKey = pickedAlbum.artistName.toLowerCase();
-
-      // Showcase top 3 deepest-collected albums as the 3 cards (title = album name, count = saved tracks)
-      const featuredAlbums: DashboardTopArtistDto[] = [
-        pickedAlbum,
-        ...deepAlbums.filter(
-          (a) =>
-            !(
-              a.albumName.toLowerCase() === pickedAlbum.albumName.toLowerCase() &&
-              a.artistName.toLowerCase() === pickedAlbum.artistName.toLowerCase()
-            ),
-        ),
-      ]
-        .slice(0, 3)
-        .map((a) => ({
-          name: `《${a.albumName}》`,
-          trackCount: a.count,
-          ...(a.coverUrl ? { coverUrl: a.coverUrl } : {}),
-          ...(a.sampleTrackTitle ? { sampleTrackTitle: a.sampleTrackTitle } : {}),
-        }));
-
-      const aBadgesZh = [`同专收藏 ${pickedAlbum.count} 首`];
-      const aBadgesEn = [`${pickedAlbum.count} tracks saved`];
-      if (pickedAlbum.year) {
-        aBadgesZh.push(`${pickedAlbum.year} 年发行`);
-        aBadgesEn.push(`Released ${pickedAlbum.year}`);
-      }
-      aBadgesZh.push(`曲库共收 ${totalAlbums} 张专辑`);
-      aBadgesEn.push(`${totalAlbums} albums in library`);
-
-      dailySpotlight = {
-        kind: 'album_focus',
-        editionNumber: dayOfYear,
-        labelZh: '今日整专偏爱',
-        labelEn: 'Album Deep-Dive',
-        headlineZh: `整专偏爱 · 《${pickedAlbum.albumName}》`,
-        headlineEn: `Album Focus: ${pickedAlbum.albumName}`,
-        sublineZh: `${pickedAlbum.artistName} 的这张专辑，你的曲库一共收藏了 ${pickedAlbum.count} 首曲目`,
-        sublineEn: `${pickedAlbum.count} tracks collected from ${pickedAlbum.artistName}'s "${pickedAlbum.albumName}"`,
-        badgesZh: aBadgesZh.slice(0, 3),
-        badgesEn: aBadgesEn.slice(0, 3),
-        featuredArtistsLabelZh: '曲库最爱整专',
-        featuredArtistsLabelEn: 'Most Collected Albums',
-        featuredArtists: featuredAlbums.length > 0 ? featuredAlbums : topArtists,
-        featuredHighlightZh: `曲库横跨 ${totalAlbums} 张专辑`,
-        featuredHighlightEn: `Spanning ${totalAlbums} albums`,
-      };
-    } else if (activeLens === 'vintage_echo' && oldestTrack && newestYear) {
-      const spanYears = Math.max(1, newestYear - oldestTrack.year);
-      const veteranArtists = [...artistMap.values()]
-        .filter((a) => a.earliestYear && a.count >= 2)
-        .sort((a, b) => (a.earliestYear ?? 9999) - (b.earliestYear ?? 9999))
-        .slice(0, 3)
-        .map(toArtistDto);
-
-      dailySpotlight = {
-        kind: 'vintage_echo',
-        editionNumber: dayOfYear,
-        labelZh: '时光跨度特辑',
-        labelEn: 'Time Span Edition',
-        headlineZh: `跨越 ${spanYears} 年的唱片架`,
-        headlineEn: `${spanYears}-Year Musical Timeline`,
-        sublineZh: `从 ${oldestTrack.year} 年的《${oldestTrack.title}》一路听到 ${newestYear} 年的新声`,
-        sublineEn: `Spanning from "${oldestTrack.title}" (${oldestTrack.year}) to ${newestYear} releases`,
-        badgesZh: [
-          `${oldestTrack.year} - ${newestYear}`,
-          `时间跨度 ${spanYears} 年`,
-          `录音室原版 ${studioRatio}%`,
-        ],
-        badgesEn: [
-          `${oldestTrack.year} - ${newestYear}`,
-          `${spanYears}-year span`,
-          `${studioRatio}% Studio`,
-        ],
-        featuredArtistsLabelZh: '时光常青歌手',
-        featuredArtistsLabelEn: 'Timeless Artists',
-        featuredArtists: veteranArtists.length >= 2 ? veteranArtists : topArtists,
-        featuredHighlightZh: defaultHighlightZh,
-        featuredHighlightEn: defaultHighlightEn,
-      };
-    }
+    const {
+      spotlight: dailySpotlight,
+      scoreEntry: scoreEntryForLens,
+      focusArtistKey,
+    } = buildDailyPassportSpotlight({
+      userId,
+      dateKey,
+      dayOfYear,
+      lensOffset,
+      entries,
+      connectedPlatforms,
+      allRankedArtists,
+      topArtists,
+      albumMap,
+      eras,
+      decadeArtists,
+      oldestTrack,
+      newestYear,
+      studioRatio,
+      personaTitleZh: titleZh,
+      personaTitleEn: titleEn,
+      personaBadgesZh: badgesZh.slice(0, 3),
+      personaBadgesEn: badgesEn.slice(0, 3),
+    });
 
     // Build 12-cover real mosaic wall (daily rotating + tuned to today's spotlight lens!)
     const coverCandidates = entries.filter(
       (e) => Boolean(e.dto.coverUrl) && !e.dto.archived,
     );
-    const rand = seededRandom(hashSeed(`mosaic:${userId}:${dateKey}:${normalizedOffset}`));
+    const rand = seededRandom(
+      hashSeed(`mosaic:${userId}:${dateKey}:${dailySpotlight.kind}:${dailySpotlight.lensIndex}`),
+    );
     const scoredCovers = coverCandidates
-      .map((e) => {
-        const primary = (e.dto.artists[0] || '').trim().toLowerCase();
-        const yr = parseReleaseYear(e.dto.releaseDate);
-        let lensBoost = 0;
-        const entryAlbumKey =
-          e.dto.album?.trim() && primary
-            ? `${e.dto.album.trim().toLowerCase()}::${primary}`
-            : null;
-        if (activeLens === 'artist_focus' && spotlightArtistKey && primary === spotlightArtistKey) {
-          lensBoost = 5;
-        } else if (activeLens === 'era_focus' && spotlightDecade && yr && yearToDecade(yr) === spotlightDecade) {
-          lensBoost = 4.5;
-        } else if (
-          activeLens === 'album_focus' &&
-          ((spotlightAlbumKey && entryAlbumKey === spotlightAlbumKey) ||
-            (spotlightArtistKey && primary === spotlightArtistKey))
-        ) {
-          lensBoost = 5;
-        } else if (activeLens === 'vintage_echo' && yr && yr <= 2010) {
-          lensBoost = 4;
-        }
-        return {
-          entry: e,
-          score:
-            lensBoost +
-            (e.dto.starred ? 3 : 0) +
-            Math.min(3, e.platforms.size) +
-            rand() * 5.5,
-        };
-      })
+      .map((e) => ({
+        entry: e,
+        score:
+          scoreEntryForLens(e) +
+          (e.dto.starred ? 2 : 0) +
+          rand() * 4.5,
+      }))
       .sort((a, b) => b.score - a.score);
 
     const mosaicCovers: DashboardMosaicCoverDto[] = [];
@@ -815,8 +599,7 @@ export class DashboardHomeService {
       if (seenAlbumKeys.has(albumKey)) continue;
       const primary = (entry.dto.artists[0] || '').trim().toLowerCase();
       const artistUsed = artistCap.get(primary) ?? 0;
-      const maxForArtist =
-        activeLens === 'artist_focus' && primary === spotlightArtistKey ? 3 : 2;
+      const maxForArtist = focusArtistKey && primary === focusArtistKey ? 3 : 2;
       if (primary && artistUsed >= maxForArtist && scoredCovers.length > 24) continue;
 
       seenCoverUrls.add(cover);

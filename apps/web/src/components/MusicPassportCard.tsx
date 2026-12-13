@@ -646,13 +646,23 @@ export function MusicPassportCard({
             {spotlightLabel && (
               <span
                 className={cn(
-                  'inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-sans normal-case tracking-normal font-medium border',
+                  'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-sans normal-case tracking-normal font-medium border',
                   isVinyl
                     ? 'bg-white/[0.06] border-white/10 text-zinc-200'
                     : 'bg-stone-100 dark:bg-zinc-800 border-stone-200/80 dark:border-zinc-700 text-stone-700 dark:text-zinc-200',
                 )}
               >
-                {spotlightLabel}
+                <span>{spotlightLabel}</span>
+                {spotlight && spotlight.totalLenses > 1 && (
+                  <span
+                    className={cn(
+                      'font-mono text-[10px]',
+                      isVinyl ? 'text-zinc-400' : 'text-stone-400 dark:text-zinc-400',
+                    )}
+                  >
+                    {spotlight.lensIndex}/{spotlight.totalLenses}
+                  </span>
+                )}
               </span>
             )}
           </div>

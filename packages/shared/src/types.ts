@@ -2143,13 +2143,30 @@ export interface DashboardPlatformFootprintDto {
 export type DashboardPassportLensKind =
   | 'nomad_panorama'
   | 'artist_focus'
-  | 'era_focus'
   | 'album_focus'
-  | 'vintage_echo';
+  | 'era_focus'
+  | 'golden_year'
+  | 'vintage_echo'
+  | 'live_stage'
+  | 'language_focus'
+  | 'marathon_tracks'
+  | 'short_burst'
+  | 'starred_vault'
+  | 'one_hit_wonders'
+  | 'loyal_club'
+  | 'duet_collab'
+  | 'fresh_arrivals'
+  | 'hidden_middle'
+  | 'studio_purist'
+  | 'ost_soundtrack'
+  | 'title_vibes'
+  | 'year_time_machine';
 
 export interface DashboardPassportSpotlightDto {
   kind: DashboardPassportLensKind;
   editionNumber: number;
+  lensIndex: number;
+  totalLenses: number;
   labelZh: string;
   labelEn: string;
   headlineZh: string;
