@@ -184,8 +184,10 @@ function getCapsuleTagLabel(
   t: ReturnType<typeof useI18n>['t'],
 ): string {
   switch (item.tagKind) {
-    case 'multi_platform':
-      return t('home.capsuleTagMulti', { count: item.tagMeta || String(item.platforms.length) });
+    case 'album_gem':
+      return t('home.capsuleTagAlbum', { count: item.tagMeta || '3' });
+    case 'top_artist':
+      return t('home.capsuleTagTopArtist');
     case 'vintage':
       return t('home.capsuleTagVintage', { year: item.tagMeta || String(item.releaseYear ?? '') });
     case 'live_gem':

@@ -2143,7 +2143,7 @@ export type DashboardPassportLensKind =
   | 'nomad_panorama'
   | 'artist_focus'
   | 'era_focus'
-  | 'overlap_gems'
+  | 'album_focus'
   | 'vintage_echo';
 
 export interface DashboardPassportSpotlightDto {
@@ -2215,7 +2215,8 @@ export interface DashboardTodayPulseDto {
 }
 
 export type DashboardCapsuleTagKind =
-  | 'multi_platform'
+  | 'album_gem'
+  | 'top_artist'
   | 'vintage'
   | 'live_gem'
   | 'artist_favorite'

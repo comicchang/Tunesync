@@ -322,6 +322,15 @@ export class DashboardHomeService {
       sampleTrackTitle?: string;
     }
     const artistMap = new Map<string, ArtistAgg>();
+    interface AlbumAgg {
+      albumName: string;
+      artistName: string;
+      count: number;
+      year?: number;
+      coverUrl?: string;
+      sampleTrackTitle?: string;
+    }
+    const albumMap = new Map<string, AlbumAgg>();
     const platformCounts = new Map<Platform, number>();
     const decadeCounts: Record<DashboardDecadeKey, number> = {
       before90s: 0,
@@ -360,6 +369,25 @@ export class DashboardHomeService {
 
       const yr = parseReleaseYear(dto.releaseDate);
       const primaryArtist = dto.artists[0]?.trim();
+      const albumName = dto.album?.trim();
+      if (albumName && primaryArtist) {
+        const albumKey = `${albumName.toLowerCase()}::${primaryArtist.toLowerCase()}`;
+        const existingAlbum = albumMap.get(albumKey);
+        if (existingAlbum) {
+          existingAlbum.count += 1;
+          if (!existingAlbum.coverUrl && dto.coverUrl) existingAlbum.coverUrl = dto.coverUrl;
+          if (!existingAlbum.year && yr) existingAlbum.year = yr;
+        } else {
+          albumMap.set(albumKey, {
+            albumName,
+            artistName: primaryArtist,
+            count: 1,
+            ...(yr ? { year: yr } : {}),
+            ...(dto.coverUrl ? { coverUrl: dto.coverUrl } : {}),
+            sampleTrackTitle: dto.title,
+          });
+        }
+      }
       if (primaryArtist) {
         const key = primaryArtist.toLowerCase();
         const existing = artistMap.get(key);
@@ -502,12 +530,13 @@ export class DashboardHomeService {
         badgesEn.push(`${pct}% ${decadeLabelEn(dominantDecade)}`);
       }
     }
+    const totalAlbums = albumMap.size;
     if (studioRatio >= 85 && classifiedCount >= 20) {
       badgesZh.push(`录音室原版 ${studioRatio}%`);
       badgesEn.push(`${studioRatio}% Studio`);
-    } else if (multiPlatformGemsCount >= 5) {
-      badgesZh.push(`${multiPlatformGemsCount} 首多平台真爱`);
-      badgesEn.push(`${multiPlatformGemsCount} Multi-Platform Gems`);
+    } else if (totalAlbums >= 10) {
+      badgesZh.push(`收录 ${totalAlbums} 张专辑`);
+      badgesEn.push(`${totalAlbums} Albums`);
     }
     if (topArtists[0] && badgesZh.length < 3) {
       badgesZh.push(`最常收 ${topArtists[0].name}`);
@@ -521,18 +550,21 @@ export class DashboardHomeService {
     if (spotlightArtistPool.length >= 3) lensPool.push('artist_focus');
     const richEras = eras.filter((e) => e.count >= 2 && e.percentage >= 5);
     if (richEras.length >= 1) lensPool.push('era_focus');
-    const multiPlatformEntries = entries.filter((e) => e.platforms.size >= 2);
-    if (multiPlatformEntries.length >= 3) lensPool.push('overlap_gems');
+    const deepAlbums = [...albumMap.values()]
+      .filter((a) => a.count >= 3)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 15);
+    if (deepAlbums.length >= 1) lensPool.push('album_focus');
     if (oldestTrack && newestYear && newestYear - oldestTrack.year >= 5) {
       lensPool.push('vintage_echo');
     }
 
     const normalizedOffset = ((Math.floor(lensOffset) % lensPool.length) + lensPool.length) % lensPool.length;
     const activeLens = lensPool[(dayOfYear + normalizedOffset) % lensPool.length] ?? 'nomad_panorama';
-    const lensRand = seededRandom(hashSeed(`lens:${userId}:${dateKey}:${normalizedOffset}`));
 
     let spotlightArtistKey: string | null = null;
     let spotlightDecade: DashboardDecadeKey | null = null;
+    let spotlightAlbumKey: string | null = null;
 
     const defaultHighlightZh = oldestTrack
       ? `最早藏曲 ${oldestTrack.year} · 《${oldestTrack.title}》`
@@ -647,47 +679,55 @@ export class DashboardHomeService {
         featuredHighlightZh: `${decadeLabelZh(pickedEra.decade)}共收 ${pickedEra.count} 首`,
         featuredHighlightEn: `${pickedEra.count} tracks from the ${decadeLabelEn(pickedEra.decade)}`,
       };
-    } else if (activeLens === 'overlap_gems' && multiPlatformEntries.length >= 3) {
-      const overlapArtists = [...artistMap.values()]
-        .filter((a) => a.multiPlatformCount > 0)
-        .sort((a, b) => b.multiPlatformCount - a.multiPlatformCount || b.count - a.count)
+    } else if (activeLens === 'album_focus' && deepAlbums.length >= 1) {
+      const pickedAlbum = deepAlbums[(dayOfYear + normalizedOffset) % deepAlbums.length] ?? deepAlbums[0]!;
+      spotlightAlbumKey = `${pickedAlbum.albumName.toLowerCase()}::${pickedAlbum.artistName.toLowerCase()}`;
+      spotlightArtistKey = pickedAlbum.artistName.toLowerCase();
+
+      // Showcase top 3 deepest-collected albums as the 3 cards (title = album name, count = saved tracks)
+      const featuredAlbums: DashboardTopArtistDto[] = [
+        pickedAlbum,
+        ...deepAlbums.filter(
+          (a) =>
+            !(
+              a.albumName.toLowerCase() === pickedAlbum.albumName.toLowerCase() &&
+              a.artistName.toLowerCase() === pickedAlbum.artistName.toLowerCase()
+            ),
+        ),
+      ]
         .slice(0, 3)
         .map((a) => ({
-          name: a.displayName,
-          trackCount: a.multiPlatformCount,
+          name: `《${a.albumName}》`,
+          trackCount: a.count,
           ...(a.coverUrl ? { coverUrl: a.coverUrl } : {}),
           ...(a.sampleTrackTitle ? { sampleTrackTitle: a.sampleTrackTitle } : {}),
         }));
-      const sampleGem = pickSeeded(multiPlatformEntries, lensRand);
+
+      const aBadgesZh = [`同专收藏 ${pickedAlbum.count} 首`];
+      const aBadgesEn = [`${pickedAlbum.count} tracks saved`];
+      if (pickedAlbum.year) {
+        aBadgesZh.push(`${pickedAlbum.year} 年发行`);
+        aBadgesEn.push(`Released ${pickedAlbum.year}`);
+      }
+      aBadgesZh.push(`曲库共收 ${totalAlbums} 张专辑`);
+      aBadgesEn.push(`${totalAlbums} albums in library`);
 
       dailySpotlight = {
-        kind: 'overlap_gems',
+        kind: 'album_focus',
         editionNumber: dayOfYear,
-        labelZh: '跨平台真爱图鉴',
-        labelEn: 'Multi-Platform Gems',
-        headlineZh: '多平台真爱收藏',
-        headlineEn: 'Cross-Platform Favorites',
-        sublineZh: `${multiPlatformEntries.length} 首曲目在至少 2 个平台反复出现，换软件也没舍得丢`,
-        sublineEn: `${multiPlatformEntries.length} tracks saved across 2+ music platforms`,
-        badgesZh: [
-          `${multiPlatformEntries.length} 首跨平台真爱`,
-          ...(multiPlatformGemsCount > 0 ? [`${multiPlatformGemsCount} 首 3 平台以上`] : []),
-          `跨 ${connectedPlatforms.length} 平台`,
-        ].slice(0, 3),
-        badgesEn: [
-          `${multiPlatformEntries.length} multi-platform picks`,
-          ...(multiPlatformGemsCount > 0 ? [`${multiPlatformGemsCount} on 3+ platforms`] : []),
-          `${connectedPlatforms.length} platforms`,
-        ].slice(0, 3),
-        featuredArtistsLabelZh: '跨平台常驻歌手',
-        featuredArtistsLabelEn: 'Most Cross-Platform Artists',
-        featuredArtists: overlapArtists.length > 0 ? overlapArtists : topArtists,
-        featuredHighlightZh: sampleGem
-          ? `多平台常客 · 《${sampleGem.dto.title}》(${sampleGem.platforms.size} 平台)`
-          : defaultHighlightZh,
-        featuredHighlightEn: sampleGem
-          ? `Saved on ${sampleGem.platforms.size} platforms · ${sampleGem.dto.title}`
-          : defaultHighlightEn,
+        labelZh: '今日整专偏爱',
+        labelEn: 'Album Deep-Dive',
+        headlineZh: `整专偏爱 · 《${pickedAlbum.albumName}》`,
+        headlineEn: `Album Focus: ${pickedAlbum.albumName}`,
+        sublineZh: `${pickedAlbum.artistName} 的这张专辑，你的曲库一共收藏了 ${pickedAlbum.count} 首曲目`,
+        sublineEn: `${pickedAlbum.count} tracks collected from ${pickedAlbum.artistName}'s "${pickedAlbum.albumName}"`,
+        badgesZh: aBadgesZh.slice(0, 3),
+        badgesEn: aBadgesEn.slice(0, 3),
+        featuredArtistsLabelZh: '曲库最爱整专',
+        featuredArtistsLabelEn: 'Most Collected Albums',
+        featuredArtists: featuredAlbums.length > 0 ? featuredAlbums : topArtists,
+        featuredHighlightZh: `曲库横跨 ${totalAlbums} 张专辑`,
+        featuredHighlightEn: `Spanning ${totalAlbums} albums`,
       };
     } else if (activeLens === 'vintage_echo' && oldestTrack && newestYear) {
       const spanYears = Math.max(1, newestYear - oldestTrack.year);
@@ -734,12 +774,20 @@ export class DashboardHomeService {
         const primary = (e.dto.artists[0] || '').trim().toLowerCase();
         const yr = parseReleaseYear(e.dto.releaseDate);
         let lensBoost = 0;
+        const entryAlbumKey =
+          e.dto.album?.trim() && primary
+            ? `${e.dto.album.trim().toLowerCase()}::${primary}`
+            : null;
         if (activeLens === 'artist_focus' && spotlightArtistKey && primary === spotlightArtistKey) {
           lensBoost = 5;
         } else if (activeLens === 'era_focus' && spotlightDecade && yr && yearToDecade(yr) === spotlightDecade) {
           lensBoost = 4.5;
-        } else if (activeLens === 'overlap_gems' && e.platforms.size >= 3) {
-          lensBoost = 4;
+        } else if (
+          activeLens === 'album_focus' &&
+          ((spotlightAlbumKey && entryAlbumKey === spotlightAlbumKey) ||
+            (spotlightArtistKey && primary === spotlightArtistKey))
+        ) {
+          lensBoost = 5;
         } else if (activeLens === 'vintage_echo' && yr && yr <= 2010) {
           lensBoost = 4;
         }
@@ -961,9 +1009,35 @@ export class DashboardHomeService {
       return true;
     };
 
-    // Slot 1: Multi-platform favorite gem
-    const multiPlatPool = usable.filter((e) => e.platforms.size >= 2);
-    tryPickFrom(multiPlatPool, 'multi_platform', (e) => String(e.platforms.size));
+    // Slot 1: Deep-collected album pick (>= 3 tracks saved from the same album) or top artist pick
+    const albumCounts = new Map<string, number>();
+    const artistCounts = new Map<string, number>();
+    for (const e of usable) {
+      const a = (e.dto.artists[0] || '').trim().toLowerCase();
+      if (a) artistCounts.set(a, (artistCounts.get(a) ?? 0) + 1);
+      const alb = (e.dto.album || '').trim().toLowerCase();
+      if (alb && a) {
+        const ak = `${alb}::${a}`;
+        albumCounts.set(ak, (albumCounts.get(ak) ?? 0) + 1);
+      }
+    }
+    const albumGemPool = usable.filter((e) => {
+      const a = (e.dto.artists[0] || '').trim().toLowerCase();
+      const alb = (e.dto.album || '').trim().toLowerCase();
+      return Boolean(alb && a && (albumCounts.get(`${alb}::${a}`) ?? 0) >= 3);
+    });
+    if (
+      !tryPickFrom(albumGemPool, 'album_gem', (e) => {
+        const a = (e.dto.artists[0] || '').trim().toLowerCase();
+        const alb = (e.dto.album || '').trim().toLowerCase();
+        return String(albumCounts.get(`${alb}::${a}`) ?? 3);
+      })
+    ) {
+      const topArtistPool = usable.filter(
+        (e) => (artistCounts.get((e.dto.artists[0] || '').trim().toLowerCase()) ?? 0) >= 4,
+      );
+      tryPickFrom(topArtistPool, 'top_artist');
+    }
 
     // Slot 2: Vintage throwback (<= 2014)
     const vintagePool = usable.filter((e) => {
