@@ -34,6 +34,7 @@ import {
   VersionBadge,
 } from '../components/Badges';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
+import { HistoryTimelineEmblem } from '../components/EmptyIllustrations';
 import {
   Button,
   Card,
@@ -596,7 +597,7 @@ export function HistoryPage({
             {mappings.length === 0 ? (
               <EmptyState
                 compact
-                icon={<History className="size-4" />}
+                illustration={<HistoryTimelineEmblem className="size-12" />}
                 title={t('history.noMatchingTrackRecords')}
                 description={t('history.onceAPlaylistSync')}
               />
@@ -742,7 +743,7 @@ export function HistoryPage({
             {filteredRuns.length === 0 ? (
               <EmptyState
                 compact
-                icon={<History className="size-4" />}
+                illustration={<HistoryTimelineEmblem className="size-12" />}
                 title={t('history.noSyncRunsYet')}
                 description={t('history.triggerASyncFrom')}
               />

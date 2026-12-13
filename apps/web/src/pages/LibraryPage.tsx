@@ -57,6 +57,7 @@ import type {
 import { api } from '../api';
 import { localizeDeadDetail, useI18n } from '../lib/i18n';
 import { getPlatformLabel, PlatformBadge, VersionBadge, formatDuration } from '../components/Badges';
+import { LibraryShelfEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { LibraryAlbumsGrid, LibraryArtistsGrid } from '../components/LibraryGroupViews';
 import {
   LibraryAddToPlaylistModal,
@@ -2233,7 +2234,7 @@ export function LibraryPage({
         </Card>
       ) : tracks.length === 0 ? (
         <EmptyState
-          icon={<Disc3 className="size-5" />}
+          illustration={hasActiveFilters ? <SearchEmptyEmblem /> : <LibraryShelfEmblem />}
           title={
             hasActiveFilters
               ? t('library.noTracksMatchYour')
@@ -3394,7 +3395,7 @@ export function LibraryPage({
             ) : lyricsData?.instrumental ? (
               <EmptyState
                 compact
-                icon={<Music2 className="size-5" />}
+                illustration={<SearchEmptyEmblem className="size-12" />}
                 title={t('library.instrumentalTrack')}
                 description={t('library.thisTrackIsMarked')}
               />
@@ -3441,7 +3442,7 @@ export function LibraryPage({
             ) : (
               <EmptyState
                 compact
-                icon={<FileText className="size-5" />}
+                illustration={<SearchEmptyEmblem className="size-12" />}
                 title={t('library.noLyricsFound')}
                 description={t('library.searchedLrclibNeteaseAnd')}
                 action={

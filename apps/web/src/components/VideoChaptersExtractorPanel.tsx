@@ -22,6 +22,7 @@ import { isVideoPlatform } from '@tunesync/shared';
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { PlatformLogo } from './PlatformLogos';
+import { ChapterTracklistEmblem } from './EmptyIllustrations';
 import { formatDuration, getPlatformLabel } from './Badges';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from './VideoEmbedPlayer';
 import {
@@ -339,7 +340,7 @@ export function VideoChaptersExtractorPanel({
           {!result && !parsing && (
             <EmptyState
               compact
-              icon={<ListMusic className="size-5" />}
+              illustration={<ChapterTracklistEmblem className="size-12" />}
               title={t('videoLibrary.chaptersEmptyTitle')}
               description={t('videoLibrary.chaptersEmptyDesc')}
             />

@@ -30,7 +30,7 @@ import type {
 import { api } from '../api';
 import { localizeAuditMessage, useI18n } from '../lib/i18n';
 import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
-import { HealthyLibraryEmblem } from './EmptyIllustrations';
+import { HealthyLibraryEmblem, LibraryShelfEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import { TrackOpenLinks } from './TrackOpenLinks';
 import {
@@ -744,7 +744,7 @@ export function LibraryAuditPanel({
       ) : !auditData && scope === 'live_playlist' ? (
         <Card padded>
           <EmptyState
-            icon={<Copy className="size-5" />}
+            illustration={<LibraryShelfEmblem />}
             title={t('library.audit.emptyNeedPlaylistTitle')}
             description={t('library.audit.emptyNeedPlaylistDesc')}
             action={

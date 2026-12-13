@@ -45,6 +45,11 @@ import { api } from '../api';
 import { AiCuratorTab } from '../components/AiCuratorTab';
 import { DailyMixPanel } from '../components/DailyMixPanel';
 import { ReleaseRadarTab } from '../components/ReleaseRadarTab';
+import {
+  ArtistVinylEmblem,
+  DiscoveryCompassEmblem,
+  SearchEmptyEmblem,
+} from '../components/EmptyIllustrations';
 import { PlatformBadge, formatDuration, getPlatformLabel } from '../components/Badges';
 import { PlatformLogo } from '../components/PlatformLogos';
 import {
@@ -1346,7 +1351,7 @@ export function DailyDiscoveryPage({
               {matchedTracks.length === 0 ? (
                 <CardBody>
                   <EmptyState
-                    icon={<Search className="size-6" />}
+                    illustration={<SearchEmptyEmblem className="size-12" />}
                     title={t('dailyDiscovery.searchMatchesTitle', { count: 0 })}
                     description={t('dailyDiscovery.searchHistoryPlaceholder')}
                   />
@@ -1361,7 +1366,7 @@ export function DailyDiscoveryPage({
             <Card>
               <CardBody>
                 <EmptyState
-                  icon={<Compass className="size-6" />}
+                  illustration={<DiscoveryCompassEmblem />}
                   title={t('dailyDiscovery.emptyTitle')}
                   description={t('dailyDiscovery.emptyDesc')}
                   action={
@@ -1598,7 +1603,7 @@ export function DailyDiscoveryPage({
             {artists.length === 0 ? (
               <CardBody>
                 <EmptyState
-                  icon={<Users className="size-6" />}
+                  illustration={<ArtistVinylEmblem />}
                   title={t('dailyDiscovery.artistsTitle')}
                   description={t('dailyDiscovery.noArtistsYet')}
                 />

@@ -5,6 +5,7 @@ import type {
   Platform,
   TrackDecade,
 } from '@tunesync/shared';
+import { ArtistVinylEmblem, LibraryShelfEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import { Card, EmptyState, cn } from './ui';
 import { useI18n } from '../lib/i18n';
@@ -87,7 +88,7 @@ export function LibraryArtistsGrid({
     return (
       <Card padded>
         <EmptyState
-          icon={<User className="size-5" />}
+          illustration={<ArtistVinylEmblem />}
           title={t('library.emptyArtistsTitle')}
           description={t('library.emptyArtistsDesc')}
         />
@@ -190,7 +191,7 @@ export function LibraryAlbumsGrid({
     return (
       <Card padded>
         <EmptyState
-          icon={<Disc3 className="size-5" />}
+          illustration={<LibraryShelfEmblem />}
           title={t('library.emptyAlbumsTitle')}
           description={t('library.emptyAlbumsDesc')}
         />

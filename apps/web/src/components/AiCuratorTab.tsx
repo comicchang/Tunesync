@@ -35,6 +35,7 @@ import type {
   PlaylistSummary,
 } from '@tunesync/shared';
 import { api } from '../api';
+import { DiscoveryCompassEmblem } from './EmptyIllustrations';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import {
   AlertBanner,
@@ -1304,7 +1305,7 @@ export function AiCuratorTab({
         <Card>
           <CardBody>
             <EmptyState
-              icon={<Compass className="size-6" />}
+              illustration={<DiscoveryCompassEmblem />}
               title={t('aiCurator.emptyTitle')}
               description={t('aiCurator.emptyDesc')}
             />

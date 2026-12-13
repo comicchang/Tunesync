@@ -59,6 +59,7 @@ import {
   type VersionPriorityValue,
 } from '../components/VersionPriorityPicker';
 import { EphemeralArchivePanel } from '../components/EphemeralArchivePanel';
+import { SyncRulesEmblem } from '../components/EmptyIllustrations';
 import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
 import { HistoryPage } from './HistoryPage';
 import {
@@ -2400,7 +2401,7 @@ export function RulesPage({
       {/* Configured Rules List */}
       {rules.length === 0 ? (
         <EmptyState
-          icon={<ListMusic className="size-5" />}
+          illustration={<SyncRulesEmblem />}
           title={t('rules.noSyncRulesYet')}
           description={t('rules.connectYourSourceAnd')}
         />

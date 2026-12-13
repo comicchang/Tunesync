@@ -18,6 +18,7 @@ import { isLocalMediaPlatform, type Platform, type PlatformAccountDto } from '@t
 import { api, type UpdateAccountCredentialsPayload } from '../api';
 import { getPlatformLabel, HealthBadge, PlatformBadge } from '../components/Badges';
 import { CookieSanitizePreview } from '../components/CookieSanitizePreview';
+import { AccountsLinkEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { localizeHealthMessage, useI18n, type TranslationKey } from '../lib/i18n';
 import { translateKey } from '../locales';
@@ -4275,7 +4276,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
           {accounts.length === 0 ? (
             <EmptyState
               compact
-              icon={<Users className="size-4" />}
+              illustration={<AccountsLinkEmblem className="size-12" />}
               title={t('accounts.noConnectedAccounts')}
               description={t('accounts.followTheSetupWizard')}
             />

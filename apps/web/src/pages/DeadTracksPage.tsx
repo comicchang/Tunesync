@@ -58,7 +58,11 @@ import {
   type TranslationKey,
 } from '../lib/i18n';
 import { PlatformLogo } from '../components/PlatformLogos';
-import { HealthyLibraryEmblem, RadarScanEmblem } from '../components/EmptyIllustrations';
+import {
+  HealthyLibraryEmblem,
+  RadarScanEmblem,
+  SearchEmptyEmblem,
+} from '../components/EmptyIllustrations';
 import { PlaylistPolishPanel } from '../components/PlaylistPolishPanel';
 import { LibraryAuditPanel } from '../components/LibraryAuditPanel';
 import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
@@ -1532,8 +1536,13 @@ export function DeadTracksPage({
           ) : filteredFindings.length === 0 ? (
             <EmptyState
               compact={findings.length > 0}
-              illustration={findings.length === 0 ? <HealthyLibraryEmblem /> : undefined}
-              icon={findings.length > 0 ? <Search className="size-5" /> : undefined}
+              illustration={
+                findings.length === 0 ? (
+                  <HealthyLibraryEmblem />
+                ) : (
+                  <SearchEmptyEmblem className="size-12" />
+                )
+              }
               title={
                 findings.length === 0
                   ? t('deadTracks.libraryIsHealthyNo')

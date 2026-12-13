@@ -23,6 +23,7 @@ import { isVideoPlatform } from '@tunesync/shared';
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { PlatformLogo } from './PlatformLogos';
+import { CreatorBroadcastEmblem } from './EmptyIllustrations';
 import { formatDuration, getPlatformLabel } from './Badges';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from './VideoEmbedPlayer';
 import {
@@ -417,7 +418,7 @@ export function VideoCreatorFeedPanel({
           {videoAccounts.length === 0 ? (
             <EmptyState
               compact
-              icon={<Radio className="size-5" />}
+              illustration={<CreatorBroadcastEmblem />}
               title={t('videoLibrary.noAccountTitle')}
               description={t('videoLibrary.feedNeedVideoAccount')}
             />
@@ -755,7 +756,7 @@ export function VideoCreatorFeedPanel({
           ) : subscriptions.length === 0 ? (
             <EmptyState
               compact
-              icon={<Radio className="size-5" />}
+              illustration={<CreatorBroadcastEmblem />}
               title={t('videoLibrary.feedEmptyTitle')}
               description={t('videoLibrary.feedEmptyDesc')}
             />

@@ -74,6 +74,7 @@ import {
 } from '../components/Badges';
 import { localizeAlertMessage, localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
 import { PlatformLogo } from '../components/PlatformLogos';
+import { ChapterTracklistEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
   DEFAULT_VIDEO_MATCH_OPTIONS,
@@ -2262,7 +2263,7 @@ export function PlaylistTransferPage({
                   {parseResult.tracks.length === 0 ? (
                     <EmptyState
                       compact
-                      icon={<Music2 className="size-5" />}
+                      illustration={<ChapterTracklistEmblem className="size-12" />}
                       title={t('transfer.noValidTracksFound')}
                       description={t('transfer.checkTheFileFormat')}
                     />
@@ -2726,7 +2727,7 @@ export function PlaylistTransferPage({
                 {filteredMatchEntries.length === 0 ? (
                   <EmptyState
                     compact
-                    icon={<Music2 className="size-5" />}
+                    illustration={<SearchEmptyEmblem className="size-12" />}
                     title={t('transfer.noMatchRecordsUnder')}
                   />
                 ) : (

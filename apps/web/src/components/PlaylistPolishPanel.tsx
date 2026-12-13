@@ -19,6 +19,7 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
+import { SyncRulesEmblem } from './EmptyIllustrations';
 import { Button, Card, CardBody, CardHeader, EmptyState, Pill, Select, cn } from './ui';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 
@@ -286,7 +287,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
       <Card>
         <CardBody>
           <EmptyState
-            icon={<Disc3 className="size-6" />}
+            illustration={<SyncRulesEmblem />}
             title={t('playlistPolish.noWritableTitle')}
             description={t('playlistPolish.noWritableDesc')}
           />

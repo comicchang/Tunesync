@@ -38,7 +38,7 @@ import {
 import { api } from '../api';
 import { localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
 import { formatDuration, PlatformBadge, VersionBadge } from '../components/Badges';
-import { QueueClearEmblem } from '../components/EmptyIllustrations';
+import { QueueClearEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
@@ -1605,7 +1605,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         ruleFilter || reasonFilter || debouncedSearch ? (
           <EmptyState
             compact
-            icon={<Search className="size-5" />}
+            illustration={<SearchEmptyEmblem className="size-12" />}
             title={t('reviews.noMatchingReviewItems')}
             description={t('reviews.tryChangingTheSync')}
             action={

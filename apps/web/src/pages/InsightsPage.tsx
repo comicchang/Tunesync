@@ -23,6 +23,7 @@ import { api } from '../api';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { getPlatformLabel } from '../components/Badges';
 import { EChartBox, useIsDarkTheme, type TelemetryChartOption } from '../components/EChartBox';
+import { InsightsSpectrumEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { ScrobbleInsightsPanel } from '../components/ScrobbleInsightsPanel';
 import {
@@ -808,7 +809,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
         <InsightsSkeleton />
       ) : isEmptyLibrary ? (
         <EmptyState
-          icon={<BarChart3 className="size-5" />}
+          illustration={<InsightsSpectrumEmblem />}
           title={t('insights.noLibraryAnalyticsAvailable')}
           description={t('insights.connectYourMusicAccounts')}
           action={

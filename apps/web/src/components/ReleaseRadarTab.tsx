@@ -34,6 +34,7 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { PlatformBadge, formatDuration, getPlatformLabel } from './Badges';
+import { ReleaseRadarEmblem } from './EmptyIllustrations';
 import {
   Button,
   Card,
@@ -711,7 +712,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
         <Card>
           <CardBody>
             <EmptyState
-              icon={<Radio className="size-6" />}
+              illustration={<ReleaseRadarEmblem />}
               title={t('releaseRadar.emptyTitle')}
               description={t('releaseRadar.emptyDesc')}
               action={
@@ -783,7 +784,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           ) : visibleTracks.length === 0 ? (
             <CardBody>
               <EmptyState
-                icon={<Music2 className="size-6" />}
+                illustration={<ReleaseRadarEmblem />}
                 title={t('releaseRadar.noTracksTitle')}
                 description={t('releaseRadar.noTracksDesc')}
               />

@@ -28,6 +28,7 @@ import {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { formatDuration, PlatformBadge, VersionBadge } from '../components/Badges';
+import { CreatorBroadcastEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from '../components/VideoEmbedPlayer';
@@ -790,7 +791,7 @@ export function VideoLibraryPage({
         <Card>
           <CardBody>
             <EmptyState
-              icon={<Video className="size-5" />}
+              illustration={<CreatorBroadcastEmblem />}
               title={t('videoLibrary.noAccountTitle')}
               description={t('videoLibrary.noAccountDesc')}
               action={
@@ -986,7 +987,7 @@ export function VideoLibraryPage({
         <Card>
           <CardBody>
             <EmptyState
-              icon={<Video className="size-5" />}
+              illustration={<CreatorBroadcastEmblem />}
               title={t('videoLibrary.emptyTitle')}
               description={t('videoLibrary.emptyDesc')}
             />

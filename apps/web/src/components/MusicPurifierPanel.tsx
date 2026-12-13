@@ -23,6 +23,7 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { formatDuration, getPlatformLabel } from './Badges';
+import { MusicPurifierEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   Button,
@@ -467,7 +468,7 @@ export function MusicPurifierPanel({
       <Card>
         <CardBody>
           <EmptyState
-            icon={<Sparkles className="size-5" />}
+            illustration={<MusicPurifierEmblem />}
             title={t('purifier.noAccountTitle')}
             description={t('purifier.noAccountDesc')}
             action={
@@ -602,7 +603,7 @@ export function MusicPurifierPanel({
         <Card>
           <CardBody>
             <EmptyState
-              icon={<Music2 className="size-5" />}
+              illustration={<MusicPurifierEmblem />}
               title={t('purifier.emptyHintTitle')}
               description={t('purifier.emptyHintDesc')}
             />

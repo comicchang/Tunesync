@@ -27,6 +27,7 @@ import {
 import { api } from '../api';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { getPlatformLabel } from './Badges';
+import { EphemeralArchiveEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   DEFAULT_VIDEO_MATCH_OPTIONS,
@@ -464,7 +465,7 @@ export function EphemeralArchivePanel({
 
           {candidates.length === 0 ? (
             <EmptyState
-              icon={<Clock className="size-5" />}
+              illustration={<EphemeralArchiveEmblem />}
               title={t('ephemeral.candidatesTitle')}
               description={t('ephemeral.candidatesEmpty')}
             />
@@ -549,7 +550,7 @@ export function EphemeralArchivePanel({
         <CardBody>
           {archives.length === 0 ? (
             <EmptyState
-              icon={<Archive className="size-5" />}
+              illustration={<EphemeralArchiveEmblem />}
               title={t('ephemeral.activeArchivesTitle')}
               description={t('ephemeral.activeArchivesEmpty')}
             />

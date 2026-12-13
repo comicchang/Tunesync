@@ -39,7 +39,7 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { VersionBadge, formatDuration, getPlatformLabel } from './Badges';
-import { DailyMixOverlapEmblem } from './EmptyIllustrations';
+import { DailyMixOverlapEmblem, SearchEmptyEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   AlertBanner,
@@ -1198,7 +1198,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
       ) : visibleGroups.length === 0 ? (
         <EmptyState
           compact
-          icon={<Music2 className="size-5" />}
+          illustration={<SearchEmptyEmblem className="size-12" />}
           title={t('dailyMix.emptyFilterTitle')}
         />
       ) : viewMode === 'grid' ? (

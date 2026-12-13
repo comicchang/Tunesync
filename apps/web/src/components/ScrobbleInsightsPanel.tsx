@@ -28,6 +28,7 @@ import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { getPlatformLabel } from './Badges';
 import { EChartBox, useIsDarkTheme, type TelemetryChartOption } from './EChartBox';
+import { InsightsSpectrumEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   DEFAULT_VIDEO_MATCH_OPTIONS,
@@ -542,7 +543,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
               {overview.topTracks.length === 0 ? (
                 <EmptyState
-                  icon={<Headphones className="size-5" />}
+                  illustration={<InsightsSpectrumEmblem />}
                   title={t('scrobble.emptyStatsTitle')}
                   description={t('scrobble.emptyStatsDesc')}
                 />
