@@ -24,6 +24,7 @@ import {
   type SpotifyCredentials,
 } from '../adapters/index.js';
 import type { SyncService } from './sync-engine.js';
+import { getCurrentUserId } from './user-context.js';
 import { splitArtistNames } from './playlist-formats.js';
 import { cleanVideoTrackForMusicSync } from './video-matcher.js';
 import {
@@ -69,7 +70,7 @@ export function extractUrlFromShareText(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
 
-  const spotifyUriMatch = trimmed.match(/spotify:playlist:[A-Za-z0-9]+/i);
+  const spotifyUriMatch = trimmed.match(/spotify:(?:playlist|track):[A-Za-z0-9]+/i);
   if (spotifyUriMatch?.[0]) {
     return spotifyUriMatch[0];
   }
@@ -82,7 +83,7 @@ export function extractUrlFromShareText(raw: string): string {
   return urlMatch[0].replace(/[.,;:!?'"`>\]}）》】」』，。！？；：、]+$/, '').trim();
 }
 
-function extractTitleHintFromShareText(raw: string): string | null {
+export function extractTitleHintFromShareText(raw: string): string | null {
   const bookMatch = raw.match(/《([^》]{1,100})》/);
   if (bookMatch?.[1]?.trim()) {
     return bookMatch[1].trim();
@@ -99,7 +100,12 @@ function isShortLinkUrl(urlStr: string): boolean {
     const parsed = new URL(urlStr);
     const host = parsed.hostname.toLowerCase();
     if (SHORT_LINK_HOSTS.has(host)) return true;
-    if (host === 'music.apple.com' && !/\/playlist\/.*pl\./i.test(parsed.pathname)) {
+    if (
+      host === 'music.apple.com' &&
+      !/\/playlist\/.*pl\./i.test(parsed.pathname) &&
+      !/\/song\//i.test(parsed.pathname) &&
+      !parsed.searchParams.has('i')
+    ) {
       return true;
     }
     return false;
@@ -528,8 +534,9 @@ export function canonicalTracksToTransferTracks(
 }
 
 function findPreferredAccountId(ctx: DbContext, platform: Platform): string | null {
+  const userId = getCurrentUserId();
   const rows = ctx.db.select().from(platformAccounts).all();
-  const candidates = rows.filter((row) => row.platform === platform);
+  const candidates = rows.filter((row) => row.platform === platform && row.userId === userId);
   if (candidates.length === 0) return null;
 
   candidates.sort((a, b) => {
@@ -1409,4 +1416,531 @@ export async function parseShareLinkPlaylist(
     tracks: parsed.tracks,
     warnings: [...warnings, ...parsed.warnings],
   };
+}
+
+// ============================================================================
+// Single-Track Share Link Detection & Resolution (NetEase / QQ / Spotify / Apple)
+// ============================================================================
+
+export interface DetectedSingleTrackLink {
+  platform: 'netease' | 'qqmusic' | 'spotify' | 'apple_music';
+  trackId: string;
+  idKind?: 'numeric' | 'mid';
+  storefront?: string;
+}
+
+export interface ParsedSingleTrackResult {
+  platform: 'netease' | 'qqmusic' | 'spotify' | 'apple_music';
+  trackId: string;
+  resolvedUrl: string;
+  coverUrl?: string;
+  track: ParsedTransferTrack;
+  warnings: string[];
+}
+
+export function detectSingleTrackLink(inputUrl: string): DetectedSingleTrackLink | null {
+  const trimmed = inputUrl.trim();
+  if (!trimmed) return null;
+
+  const spotifyUri = trimmed.match(/^spotify:track:([A-Za-z0-9]+)$/i);
+  if (spotifyUri?.[1]) {
+    return { platform: 'spotify', trackId: spotifyUri[1] };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const fullPath = `${parsed.pathname}${parsed.hash}${parsed.search}`;
+
+  // NetEase Cloud Music single song
+  if (
+    host === 'music.163.com' ||
+    host === 'y.music.163.com' ||
+    host.endsWith('.music.163.com')
+  ) {
+    const idFromQuery =
+      parsed.searchParams.get('id') ??
+      fullPath.match(/\/song\?(?:[^#]*&)?id=(\d+)/i)?.[1] ??
+      fullPath.match(/\/song\/(\d+)/i)?.[1];
+    if (
+      idFromQuery &&
+      /^\d+$/.test(idFromQuery) &&
+      (/\/song\b/i.test(parsed.pathname) || /\/song\b/i.test(parsed.hash))
+    ) {
+      return { platform: 'netease', trackId: idFromQuery, idKind: 'numeric' };
+    }
+    return null;
+  }
+
+  // QQ Music single song
+  if (
+    host === 'y.qq.com' ||
+    host === 'i.y.qq.com' ||
+    host === 'c.y.qq.com' ||
+    host === 'c6.y.qq.com' ||
+    host.endsWith('.y.qq.com')
+  ) {
+    const midParam =
+      parsed.searchParams.get('songmid') ??
+      parsed.searchParams.get('songMid') ??
+      parsed.pathname.match(/\/songDetail\/([A-Za-z0-9]+)/i)?.[1] ??
+      parsed.pathname.match(/\/yqq\/song\/([A-Za-z0-9]+)\.html/i)?.[1];
+    if (midParam) {
+      const isNumeric = /^\d+$/.test(midParam);
+      return {
+        platform: 'qqmusic',
+        trackId: midParam,
+        idKind: isNumeric ? 'numeric' : 'mid',
+      };
+    }
+    const idParam = parsed.searchParams.get('songid') ?? parsed.searchParams.get('songId');
+    if (idParam && /^\d+$/.test(idParam)) {
+      return { platform: 'qqmusic', trackId: idParam, idKind: 'numeric' };
+    }
+    return null;
+  }
+
+  // Spotify single track
+  if (host === 'open.spotify.com' || host.endsWith('.spotify.com')) {
+    const m = parsed.pathname.match(/\/(?:intl-[a-z-]+\/)?(?:embed\/)?track\/([A-Za-z0-9]+)/i);
+    if (m?.[1]) {
+      return { platform: 'spotify', trackId: m[1] };
+    }
+    return null;
+  }
+
+  // Apple Music single song (/song/.../{id} or /album/...?i={id})
+  if (host === 'music.apple.com') {
+    const storefrontMatch = parsed.pathname.match(/^\/([a-z]{2})\//i);
+    const storefront = storefrontMatch?.[1]?.toLowerCase() ?? 'cn';
+    const songParam = parsed.searchParams.get('i');
+    if (songParam && /^\d+$/.test(songParam)) {
+      return { platform: 'apple_music', trackId: songParam, storefront };
+    }
+    const songPath = parsed.pathname.match(/\/song\/(?:[^/]+\/)?(\d+)/i);
+    if (songPath?.[1]) {
+      return { platform: 'apple_music', trackId: songPath[1], storefront };
+    }
+    return null;
+  }
+
+  return null;
+}
+
+async function fetchNetEaseSingleTrack(songId: string): Promise<ParsedSingleTrackResult> {
+  const url = `https://music.163.com/api/song/detail/?ids=${encodeURIComponent(`[${songId}]`)}`;
+  const res = await fetchWithRetry(
+    url,
+    {
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Referer: 'https://music.163.com/',
+      },
+    },
+    { retries: 1, timeoutMs: 12_000 },
+  );
+  if (!res.ok) {
+    throw new ShareLinkParseError(`网易云单曲详情接口返回 HTTP ${res.status}`, 502);
+  }
+  const data = (await res.json()) as {
+    code?: number;
+    songs?: Array<{
+      id?: number;
+      name?: string;
+      duration?: number;
+      artists?: Array<{ name?: string }>;
+      album?: { name?: string; picUrl?: string };
+    }>;
+  };
+  const song = data.songs?.[0];
+  if (!song?.name) {
+    throw new ShareLinkParseError('未能读取该网易云单曲信息，可能已下架或链接无效', 404);
+  }
+  const artists = (song.artists ?? []).map((a) => a.name?.trim()).filter((n): n is string => Boolean(n));
+  const resolvedUrl = `https://music.163.com/#/song?id=${song.id ?? songId}`;
+  return {
+    platform: 'netease',
+    trackId: String(song.id ?? songId),
+    resolvedUrl,
+    coverUrl: song.album?.picUrl || undefined,
+    track: {
+      index: 0,
+      title: song.name.trim(),
+      artists: artists.length > 0 ? artists : ['Unknown Artist'],
+      ...(song.album?.name ? { album: song.album.name.trim() } : {}),
+      ...(typeof song.duration === 'number' && song.duration > 0 ? { durationMs: song.duration } : {}),
+      sourcePlatform: 'netease',
+      sourceTrackId: String(song.id ?? songId),
+      externalUrl: resolvedUrl,
+    },
+    warnings: [],
+  };
+}
+
+async function fetchQQSingleTrack(
+  trackId: string,
+  idKind: 'numeric' | 'mid' = 'mid',
+): Promise<ParsedSingleTrackResult> {
+  const param = idKind === 'numeric' ? { song_id: Number(trackId) } : { song_mid: trackId };
+  const payload = {
+    comm: { ct: 24, cv: 0 },
+    detail: {
+      module: 'music.pf_song_detail_svr',
+      method: 'get_song_detail_yqq',
+      param,
+    },
+  };
+  const res = await fetchWithRetry(
+    'https://u.y.qq.com/cgi-bin/musicu.fcg',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': BROWSER_USER_AGENT,
+        Referer: 'https://y.qq.com/',
+      },
+      body: JSON.stringify(payload),
+    },
+    { retries: 1, timeoutMs: 12_000 },
+  );
+  if (!res.ok) {
+    throw new ShareLinkParseError(`QQ 音乐单曲详情接口返回 HTTP ${res.status}`, 502);
+  }
+  const data = (await res.json()) as {
+    detail?: {
+      code?: number;
+      data?: {
+        track_info?: {
+          id?: number;
+          mid?: string;
+          name?: string;
+          title?: string;
+          interval?: number;
+          singer?: Array<{ name?: string }>;
+          album?: { name?: string; mid?: string };
+        };
+      };
+    };
+  };
+  const info = data.detail?.data?.track_info;
+  const title = info?.name?.trim() || info?.title?.trim();
+  if (!info || !title) {
+    throw new ShareLinkParseError('未能读取该 QQ 音乐单曲信息，请检查链接或手动补充', 404);
+  }
+  const mid = info.mid || trackId;
+  const artists = (info.singer ?? []).map((s) => s.name?.trim()).filter((n): n is string => Boolean(n));
+  const resolvedUrl = `https://y.qq.com/n/ryqq/songDetail/${encodeURIComponent(mid)}`;
+  const coverUrl = info.album?.mid
+    ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${info.album.mid}.jpg`
+    : undefined;
+  return {
+    platform: 'qqmusic',
+    trackId: mid,
+    resolvedUrl,
+    coverUrl,
+    track: {
+      index: 0,
+      title,
+      artists: artists.length > 0 ? artists : ['Unknown Artist'],
+      ...(info.album?.name ? { album: info.album.name.trim() } : {}),
+      ...(typeof info.interval === 'number' && info.interval > 0 ? { durationMs: info.interval * 1000 } : {}),
+      sourcePlatform: 'qqmusic',
+      sourceTrackId: mid,
+      externalUrl: resolvedUrl,
+    },
+    warnings: [],
+  };
+}
+
+async function fetchSpotifySingleTrack(
+  ctx: DbContext,
+  syncService: SyncService,
+  trackId: string,
+): Promise<ParsedSingleTrackResult> {
+  const resolvedUrl = `https://open.spotify.com/track/${encodeURIComponent(trackId)}`;
+  const boundId = findPreferredAccountId(ctx, 'spotify');
+  if (boundId) {
+    try {
+      const accountCtx = syncService.loadAccountContext(boundId);
+      const creds = accountCtx.credentials as SpotifyCredentials;
+      if (creds.accessToken) {
+        const res = await fetchWithRetry(
+          `https://api.spotify.com/v1/tracks/${encodeURIComponent(trackId)}`,
+          { headers: { Authorization: `Bearer ${creds.accessToken}` } },
+          { retries: 1, timeoutMs: 10_000 },
+        );
+        if (res.ok) {
+          const item = (await res.json()) as {
+            id?: string;
+            name?: string;
+            duration_ms?: number;
+            artists?: Array<{ name?: string }>;
+            album?: { name?: string; images?: Array<{ url?: string }> };
+            external_ids?: { isrc?: string };
+          };
+          if (item.name) {
+            const artists = (item.artists ?? [])
+              .map((a) => a.name?.trim())
+              .filter((n): n is string => Boolean(n));
+            return {
+              platform: 'spotify',
+              trackId: item.id || trackId,
+              resolvedUrl,
+              coverUrl: item.album?.images?.[0]?.url,
+              track: {
+                index: 0,
+                title: item.name.trim(),
+                artists: artists.length > 0 ? artists : ['Unknown Artist'],
+                ...(item.album?.name ? { album: item.album.name.trim() } : {}),
+                ...(typeof item.duration_ms === 'number' ? { durationMs: item.duration_ms } : {}),
+                ...(item.external_ids?.isrc ? { isrc: item.external_ids.isrc } : {}),
+                sourcePlatform: 'spotify',
+                sourceTrackId: item.id || trackId,
+                externalUrl: resolvedUrl,
+              },
+              warnings: [],
+            };
+          }
+        }
+      }
+    } catch {
+      // Fall back to public embed / oEmbed below
+    }
+  }
+
+  // Public Spotify embed page (__NEXT_DATA__)
+  try {
+    const embedRes = await fetchWithRetry(
+      `https://open.spotify.com/embed/track/${encodeURIComponent(trackId)}`,
+      { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+      { retries: 1, timeoutMs: 12_000 },
+    );
+    if (embedRes.ok) {
+      const html = await embedRes.text();
+      const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+      if (nextDataMatch?.[1]) {
+        const parsed = JSON.parse(nextDataMatch[1]) as {
+          props?: {
+            pageProps?: {
+              state?: {
+                data?: {
+                  entity?: {
+                    name?: string;
+                    title?: string;
+                    duration?: number;
+                    artists?: Array<{ name?: string }>;
+                    visualIdentity?: { image?: Array<{ url?: string }> };
+                    coverArt?: { sources?: Array<{ url?: string }> };
+                  };
+                };
+              };
+            };
+          };
+        };
+        const entity = parsed.props?.pageProps?.state?.data?.entity;
+        const title = entity?.name?.trim() || entity?.title?.trim();
+        if (title) {
+          const artists = (entity?.artists ?? [])
+            .map((a) => a.name?.trim())
+            .filter((n): n is string => Boolean(n));
+          const coverUrl =
+            entity?.visualIdentity?.image?.[0]?.url ?? entity?.coverArt?.sources?.[0]?.url;
+          return {
+            platform: 'spotify',
+            trackId,
+            resolvedUrl,
+            coverUrl,
+            track: {
+              index: 0,
+              title,
+              artists: artists.length > 0 ? artists : ['Unknown Artist'],
+              ...(typeof entity?.duration === 'number' && entity.duration > 0
+                ? { durationMs: entity.duration }
+                : {}),
+              sourcePlatform: 'spotify',
+              sourceTrackId: trackId,
+              externalUrl: resolvedUrl,
+            },
+            warnings: [],
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall back to oEmbed
+  }
+
+  // Public oEmbed fallback
+  const oembedRes = await fetchWithRetry(
+    `https://open.spotify.com/oembed?url=${encodeURIComponent(resolvedUrl)}`,
+    { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+    { retries: 1, timeoutMs: 10_000 },
+  );
+  if (!oembedRes.ok) {
+    throw new ShareLinkParseError(`无法解析 Spotify 单曲信息 (HTTP ${oembedRes.status})`, 502);
+  }
+  const oembed = (await oembedRes.json()) as { title?: string; thumbnail_url?: string };
+  if (!oembed.title?.trim()) {
+    throw new ShareLinkParseError('无法读取 Spotify 单曲标题，请手动补充', 404);
+  }
+  return {
+    platform: 'spotify',
+    trackId,
+    resolvedUrl,
+    coverUrl: oembed.thumbnail_url,
+    track: {
+      index: 0,
+      title: oembed.title.trim(),
+      artists: ['Unknown Artist'],
+      sourcePlatform: 'spotify',
+      sourceTrackId: trackId,
+      externalUrl: resolvedUrl,
+    },
+    warnings: ['Spotify 公开信息仅包含歌名，可手动补充歌手名称以提高匹配精度'],
+  };
+}
+
+async function fetchAppleMusicSingleTrack(
+  ctx: DbContext,
+  syncService: SyncService,
+  trackId: string,
+  storefront = 'cn',
+): Promise<ParsedSingleTrackResult> {
+  const resolvedUrl = `https://music.apple.com/${encodeURIComponent(storefront)}/song/${encodeURIComponent(trackId)}`;
+
+  // 1. Try zero-auth iTunes Lookup API (fast, returns title, artist, album, duration, cover, previewUrl)
+  const countriesToTry = [storefront.toUpperCase(), 'US'];
+  const tried = new Set<string>();
+  for (const country of countriesToTry) {
+    if (tried.has(country)) continue;
+    tried.add(country);
+    try {
+      const lookupUrl = `https://itunes.apple.com/lookup?id=${encodeURIComponent(trackId)}&country=${encodeURIComponent(country)}&entity=song`;
+      const res = await fetchWithRetry(
+        lookupUrl,
+        { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+        { retries: 1, timeoutMs: 10_000 },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{
+            trackId?: number;
+            trackName?: string;
+            artistName?: string;
+            collectionName?: string;
+            trackTimeMillis?: number;
+            artworkUrl100?: string;
+            trackViewUrl?: string;
+          }>;
+        };
+        const hit = data.results?.find((r) => Boolean(r.trackName));
+        if (hit?.trackName) {
+          const artists = hit.artistName ? splitArtistNames(hit.artistName) : ['Unknown Artist'];
+          return {
+            platform: 'apple_music',
+            trackId: String(hit.trackId ?? trackId),
+            resolvedUrl: hit.trackViewUrl || resolvedUrl,
+            coverUrl: hit.artworkUrl100?.replace('100x100bb', '300x300bb'),
+            track: {
+              index: 0,
+              title: hit.trackName.trim(),
+              artists: artists.length > 0 ? artists : ['Unknown Artist'],
+              ...(hit.collectionName ? { album: hit.collectionName.trim() } : {}),
+              ...(typeof hit.trackTimeMillis === 'number' && hit.trackTimeMillis > 0
+                ? { durationMs: hit.trackTimeMillis }
+                : {}),
+              sourcePlatform: 'apple_music',
+              sourceTrackId: String(hit.trackId ?? trackId),
+              externalUrl: hit.trackViewUrl || resolvedUrl,
+            },
+            warnings: [],
+          };
+        }
+      }
+    } catch {
+      // Try next country or bound Apple Music account
+    }
+  }
+
+  // 2. Fallback to bound Apple Music Catalog API if available
+  const boundId = findPreferredAccountId(ctx, 'apple_music');
+  if (boundId) {
+    try {
+      const accountCtx = syncService.loadAccountContext(boundId) as AccountContext<AppleMusicCredentials>;
+      const creds = accountCtx.credentials;
+      const catalogUrl = `https://api.music.apple.com/v1/catalog/${encodeURIComponent(storefront)}/songs/${encodeURIComponent(trackId)}?l=zh-Hans-CN`;
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${creds.developerToken}`,
+        Origin: 'https://music.apple.com',
+      };
+      if (creds.mediaUserToken) {
+        headers['Music-User-Token'] = creds.mediaUserToken;
+      }
+      const res = await fetchWithRetry(catalogUrl, { headers }, { retries: 1, timeoutMs: 10_000 });
+      if (res.ok) {
+        const body = (await res.json()) as { data?: AmRawSong[] };
+        const rawSong = body.data?.[0];
+        if (rawSong) {
+          const mapped = mapAmSong(rawSong);
+          if (mapped) {
+            return {
+              platform: 'apple_music',
+              trackId: mapped.trackId,
+              resolvedUrl: mapped.externalUrl || resolvedUrl,
+              coverUrl: mapped.coverUrl,
+              track: {
+                index: 0,
+                title: mapped.title,
+                artists: mapped.artists,
+                ...(mapped.album ? { album: mapped.album } : {}),
+                ...(mapped.durationMs ? { durationMs: mapped.durationMs } : {}),
+                ...(mapped.isrc ? { isrc: mapped.isrc } : {}),
+                sourcePlatform: 'apple_music',
+                sourceTrackId: mapped.trackId,
+                externalUrl: mapped.externalUrl || resolvedUrl,
+              },
+              warnings: [],
+            };
+          }
+        }
+      }
+    } catch {
+      // Fall through to error
+    }
+  }
+
+  throw new ShareLinkParseError('未能读取该 Apple Music 单曲信息，可能受地区限制或已下架', 404);
+}
+
+export async function parseSingleTrackLink(
+  ctx: DbContext,
+  syncService: SyncService,
+  rawInput: string,
+): Promise<ParsedSingleTrackResult | null> {
+  const extracted = extractUrlFromShareText(rawInput);
+  if (!extracted) return null;
+
+  let effectiveUrl = extracted;
+  if (/^https?:\/\//i.test(effectiveUrl) && isShortLinkUrl(effectiveUrl)) {
+    effectiveUrl = await resolveShortLink(effectiveUrl);
+  }
+
+  const detected = detectSingleTrackLink(effectiveUrl);
+  if (!detected) return null;
+
+  if (detected.platform === 'netease') {
+    return fetchNetEaseSingleTrack(detected.trackId);
+  }
+  if (detected.platform === 'qqmusic') {
+    return fetchQQSingleTrack(detected.trackId, detected.idKind);
+  }
+  if (detected.platform === 'spotify') {
+    return fetchSpotifySingleTrack(ctx, syncService, detected.trackId);
+  }
+  return fetchAppleMusicSingleTrack(ctx, syncService, detected.trackId, detected.storefront);
 }

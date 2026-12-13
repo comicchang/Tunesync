@@ -1874,3 +1874,119 @@ export interface VersionUpgradeScanResultDto {
   scannedAt: number;
   finishedAt?: number | null;
 }
+
+// Music Inbox (Capture Now, Listen & Triage Later)
+export type InboxSourceType = 'single' | 'playlist' | 'video' | 'text' | 'manual';
+export type InboxParseStatus = 'PARSING' | 'READY' | 'NEEDS_INFO';
+export type InboxTrackStatus =
+  | 'PENDING'
+  | 'COMMITTING'
+  | 'VERIFYING'
+  | 'ADDED'
+  | 'ALREADY_EXISTS'
+  | 'ARCHIVED';
+export type InboxFilterBucket = 'pending' | 'needs_info' | 'processed' | 'all';
+
+export interface InboxTrackDto {
+  id: string;
+  itemId: string;
+  sourceIndex: number;
+  track: ParsedTransferTrack;
+  selected: boolean;
+  status: InboxTrackStatus;
+  lastError?: string | null;
+  committedAccountId?: string | null;
+  committedPlaylistId?: string | null;
+  committedPlaylistName?: string | null;
+  committedTrackId?: string | null;
+  committedAt?: number | null;
+  savedPlatforms: Platform[];
+  updatedAt: number;
+}
+
+export interface InboxItemDto {
+  id: string;
+  sourceType: InboxSourceType;
+  sourcePlatform?: Platform | 'qishui' | null;
+  canonicalKey?: string | null;
+  sourceUrl?: string | null;
+  title: string;
+  coverUrl?: string | null;
+  parseStatus: InboxParseStatus;
+  parseError?: string | null;
+  lastViewedIndex: number;
+  totalTracks: number;
+  pendingTracks: number;
+  selectedTracks: number;
+  processedTracks: number;
+  createdAt: number;
+  updatedAt: number;
+  tracks: InboxTrackDto[];
+}
+
+export interface InboxCaptureItemResultDto {
+  outcome: 'created' | 'duplicate' | 'error';
+  input: string;
+  item?: InboxItemDto;
+  existingItemId?: string;
+  existingTitle?: string;
+  message?: string;
+}
+
+export interface InboxCaptureResponseDto {
+  results: InboxCaptureItemResultDto[];
+  createdCount: number;
+  duplicateCount: number;
+}
+
+export interface InboxSummaryCountsDto {
+  pendingItems: number;
+  needsInfoItems: number;
+  processedItems: number;
+  selectedTracks: number;
+  selectedItems: number;
+}
+
+export interface InboxListResponseDto {
+  bucket: InboxFilterBucket;
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: InboxSummaryCountsDto;
+  items: InboxItemDto[];
+}
+
+export interface InboxMatchItemDto extends TransferMatchItemDto {
+  inboxTrackId: string;
+  inboxItemId: string;
+}
+
+export interface InboxMatchResultDto {
+  targetAccountId: string;
+  targetPlatform: Platform;
+  targetPlaylistId: string | null;
+  aiMode?: TransferMatchResultDto['aiMode'];
+  aiUsedCount?: number;
+  musicBrainzEnrichedCount?: number;
+  summary: {
+    total: number;
+    matched: number;
+    alreadyExists: number;
+    needsReview: number;
+    notFound: number;
+  };
+  items: InboxMatchItemDto[];
+}
+
+export interface InboxCommitResultDto {
+  targetAccountId: string;
+  targetPlatform: Platform;
+  targetPlaylistId: string;
+  targetPlaylistName: string;
+  addedCount: number;
+  skippedExistingCount: number;
+  verifyingCount: number;
+  createdPlaylist: boolean;
+  message: string;
+  updatedTrackIds: string[];
+}

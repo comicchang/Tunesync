@@ -411,6 +411,50 @@ CREATE INDEX IF NOT EXISTS idx_playlist_upgrade_runs_user_time
 
 CREATE INDEX IF NOT EXISTS idx_release_radar_runs_scanned
   ON release_radar_runs(scanned_at DESC);
+
+CREATE TABLE IF NOT EXISTS inbox_items (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'default',
+  source_type TEXT NOT NULL,
+  source_platform TEXT,
+  canonical_key TEXT,
+  raw_input TEXT NOT NULL,
+  source_url TEXT,
+  title TEXT NOT NULL,
+  cover_url TEXT,
+  parse_status TEXT NOT NULL DEFAULT 'PARSING',
+  parse_error TEXT,
+  last_viewed_index INTEGER NOT NULL DEFAULT 0,
+  lease_expires_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_items_user_created
+  ON inbox_items(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inbox_items_user_canonical
+  ON inbox_items(user_id, canonical_key);
+
+CREATE TABLE IF NOT EXISTS inbox_tracks (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES inbox_items(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL DEFAULT 'default',
+  source_index INTEGER NOT NULL,
+  track_json TEXT NOT NULL,
+  selected INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  last_error TEXT,
+  committed_account_id TEXT,
+  committed_playlist_id TEXT,
+  committed_playlist_name TEXT,
+  committed_track_id TEXT,
+  committed_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(item_id, source_index)
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_tracks_item_status
+  ON inbox_tracks(item_id, status);
+CREATE INDEX IF NOT EXISTS idx_inbox_tracks_user_status
+  ON inbox_tracks(user_id, status);
 `;
 
 export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext {
@@ -580,6 +624,8 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     'ai_curated_playlists',
     'release_radar_runs',
     'playlist_upgrade_runs',
+    'inbox_items',
+    'inbox_tracks',
   ];
   for (const table of userScopedTables) {
     const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;

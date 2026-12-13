@@ -47,6 +47,18 @@ import type {
   DryRunResultDto,
   EphemeralArchiveOverviewDto,
   EphemeralArchiveRuleDto,
+  InboxCaptureRequest,
+  InboxCaptureResponseDto,
+  InboxCommitRequest,
+  InboxCommitResultDto,
+  InboxFilterBucket,
+  InboxItemDto,
+  InboxListResponseDto,
+  InboxMatchRequest,
+  InboxMatchResultDto,
+  InboxPatchTracksRequest,
+  InboxSummaryCountsDto,
+  InboxUpdateItemRequest,
   InsightsOverviewDto,
   InsightsRange,
   LibraryAddToPlaylistInput,
@@ -1829,6 +1841,56 @@ export const api = {
     replacements: Array<{ oldTrackId: string; newTrackId: string }>;
   }) =>
     request<{ replacedCount: number; skippedCount: number }>('/api/playlist-polish/upgrade-apply', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // Music Inbox
+  getInbox: (params?: { bucket?: InboxFilterBucket; q?: string; page?: number; pageSize?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.bucket) qs.set('bucket', params.bucket);
+    if (params?.q) qs.set('q', params.q);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<InboxListResponseDto>(`/api/inbox${suffix}`);
+  },
+  getInboxCounts: () => request<InboxSummaryCountsDto>('/api/inbox/counts'),
+  captureInbox: (body: InboxCaptureRequest) =>
+    request<InboxCaptureResponseDto>('/api/inbox', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  getInboxItem: (id: string) => request<InboxItemDto>(`/api/inbox/${encodeURIComponent(id)}`),
+  updateInboxItem: (id: string, body: InboxUpdateItemRequest) =>
+    request<InboxItemDto>(`/api/inbox/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  retryInboxItem: (id: string) =>
+    request<InboxItemDto>(`/api/inbox/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+    }),
+  deleteInboxItem: (id: string) =>
+    request<{ deleted: boolean }>(`/api/inbox/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  clearProcessedInbox: () =>
+    request<{ deletedItems: number }>('/api/inbox/processed', {
+      method: 'DELETE',
+    }),
+  patchInboxTracks: (body: InboxPatchTracksRequest) =>
+    request<{ updatedCount: number; counts: InboxSummaryCountsDto }>('/api/inbox/tracks', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  matchInboxTracks: (body: InboxMatchRequest) =>
+    request<InboxMatchResultDto>('/api/inbox/match', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  commitInboxTracks: (body: InboxCommitRequest) =>
+    request<InboxCommitResultDto>('/api/inbox/commit', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

@@ -23,6 +23,7 @@ import {
   FileUp,
   FolderOpen,
   HardDrive,
+  Inbox,
   KeyRound,
   Link2,
   ListMusic,
@@ -43,6 +44,7 @@ import {
   isVideoPlatform,
   type DiscogsFolderDto,
   type DiscogsSource,
+  type InboxSummaryCountsDto,
   type MatchCandidate,
   type ParsedTransferTrack,
   type Platform,
@@ -80,6 +82,7 @@ import {
 import { VideoEmbedPlayer, type VideoEmbedTarget } from '../components/VideoEmbedPlayer';
 import { VideoChaptersExtractorPanel } from '../components/VideoChaptersExtractorPanel';
 import { LocalMusicFolderPanel } from '../components/LocalMusicFolderPanel';
+import { MusicInboxPanel } from '../components/MusicInboxPanel';
 import {
   AlertBanner,
   Button,
@@ -108,6 +111,8 @@ interface PlaylistTransferPageProps {
   initialVideoUrl?: string;
   initialVideoNonce?: number;
   onClearInitialVideoUrl?: () => void;
+  inboxRefreshNonce?: number;
+  onInboxCountsChange?: (counts: InboxSummaryCountsDto) => void;
 }
 
 type MainTab = 'import' | 'export' | 'local_folders';
@@ -332,9 +337,15 @@ export function PlaylistTransferPage({
   initialVideoUrl,
   initialVideoNonce,
   onClearInitialVideoUrl,
+  inboxRefreshNonce = 0,
+  onInboxCountsChange,
 }: PlaylistTransferPageProps) {
   const { t, isEn } = useI18n();
   const [activeTab, setActiveTab] = useState<MainTab>('import');
+  const [importSubView, setImportSubView] = useState<'inbox' | 'batch'>(() =>
+    initialVideoUrl ? 'batch' : 'inbox',
+  );
+  const [savingToInbox, setSavingToInbox] = useState(false);
 
   // ==================== Import Tab State ====================
   const [importMode, setImportMode] = useState<ImportSourceMode>(() =>
@@ -347,6 +358,7 @@ export function PlaylistTransferPage({
   useEffect(() => {
     if (initialVideoUrl) {
       setActiveTab('import');
+      setImportSubView('batch');
       setImportMode('link');
       setShareLinkInput(initialVideoUrl);
       setActiveVideoChapterUrl(initialVideoUrl);
@@ -817,6 +829,91 @@ export function PlaylistTransferPage({
         resDetectedFormat: 'LOCAL',
       }),
     );
+  };
+
+  const handleImmediateImportFromInbox = async (rawInput: string) => {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return;
+    setActiveTab('import');
+    setImportSubView('batch');
+    const hasLink = /https?:\/\/|spotify:(?:playlist|track):|^BV[0-9A-Za-z]{10}$/i.test(trimmed);
+    if (hasLink) {
+      setImportMode('link');
+      setShareLinkInput(trimmed);
+      const detectedVideoUrl = detectVideoChapterUrl(trimmed);
+      if (detectedVideoUrl) {
+        setParseError(null);
+        setParseResult(null);
+        setMatchResult(null);
+        setCommitResult(null);
+        setActiveVideoChapterUrl(detectedVideoUrl);
+        return;
+      }
+      setActiveVideoChapterUrl(null);
+      setParsing(true);
+      setParseError(null);
+      try {
+        const res = await api.parseTransferLink(trimmed);
+        applyParseResult(res);
+        onNotify(
+          t('transfer.parsedPublicPlaylistTracks', {
+            resPlaylistName: res.playlistName,
+            tracksLength: res.tracks.length,
+          }),
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setParseError(msg);
+        onNotify(msg, true);
+      } finally {
+        setParsing(false);
+      }
+    } else {
+      setImportMode('file');
+      setFileContent(trimmed);
+      setFileFormat('txt');
+      setParsing(true);
+      setParseError(null);
+      try {
+        const res = await api.parseTransferFile({
+          content: trimmed,
+          format: 'txt',
+          textOrder: importTextOrder,
+        });
+        applyParseResult(res);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setParseError(msg);
+        onNotify(msg, true);
+      } finally {
+        setParsing(false);
+      }
+    }
+  };
+
+  const handleSaveParsedToInbox = async () => {
+    if (!parseResult || parseResult.tracks.length === 0) return;
+    const chosen = parseResult.tracks.filter((tr) => selectedParsedSet.has(tr.index));
+    const list = chosen.length > 0 ? chosen : parseResult.tracks;
+    setSavingToInbox(true);
+    try {
+      await api.captureInbox({
+        title: parseResult.playlistName,
+        sourceType: list.length === 1 ? 'single' : 'playlist',
+        sourcePlatform:
+          parseResult.detectedPlatform && parseResult.detectedPlatform !== 'discogs'
+            ? parseResult.detectedPlatform
+            : null,
+        sourceUrl: parseResult.resolvedUrl ?? null,
+        tracks: list,
+      });
+      onNotify(t('inbox.savedParsedToInboxToast', { count: list.length }));
+      setImportSubView('inbox');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setSavingToInbox(false);
+    }
   };
 
   const handleParseShareLink = async () => {
@@ -1356,8 +1453,8 @@ export function PlaylistTransferPage({
                   : 'text-slate-400 dark:text-zinc-500',
               )}
             />
-            <span>{t('transfer.importPlaylist')}</span>
-            {parseResult && (
+            <span>{t('inbox.tabCaptureImport')}</span>
+            {parseResult && importSubView === 'batch' && (
               <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
                 {parseResult.tracks.length}
               </span>
@@ -1427,9 +1524,30 @@ export function PlaylistTransferPage({
       )}
 
       {/* ====================================================================
-          TAB 1: PLAYLIST IMPORT
+          TAB 1: MUSIC INBOX & PLAYLIST IMPORT
          ==================================================================== */}
       {activeTab === 'import' && (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <SegmentedControl<'inbox' | 'batch'>
+              value={importSubView}
+              onChange={setImportSubView}
+              options={[
+                { value: 'inbox', label: t('inbox.modeInboxTitle') },
+                { value: 'batch', label: t('inbox.modeBatchTitle') },
+              ]}
+            />
+          </div>
+
+          {importSubView === 'inbox' ? (
+            <MusicInboxPanel
+              accounts={accounts}
+              onNotify={onNotify}
+              onImmediateImport={(raw) => void handleImmediateImportFromInbox(raw)}
+              onCountsChange={onInboxCountsChange}
+              refreshNonce={inboxRefreshNonce}
+            />
+          ) : (
         <div className="space-y-6">
           {/* Step 1: Select Import Source */}
           <Card>
@@ -2047,6 +2165,15 @@ export function PlaylistTransferPage({
                   description={t('transfer.selectTracksToMatch')}
                   action={
                     <div className="flex items-center gap-2 flex-wrap">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        loading={savingToInbox}
+                        onClick={() => void handleSaveParsedToInbox()}
+                      >
+                        {!savingToInbox && <Inbox className="size-3.5" />}
+                        {t('inbox.saveParsedToInboxBtn')}
+                      </Button>
                       <Pill tone="info" mono>
                         {parseResult.detectedFormat.toUpperCase()}
                       </Pill>
@@ -2853,6 +2980,8 @@ export function PlaylistTransferPage({
                 </Button>
               </CardFooter>
             </Card>
+          )}
+        </div>
           )}
         </div>
       )}

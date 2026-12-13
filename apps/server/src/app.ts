@@ -15,6 +15,7 @@ import { DeadTrackMonitorService } from './core/dead-track-monitor.js';
 import { LocalMusicFolderService } from './core/local-folder.js';
 import { MCP_TOOL_COUNT } from './core/mcp-server.js';
 import { McpSettingsManager } from './core/mcp-settings.js';
+import { MusicInboxService } from './core/music-inbox.js';
 import { PlaylistPolishService } from './core/playlist-polish.js';
 import { PlaylistTransferService } from './core/playlist-transfer.js';
 import { ReleaseRadarService } from './core/release-radar.js';
@@ -32,6 +33,7 @@ import { registerRuleRoutes } from './routes/rules.js';
 import { registerReviewRoutes } from './routes/reviews.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerEventRoutes } from './routes/events.js';
+import { registerInboxRoutes } from './routes/inbox.js';
 import { registerInsightsRoutes } from './routes/insights.js';
 import { registerJobRoutes } from './routes/jobs.js';
 import { registerLibraryRoutes } from './routes/library.js';
@@ -80,6 +82,7 @@ export interface ServerBundle {
   deadTrackMonitor: DeadTrackMonitorService;
   playlistPolishService: PlaylistPolishService;
   playlistTransferService: PlaylistTransferService;
+  musicInboxService: MusicInboxService;
   smartPlaylistService: SmartPlaylistService;
   localFolderService: LocalMusicFolderService;
   dailyDiscoveryService: DailyDiscoveryService;
@@ -112,6 +115,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     playlistPolishService,
   );
   const playlistTransferService = new PlaylistTransferService(ctx, adapters, syncService);
+  const musicInboxService = new MusicInboxService(
+    ctx,
+    adapters,
+    syncService,
+    playlistTransferService,
+  );
   const localFolderService = new LocalMusicFolderService(ctx, adapters, syncService);
   const smartPlaylistService = new SmartPlaylistService(
     ctx,
@@ -257,6 +266,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerReleaseRadarRoutes(app, releaseRadarService, scheduler);
   registerInsightsRoutes(app, ctx, adapters, syncService, playlistTransferService);
   registerTransferRoutes(app, playlistTransferService);
+  registerInboxRoutes(app, musicInboxService);
   registerJobRoutes(app);
   registerEventRoutes(app);
 
@@ -278,6 +288,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
 
   if (options.enableScheduler !== false) {
     scheduler.startAll();
+    musicInboxService.recoverInterruptedTasks();
   }
 
   app.addHook('onClose', async () => {
@@ -296,6 +307,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     deadTrackMonitor,
     playlistPolishService,
     playlistTransferService,
+    musicInboxService,
     smartPlaylistService,
     localFolderService,
     dailyDiscoveryService,

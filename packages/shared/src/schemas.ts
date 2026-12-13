@@ -1794,3 +1794,70 @@ export const MusicPurifyExtractRequestSchema = z.object({
   videoOptions: VideoMatchOptionsSchema.nullable().optional(),
 });
 export type MusicPurifyExtractRequestInput = z.infer<typeof MusicPurifyExtractRequestSchema>;
+
+// Music Inbox Schemas
+export const InboxSourceTypeSchema = z.enum(['single', 'playlist', 'video', 'text', 'manual']);
+export const InboxFilterBucketSchema = z.enum(['pending', 'needs_info', 'processed', 'all']);
+
+export const InboxCaptureRequestSchema = z.object({
+  rawInput: z.string().trim().max(200_000).optional(),
+  title: z.string().trim().max(200).optional(),
+  sourceType: InboxSourceTypeSchema.optional(),
+  sourcePlatform: z.union([PlatformSchema, z.literal('qishui')]).nullable().optional(),
+  sourceUrl: z.string().trim().max(2000).nullable().optional(),
+  tracks: z.array(ParsedTransferTrackSchema).max(5000).optional(),
+  forceDuplicate: z.boolean().optional(),
+});
+export type InboxCaptureRequest = z.infer<typeof InboxCaptureRequestSchema>;
+
+export const InboxUpdateItemRequestSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  sourceUrl: z.string().trim().max(2000).nullable().optional(),
+  lastViewedIndex: z.number().int().min(0).max(100_000).optional(),
+  action: z.enum(['archive', 'restore']).optional(),
+  manualTrack: z
+    .object({
+      title: z.string().trim().min(1).max(200),
+      artists: z.array(z.string().trim().min(1).max(120)).min(1).max(20),
+      album: z.string().trim().max(200).optional(),
+      sourceUrl: z.string().trim().max(2000).optional(),
+    })
+    .optional(),
+});
+export type InboxUpdateItemRequest = z.infer<typeof InboxUpdateItemRequestSchema>;
+
+export const InboxPatchTracksRequestSchema = z.object({
+  trackIds: z.array(z.string().trim().min(1)).min(1).max(1000),
+  selected: z.boolean().optional(),
+  action: z.enum(['archive', 'restore']).optional(),
+});
+export type InboxPatchTracksRequest = z.infer<typeof InboxPatchTracksRequestSchema>;
+
+export const InboxMatchRequestSchema = z.object({
+  trackIds: z.array(z.string().trim().min(1)).min(1).max(500),
+  targetAccountId: z.string().trim().min(1),
+  targetPlaylistId: z.string().trim().max(200).optional(),
+  versionPolicy: VersionPolicySchema.default('PREFER_STUDIO'),
+  useAi: z.boolean().default(true),
+  useMusicBrainz: z.boolean().default(false),
+  videoOptions: VideoMatchOptionsSchema.nullable().optional(),
+});
+export type InboxMatchRequest = z.infer<typeof InboxMatchRequestSchema>;
+
+export const InboxCommitRequestSchema = z.object({
+  targetAccountId: z.string().trim().min(1),
+  targetPlaylistId: z.string().trim().max(200).optional(),
+  createPlaylistName: z.string().trim().max(150).optional(),
+  keepInInbox: z.boolean().optional(),
+  requestId: z.string().trim().max(120).optional(),
+  items: z
+    .array(
+      z.object({
+        inboxTrackId: z.string().trim().min(1),
+        targetTrackId: z.string().trim().min(1),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+export type InboxCommitRequest = z.infer<typeof InboxCommitRequestSchema>;

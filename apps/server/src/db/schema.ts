@@ -393,3 +393,40 @@ export const playlistUpgradeRuns = sqliteTable('playlist_upgrade_runs', {
   scannedAt: integer('scanned_at').notNull(),
   finishedAt: integer('finished_at'),
 });
+
+export const inboxItems = sqliteTable('inbox_items', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().default('default'),
+  sourceType: text('source_type').notNull(), // 'single' | 'playlist' | 'video' | 'text' | 'manual'
+  sourcePlatform: text('source_platform'),
+  canonicalKey: text('canonical_key'),
+  rawInput: text('raw_input').notNull(),
+  sourceUrl: text('source_url'),
+  title: text('title').notNull(),
+  coverUrl: text('cover_url'),
+  parseStatus: text('parse_status').notNull().default('PARSING'), // 'PARSING' | 'READY' | 'NEEDS_INFO'
+  parseError: text('parse_error'),
+  lastViewedIndex: integer('last_viewed_index').notNull().default(0),
+  leaseExpiresAt: integer('lease_expires_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const inboxTracks = sqliteTable('inbox_tracks', {
+  id: text('id').primaryKey(),
+  itemId: text('item_id')
+    .notNull()
+    .references(() => inboxItems.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().default('default'),
+  sourceIndex: integer('source_index').notNull(),
+  trackJson: text('track_json').notNull(),
+  selected: integer('selected', { mode: 'boolean' }).notNull().default(false),
+  status: text('status').notNull().default('PENDING'), // 'PENDING' | 'COMMITTING' | 'VERIFYING' | 'ADDED' | 'ALREADY_EXISTS' | 'ARCHIVED'
+  lastError: text('last_error'),
+  committedAccountId: text('committed_account_id'),
+  committedPlaylistId: text('committed_playlist_id'),
+  committedPlaylistName: text('committed_playlist_name'),
+  committedTrackId: text('committed_track_id'),
+  committedAt: integer('committed_at'),
+  updatedAt: integer('updated_at').notNull(),
+});

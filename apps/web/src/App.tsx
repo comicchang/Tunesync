@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Compass,
   Disc3,
+  Inbox,
   Languages,
   LayoutDashboard,
   ListMusic,
@@ -16,6 +17,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   RefreshCw,
   Settings,
   ShieldAlert,
@@ -40,7 +42,7 @@ import type {
 import { api } from './api';
 import { useTheme } from './lib/theme';
 import { localizeAlertMessage, useI18n } from './lib/i18n';
-import { Button, StatusDot, cn } from './components/ui';
+import { Button, Modal, StatusDot, Textarea, cn } from './components/ui';
 import { PlatformLogo } from './components/PlatformLogos';
 import { getPlatformLabel } from './components/Badges';
 import { LoginScreen } from './components/LoginScreen';
@@ -129,7 +131,7 @@ function resolveRouteFromLocation(pathname: string, search: string): ResolvedRou
   if (cleanPath === '/history') return { tab: 'rules', rulesSubTab: 'history' };
   if (cleanPath === '/reviews') return { tab: 'reviews' };
   if (cleanPath === '/dead-tracks') return { tab: 'dead-tracks' };
-  if (cleanPath === '/transfer') return { tab: 'transfer' };
+  if (cleanPath === '/transfer' || cleanPath === '/inbox') return { tab: 'transfer' };
   if (cleanPath === '/accounts') return { tab: 'accounts' };
   if (cleanPath === '/settings') return { tab: 'settings' };
   if (cleanPath === '/dashboard') return { tab: 'dashboard' };
@@ -139,6 +141,7 @@ function resolveRouteFromLocation(pathname: string, search: string): ResolvedRou
   if (param === 'history') return { tab: 'rules', rulesSubTab: 'history' };
   if (param === 'video-library') return { tab: 'library', librarySubTab: 'videos' };
   if (param === 'insights') return { tab: 'library', librarySubTab: 'stats' };
+  if (param === 'inbox') return { tab: 'transfer' };
   if (
     param === 'dashboard' ||
     param === 'daily-discovery' ||
@@ -199,6 +202,11 @@ export function App() {
   const [reviews, setReviews] = useState<ReviewItemDto[]>([]);
   const [actionableReviewCount, setActionableReviewCount] = useState<number>(0);
   const [deadTrackStatus, setDeadTrackStatus] = useState<DeadTrackMonitorStatusDto | null>(null);
+  const [inboxPendingCount, setInboxPendingCount] = useState<number>(0);
+  const [inboxRefreshNonce, setInboxRefreshNonce] = useState<number>(0);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [quickCaptureInput, setQuickCaptureInput] = useState('');
+  const [quickCapturing, setQuickCapturing] = useState(false);
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -254,7 +262,7 @@ export function App() {
     async (options: { silent?: boolean } = {}) => {
       if (!options.silent) setRefreshing(true);
       try {
-        const [accs, rls, rns, revList, ai, notif, deadStatus] = await Promise.all([
+        const [accs, rls, rns, revList, ai, notif, deadStatus, inboxCounts] = await Promise.all([
           api.getAccounts(),
           api.getRules(),
           api.getRuns(),
@@ -262,6 +270,7 @@ export function App() {
           api.getAiSettings().catch(() => null),
           api.getNotificationSettings().catch(() => null),
           api.getDeadTrackStatus().catch(() => null),
+          api.getInboxCounts().catch(() => null),
         ]);
         setAccounts(accs);
         setRules(rls);
@@ -271,6 +280,7 @@ export function App() {
         if (ai) setAiSettings(ai);
         if (notif) setNotificationSettings(notif);
         if (deadStatus) setDeadTrackStatus(deadStatus);
+        if (inboxCounts) setInboxPendingCount(inboxCounts.pendingItems);
       } catch (err) {
         if (!options.silent) {
           notify(
@@ -635,7 +645,12 @@ export function App() {
           attention: deadTrackOpenCount > 0,
         },
         { id: 'daily-discovery', label: t('app.dailyDiscovery'), icon: Compass },
-        { id: 'transfer', label: t('app.importExport'), icon: ArrowLeftRight },
+        {
+          id: 'transfer',
+          label: t('app.importExport'),
+          icon: ArrowLeftRight,
+          badge: inboxPendingCount > 0 ? inboxPendingCount : undefined,
+        },
       ],
     },
     {
@@ -1151,6 +1166,17 @@ export function App() {
             )}
 
             <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setQuickCaptureOpen(true)}
+              className="h-8 px-2.5"
+              title={t('inbox.quickCaptureDesc')}
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('inbox.quickCaptureBtn')}</span>
+            </Button>
+
+            <Button
               variant="ghost"
               size="sm"
               iconOnly
@@ -1316,6 +1342,8 @@ export function App() {
                 onClearInitialVideoUrl={() =>
                   setTransferVideoTarget((prev) => ({ url: undefined, nonce: prev.nonce }))
                 }
+                inboxRefreshNonce={inboxRefreshNonce}
+                onInboxCountsChange={(c) => setInboxPendingCount(c.pendingItems)}
               />
             )}
             {tab === 'settings' && (
@@ -1335,6 +1363,80 @@ export function App() {
           </div>
         </main>
       </div>
+
+      {/* Global Quick Capture to Music Inbox Modal */}
+      <Modal
+        open={quickCaptureOpen}
+        onClose={() => !quickCapturing && setQuickCaptureOpen(false)}
+        title={t('inbox.quickCaptureTitle')}
+        description={t('inbox.quickCaptureDesc')}
+        size="md"
+      >
+        <div className="space-y-4">
+          <Textarea
+            rows={3}
+            value={quickCaptureInput}
+            onChange={(e) => setQuickCaptureInput(e.target.value)}
+            placeholder={t('inbox.capturePlaceholder')}
+            autoFocus
+          />
+          <div className="flex items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setQuickCaptureOpen(false);
+                handleNavigate('transfer');
+              }}
+            >
+              <Inbox className="size-3.5" />
+              {t('inbox.openInbox')}
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={quickCapturing}
+                onClick={() => setQuickCaptureOpen(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                loading={quickCapturing}
+                disabled={!quickCaptureInput.trim()}
+                onClick={async () => {
+                  const raw = quickCaptureInput.trim();
+                  if (!raw) return;
+                  setQuickCapturing(true);
+                  try {
+                    const res = await api.captureInbox({ rawInput: raw });
+                    setQuickCaptureInput('');
+                    setQuickCaptureOpen(false);
+                    setInboxRefreshNonce((n) => n + 1);
+                    const freshCounts = await api.getInboxCounts().catch(() => null);
+                    if (freshCounts) setInboxPendingCount(freshCounts.pendingItems);
+                    if (res.createdCount > 0) {
+                      notify(t('inbox.savedToast', { count: res.createdCount }));
+                    } else if (res.duplicateCount > 0) {
+                      const dup = res.results.find((r) => r.outcome === 'duplicate');
+                      notify(t('inbox.duplicateToast', { title: dup?.existingTitle ?? raw }));
+                    }
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : String(err), true);
+                  } finally {
+                    setQuickCapturing(false);
+                  }
+                }}
+              >
+                {!quickCapturing && <Inbox className="size-3.5" />}
+                {quickCapturing ? t('inbox.savingBtn') : t('inbox.saveForLaterBtn')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       {/* Floating Toast */}
       {toast && (
