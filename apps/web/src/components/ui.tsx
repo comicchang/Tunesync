@@ -1329,6 +1329,7 @@ export function AlertBanner({
 
 export interface EmptyStateProps {
   icon?: ReactNode;
+  illustration?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
@@ -1338,6 +1339,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({
   icon,
+  illustration,
   title,
   description,
   action,
@@ -1352,11 +1354,13 @@ export function EmptyState({
         className,
       )}
     >
-      {icon && (
-        <div className="size-11 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 grid place-items-center shrink-0">
+      {illustration ? (
+        <div className="shrink-0 mb-0.5">{illustration}</div>
+      ) : icon ? (
+        <div className="size-12 rounded-2xl bg-gradient-to-b from-white to-slate-50/90 dark:from-zinc-800/90 dark:to-zinc-900 border border-slate-200/90 dark:border-zinc-700/80 shadow-[0_1px_2px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.35)] text-slate-600 dark:text-zinc-300 grid place-items-center shrink-0">
           {icon}
         </div>
-      )}
+      ) : null}
       <div className="space-y-1 max-w-sm">
         <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">{title}</p>
         {description && (

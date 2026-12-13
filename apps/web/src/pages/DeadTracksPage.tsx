@@ -58,6 +58,7 @@ import {
   type TranslationKey,
 } from '../lib/i18n';
 import { PlatformLogo } from '../components/PlatformLogos';
+import { HealthyLibraryEmblem, RadarScanEmblem } from '../components/EmptyIllustrations';
 import { PlaylistPolishPanel } from '../components/PlaylistPolishPanel';
 import { LibraryAuditPanel } from '../components/LibraryAuditPanel';
 import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
@@ -1512,7 +1513,7 @@ export function DeadTracksPage({
             </Card>
           ) : hasNeverScanned ? (
             <EmptyState
-              icon={<Radar className="size-5 text-blue-600 dark:text-blue-400" />}
+              illustration={<RadarScanEmblem />}
               title={t('deadTracks.noLibraryScansYet')}
               description={t('deadTracks.scanYourPlaylistsTo')}
               action={
@@ -1531,13 +1532,8 @@ export function DeadTracksPage({
           ) : filteredFindings.length === 0 ? (
             <EmptyState
               compact={findings.length > 0}
-              icon={
-                findings.length === 0 ? (
-                  <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Search className="size-5" />
-                )
-              }
+              illustration={findings.length === 0 ? <HealthyLibraryEmblem /> : undefined}
+              icon={findings.length > 0 ? <Search className="size-5" /> : undefined}
               title={
                 findings.length === 0
                   ? t('deadTracks.libraryIsHealthyNo')

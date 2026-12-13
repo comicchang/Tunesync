@@ -1,0 +1,311 @@
+import { cn } from './ui';
+
+interface EmblemProps {
+  className?: string;
+}
+
+/**
+ * Minimalist vinyl record with concentric grooves and a crisp verified seal.
+ * Used for healthy library & clean audit empty states.
+ */
+export function HealthyLibraryEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      {/* Subtle ambient disc shadow */}
+      <circle cx="30" cy="33" r="22" className="fill-slate-100/90 dark:fill-zinc-800/70" />
+      {/* Main vinyl disc */}
+      <circle
+        cx="30"
+        cy="31"
+        r="21"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      {/* Delicate vinyl grooves */}
+      <circle
+        cx="30"
+        cy="31"
+        r="16.5"
+        className="stroke-slate-200/90 dark:stroke-zinc-700/80"
+        strokeWidth="1"
+        strokeDasharray="18 6 10 6"
+      />
+      <circle
+        cx="30"
+        cy="31"
+        r="12.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1"
+      />
+      {/* Center vinyl label */}
+      <circle
+        cx="30"
+        cy="31"
+        r="7.25"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.25"
+      />
+      {/* Spindle hole */}
+      <circle cx="30" cy="31" r="2.2" className="fill-slate-400 dark:fill-zinc-500" />
+      {/* Verified seal badge docked cleanly at bottom-right */}
+      <circle
+        cx="46.5"
+        cy="45.5"
+        r="10.5"
+        className="fill-white dark:fill-zinc-900"
+      />
+      <circle
+        cx="46.5"
+        cy="45.5"
+        r="8.5"
+        className="fill-emerald-600 dark:fill-emerald-500"
+      />
+      <path
+        d="M42.8 45.6L45.3 48.1L50.4 43"
+        stroke="white"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Minimalist concentric vinyl / scan needle emblem for first-time dead-track scan.
+ */
+export function RadarScanEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      <circle cx="32" cy="32" r="22" className="fill-slate-100/80 dark:fill-zinc-800/60" />
+      <circle
+        cx="32"
+        cy="32"
+        r="21"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="32"
+        cy="32"
+        r="14.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1.25"
+        strokeDasharray="4 4"
+      />
+      <circle
+        cx="32"
+        cy="32"
+        r="8"
+        className="stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.25"
+      />
+      {/* Scan sweep arm */}
+      <path
+        d="M32 32L45.5 18.5"
+        className="stroke-blue-600 dark:stroke-blue-400"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <circle cx="45.5" cy="18.5" r="2.75" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="32" cy="32" r="3" className="fill-slate-700 dark:fill-zinc-200" />
+    </svg>
+  );
+}
+
+/**
+ * Two overlapping minimalist vinyl discs representing cross-platform daily mixes & overlaps.
+ */
+export function DailyMixOverlapEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      {/* Left disc */}
+      <circle
+        cx="24"
+        cy="33"
+        r="16.5"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="24"
+        cy="33"
+        r="10.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1"
+      />
+      <circle cx="24" cy="33" r="3.5" className="fill-rose-500/85 dark:fill-rose-400/85" />
+      {/* Right overlapping disc */}
+      <circle
+        cx="40"
+        cy="31"
+        r="16.5"
+        className="fill-white/90 dark:fill-zinc-900/90 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle
+        cx="40"
+        cy="31"
+        r="10.5"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1"
+      />
+      <circle cx="40" cy="31" r="3.5" className="fill-emerald-600/85 dark:fill-emerald-400/85" />
+      {/* Subtle overlap accent dot at intersection */}
+      <circle
+        cx="32"
+        cy="32"
+        r="4.2"
+        className="fill-amber-500 stroke-white dark:stroke-zinc-900"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Minimalist album sleeve with a vinyl disc peeking from the top for Music Inbox.
+ */
+export function InboxSleeveEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      {/* Vinyl peeking out behind sleeve */}
+      <circle
+        cx="32"
+        cy="26"
+        r="15"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      <circle cx="32" cy="26" r="5" className="fill-slate-300 dark:fill-zinc-600" />
+      <circle cx="32" cy="26" r="1.8" className="fill-white dark:fill-zinc-900" />
+      {/* Front record sleeve */}
+      <rect
+        x="14"
+        y="25"
+        width="36"
+        height="27"
+        rx="5"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      {/* Sleeve cutout notch & minimal track lines */}
+      <path
+        d="M26 25C26 28.3 28.7 31 32 31C35.3 31 38 28.3 38 25"
+        className="stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.4"
+      />
+      <line
+        x1="22"
+        y1="39"
+        x2="42"
+        y2="39"
+        className="stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <line
+        x1="26"
+        y1="44"
+        x2="38"
+        y2="44"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Minimalist stacked playlist cards with a crisp done seal for empty review queue.
+ */
+export function QueueClearEmblem({ className }: EmblemProps) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      aria-hidden="true"
+      className={cn('size-16 select-none', className)}
+    >
+      {/* Back card */}
+      <rect
+        x="15"
+        y="13"
+        width="34"
+        height="28"
+        rx="5"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1.4"
+      />
+      {/* Front card */}
+      <rect
+        x="11"
+        y="19"
+        width="36"
+        height="29"
+        rx="5"
+        className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.5"
+      />
+      {/* Mini cover square + track text bars */}
+      <rect
+        x="17"
+        y="26"
+        width="10"
+        height="10"
+        rx="2.5"
+        className="fill-slate-100 dark:fill-zinc-800 stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.2"
+      />
+      <line
+        x1="31"
+        y1="29"
+        x2="41"
+        y2="29"
+        className="stroke-slate-300 dark:stroke-zinc-600"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <line
+        x1="31"
+        y1="34"
+        x2="38"
+        y2="34"
+        className="stroke-slate-200 dark:stroke-zinc-700"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      {/* Done seal */}
+      <circle cx="46.5" cy="45.5" r="10.5" className="fill-white dark:fill-zinc-900" />
+      <circle cx="46.5" cy="45.5" r="8.5" className="fill-emerald-600 dark:fill-emerald-500" />
+      <path
+        d="M42.8 45.6L45.3 48.1L50.4 43"
+        stroke="white"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

@@ -39,6 +39,7 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { VersionBadge, formatDuration, getPlatformLabel } from './Badges';
+import { DailyMixOverlapEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   AlertBanner,
@@ -1170,47 +1171,36 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
 
       {/* Main Content Area */}
       {!view || view.configuredSourcesCount === 0 ? (
-        <Card>
-          <CardBody className="py-14">
-            <EmptyState
-              icon={<Sparkles className="size-6" />}
-              title={t('dailyMix.emptyNotConfiguredTitle')}
-              description={t('dailyMix.emptyNotConfiguredDesc')}
-            />
-          </CardBody>
-        </Card>
+        <EmptyState
+          illustration={<DailyMixOverlapEmblem />}
+          title={t('dailyMix.emptyNotConfiguredTitle')}
+          description={t('dailyMix.emptyNotConfiguredDesc')}
+        />
       ) : view.groups.length === 0 ? (
-        <Card>
-          <CardBody className="py-14">
-            <EmptyState
-              icon={<Music2 className="size-6" />}
-              title={t('dailyMix.emptyNotFetchedTitle')}
-              description={t('dailyMix.emptyNotFetchedDesc')}
-              action={
-                isTodayView ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    loading={refreshingAll}
-                    onClick={() => void handleRefresh()}
-                  >
-                    {!refreshingAll && <RefreshCw className="size-3.5" />}
-                    {t('dailyMix.fetchTodayBtn')}
-                  </Button>
-                ) : undefined
-              }
-            />
-          </CardBody>
-        </Card>
+        <EmptyState
+          illustration={<DailyMixOverlapEmblem />}
+          title={t('dailyMix.emptyNotFetchedTitle')}
+          description={t('dailyMix.emptyNotFetchedDesc')}
+          action={
+            isTodayView ? (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={refreshingAll}
+                onClick={() => void handleRefresh()}
+              >
+                {!refreshingAll && <RefreshCw className="size-3.5" />}
+                {t('dailyMix.fetchTodayBtn')}
+              </Button>
+            ) : undefined
+          }
+        />
       ) : visibleGroups.length === 0 ? (
-        <Card>
-          <CardBody className="py-12">
-            <EmptyState
-              icon={<Music2 className="size-6" />}
-              title={t('dailyMix.emptyFilterTitle')}
-            />
-          </CardBody>
-        </Card>
+        <EmptyState
+          compact
+          icon={<Music2 className="size-5" />}
+          title={t('dailyMix.emptyFilterTitle')}
+        />
       ) : viewMode === 'grid' ? (
         /* Grid Card View (Matches LibraryPage & MusicInboxPanel Visual Language) */
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5">

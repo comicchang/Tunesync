@@ -46,6 +46,7 @@ import {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
+import { InboxSleeveEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   AlertBanner,
@@ -1101,15 +1102,11 @@ export function MusicInboxPanel({
           </CardBody>
         </Card>
       ) : items.length === 0 ? (
-        <Card>
-          <CardBody>
-            <EmptyState
-              icon={<Inbox className="size-5" />}
-              title={bucket === 'pending' ? t('inbox.emptyPendingTitle') : t('inbox.emptyBucketTitle')}
-              description={bucket === 'pending' ? t('inbox.emptyPendingDesc') : undefined}
-            />
-          </CardBody>
-        </Card>
+        <EmptyState
+          illustration={<InboxSleeveEmblem />}
+          title={bucket === 'pending' ? t('inbox.emptyPendingTitle') : t('inbox.emptyBucketTitle')}
+          description={bucket === 'pending' ? t('inbox.emptyPendingDesc') : undefined}
+        />
       ) : (
         <div className="space-y-5">
           {(

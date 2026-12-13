@@ -30,6 +30,7 @@ import type {
 import { api } from '../api';
 import { localizeAuditMessage, useI18n } from '../lib/i18n';
 import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
+import { HealthyLibraryEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import { TrackOpenLinks } from './TrackOpenLinks';
 import {
@@ -760,13 +761,11 @@ export function LibraryAuditPanel({
           />
         </Card>
       ) : visibleGroups.length === 0 ? (
-        <Card padded>
-          <EmptyState
-            icon={<CheckCircle2 className="size-5 text-emerald-500" />}
-            title={t('library.audit.emptyCleanTitle')}
-            description={t('library.audit.emptyCleanDesc')}
-          />
-        </Card>
+        <EmptyState
+          illustration={<HealthyLibraryEmblem />}
+          title={t('library.audit.emptyCleanTitle')}
+          description={t('library.audit.emptyCleanDesc')}
+        />
       ) : (
         <div className="space-y-3">
           {visibleGroups.map((group) => {
