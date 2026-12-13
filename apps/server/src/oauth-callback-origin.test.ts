@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildServer } from './app.js';
+import { encryptJson, platformAccounts } from './db/index.js';
 
 describe('Dynamic OAuth Callback Origin & Manual Callback Completion', () => {
   const tempDirs: string[] = [];
@@ -195,6 +196,99 @@ describe('Dynamic OAuth Callback Origin & Manual Callback Completion', () => {
         'http://127.0.0.1:3000/api/auth/spotify/callback',
       );
       expect(fetchMock).toHaveBeenCalled();
+    } finally {
+      await bundle.app.close();
+      bundle.ctx.sqlite.close();
+    }
+  });
+
+  it('rejects insecure HTTP Spotify redirect URIs, sanitizes insecure env overrides, and auto-heals legacy accounts on reauth', async () => {
+    delete process.env.PUBLIC_BASE_URL;
+    delete process.env.SPOTIFY_REDIRECT_URI;
+
+    const dataDir = makeDataDir();
+    const bundle = await buildServer({ dataDir, enableScheduler: false });
+    try {
+      // 1. Explicit http://localhost is rejected with clear redirect_uri: Insecure explanation
+      const localhostErr = await bundle.app.inject({
+        method: 'POST',
+        url: '/api/accounts/spotify',
+        payload: {
+          displayName: 'Bad Localhost Spotify',
+          clientId: 'spotify_client_1234567890abcdef',
+          redirectUri: 'http://localhost:3000/api/auth/spotify/callback',
+        },
+      });
+      expect(localhostErr.statusCode).toBe(400);
+      expect(localhostErr.json().error).toContain('redirect_uri: Insecure');
+
+      // 2. Explicit plain HTTP LAN IP is rejected with clear guidance
+      const lanErr = await bundle.app.inject({
+        method: 'POST',
+        url: '/api/accounts/spotify',
+        payload: {
+          displayName: 'Bad LAN Spotify',
+          clientId: 'spotify_client_1234567890abcdef',
+          redirectUri: 'http://192.168.1.50:3000/api/auth/spotify/callback',
+        },
+      });
+      expect(lanErr.statusCode).toBe(400);
+      expect(lanErr.json().error).toContain('redirect_uri: Insecure');
+
+      // 3. Insecure SPOTIFY_REDIRECT_URI env overrides are auto-sanitized instead of breaking Spotify
+      process.env.SPOTIFY_REDIRECT_URI = 'http://localhost:3456/api/auth/spotify/callback';
+      const envLocalhostRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+      });
+      expect(envLocalhostRes.json().callbacks.spotify).toBe(
+        'http://127.0.0.1:3456/api/auth/spotify/callback',
+      );
+
+      process.env.SPOTIFY_REDIRECT_URI = 'http://192.168.1.50:3000/api/auth/spotify/callback';
+      const envLanRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/oauth-config',
+        headers: { host: '192.168.1.50:3000' },
+      });
+      expect(envLanRes.json().callbacks.spotify).toBe(
+        'http://127.0.0.1:3000/api/auth/spotify/callback',
+      );
+      delete process.env.SPOTIFY_REDIRECT_URI;
+
+      // 4. Legacy DB account with saved insecure HTTP LAN redirectUri auto-heals on re-auth
+      bundle.ctx.db
+        .insert(platformAccounts)
+        .values({
+          id: 'legacy_sp_lan',
+          userId: 'default',
+          platform: 'spotify',
+          displayName: 'Legacy LAN Spotify',
+          storefront: null,
+          authMode: 'pkce',
+          credentialsEncrypted: encryptJson(
+            {
+              clientId: 'spotify_client_1234567890abcdef',
+              redirectUri: 'http://192.168.1.50:3000/api/auth/spotify/callback',
+            },
+            dataDir,
+          ),
+          healthStatus: 'EXPIRED',
+          createdAt: Date.now(),
+        })
+        .run();
+
+      const healedRes = await bundle.app.inject({
+        method: 'GET',
+        url: '/api/accounts/legacy_sp_lan/spotify/auth-url',
+        headers: { host: '192.168.1.50:3000' },
+      });
+      expect(healedRes.statusCode).toBe(200);
+      expect(healedRes.json().redirectUri).toBe('http://127.0.0.1:3000/api/auth/spotify/callback');
+      const healedAuthUrl = new URL(healedRes.json().authUrl);
+      expect(healedAuthUrl.searchParams.get('redirect_uri')).toBe(
+        'http://127.0.0.1:3000/api/auth/spotify/callback',
+      );
     } finally {
       await bundle.app.close();
       bundle.ctx.sqlite.close();

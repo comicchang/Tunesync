@@ -118,6 +118,47 @@ function needsManualOAuthCallback(redirectUri: string): boolean {
   }
 }
 
+type OAuthRedirectIssue = 'spotify_localhost' | 'spotify_http' | 'other_http' | null;
+
+function getOAuthRedirectIssue(
+  platform: 'spotify' | 'tidal' | 'youtube',
+  raw: string,
+): OAuthRedirectIssue {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return null;
+    if (parsed.protocol !== 'http:') return platform === 'spotify' ? 'spotify_http' : 'other_http';
+    const host = parsed.hostname.toLowerCase();
+    if (platform === 'spotify') {
+      if (host === '127.0.0.1' || host === '::1' || host === '[::1]') return null;
+      if (host === 'localhost') return 'spotify_localhost';
+      return 'spotify_http';
+    }
+    if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') {
+      return null;
+    }
+    return 'other_http';
+  } catch {
+    return null;
+  }
+}
+
+function toLoopbackCallbackUrl(
+  platform: 'spotify' | 'tidal' | 'youtube',
+  raw: string,
+  fallback: string,
+): string {
+  try {
+    const parsed = new URL(raw.trim());
+    const port = parsed.port || (typeof window !== 'undefined' ? window.location.port : '') || '3000';
+    return `http://127.0.0.1:${port}/api/auth/${platform}/callback`;
+  } catch {
+    return fallback;
+  }
+}
+
 const TIDAL_COUNTRY_OPTIONS: Array<{ value: string; key: TranslationKey }> = [
   { value: 'US', key: 'accounts.country.US' },
   { value: 'GB', key: 'accounts.country.GB' },
@@ -372,6 +413,9 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const [manualCallbackInput, setManualCallbackInput] = useState('');
   const [submittingManualCallback, setSubmittingManualCallback] = useState(false);
   const plainHttpLan = isBrowserPlainHttpLan();
+  const spRedirectIssue = getOAuthRedirectIssue('spotify', spRedirectUri || oauthDefaults.spotify);
+  const tdRedirectIssue = getOAuthRedirectIssue('tidal', tdRedirectUri || oauthDefaults.tidal);
+  const ytRedirectIssue = getOAuthRedirectIssue('youtube', ytRedirectUri || oauthDefaults.youtube);
 
   useEffect(() => {
     let active = true;
@@ -1153,7 +1197,11 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
   const handleReauthSpotify = async (acc: PlatformAccountDto) => {
     try {
-      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.spotify;
+      const savedRedirect = acc.oauthRedirectUri?.trim();
+      const targetRedirect =
+        savedRedirect && !getOAuthRedirectIssue('spotify', savedRedirect)
+          ? savedRedirect
+          : oauthDefaults.spotify;
       const res = await api.getSpotifyAuthUrl(acc.id, targetRedirect);
       launchOAuthFlow('spotify', 'Spotify', res.authUrl, res.redirectUri || targetRedirect);
     } catch (err) {
@@ -1163,7 +1211,11 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
   const handleReauthTidal = async (acc: PlatformAccountDto) => {
     try {
-      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.tidal;
+      const savedRedirect = acc.oauthRedirectUri?.trim();
+      const targetRedirect =
+        savedRedirect && !getOAuthRedirectIssue('tidal', savedRedirect)
+          ? savedRedirect
+          : oauthDefaults.tidal;
       const res = await api.getTidalAuthUrl(acc.id, targetRedirect);
       launchOAuthFlow('tidal', 'Tidal', res.authUrl, res.redirectUri || targetRedirect);
     } catch (err) {
@@ -1173,7 +1225,11 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
   const handleReauthYouTube = async (acc: PlatformAccountDto) => {
     try {
-      const targetRedirect = acc.oauthRedirectUri?.trim() || oauthDefaults.youtube;
+      const savedRedirect = acc.oauthRedirectUri?.trim();
+      const targetRedirect =
+        savedRedirect && !getOAuthRedirectIssue('youtube', savedRedirect)
+          ? savedRedirect
+          : oauthDefaults.youtube;
       const res = await api.getYouTubeAuthUrl(acc.id, targetRedirect);
       launchOAuthFlow(
         'youtube',
@@ -1315,7 +1371,27 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               placeholder={oauthDefaults.spotify}
             />
           </FormField>
-          {plainHttpLan && spRedirectUri.startsWith('http://127.0.0.1') && (
+          {spRedirectIssue && (
+            <div className="rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/40 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800 dark:text-rose-200 flex items-start justify-between gap-2.5">
+              <span>
+                {spRedirectIssue === 'spotify_localhost'
+                  ? t('accounts.oauthInsecureSpotifyLocalhost')
+                  : t('accounts.oauthInsecureSpotifyHttp')}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setSpRedirectUri(
+                    toLoopbackCallbackUrl('spotify', spRedirectUri, oauthDefaults.spotify),
+                  )
+                }
+                className="shrink-0 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/50 cursor-pointer"
+              >
+                {t('accounts.oauthCallbackUseLoopback')}
+              </button>
+            </div>
+          )}
+          {!spRedirectIssue && plainHttpLan && spRedirectUri.startsWith('http://127.0.0.1') && (
             <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
               {t('accounts.oauthLanHttpNotice')}
             </div>
@@ -1937,7 +2013,23 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           placeholder={oauthDefaults.youtube}
                         />
                       </FormField>
-                      {plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
+                      {ytRedirectIssue && (
+                        <div className="rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/40 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800 dark:text-rose-200 flex items-start justify-between gap-2.5">
+                          <span>{t('accounts.oauthInsecureOtherHttp')}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setYtRedirectUri(
+                                toLoopbackCallbackUrl('youtube', ytRedirectUri, oauthDefaults.youtube),
+                              )
+                            }
+                            className="shrink-0 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/50 cursor-pointer"
+                          >
+                            {t('accounts.oauthCallbackUseLoopback')}
+                          </button>
+                        </div>
+                      )}
+                      {!ytRedirectIssue && plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
                         <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
                           {t('accounts.oauthLanHttpNotice')}
                         </div>
@@ -2381,7 +2473,23 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           placeholder={oauthDefaults.youtube}
                         />
                       </FormField>
-                      {plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
+                      {ytRedirectIssue && (
+                        <div className="rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/40 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800 dark:text-rose-200 flex items-start justify-between gap-2.5">
+                          <span>{t('accounts.oauthInsecureOtherHttp')}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setYtRedirectUri(
+                                toLoopbackCallbackUrl('youtube', ytRedirectUri, oauthDefaults.youtube),
+                              )
+                            }
+                            className="shrink-0 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/50 cursor-pointer"
+                          >
+                            {t('accounts.oauthCallbackUseLoopback')}
+                          </button>
+                        </div>
+                      )}
+                      {!ytRedirectIssue && plainHttpLan && ytRedirectUri.startsWith('http://127.0.0.1') && (
                         <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
                           {t('accounts.oauthLanHttpNotice')}
                         </div>
@@ -2793,7 +2901,23 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     placeholder={oauthDefaults.tidal}
                   />
                 </FormField>
-                {plainHttpLan && tdRedirectUri.startsWith('http://127.0.0.1') && (
+                {tdRedirectIssue && (
+                  <div className="rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/40 px-3 py-2 text-[11.5px] leading-relaxed text-rose-800 dark:text-rose-200 flex items-start justify-between gap-2.5">
+                    <span>{t('accounts.oauthInsecureOtherHttp')}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTdRedirectUri(
+                          toLoopbackCallbackUrl('tidal', tdRedirectUri, oauthDefaults.tidal),
+                        )
+                      }
+                      className="shrink-0 px-2 py-1 rounded-md bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 text-[11px] font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-900/50 cursor-pointer"
+                    >
+                      {t('accounts.oauthCallbackUseLoopback')}
+                    </button>
+                  </div>
+                )}
+                {!tdRedirectIssue && plainHttpLan && tdRedirectUri.startsWith('http://127.0.0.1') && (
                   <div className="rounded-lg border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-[11.5px] leading-relaxed text-amber-900 dark:text-amber-200">
                     {t('accounts.oauthLanHttpNotice')}
                   </div>
@@ -3563,7 +3687,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     variant="primary"
                     size="sm"
                     loading={submitting}
-                    disabled={!spClientId.trim()}
+                    disabled={!spClientId.trim() || Boolean(spRedirectIssue)}
                     onClick={handleAddSpotify}
                   >
                     {!submitting && <ExternalLink className="size-3.5" />}

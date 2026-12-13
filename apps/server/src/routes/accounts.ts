@@ -165,6 +165,75 @@ function buildOAuthCallbackFromOrigin(
   return `http://127.0.0.1:${fallbackPort}${suffix}`;
 }
 
+function validateOAuthRedirectUriForPlatform(
+  platform: 'spotify' | 'tidal' | 'youtube',
+  raw: string,
+): { ok: true; url: string } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'OAuth 回调地址格式无效，请输入完整的 http:// 或 https:// 地址' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: 'OAuth 回调地址必须以 https:// 或 http:// 开头' };
+  }
+  if (parsed.protocol === 'https:') {
+    return { ok: true, url: parsed.toString() };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (platform === 'spotify') {
+    if (host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+      return { ok: true, url: parsed.toString() };
+    }
+    if (host === 'localhost') {
+      return {
+        ok: false,
+        error:
+          'Spotify 官方禁止使用 http://localhost 作为回调地址（会触发 redirect_uri: Insecure）。请改用 http://127.0.0.1:端口/api/auth/spotify/callback 或 https:// 域名。',
+      };
+    }
+    return {
+      ok: false,
+      error:
+        'Spotify 官方强制要求回调地址必须为 https:// 域名或 http://127.0.0.1 回环地址，不支持局域网 HTTP IP（会触发 redirect_uri: Insecure）。无 HTTPS 时请保持 http://127.0.0.1:端口/api/auth/spotify/callback，授权跳转后在弹窗中粘贴地址栏链接即可完成绑定。',
+    };
+  }
+
+  if (host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]') {
+    return { ok: true, url: parsed.toString() };
+  }
+  return {
+    ok: false,
+    error: `${platform === 'tidal' ? 'Tidal' : 'Google / YouTube'} OAuth 不支持局域网 HTTP 回调地址，请使用 https:// 域名，或保持 http://127.0.0.1:端口/api/auth/${platform}/callback 通过手动回调完成授权。`,
+  };
+}
+
+function sanitizeOAuthOverride(
+  platform: 'spotify' | 'tidal' | 'youtube',
+  raw: string | undefined,
+  fallback: string,
+): { url: string; applied: boolean } {
+  const trimmed = raw?.trim();
+  if (!trimmed) return { url: fallback, applied: false };
+  const check = validateOAuthRedirectUriForPlatform(platform, trimmed);
+  if (check.ok) return { url: check.url, applied: true };
+  if (platform === 'spotify') {
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === 'http:' && u.hostname.toLowerCase() === 'localhost') {
+        u.hostname = '127.0.0.1';
+        return { url: u.toString(), applied: true };
+      }
+    } catch {
+      // fall through to safe fallback
+    }
+  }
+  return { url: fallback, applied: false };
+}
+
 function parseValidatedOAuthRedirect(
   raw: string | undefined,
   expectedSuffix: string,
@@ -279,21 +348,28 @@ export function registerAccountRoutes(
 
   const resolveOAuthConfig = (req: FastifyRequest): OAuthCallbackConfig => {
     const { detectedOrigin, publicBaseUrl } = resolveRequestOrigin(req, fallbackPort);
-    const spotifyOverride = explicitSpotifyOverride || process.env.SPOTIFY_REDIRECT_URI?.trim() || '';
-    const tidalOverride = process.env.TIDAL_REDIRECT_URI?.trim() || '';
-    const youtubeOverride = process.env.YOUTUBE_REDIRECT_URI?.trim() || '';
+    const spotifyFallback = buildOAuthCallbackFromOrigin('spotify', detectedOrigin, fallbackPort);
+    const tidalFallback = buildOAuthCallbackFromOrigin('tidal', detectedOrigin, fallbackPort);
+    const youtubeFallback = buildOAuthCallbackFromOrigin('youtube', detectedOrigin, fallbackPort);
+    const sp = sanitizeOAuthOverride(
+      'spotify',
+      explicitSpotifyOverride || process.env.SPOTIFY_REDIRECT_URI,
+      spotifyFallback,
+    );
+    const td = sanitizeOAuthOverride('tidal', process.env.TIDAL_REDIRECT_URI, tidalFallback);
+    const yt = sanitizeOAuthOverride('youtube', process.env.YOUTUBE_REDIRECT_URI, youtubeFallback);
     return {
       detectedOrigin,
       publicBaseUrl,
       callbacks: {
-        spotify: spotifyOverride || buildOAuthCallbackFromOrigin('spotify', detectedOrigin, fallbackPort),
-        tidal: tidalOverride || buildOAuthCallbackFromOrigin('tidal', detectedOrigin, fallbackPort),
-        youtube: youtubeOverride || buildOAuthCallbackFromOrigin('youtube', detectedOrigin, fallbackPort),
+        spotify: sp.url,
+        tidal: td.url,
+        youtube: yt.url,
       },
       overrides: {
-        spotify: Boolean(spotifyOverride),
-        tidal: Boolean(tidalOverride),
-        youtube: Boolean(youtubeOverride),
+        spotify: sp.applied,
+        tidal: td.applied,
+        youtube: yt.applied,
       },
     };
   };
@@ -478,6 +554,10 @@ export function registerAccountRoutes(
       if (!clientId?.trim()) {
         return reply.code(400).send({ error: 'OAuth 2.0 模式下请填写 Google Cloud OAuth Client ID' });
       }
+      const redirectCheck = validateOAuthRedirectUriForPlatform('youtube', effectiveRedirect);
+      if (!redirectCheck.ok) {
+        return reply.code(400).send({ error: redirectCheck.error });
+      }
       creds = {
         mode: 'oauth',
         clientId: clientId.trim(),
@@ -621,6 +701,10 @@ export function registerAccountRoutes(
     }
     const { displayName, clientId, redirectUri, webSearchToken } = parsed.data;
     const effectiveRedirect = redirectUri?.trim() || resolveOAuthConfig(req).callbacks.spotify;
+    const redirectCheck = validateOAuthRedirectUriForPlatform('spotify', effectiveRedirect);
+    if (!redirectCheck.ok) {
+      return reply.code(400).send({ error: redirectCheck.error });
+    }
     let webSearchConfig: SpotifyCredentials['webSearchConfig'];
     if (webSearchToken?.trim()) {
       const parsedCurl = parseSpotifyPathfinderCurl(webSearchToken);
@@ -871,6 +955,10 @@ export function registerAccountRoutes(
 
     if (mode === 'oauth') {
       const effectiveRedirect = redirectUri?.trim() || defaultTidalRedirect;
+      const redirectCheck = validateOAuthRedirectUriForPlatform('tidal', effectiveRedirect);
+      if (!redirectCheck.ok) {
+        return reply.code(400).send({ error: redirectCheck.error });
+      }
       const creds: TidalCredentials = {
         mode: 'oauth',
         clientId: clientId!.trim(),
@@ -1707,12 +1795,23 @@ export function registerAccountRoutes(
       return reply.code(400).send({ error: '该账号不是 Spotify 账号' });
     }
     const creds = accountCtx.credentials as SpotifyCredentials;
+    if (queryRedirect?.trim()) {
+      const queryCheck = validateOAuthRedirectUriForPlatform('spotify', queryRedirect);
+      if (!queryCheck.ok) {
+        return reply.code(400).send({ error: queryCheck.error });
+      }
+    }
     const requestedRedirect = parseValidatedOAuthRedirect(
       queryRedirect,
       '/api/auth/spotify/callback',
     );
+    const storedRedirect = creds.redirectUri?.trim();
+    const safeStoredRedirect =
+      storedRedirect && validateOAuthRedirectUriForPlatform('spotify', storedRedirect).ok
+        ? storedRedirect
+        : undefined;
     const effectiveRedirect =
-      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.spotify;
+      requestedRedirect || safeStoredRedirect || resolveOAuthConfig(req).callbacks.spotify;
     if (effectiveRedirect !== creds.redirectUri) {
       const updatedCreds: SpotifyCredentials = { ...creds, redirectUri: effectiveRedirect };
       ctx.db
@@ -1831,12 +1930,23 @@ export function registerAccountRoutes(
     if (!creds.clientId?.trim()) {
       return reply.code(400).send({ error: '该 Tidal 账号未配置 Client ID，无法发起 OAuth 授权' });
     }
+    if (queryRedirect?.trim()) {
+      const queryCheck = validateOAuthRedirectUriForPlatform('tidal', queryRedirect);
+      if (!queryCheck.ok) {
+        return reply.code(400).send({ error: queryCheck.error });
+      }
+    }
     const requestedRedirect = parseValidatedOAuthRedirect(
       queryRedirect,
       '/api/auth/tidal/callback',
     );
+    const storedRedirect = creds.redirectUri?.trim();
+    const safeStoredRedirect =
+      storedRedirect && validateOAuthRedirectUriForPlatform('tidal', storedRedirect).ok
+        ? storedRedirect
+        : undefined;
     const effectiveRedirect =
-      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.tidal;
+      requestedRedirect || safeStoredRedirect || resolveOAuthConfig(req).callbacks.tidal;
     if (effectiveRedirect !== creds.redirectUri) {
       const updatedCreds: TidalCredentials = { ...creds, redirectUri: effectiveRedirect };
       ctx.db
@@ -1961,12 +2071,23 @@ export function registerAccountRoutes(
     if (!creds.clientId?.trim()) {
       return reply.code(400).send({ error: '该账号未配置 Google OAuth Client ID，请先在「更新凭证」中填写' });
     }
+    if (queryRedirect?.trim()) {
+      const queryCheck = validateOAuthRedirectUriForPlatform('youtube', queryRedirect);
+      if (!queryCheck.ok) {
+        return reply.code(400).send({ error: queryCheck.error });
+      }
+    }
     const requestedRedirect = parseValidatedOAuthRedirect(
       queryRedirect,
       '/api/auth/youtube/callback',
     );
+    const storedRedirect = creds.redirectUri?.trim();
+    const safeStoredRedirect =
+      storedRedirect && validateOAuthRedirectUriForPlatform('youtube', storedRedirect).ok
+        ? storedRedirect
+        : undefined;
     const effectiveRedirect =
-      requestedRedirect || creds.redirectUri?.trim() || resolveOAuthConfig(req).callbacks.youtube;
+      requestedRedirect || safeStoredRedirect || resolveOAuthConfig(req).callbacks.youtube;
     if (effectiveRedirect !== creds.redirectUri) {
       const updatedCreds: YouTubeOAuthAccountCreds = { ...creds, redirectUri: effectiveRedirect };
       ctx.db
@@ -2270,6 +2391,10 @@ export function registerAccountRoutes(
       if (mode === 'oauth') {
         if (!clientId?.trim()) {
           return reply.code(400).send({ error: 'OAuth 2.0 模式下请填写 Google Cloud OAuth Client ID' });
+        }
+        const redirectCheck = validateOAuthRedirectUriForPlatform('youtube', effectiveRedirect);
+        if (!redirectCheck.ok) {
+          return reply.code(400).send({ error: redirectCheck.error });
         }
         creds = {
           mode: 'oauth',
