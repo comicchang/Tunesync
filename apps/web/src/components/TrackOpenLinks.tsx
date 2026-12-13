@@ -42,7 +42,8 @@ export function getTrackLinks(
   if (track.platform === 'netease') {
     const webUrl =
       explicitWeb || (id ? `https://music.163.com/#/song?id=${encodeURIComponent(id)}` : null);
-    return { webUrl, appUrl: null };
+    const appUrl = id ? `orpheus://song/${encodeURIComponent(id)}` : null;
+    return { webUrl, appUrl };
   }
 
   if (track.platform === 'youtube_music') {
@@ -59,7 +60,8 @@ export function getTrackLinks(
         : searchQuery
           ? `https://listen.tidal.com/search?q=${encodeURIComponent(searchQuery)}`
           : null);
-    return { webUrl, appUrl: null };
+    const appUrl = id ? `tidal://track/${encodeURIComponent(id)}` : null;
+    return { webUrl, appUrl };
   }
 
   if (track.platform === 'deezer') {
@@ -70,7 +72,8 @@ export function getTrackLinks(
         : searchQuery
           ? `https://www.deezer.com/search/${encodeURIComponent(searchQuery)}`
           : null);
-    return { webUrl, appUrl: null };
+    const appUrl = id ? `deezer://www.deezer.com/track/${encodeURIComponent(id)}` : null;
+    return { webUrl, appUrl };
   }
 
   if (track.platform === 'qobuz') {

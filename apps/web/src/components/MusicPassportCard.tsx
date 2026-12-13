@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Disc3,
   Download,
+  ExternalLink,
+  Headphones,
   Loader2,
   Music2,
   Pause,
@@ -18,12 +20,26 @@ import type {
 import { api } from '../api';
 import { getPlatformLabel } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
+import { getTrackLinks } from './TrackOpenLinks';
 import { cn } from './ui';
 import { useI18n } from '../lib/i18n';
 
 export type PassportTheme = 'paper' | 'vinyl';
+type MosaicClickTarget = Platform | 'preview';
 
 const PASSPORT_THEME_KEY = 'tunesync:passport-theme';
+const MOSAIC_CLICK_TARGET_KEY = 'tunesync:mosaic-click-target';
+
+const LAUNCHABLE_PLATFORMS: Platform[] = [
+  'spotify',
+  'apple_music',
+  'netease',
+  'qqmusic',
+  'tidal',
+  'deezer',
+  'youtube_music',
+  'qobuz',
+];
 
 interface MusicPassportCardProps {
   passport: DashboardPassportDto;
@@ -182,6 +198,98 @@ export function MusicPassportCard({
     return 'vinyl';
   });
   const [exporting, setExporting] = useState(false);
+
+  const availableLaunchPlatforms = useMemo(() => {
+    const present = new Set<Platform>();
+    for (const p of passport.connectedPlatforms) {
+      if (LAUNCHABLE_PLATFORMS.includes(p)) present.add(p);
+    }
+    for (const c of passport.mosaicCovers) {
+      if (LAUNCHABLE_PLATFORMS.includes(c.platform)) present.add(c.platform);
+      if (c.platformTracks) {
+        for (const p of Object.keys(c.platformTracks) as Platform[]) {
+          if (LAUNCHABLE_PLATFORMS.includes(p)) present.add(p);
+        }
+      }
+    }
+    return LAUNCHABLE_PLATFORMS.filter((p) => present.has(p));
+  }, [passport.connectedPlatforms, passport.mosaicCovers]);
+
+  const [clickTarget, setClickTarget] = useState<MosaicClickTarget>(() => {
+    try {
+      const saved = window.localStorage.getItem(MOSAIC_CLICK_TARGET_KEY);
+      if (saved === 'preview' || LAUNCHABLE_PLATFORMS.includes(saved as Platform)) {
+        return saved as MosaicClickTarget;
+      }
+    } catch {
+      // ignore
+    }
+    return availableLaunchPlatforms[0] ?? 'preview';
+  });
+
+  const effectiveClickTarget: MosaicClickTarget =
+    clickTarget === 'preview'
+      ? 'preview'
+      : availableLaunchPlatforms.includes(clickTarget)
+        ? clickTarget
+        : availableLaunchPlatforms[0] ?? 'preview';
+
+  const selectClickTarget = (next: MosaicClickTarget) => {
+    setClickTarget(next);
+    try {
+      window.localStorage.setItem(MOSAIC_CLICK_TARGET_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const resolveCoverLaunch = (cover: DashboardMosaicCoverDto) => {
+    const map = cover.platformTracks ?? { [cover.platform]: cover.trackId };
+    let chosenPlatform: Platform | null = null;
+    let chosenTrackId: string | null = null;
+
+    if (effectiveClickTarget !== 'preview' && map[effectiveClickTarget]) {
+      chosenPlatform = effectiveClickTarget;
+      chosenTrackId = map[effectiveClickTarget] ?? null;
+    } else {
+      for (const p of LAUNCHABLE_PLATFORMS) {
+        if (map[p]) {
+          chosenPlatform = p;
+          chosenTrackId = map[p] ?? null;
+          break;
+        }
+      }
+    }
+    if (!chosenPlatform || !chosenTrackId) {
+      chosenPlatform = cover.platform;
+      chosenTrackId = cover.trackId;
+    }
+    const links = getTrackLinks({
+      platform: chosenPlatform,
+      trackId: chosenTrackId,
+      title: cover.title,
+      artists: cover.artists,
+      album: cover.album,
+    });
+    return { platform: chosenPlatform, ...links };
+  };
+
+  const handleMosaicCoverClick = (cover: DashboardMosaicCoverDto) => {
+    if (effectiveClickTarget === 'preview') {
+      onPlayCover(cover);
+      return;
+    }
+    const launch = resolveCoverLaunch(cover);
+    if (launch.appUrl) {
+      window.location.href = launch.appUrl;
+      return;
+    }
+    if (launch.webUrl) {
+      window.open(launch.webUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    onPlayCover(cover);
+  };
 
   const toggleTheme = (next: PassportTheme) => {
     setTheme(next);
@@ -876,20 +984,26 @@ export function MusicPassportCard({
             )}
           </div>
 
-          {/* Right 5 Cols: Real Album Cover Mosaic Wall (Interactive 30s Preview!) */}
-          <div className="lg:col-span-5 space-y-2">
+          {/* Right 5 Cols: Real Album Cover Mosaic Wall (One-Click Music App Launch or 30s Preview) */}
+          <div className="lg:col-span-5 space-y-2.5">
             <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2">
               {passport.mosaicCovers.slice(0, 12).map((cover) => {
                 const active = activeTrackKey === cover.key;
                 const loading = loadingTrackKey === cover.key;
+                const launch = resolveCoverLaunch(cover);
+                const launchPlatformLabel = getPlatformLabel(launch.platform, isEn);
+                const isAppMode = effectiveClickTarget !== 'preview' && Boolean(launch.appUrl || launch.webUrl);
+                const tileTitle = isAppMode
+                  ? t('home.mosaicOpenInApp', {
+                      platform: launchPlatformLabel,
+                      title: cover.title,
+                    })
+                  : `${cover.title} - ${cover.artists.join(' / ')}`;
                 return (
-                  <button
+                  <div
                     key={cover.key}
-                    type="button"
-                    onClick={() => onPlayCover(cover)}
-                    title={`${cover.title} - ${cover.artists.join(' / ')}`}
                     className={cn(
-                      'group/tile relative aspect-square rounded-xl overflow-hidden cursor-pointer ring-1 transition-transform duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500',
+                      'group/tile relative aspect-square rounded-xl overflow-hidden ring-1 transition-transform duration-200 hover:scale-[1.03]',
                       active
                         ? 'ring-2 ring-blue-500 shadow-md'
                         : isVinyl
@@ -897,43 +1011,125 @@ export function MusicPassportCard({
                           : 'ring-stone-200/90 dark:ring-zinc-800 bg-stone-100 dark:bg-zinc-800',
                     )}
                   >
-                    <img
-                      src={cover.coverUrl}
-                      alt={cover.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="size-full object-cover"
-                    />
-                    <span
-                      className={cn(
-                        'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
-                        active || loading
-                          ? 'opacity-100'
-                          : 'opacity-0 group-hover/tile:opacity-100',
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => handleMosaicCoverClick(cover)}
+                      title={tileTitle}
+                      className="size-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
-                      {loading ? (
-                        <Loader2 className="size-5 animate-spin" />
-                      ) : active && isPlaying ? (
-                        <Pause className="size-5" />
-                      ) : (
-                        <Play className="size-5 translate-x-[1px]" />
-                      )}
-                    </span>
-                  </button>
+                      <img
+                        src={cover.coverUrl}
+                        alt={cover.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                      />
+                      <span
+                        className={cn(
+                          'absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center gap-1 transition-opacity',
+                          active || loading
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover/tile:opacity-100',
+                        )}
+                      >
+                        {loading ? (
+                          <Loader2 className="size-5 animate-spin" />
+                        ) : active && isPlaying ? (
+                          <Pause className="size-5" />
+                        ) : isAppMode ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 backdrop-blur-xs ring-1 ring-white/20">
+                            <PlatformLogo platform={launch.platform} className="size-3.5" />
+                            <ExternalLink className="size-3 text-white/90" />
+                          </span>
+                        ) : (
+                          <Play className="size-5 translate-x-[1px]" />
+                        )}
+                      </span>
+                    </button>
+
+                    {/* Quick 30s inline preview corner button when in App-launch mode */}
+                    {isAppMode && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPlayCover(cover);
+                        }}
+                        title={t('home.mosaicPreviewBtn')}
+                        aria-label={t('home.mosaicPreviewBtn')}
+                        className={cn(
+                          'absolute bottom-1.5 right-1.5 size-6 rounded-full bg-black/70 hover:bg-black/90 text-white ring-1 ring-white/20 grid place-items-center transition-opacity cursor-pointer',
+                          active || loading
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover/tile:opacity-100',
+                        )}
+                      >
+                        {loading ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : active && isPlaying ? (
+                          <Pause className="size-3" />
+                        ) : (
+                          <Play className="size-3 translate-x-[0.5px]" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
             {passport.mosaicCovers.length > 0 && (
-              <p
-                className={cn(
-                  'text-[11px] text-right',
-                  isVinyl ? 'text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
-                )}
-              >
-                {t('home.mosaicHint')}
-              </p>
+              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                <span
+                  className={cn(
+                    'text-[11px] mr-0.5',
+                    isVinyl ? 'text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
+                  )}
+                >
+                  {t('home.mosaicClickAction')}
+                </span>
+                {availableLaunchPlatforms.slice(0, 6).map((p) => {
+                  const selected = effectiveClickTarget === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => selectClickTarget(p)}
+                      title={getPlatformLabel(p, isEn)}
+                      className={cn(
+                        'size-6 rounded-md grid place-items-center border transition-all cursor-pointer',
+                        selected
+                          ? isVinyl
+                            ? 'bg-white/15 border-white/30 ring-1 ring-white/25 scale-105'
+                            : 'bg-stone-900/5 dark:bg-white/10 border-stone-400 dark:border-zinc-500 scale-105'
+                          : isVinyl
+                            ? 'bg-white/[0.03] border-white/10 opacity-55 hover:opacity-100'
+                            : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 opacity-60 hover:opacity-100',
+                      )}
+                    >
+                      <PlatformLogo platform={p} className="size-3.5" />
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => selectClickTarget('preview')}
+                  title={t('home.mosaicPreviewBtn')}
+                  className={cn(
+                    'inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
+                    effectiveClickTarget === 'preview'
+                      ? isVinyl
+                        ? 'bg-white/15 border-white/30 text-zinc-100'
+                        : 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : isVinyl
+                        ? 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-zinc-200'
+                        : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                  )}
+                >
+                  <Headphones className="size-3" />
+                  <span>{t('home.mosaicPreviewMode')}</span>
+                </button>
+              </div>
             )}
           </div>
         </div>

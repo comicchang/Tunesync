@@ -825,6 +825,18 @@ export class DashboardHomeService {
 
       const rep = pickRepresentativeVariant(entry);
       const yr = parseReleaseYear(entry.dto.releaseDate);
+      const platformTracks: Partial<Record<Platform, string>> = {
+        [rep.platform]: rep.trackId,
+      };
+      for (const mk of entry.memberKeys) {
+        const sepIdx = mk.indexOf(':');
+        if (sepIdx <= 0) continue;
+        const p = mk.slice(0, sepIdx) as Platform;
+        const tid = mk.slice(sepIdx + 1).trim();
+        if (tid && MUSIC_PLATFORMS.has(p) && !platformTracks[p]) {
+          platformTracks[p] = tid;
+        }
+      }
       mosaicCovers.push({
         key: entry.dto.cacheKey,
         title: entry.dto.title,
@@ -834,6 +846,7 @@ export class DashboardHomeService {
         ...(entry.dto.previewUrl ? { previewUrl: entry.dto.previewUrl } : {}),
         platform: rep.platform,
         trackId: rep.trackId,
+        platformTracks,
         ...(entry.dto.isrc ? { isrc: entry.dto.isrc } : {}),
         ...(yr ? { releaseYear: yr } : {}),
         platformCount: entry.platforms.size,

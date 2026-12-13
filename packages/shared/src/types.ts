@@ -2113,6 +2113,7 @@ export interface DashboardMosaicCoverDto {
   previewUrl?: string;
   platform: Platform;
   trackId: string;
+  platformTracks?: Partial<Record<Platform, string>>;
   isrc?: string;
   releaseYear?: number;
   platformCount: number;
