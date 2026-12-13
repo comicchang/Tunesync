@@ -123,6 +123,20 @@ interface ExtraSourceSlot {
 function normalizePlaylistInput(platform: string | undefined, raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
+  if (platform === 'spotify') {
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === 'spotify:liked_songs' ||
+      lower === 'liked_songs' ||
+      /^https?:\/\/open\.spotify\.com\/collection\/tracks(?:[/?#].*)?$/i.test(lower)
+    ) {
+      return 'spotify:liked_songs';
+    }
+    const m =
+      trimmed.match(/spotify\.com\/playlist\/([A-Za-z0-9]+)/i) ??
+      trimmed.match(/^spotify:playlist:([A-Za-z0-9]+)$/i);
+    return m?.[1] ?? trimmed;
+  }
   if (platform === 'qqmusic') {
     const m =
       trimmed.match(/playlist\/(\d+)/i) ??

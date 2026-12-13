@@ -18,11 +18,36 @@ const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
 const SPOTIFY_AUTH_URL = 'https://accounts.spotify.com/authorize';
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 
+export const SPOTIFY_LIKED_SONGS_PLAYLIST_ID = 'spotify:liked_songs';
+
+export function isSpotifyLikedSongsId(playlistId: string): boolean {
+  const lower = playlistId.trim().toLowerCase();
+  return (
+    lower === SPOTIFY_LIKED_SONGS_PLAYLIST_ID ||
+    lower === 'liked_songs' ||
+    lower === 'me:tracks' ||
+    /^https?:\/\/open\.spotify\.com\/collection\/tracks(?:[/?#].*)?$/i.test(lower)
+  );
+}
+
+export function extractSpotifyPlaylistId(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  if (isSpotifyLikedSongsId(trimmed)) return SPOTIFY_LIKED_SONGS_PLAYLIST_ID;
+  const urlMatch = trimmed.match(/spotify\.com\/playlist\/([A-Za-z0-9]+)/i);
+  if (urlMatch?.[1]) return urlMatch[1];
+  const uriMatch = trimmed.match(/^spotify:playlist:([A-Za-z0-9]+)$/i);
+  if (uriMatch?.[1]) return uriMatch[1];
+  return trimmed;
+}
+
 const SPOTIFY_SCOPES = [
   'playlist-read-private',
   'playlist-read-collaborative',
   'playlist-modify-private',
   'playlist-modify-public',
+  'user-library-read',
+  'user-library-modify',
   'user-read-private',
   'user-top-read',
   'user-read-recently-played',
@@ -625,7 +650,9 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     }
 
     if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    const rawText = await res.text();
+    if (!rawText.trim()) return undefined as T;
+    return JSON.parse(rawText) as T;
   }
 
   async checkAuthHealth(account: AccountContext<SpotifyCredentials>): Promise<AuthHealth> {
@@ -662,6 +689,33 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
 
   async listUserPlaylists(account: AccountContext<SpotifyCredentials>): Promise<PlaylistSummary[]> {
     const result: PlaylistSummary[] = [];
+
+    // Probe Spotify Liked Songs (/me/tracks) so it appears first alongside normal playlists
+    try {
+      const likedMeta = await this.request<{ total?: number }>(account, '/me/tracks?limit=1');
+      result.push({
+        id: SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+        name: '已点赞的歌曲 (Liked Songs)',
+        description: 'Spotify Liked Songs',
+        trackCount: typeof likedMeta.total === 'number' ? likedMeta.total : 0,
+        ownerName: account.displayName,
+        editable: true,
+      });
+    } catch (err) {
+      if (err instanceof RateLimitError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('HTTP 403')) {
+        // Surface Liked Songs entry with re-auth guidance for legacy tokens lacking user-library-read
+        result.push({
+          id: SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+          name: '已点赞的歌曲 (Liked Songs)',
+          description: '请在「账号授权」页点击重新授权以授予曲库读写权限',
+          ownerName: account.displayName,
+          editable: true,
+        });
+      }
+    }
+
     let nextUrl: string | null = '/me/playlists?limit=50';
 
     while (nextUrl) {
@@ -706,6 +760,14 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     account: AccountContext<SpotifyCredentials>,
     playlistId: string,
   ): Promise<string | null> {
+    if (isSpotifyLikedSongsId(playlistId)) {
+      const data = await this.request<{
+        total?: number;
+        items?: Array<{ added_at?: string; track?: { id?: string } | null }>;
+      }>(account, '/me/tracks?limit=1');
+      const first = data.items?.[0];
+      return `liked:${data.total ?? 0}:${first?.added_at ?? ''}:${first?.track?.id ?? ''}`;
+    }
     const data = await this.request<{ snapshot_id?: string }>(
       account,
       `/playlists/${encodeURIComponent(playlistId)}?fields=snapshot_id`,
@@ -713,10 +775,83 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     return data.snapshot_id ?? null;
   }
 
+  private async getLikedSongsTracks(
+    account: AccountContext<SpotifyCredentials>,
+  ): Promise<CanonicalTrack[]> {
+    const cacheKey = `${account.id}:${SPOTIFY_LIKED_SONGS_PLAYLIST_ID}`;
+    const cached = this.playlistCache.get(cacheKey);
+    let currentFingerprint: string | null = null;
+    try {
+      currentFingerprint = await this.getPlaylistFingerprint(
+        account,
+        SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+      );
+      if (cached && currentFingerprint && currentFingerprint === cached.snapshotId) {
+        return [...cached.tracks];
+      }
+    } catch (err) {
+      if (err instanceof RateLimitError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('HTTP 403')) {
+        throw new Error(
+          '读取 Spotify「已点赞的歌曲」缺少 user-library-read 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+        );
+      }
+    }
+
+    const tracks: CanonicalTrack[] = [];
+    const marketParam = encodeURIComponent(account.credentials.market || 'from_token');
+    let nextUrl: string | null = `/me/tracks?limit=50&market=${marketParam}`;
+    let triedWithoutMarket = false;
+
+    while (nextUrl) {
+      let page: {
+        items?: Array<{ added_at?: string; track?: SpotifyRawTrack | null }>;
+        next?: string | null;
+      };
+      try {
+        page = await this.request(account, nextUrl);
+      } catch (err) {
+        if (err instanceof RateLimitError) throw err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('HTTP 403')) {
+          throw new Error(
+            '读取 Spotify「已点赞的歌曲」缺少 user-library-read 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+          );
+        }
+        if (!triedWithoutMarket && nextUrl.includes('market=') && msg.includes('HTTP 400')) {
+          triedWithoutMarket = true;
+          nextUrl = nextUrl.replace(/&market=[^&]+/, '').replace(/\?market=[^&]+&?/, '?');
+          continue;
+        }
+        throw err;
+      }
+
+      for (const entry of page.items ?? []) {
+        const mapped = mapSpotifyTrack(entry.track);
+        if (mapped) tracks.push(mapped);
+      }
+      nextUrl = page.next ?? null;
+    }
+
+    if (currentFingerprint) {
+      this.playlistCache.set(cacheKey, {
+        snapshotId: currentFingerprint,
+        tracks: [...tracks],
+        cachedAt: Date.now(),
+      });
+    }
+
+    return tracks;
+  }
+
   async getPlaylistTracks(
     account: AccountContext<SpotifyCredentials>,
     playlistId: string,
   ): Promise<CanonicalTrack[]> {
+    if (isSpotifyLikedSongsId(playlistId)) {
+      return this.getLikedSongsTracks(account);
+    }
     const cacheKey = `${account.id}:${playlistId}`;
     const cached = this.playlistCache.get(cacheKey);
     let currentSnapshotId: string | null = null;
@@ -1039,6 +1174,51 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     trackIds: string[],
   ): Promise<void> {
     if (trackIds.length === 0) return;
+
+    if (isSpotifyLikedSongsId(playlistId)) {
+      const cleanedIds = trackIds
+        .map((id) => id.trim())
+        .filter((id) => Boolean(id) && !id.startsWith('spotify:local:'))
+        .map((id) => (id.startsWith('spotify:track:') ? id.slice('spotify:track:'.length) : id));
+      if (cleanedIds.length === 0) return;
+
+      // Spotify 2026 Web API uses PUT /me/library?uris=... (max 40 per request), with /me/tracks fallback on 404
+      for (const batchIds of chunkArray(cleanedIds, 40)) {
+        const batchUris = batchIds.map((id) => `spotify:track:${id}`);
+        try {
+          await this.request(account, `/me/library?uris=${encodeURIComponent(batchUris.join(','))}`, {
+            method: 'PUT',
+          });
+        } catch (err) {
+          if (err instanceof RateLimitError) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes('HTTP 403')) {
+            throw new Error(
+              '写入 Spotify「已点赞的歌曲」缺少 user-library-modify 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+            );
+          }
+          if (!msg.includes('HTTP 404')) throw err;
+          try {
+            await this.request(account, '/me/tracks', {
+              method: 'PUT',
+              body: JSON.stringify({ ids: batchIds }),
+            });
+          } catch (fbErr) {
+            if (fbErr instanceof RateLimitError) throw fbErr;
+            const fbMsg = fbErr instanceof Error ? fbErr.message : String(fbErr);
+            if (fbMsg.includes('HTTP 403')) {
+              throw new Error(
+                '写入 Spotify「已点赞的歌曲」缺少 user-library-modify 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+              );
+            }
+            throw fbErr;
+          }
+        }
+      }
+      this.playlistCache.delete(`${account.id}:${SPOTIFY_LIKED_SONGS_PLAYLIST_ID}`);
+      return;
+    }
+
     const uris = trackIds.map((id) => (id.startsWith('spotify:track:') ? id : `spotify:track:${id}`));
 
     for (const batch of chunkArray(uris, 100)) {
@@ -1067,6 +1247,52 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     trackIds: string[],
   ): Promise<void> {
     if (trackIds.length === 0) return;
+
+    if (isSpotifyLikedSongsId(playlistId)) {
+      const cleanedIds = trackIds
+        .map((id) => id.trim())
+        .filter((id) => Boolean(id) && !id.startsWith('spotify:local:'))
+        .map((id) => (id.startsWith('spotify:track:') ? id.slice('spotify:track:'.length) : id));
+      if (cleanedIds.length === 0) return;
+
+      for (const batchIds of chunkArray(cleanedIds, 40)) {
+        const batchUris = batchIds.map((id) => `spotify:track:${id}`);
+        try {
+          await this.request(
+            account,
+            `/me/library?uris=${encodeURIComponent(batchUris.join(','))}`,
+            { method: 'DELETE' },
+          );
+        } catch (err) {
+          if (err instanceof RateLimitError) throw err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes('HTTP 403')) {
+            throw new Error(
+              '从 Spotify「已点赞的歌曲」移除曲目缺少 user-library-modify 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+            );
+          }
+          if (!msg.includes('HTTP 404')) throw err;
+          try {
+            await this.request(account, '/me/tracks', {
+              method: 'DELETE',
+              body: JSON.stringify({ ids: batchIds }),
+            });
+          } catch (fbErr) {
+            if (fbErr instanceof RateLimitError) throw fbErr;
+            const fbMsg = fbErr instanceof Error ? fbErr.message : String(fbErr);
+            if (fbMsg.includes('HTTP 403')) {
+              throw new Error(
+                '从 Spotify「已点赞的歌曲」移除曲目缺少 user-library-modify 权限，请在「账号授权」页点击该 Spotify 账号的「重新授权」按钮补签权限后再试',
+              );
+            }
+            throw fbErr;
+          }
+        }
+      }
+      this.playlistCache.delete(`${account.id}:${SPOTIFY_LIKED_SONGS_PLAYLIST_ID}`);
+      return;
+    }
+
     const uris = trackIds
       .map((id) => id.trim())
       .filter((id) => Boolean(id) && !id.startsWith('spotify:local:'))

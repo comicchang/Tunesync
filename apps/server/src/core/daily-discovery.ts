@@ -60,6 +60,7 @@ const PROTECTED_FAVORITE_IDS = new Set([
   'favorite',
   '201',
   'me:tracks',
+  'spotify:liked_songs',
   'liked_songs',
   'liked_tracks',
   'library-songs',

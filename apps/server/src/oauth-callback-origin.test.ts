@@ -3,6 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildServer } from './app.js';
+import {
+  createSpotifyPkceAuthUrl,
+  extractSpotifyPlaylistId,
+  SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+  SpotifyAdapter,
+  type AccountContext,
+  type SpotifyCredentials,
+} from './adapters/index.js';
 import { encryptJson, platformAccounts } from './db/index.js';
 
 describe('Dynamic OAuth Callback Origin & Manual Callback Completion', () => {
@@ -293,5 +301,158 @@ describe('Dynamic OAuth Callback Origin & Manual Callback Completion', () => {
       await bundle.app.close();
       bundle.ctx.sqlite.close();
     }
+  });
+
+  it('supports Spotify Liked Songs (list, read, 2026 /me/library add/remove, and 403 re-auth guidance)', async () => {
+    // 1. OAuth PKCE scopes include user-library-read and user-library-modify
+    const { authUrl } = createSpotifyPkceAuthUrl(
+      'acc_sp',
+      'client_id_123',
+      'http://127.0.0.1:3000/api/auth/spotify/callback',
+    );
+    const scopes = (new URL(authUrl).searchParams.get('scope') ?? '').split(' ');
+    expect(scopes).toContain('user-library-read');
+    expect(scopes).toContain('user-library-modify');
+
+    // 2. Collection URL / alias normalization
+    expect(extractSpotifyPlaylistId('https://open.spotify.com/collection/tracks')).toBe(
+      SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+    );
+    expect(extractSpotifyPlaylistId('spotify:liked_songs')).toBe(SPOTIFY_LIKED_SONGS_PLAYLIST_ID);
+
+    // 3. listUserPlaylists, getPlaylistTracks, addTracks, removeTracks
+    const adapter = new SpotifyAdapter();
+    const account: AccountContext<SpotifyCredentials> = {
+      id: 'acc_sp_liked',
+      platform: 'spotify',
+      displayName: 'My Spotify',
+      storefront: 'US',
+      authMode: 'pkce',
+      credentials: {
+        clientId: 'client_id_123',
+        redirectUri: 'http://127.0.0.1:3000/api/auth/spotify/callback',
+        accessToken: 'valid_token',
+        refreshToken: 'valid_refresh',
+        expiresAt: Date.now() + 3600_000,
+        market: 'US',
+        userId: 'u1',
+      },
+    };
+
+    const calls: Array<{ method: string; url: string }> = [];
+    let simulateForbidden = false;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      calls.push({ method, url });
+
+      if (url.includes('/v1/me/tracks') && simulateForbidden) {
+        return new Response(JSON.stringify({ error: { status: 403, message: 'Insufficient client scope' } }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/v1/me/tracks?limit=1')) {
+        return new Response(
+          JSON.stringify({
+            total: 2,
+            items: [{ added_at: '2026-12-13T00:00:00Z', track: { id: 'sp_liked_1' } }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/v1/me/tracks?limit=50')) {
+        return new Response(
+          JSON.stringify({
+            total: 2,
+            items: [
+              {
+                added_at: '2026-12-13T00:00:00Z',
+                track: {
+                  id: 'sp_liked_1',
+                  name: '晴天',
+                  artists: [{ name: '周杰伦' }],
+                  album: { name: '叶惠美' },
+                  duration_ms: 269000,
+                },
+              },
+              {
+                added_at: '2026-12-12T00:00:00Z',
+                track: {
+                  id: 'sp_liked_2',
+                  name: '夜曲',
+                  artists: [{ name: '周杰伦' }],
+                  album: { name: '十一月的萧邦' },
+                  duration_ms: 226000,
+                },
+              },
+            ],
+            next: null,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/v1/me/playlists')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'pl_regular_1',
+                name: 'My Roadtrip',
+                owner: { id: 'u1', display_name: 'Me' },
+                tracks: { total: 10 },
+              },
+            ],
+            next: null,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/v1/me/library?uris=')) {
+        return new Response('', { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const playlists = await adapter.listUserPlaylists(account);
+    expect(playlists[0]).toMatchObject({
+      id: SPOTIFY_LIKED_SONGS_PLAYLIST_ID,
+      trackCount: 2,
+      editable: true,
+    });
+    expect(playlists[1]?.id).toBe('pl_regular_1');
+
+    const likedTracks = await adapter.getPlaylistTracks(account, SPOTIFY_LIKED_SONGS_PLAYLIST_ID);
+    expect(likedTracks.map((t) => `${t.trackId}:${t.title}`)).toEqual([
+      'sp_liked_1:晴天',
+      'sp_liked_2:夜曲',
+    ]);
+
+    await adapter.addTracks(account, SPOTIFY_LIKED_SONGS_PLAYLIST_ID, ['sp_new_1', 'spotify:track:sp_new_2']);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === 'PUT' &&
+          c.url.includes('/v1/me/library?uris=') &&
+          decodeURIComponent(c.url).includes('spotify:track:sp_new_1,spotify:track:sp_new_2'),
+      ),
+    ).toBe(true);
+
+    await adapter.removeTracks(account, SPOTIFY_LIKED_SONGS_PLAYLIST_ID, ['sp_liked_1']);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === 'DELETE' &&
+          c.url.includes('/v1/me/library?uris=') &&
+          decodeURIComponent(c.url).includes('spotify:track:sp_liked_1'),
+      ),
+    ).toBe(true);
+
+    // 4. Legacy token missing user-library-read scope returns clear re-auth guidance
+    simulateForbidden = true;
+    await expect(
+      adapter.getPlaylistTracks(account, SPOTIFY_LIKED_SONGS_PLAYLIST_ID),
+    ).rejects.toThrow(/重新授权/);
   });
 });

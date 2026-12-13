@@ -49,6 +49,7 @@ import {
   extractNetEasePlaylistId,
   extractQobuzPlaylistId,
   extractQQPlaylistId,
+  extractSpotifyPlaylistId,
   extractTidalPlaylistId,
   extractYouTubeMusicPlaylistId,
   extractYouTubePlaylistId,
@@ -87,6 +88,9 @@ function normalizePlaylistRef(platform: string | undefined, playlistId: string):
   const trimmed = playlistId.trim();
   if (trimmed.startsWith('ephemeral:')) {
     return trimmed;
+  }
+  if (platform === 'spotify') {
+    return extractSpotifyPlaylistId(trimmed);
   }
   if (platform === 'qqmusic') {
     return extractQQPlaylistId(trimmed);
