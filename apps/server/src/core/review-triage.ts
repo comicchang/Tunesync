@@ -33,6 +33,7 @@ import {
   titleSimilarity,
 } from './matcher.js';
 import type { SyncService } from './sync-engine.js';
+import { getCurrentUserId } from './user-context.js';
 
 /**
  * Returns true when a candidate is deterministically unrelated to the source track:
@@ -323,11 +324,40 @@ export async function runReviewAiTriage(
   const archiveUnmatched = input.archiveUnmatched ?? true;
   const maxAiItems = input.maxAiItems ?? 200;
 
-  const unresolvedRows = ctx.db
+  const currentUserId = getCurrentUserId();
+  const rules = ctx.db
     .select()
-    .from(reviewQueue)
-    .where(eq(reviewQueue.resolved, false))
+    .from(syncRules)
+    .where(eq(syncRules.userId, currentUserId))
     .all();
+  const ruleMap = new Map(rules.map((r) => [r.id, r]));
+  const userRuleIds = rules.map((r) => r.id);
+
+  const allUnresolved =
+    userRuleIds.length > 0
+      ? ctx.db
+          .select()
+          .from(reviewQueue)
+          .where(eq(reviewQueue.resolved, false))
+          .all()
+      : [];
+
+  const allMappingIds = [...new Set(allUnresolved.map((r) => r.mappingId))];
+  const mappingMap = new Map<string, typeof syncTrackMappings.$inferSelect>();
+  for (const chunk of chunkArray(allMappingIds, 400)) {
+    const rows = ctx.db
+      .select()
+      .from(syncTrackMappings)
+      .where(inArray(syncTrackMappings.id, chunk))
+      .all();
+    for (const m of rows) {
+      if (ruleMap.has(m.ruleId)) {
+        mappingMap.set(m.id, m);
+      }
+    }
+  }
+
+  const unresolvedRows = allUnresolved.filter((r) => mappingMap.has(r.mappingId));
 
   if (unresolvedRows.length === 0) {
     return {
@@ -346,20 +376,6 @@ export async function runReviewAiTriage(
       items: [],
     };
   }
-
-  const mappingIds = [...new Set(unresolvedRows.map((r) => r.mappingId))];
-  const mappingMap = new Map<string, typeof syncTrackMappings.$inferSelect>();
-  for (const chunk of chunkArray(mappingIds, 400)) {
-    const rows = ctx.db
-      .select()
-      .from(syncTrackMappings)
-      .where(inArray(syncTrackMappings.id, chunk))
-      .all();
-    for (const m of rows) mappingMap.set(m.id, m);
-  }
-
-  const rules = ctx.db.select().from(syncRules).all();
-  const ruleMap = new Map(rules.map((r) => [r.id, r]));
 
   const sourceKeys = [...new Set([...mappingMap.values()].map((m) => m.sourceTrackKey))];
   const cacheMap = new Map<string, typeof trackCatalogCache.$inferSelect>();

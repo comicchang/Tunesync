@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type {
   ParsedTransferTrack,
   Platform,
@@ -26,8 +26,15 @@ import { fetchWithRetry } from '../adapters/base.js';
 import { buildLibraryIndex } from './library.js';
 import type { PlaylistTransferService } from './playlist-transfer.js';
 import type { SyncService } from './sync-engine.js';
+import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
 
 export const SCROBBLE_SETTINGS_KEY = 'scrobble_settings';
+
+function getScrobbleSettingsKey(userId = getCurrentUserId()): string {
+  return userId === DEFAULT_USER_ID
+    ? SCROBBLE_SETTINGS_KEY
+    : `${SCROBBLE_SETTINGS_KEY}:${userId}`;
+}
 const SCROBBLE_USER_AGENT = 'Tunesync/1.0 (+https://github.com/listill/Tunesync)';
 
 export interface StoredScrobbleSettings {
@@ -74,7 +81,7 @@ export function getScrobbleSettingsRaw(ctx: DbContext): StoredScrobbleSettings {
   const row = ctx.db
     .select()
     .from(appSettings)
-    .where(eq(appSettings.key, SCROBBLE_SETTINGS_KEY))
+    .where(eq(appSettings.key, getScrobbleSettingsKey()))
     .get();
   if (!row) return { ...DEFAULT_SCROBBLE_SETTINGS };
   try {
@@ -120,21 +127,22 @@ export function getScrobbleSettingsDto(ctx: DbContext): ScrobbleSettingsDto {
 export function saveScrobbleSettingsRaw(ctx: DbContext, settings: StoredScrobbleSettings): void {
   const encrypted = encryptJson(settings, ctx.dataDir);
   const now = Date.now();
+  const key = getScrobbleSettingsKey();
   const existing = ctx.db
     .select({ key: appSettings.key })
     .from(appSettings)
-    .where(eq(appSettings.key, SCROBBLE_SETTINGS_KEY))
+    .where(eq(appSettings.key, key))
     .get();
   if (existing) {
     ctx.db
       .update(appSettings)
       .set({ valueEncrypted: encrypted, updatedAt: now })
-      .where(eq(appSettings.key, SCROBBLE_SETTINGS_KEY))
+      .where(eq(appSettings.key, key))
       .run();
   } else {
     ctx.db
       .insert(appSettings)
-      .values({ key: SCROBBLE_SETTINGS_KEY, valueEncrypted: encrypted, updatedAt: now })
+      .values({ key, valueEncrypted: encrypted, updatedAt: now })
       .run();
   }
 }
@@ -737,7 +745,12 @@ export async function syncScrobblePlaylist(
   const targetRow = ctx.db
     .select()
     .from(platformAccounts)
-    .where(eq(platformAccounts.id, input.targetAccountId))
+    .where(
+      and(
+        eq(platformAccounts.id, input.targetAccountId),
+        eq(platformAccounts.userId, getCurrentUserId()),
+      ),
+    )
     .get();
   if (!targetRow) {
     throw new ScrobbleError('目标平台账号不存在', 404);

@@ -9,7 +9,7 @@ import type { DeadTrackMonitorService } from './dead-track-monitor.js';
 import type { ReleaseRadarService } from './release-radar.js';
 import type { SmartPlaylistService } from './smart-playlists.js';
 import type { SyncService } from './sync-engine.js';
-import { getCurrentUserId } from './user-context.js';
+import { DEFAULT_USER_ID, getCurrentUserId, runWithUserContext } from './user-context.js';
 
 export function parseTimeToMinutes(
   hhmm: string | null | undefined,
@@ -105,10 +105,10 @@ export class SyncScheduler {
   private readonly jobs = new Map<string, Cron>();
   private readonly smartJobs = new Map<string, Cron>();
   private readonly dailyMixJobs = new Map<string, Cron>();
+  private readonly deadTrackJobs = new Map<string, Cron>();
+  private readonly dailyDiscoveryJobs = new Map<string, Cron>();
+  private readonly releaseRadarJobs = new Map<string, Cron>();
   private autoBackupJob: Cron | null = null;
-  private deadTrackJob: Cron | null = null;
-  private dailyDiscoveryJob: Cron | null = null;
-  private releaseRadarJob: Cron | null = null;
 
   constructor(
     private readonly ctx: DbContext,
@@ -168,7 +168,16 @@ export class SyncScheduler {
         if (latest.idleSyncOnly && !isWithinIdleWindow(latest.idleStartTime, latest.idleEndTime)) {
           return;
         }
-        await this.syncService.runSyncRule(ruleId);
+        const ownerId = latest.userId || DEFAULT_USER_ID;
+        await runWithUserContext(
+          {
+            id: ownerId,
+            username: ownerId,
+            displayName: ownerId,
+            role: ownerId === DEFAULT_USER_ID ? 'admin' : 'member',
+          },
+          () => this.syncService.runSyncRule(ruleId),
+        );
       } catch (err) {
         console.error(`[scheduler] Rule ${ruleId} failed:`, err);
       }
@@ -205,7 +214,22 @@ export class SyncScheduler {
     const expr = minutesToCron(pollIntervalMinutes);
     const job = new Cron(expr, { protect: true }, async () => {
       try {
-        await this.smartPlaylistService?.runRule(ruleId, { dryRun: false });
+        const latest = this.ctx.db
+          .select()
+          .from(smartPlaylistRules)
+          .where(eq(smartPlaylistRules.id, ruleId))
+          .get();
+        if (!latest || !latest.enabled) return;
+        const ownerId = latest.userId || DEFAULT_USER_ID;
+        await runWithUserContext(
+          {
+            id: ownerId,
+            username: ownerId,
+            displayName: ownerId,
+            role: ownerId === DEFAULT_USER_ID ? 'admin' : 'member',
+          },
+          () => this.smartPlaylistService?.runRule(ruleId, { dryRun: false }),
+        );
       } catch (err) {
         console.error(`[scheduler] Smart playlist rule ${ruleId} failed:`, err);
       }
@@ -273,36 +297,51 @@ export class SyncScheduler {
     return next;
   }
 
-  reloadDeadTrackMonitor(): void {
-    if (this.deadTrackJob) {
-      this.deadTrackJob.stop();
-      this.deadTrackJob = null;
+  private runAsOwner<T>(userId: string, fn: () => T): T {
+    return runWithUserContext(
+      {
+        id: userId,
+        username: userId,
+        displayName: userId,
+        role: userId === DEFAULT_USER_ID ? 'admin' : 'member',
+      },
+      fn,
+    );
+  }
+
+  reloadDeadTrackMonitor(userId = getCurrentUserId()): void {
+    const existing = this.deadTrackJobs.get(userId);
+    if (existing) {
+      existing.stop();
+      this.deadTrackJobs.delete(userId);
     }
     if (!this.deadTrackMonitor) {
       return;
     }
-    const settings = this.deadTrackMonitor.getSettings();
+    const settings = this.runAsOwner(userId, () => this.deadTrackMonitor!.getSettings(userId));
     if (!settings.enabled) {
       return;
     }
     const expr = autoBackupToCron(settings);
-    this.deadTrackJob = new Cron(expr, { protect: true }, async () => {
+    const job = new Cron(expr, { protect: true }, async () => {
       try {
-        await this.deadTrackMonitor?.runScan('SCHEDULED');
+        await this.runAsOwner(userId, () => this.deadTrackMonitor!.runScan('SCHEDULED'));
       } catch (err) {
-        console.error('[scheduler] Dead-track monitor scan failed:', err);
+        console.error(`[scheduler] Dead-track monitor scan failed for ${userId}:`, err);
       }
     });
+    this.deadTrackJobs.set(userId, job);
   }
 
-  getNextDeadTrackScanAt(): number | null {
-    if (this.deadTrackJob) {
-      return this.deadTrackJob.nextRun()?.getTime() ?? null;
+  getNextDeadTrackScanAt(userId = getCurrentUserId()): number | null {
+    const active = this.deadTrackJobs.get(userId);
+    if (active) {
+      return active.nextRun()?.getTime() ?? null;
     }
     if (!this.deadTrackMonitor) {
       return null;
     }
-    const settings = this.deadTrackMonitor.getSettings();
+    const settings = this.runAsOwner(userId, () => this.deadTrackMonitor!.getSettings(userId));
     if (!settings.enabled) {
       return null;
     }
@@ -312,15 +351,16 @@ export class SyncScheduler {
     return next;
   }
 
-  reloadDailyDiscovery(): void {
-    if (this.dailyDiscoveryJob) {
-      this.dailyDiscoveryJob.stop();
-      this.dailyDiscoveryJob = null;
+  reloadDailyDiscovery(userId = getCurrentUserId()): void {
+    const existing = this.dailyDiscoveryJobs.get(userId);
+    if (existing) {
+      existing.stop();
+      this.dailyDiscoveryJobs.delete(userId);
     }
     if (!this.dailyDiscoveryService) {
       return;
     }
-    const cfg = this.dailyDiscoveryService.getConfig();
+    const cfg = this.runAsOwner(userId, () => this.dailyDiscoveryService!.getConfig());
     if (!cfg.enabled) {
       return;
     }
@@ -329,21 +369,25 @@ export class SyncScheduler {
       timeOfDay: cfg.scheduleTime || '07:30',
       dayOfWeek: 0,
     });
-    this.dailyDiscoveryJob = new Cron(expr, { protect: true }, async () => {
+    const job = new Cron(expr, { protect: true }, async () => {
       try {
-        await this.dailyDiscoveryService?.generateDailyMix({ pushToTargets: true });
+        await this.runAsOwner(userId, () =>
+          this.dailyDiscoveryService!.generateDailyMix({ pushToTargets: true }),
+        );
       } catch (err) {
-        console.error('[scheduler] Daily discovery run failed:', err);
+        console.error(`[scheduler] Daily discovery run failed for ${userId}:`, err);
       }
     });
+    this.dailyDiscoveryJobs.set(userId, job);
   }
 
-  getNextDailyDiscoveryAt(): number | null {
-    if (this.dailyDiscoveryJob) {
-      return this.dailyDiscoveryJob.nextRun()?.getTime() ?? null;
+  getNextDailyDiscoveryAt(userId = getCurrentUserId()): number | null {
+    const active = this.dailyDiscoveryJobs.get(userId);
+    if (active) {
+      return active.nextRun()?.getTime() ?? null;
     }
     if (!this.dailyDiscoveryService) return null;
-    const cfg = this.dailyDiscoveryService.getConfig();
+    const cfg = this.runAsOwner(userId, () => this.dailyDiscoveryService!.getConfig());
     if (!cfg.enabled) return null;
     const probe = new Cron(
       autoBackupToCron({
@@ -358,15 +402,16 @@ export class SyncScheduler {
     return next;
   }
 
-  reloadReleaseRadar(): void {
-    if (this.releaseRadarJob) {
-      this.releaseRadarJob.stop();
-      this.releaseRadarJob = null;
+  reloadReleaseRadar(userId = getCurrentUserId()): void {
+    const existing = this.releaseRadarJobs.get(userId);
+    if (existing) {
+      existing.stop();
+      this.releaseRadarJobs.delete(userId);
     }
     if (!this.releaseRadarService) {
       return;
     }
-    const cfg = this.releaseRadarService.getConfig();
+    const cfg = this.runAsOwner(userId, () => this.releaseRadarService!.getConfig());
     if (!cfg.enabled) {
       return;
     }
@@ -375,24 +420,28 @@ export class SyncScheduler {
       timeOfDay: cfg.timeOfDay || '09:00',
       dayOfWeek: cfg.dayOfWeek,
     });
-    this.releaseRadarJob = new Cron(expr, { protect: true }, async () => {
+    const job = new Cron(expr, { protect: true }, async () => {
       try {
-        await this.releaseRadarService?.scanNewReleases({
-          pushToTargets: true,
-          notify: cfg.notifyOnNew,
-        });
+        await this.runAsOwner(userId, () =>
+          this.releaseRadarService!.scanNewReleases({
+            pushToTargets: true,
+            notify: cfg.notifyOnNew,
+          }),
+        );
       } catch (err) {
-        console.error('[scheduler] Release radar scan failed:', err);
+        console.error(`[scheduler] Release radar scan failed for ${userId}:`, err);
       }
     });
+    this.releaseRadarJobs.set(userId, job);
   }
 
-  getNextReleaseRadarAt(): number | null {
-    if (this.releaseRadarJob) {
-      return this.releaseRadarJob.nextRun()?.getTime() ?? null;
+  getNextReleaseRadarAt(userId = getCurrentUserId()): number | null {
+    const active = this.releaseRadarJobs.get(userId);
+    if (active) {
+      return active.nextRun()?.getTime() ?? null;
     }
     if (!this.releaseRadarService) return null;
-    const cfg = this.releaseRadarService.getConfig();
+    const cfg = this.runAsOwner(userId, () => this.releaseRadarService!.getConfig());
     if (!cfg.enabled) return null;
     const probe = new Cron(
       autoBackupToCron({
@@ -475,17 +524,17 @@ export class SyncScheduler {
       this.autoBackupJob.stop();
       this.autoBackupJob = null;
     }
-    if (this.deadTrackJob) {
-      this.deadTrackJob.stop();
-      this.deadTrackJob = null;
+    for (const job of this.deadTrackJobs.values()) {
+      job.stop();
     }
-    if (this.dailyDiscoveryJob) {
-      this.dailyDiscoveryJob.stop();
-      this.dailyDiscoveryJob = null;
+    this.deadTrackJobs.clear();
+    for (const job of this.dailyDiscoveryJobs.values()) {
+      job.stop();
     }
-    if (this.releaseRadarJob) {
-      this.releaseRadarJob.stop();
-      this.releaseRadarJob = null;
+    this.dailyDiscoveryJobs.clear();
+    for (const job of this.releaseRadarJobs.values()) {
+      job.stop();
     }
+    this.releaseRadarJobs.clear();
   }
 }

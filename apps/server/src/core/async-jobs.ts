@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { getCurrentUser, getCurrentUserId, runWithUserContext } from './user-context.js';
 
 export type AsyncJobStatus = 'RUNNING' | 'COMPLETED' | 'FAILED';
 
 export interface AsyncJobRecord<T = unknown> {
   jobId: string;
+  userId?: string;
   label: string;
   status: AsyncJobStatus;
   startedAt: number;
@@ -47,8 +49,10 @@ export class AsyncJobManager {
     this.prune(now);
 
     const jobId = crypto.randomUUID();
+    const currentUser = getCurrentUser();
     const record: AsyncJobRecord<T> = {
       jobId,
+      userId: currentUser.id,
       label,
       status: 'RUNNING',
       startedAt: now,
@@ -57,7 +61,7 @@ export class AsyncJobManager {
     this.jobs.set(jobId, record);
 
     void Promise.resolve()
-      .then(() => fn())
+      .then(() => runWithUserContext(currentUser, () => fn()))
       .then((result) => {
         const doneAt = Date.now();
         record.status = 'COMPLETED';
@@ -77,9 +81,14 @@ export class AsyncJobManager {
     return { jobId, status: 'RUNNING', startedAt: now };
   }
 
-  get(jobId: string): AsyncJobRecord | null {
+  get(jobId: string, expectedUserId?: string): AsyncJobRecord | null {
     this.prune();
-    return this.jobs.get(jobId) ?? null;
+    const job = this.jobs.get(jobId) ?? null;
+    if (!job) return null;
+    if (expectedUserId && job.userId && job.userId !== expectedUserId) {
+      return null;
+    }
+    return job;
   }
 }
 

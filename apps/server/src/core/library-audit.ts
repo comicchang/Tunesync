@@ -29,6 +29,7 @@ import {
 } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { SyncService } from './sync-engine.js';
+import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
 import {
   classifyTrackByRules,
   normalizeComparable,
@@ -804,11 +805,17 @@ function finalizeAuditResponse(
 
 const AUDIT_DISMISSED_SETTINGS_KEY = 'library_audit_dismissed';
 
+function getAuditDismissedKey(userId = getCurrentUserId()): string {
+  return userId === DEFAULT_USER_ID
+    ? AUDIT_DISMISSED_SETTINGS_KEY
+    : `${AUDIT_DISMISSED_SETTINGS_KEY}:${userId}`;
+}
+
 export function loadDismissedAuditGroupIds(ctx: DbContext): Set<string> {
   const row = ctx.db
     .select()
     .from(appSettings)
-    .where(eq(appSettings.key, AUDIT_DISMISSED_SETTINGS_KEY))
+    .where(eq(appSettings.key, getAuditDismissedKey()))
     .get();
   if (!row) return new Set();
   try {
@@ -826,9 +833,10 @@ function saveDismissedAuditGroupIds(ctx: DbContext, ids: Set<string>): void {
   const arr = [...ids].slice(-2000);
   const encrypted = encryptJson(arr, ctx.dataDir);
   const now = Date.now();
+  const key = getAuditDismissedKey();
   ctx.db
     .insert(appSettings)
-    .values({ key: AUDIT_DISMISSED_SETTINGS_KEY, valueEncrypted: encrypted, updatedAt: now })
+    .values({ key, valueEncrypted: encrypted, updatedAt: now })
     .onConflictDoUpdate({
       target: appSettings.key,
       set: { valueEncrypted: encrypted, updatedAt: now },
@@ -952,11 +960,13 @@ export async function runLibraryAudit(
       typeof adapter.removeTracks === 'function' && accountCtx.authMode !== 'public_only';
 
     // Load any confirmed mappings targeting this account+playlist to enrich source comparison
+    const currentUserId = getCurrentUserId();
     const matchingRules = ctx.db
       .select()
       .from(syncRules)
       .where(
         and(
+          eq(syncRules.userId, currentUserId),
           eq(syncRules.targetAccountId, accountCtx.id),
           eq(syncRules.targetPlaylistId, query.playlistId),
         ),
@@ -1064,16 +1074,42 @@ export async function runLibraryAudit(
     return finalizeAuditResponse('live_playlist', liveTracks.length, groups, query, dismissedIds);
   }
 
-  // Mode B: Instant library & mapping cache audit across synced rules / playlists
-  const accountRows = ctx.db.select().from(platformAccounts).all();
-  const ruleRows = ctx.db.select().from(syncRules).all();
-  const mappingRows = ctx.db.select().from(syncTrackMappings).all();
-  const trackRows = allTrackRows;
-  const deadRows = ctx.db
+  // Mode B: Instant library & mapping cache audit across synced rules / playlists (strictly user-scoped)
+  const currentUserId = getCurrentUserId();
+  const accountRows = ctx.db
     .select()
-    .from(deadTrackFindings)
-    .where(eq(deadTrackFindings.status, 'OPEN'))
+    .from(platformAccounts)
+    .where(eq(platformAccounts.userId, currentUserId))
     .all();
+  const ruleRows = ctx.db
+    .select()
+    .from(syncRules)
+    .where(eq(syncRules.userId, currentUserId))
+    .all();
+  const userRuleIds = ruleRows.map((r) => r.id);
+  const userAccountIds = accountRows.map((a) => a.id);
+  const mappingRows =
+    userRuleIds.length > 0
+      ? ctx.db
+          .select()
+          .from(syncTrackMappings)
+          .where(inArray(syncTrackMappings.ruleId, userRuleIds))
+          .all()
+      : [];
+  const trackRows = allTrackRows;
+  const deadRows =
+    userAccountIds.length > 0
+      ? ctx.db
+          .select()
+          .from(deadTrackFindings)
+          .where(
+            and(
+              eq(deadTrackFindings.status, 'OPEN'),
+              inArray(deadTrackFindings.accountId, userAccountIds),
+            ),
+          )
+          .all()
+      : [];
 
   const accountMap = new Map(
     accountRows
@@ -1304,6 +1340,7 @@ export async function removeLibraryAuditItems(
           .from(syncRules)
           .where(
             and(
+              eq(syncRules.userId, getCurrentUserId()),
               eq(syncRules.targetAccountId, group.accountId),
               eq(syncRules.targetPlaylistId, group.playlistId),
             ),

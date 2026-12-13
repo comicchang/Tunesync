@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type {
   CanonicalTrack,
   CreateLocalMusicFolderInput,
@@ -25,6 +25,7 @@ import { readAudioFileTags, SUPPORTED_AUDIO_EXTENSIONS } from './audio-tags.js';
 import { classifyTrackByRules } from './classifier/rules.js';
 import { artistSimilarity, titleSimilarity } from './matcher.js';
 import type { SyncService } from './sync-engine.js';
+import { getCurrentUserId } from './user-context.js';
 
 export class LocalFolderError extends Error {
   constructor(
@@ -138,9 +139,11 @@ export class LocalMusicFolderService {
   }
 
   listFolders(): LocalMusicFolderDto[] {
+    const userId = getCurrentUserId();
     const rows = this.ctx.db
       .select()
       .from(localMusicFolders)
+      .where(eq(localMusicFolders.userId, userId))
       .orderBy(desc(localMusicFolders.createdAt))
       .all();
     return rows.map((r) => this.toFolderDto(r));
@@ -149,6 +152,7 @@ export class LocalMusicFolderService {
   async addFolder(
     input: CreateLocalMusicFolderInput,
   ): Promise<{ folder: LocalMusicFolderDto; scanResult?: LocalMusicScanResultDto }> {
+    const userId = getCurrentUserId();
     const resolvedPath = path.resolve(input.folderPath.trim());
     if (!fs.existsSync(resolvedPath)) {
       throw new LocalFolderError(`目录不存在：${resolvedPath}`, 400);
@@ -161,7 +165,9 @@ export class LocalMusicFolderService {
     const existing = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.folderPath, resolvedPath))
+      .where(
+        and(eq(localMusicFolders.folderPath, resolvedPath), eq(localMusicFolders.userId, userId)),
+      )
       .get();
     if (existing) {
       throw new LocalFolderError('该本地音乐目录已添加，可直接点击重新扫描', 409);
@@ -175,6 +181,7 @@ export class LocalMusicFolderService {
       .insert(localMusicFolders)
       .values({
         id,
+        userId,
         name,
         folderPath: resolvedPath,
         trackCount: 0,
@@ -194,28 +201,33 @@ export class LocalMusicFolderService {
     const row = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, id))
+      .where(and(eq(localMusicFolders.id, id), eq(localMusicFolders.userId, userId)))
       .get();
     if (!row) throw new LocalFolderError('创建本地音乐目录失败', 500);
     return { folder: this.toFolderDto(row) };
   }
 
   deleteFolder(id: string): boolean {
+    const userId = getCurrentUserId();
     const existing = this.ctx.db
       .select({ id: localMusicFolders.id })
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, id))
+      .where(and(eq(localMusicFolders.id, id), eq(localMusicFolders.userId, userId)))
       .get();
     if (!existing) return false;
-    this.ctx.db.delete(localMusicFolders).where(eq(localMusicFolders.id, id)).run();
+    this.ctx.db
+      .delete(localMusicFolders)
+      .where(and(eq(localMusicFolders.id, id), eq(localMusicFolders.userId, userId)))
+      .run();
     return true;
   }
 
   async scanFolder(id: string): Promise<LocalMusicScanResultDto> {
+    const userId = getCurrentUserId();
     const folderRow = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, id))
+      .where(and(eq(localMusicFolders.id, id), eq(localMusicFolders.userId, userId)))
       .get();
     if (!folderRow) {
       throw new LocalFolderError('本地音乐目录不存在', 404);
@@ -418,10 +430,11 @@ export class LocalMusicFolderService {
     folderId: string,
     query: LocalMusicFolderTracksQuery,
   ): LocalMusicFolderTracksResponseDto {
+    const userId = getCurrentUserId();
     const folderRow = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, folderId))
+      .where(and(eq(localMusicFolders.id, folderId), eq(localMusicFolders.userId, userId)))
       .get();
     if (!folderRow) {
       throw new LocalFolderError('本地音乐目录不存在', 404);
@@ -464,10 +477,11 @@ export class LocalMusicFolderService {
     folderName: string;
     tracks: ParsedTransferTrack[];
   } {
+    const userId = getCurrentUserId();
     const folderRow = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, folderId))
+      .where(and(eq(localMusicFolders.id, folderId), eq(localMusicFolders.userId, userId)))
       .get();
     if (!folderRow) {
       throw new LocalFolderError('本地音乐目录不存在', 404);
@@ -494,10 +508,11 @@ export class LocalMusicFolderService {
     folderId: string,
     input: MatchPlaylistToLocalFolderInput,
   ): Promise<MatchPlaylistToLocalFolderResultDto> {
+    const userId = getCurrentUserId();
     const folderRow = this.ctx.db
       .select()
       .from(localMusicFolders)
-      .where(eq(localMusicFolders.id, folderId))
+      .where(and(eq(localMusicFolders.id, folderId), eq(localMusicFolders.userId, userId)))
       .get();
     if (!folderRow) {
       throw new LocalFolderError('本地音乐目录不存在', 404);

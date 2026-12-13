@@ -286,10 +286,10 @@ export function App() {
         setRuns(rns);
         setReviews(revList.items);
         setActionableReviewCount(revList.counts.actionable);
-        if (ai) setAiSettings(ai);
-        if (notif) setNotificationSettings(notif);
-        if (deadStatus) setDeadTrackStatus(deadStatus);
-        if (inboxCounts) setInboxPendingCount(inboxCounts.pendingItems);
+        setAiSettings(ai);
+        setNotificationSettings(notif);
+        setDeadTrackStatus(deadStatus);
+        setInboxPendingCount(inboxCounts?.pendingItems ?? 0);
       } catch (err) {
         if (!options.silent) {
           notify(
@@ -307,6 +307,22 @@ export function App() {
   );
 
   const isUnlocked = authChecked && (!authStatus?.enabled || authStatus.authenticated);
+  const currentUserId = authStatus?.currentUser?.id ?? 'default';
+
+  const clearUserSessionState = useCallback(() => {
+    setAccounts([]);
+    setRules([]);
+    setRuns([]);
+    setReviews([]);
+    setActionableReviewCount(0);
+    setDeadTrackStatus(null);
+    setInboxPendingCount(0);
+    setAiSettings(null);
+    setNotificationSettings(null);
+    setBusyRuleIds(new Set());
+    setSyncingAll(false);
+    setEvents([]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -349,6 +365,7 @@ export function App() {
 
   useEffect(() => {
     const onAuthRequired = () => {
+      clearUserSessionState();
       setAuthStatus((prev) => ({
         enabled: true,
         authenticated: false,
@@ -358,7 +375,7 @@ export function App() {
     };
     window.addEventListener('tunesync:auth-required', onAuthRequired);
     return () => window.removeEventListener('tunesync:auth-required', onAuthRequired);
-  }, []);
+  }, [clearUserSessionState]);
 
   useEffect(() => {
     if (!isUnlocked) return;
@@ -445,6 +462,7 @@ export function App() {
 
   useEffect(() => {
     if (!isUnlocked) return;
+    setEvents([]);
     const unsubscribe = api.subscribeProgress((event) => {
       const now = Date.now();
       lastSseAtRef.current = now;
@@ -478,7 +496,7 @@ export function App() {
       unsubscribe();
       window.clearInterval(timer);
     };
-  }, [isUnlocked, refreshAll]);
+  }, [isUnlocked, currentUserId, refreshAll]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;
@@ -1013,15 +1031,10 @@ export function App() {
     } finally {
       setAuthStatus((prev) =>
         prev
-          ? { ...prev, authenticated: false }
+          ? { ...prev, authenticated: false, currentUser: undefined }
           : { enabled: true, authenticated: false, managedByEnv: false, hasPassword: true },
       );
-      setAccounts([]);
-      setRules([]);
-      setRuns([]);
-      setReviews([]);
-      setDeadTrackStatus(null);
-      setEvents([]);
+      clearUserSessionState();
     }
   };
 
@@ -1257,7 +1270,7 @@ export function App() {
         {/* Main Content Area */}
         <main className="px-4 py-5 sm:px-6 lg:px-9 lg:py-7 flex-1 min-h-0">
           <div
-            key={tab}
+            key={`${currentUserId}:${tab}`}
             className="w-full max-w-[90rem] mx-auto space-y-6 lg:space-y-8 animate-ts-page"
           >
             {tab === 'dashboard' && (

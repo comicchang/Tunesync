@@ -33,6 +33,7 @@ import { dispatchNotification } from './notifier.js';
 import { getRuleSourceSpecs } from './multi-source.js';
 import type { PlaylistPolishService } from './playlist-polish.js';
 import type { SyncService } from './sync-engine.js';
+import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
 
 const SETTINGS_KEY = 'dead_track_monitor_settings';
 const HISTORY_KEY = 'dead_track_monitor_history';
@@ -174,7 +175,7 @@ interface ScanTarget {
 }
 
 export class DeadTrackMonitorService {
-  private running = false;
+  private readonly runningUsers = new Set<string>();
 
   constructor(
     private readonly ctx: DbContext,
@@ -183,16 +184,32 @@ export class DeadTrackMonitorService {
     private readonly playlistPolishService?: PlaylistPolishService,
   ) {}
 
-  isRunning(): boolean {
-    return this.running;
+  private getSettingsKey(userId = getCurrentUserId()): string {
+    return userId === DEFAULT_USER_ID ? SETTINGS_KEY : `${SETTINGS_KEY}:${userId}`;
   }
 
-  getSettings(): DeadTrackMonitorSettings {
+  private getHistoryKey(userId = getCurrentUserId()): string {
+    return userId === DEFAULT_USER_ID ? HISTORY_KEY : `${HISTORY_KEY}:${userId}`;
+  }
+
+  private getUserAccounts(userId = getCurrentUserId()) {
+    return this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.userId, userId))
+      .all();
+  }
+
+  isRunning(userId = getCurrentUserId()): boolean {
+    return this.runningUsers.has(userId);
+  }
+
+  getSettings(userId = getCurrentUserId()): DeadTrackMonitorSettings {
     const defaults = DeadTrackMonitorSettingsSchema.parse({});
     const row = this.ctx.db
       .select()
       .from(appSettings)
-      .where(eq(appSettings.key, SETTINGS_KEY))
+      .where(eq(appSettings.key, this.getSettingsKey(userId)))
       .get();
     if (!row?.valueEncrypted) {
       return defaults;
@@ -212,13 +229,17 @@ export class DeadTrackMonitorService {
     }
   }
 
-  saveSettings(input: Partial<DeadTrackMonitorSettings>): DeadTrackMonitorSettings {
+  saveSettings(
+    input: Partial<DeadTrackMonitorSettings>,
+    userId = getCurrentUserId(),
+  ): DeadTrackMonitorSettings {
     const parsed = DeadTrackMonitorSettingsSchema.parse(input);
     const valueEncrypted = encryptJson(parsed, this.ctx.dataDir);
     const now = Date.now();
+    const key = this.getSettingsKey(userId);
     this.ctx.db
       .insert(appSettings)
-      .values({ key: SETTINGS_KEY, valueEncrypted, updatedAt: now })
+      .values({ key, valueEncrypted, updatedAt: now })
       .onConflictDoUpdate({
         target: appSettings.key,
         set: { valueEncrypted, updatedAt: now },
@@ -227,11 +248,11 @@ export class DeadTrackMonitorService {
     return parsed;
   }
 
-  getHistory(): DeadTrackScanRecord[] {
+  getHistory(userId = getCurrentUserId()): DeadTrackScanRecord[] {
     const row = this.ctx.db
       .select()
       .from(appSettings)
-      .where(eq(appSettings.key, HISTORY_KEY))
+      .where(eq(appSettings.key, this.getHistoryKey(userId)))
       .get();
     if (!row?.valueEncrypted) {
       return [];
@@ -244,14 +265,15 @@ export class DeadTrackMonitorService {
     }
   }
 
-  private appendHistory(record: DeadTrackScanRecord): void {
-    const current = this.getHistory();
+  private appendHistory(record: DeadTrackScanRecord, userId = getCurrentUserId()): void {
+    const current = this.getHistory(userId);
     const updated = [record, ...current].slice(0, MAX_HISTORY_RECORDS);
     const valueEncrypted = encryptJson(updated, this.ctx.dataDir);
     const now = Date.now();
+    const key = this.getHistoryKey(userId);
     this.ctx.db
       .insert(appSettings)
-      .values({ key: HISTORY_KEY, valueEncrypted, updatedAt: now })
+      .values({ key, valueEncrypted, updatedAt: now })
       .onConflictDoUpdate({
         target: appSettings.key,
         set: { valueEncrypted, updatedAt: now },
@@ -259,8 +281,8 @@ export class DeadTrackMonitorService {
       .run();
   }
 
-  private buildAccountNameMap(): Map<string, string> {
-    const accounts = this.ctx.db.select().from(platformAccounts).all();
+  private buildAccountNameMap(userId = getCurrentUserId()): Map<string, string> {
+    const accounts = this.getUserAccounts(userId);
     return new Map(accounts.map((a) => [a.id, a.displayName]));
   }
 
@@ -296,9 +318,18 @@ export class DeadTrackMonitorService {
   }
 
   getStatus(nextRunAt: number | null): DeadTrackMonitorStatusDto {
-    const settings = this.getSettings();
-    const history = this.getHistory();
-    const rows = this.ctx.db.select().from(deadTrackFindings).all();
+    const userId = getCurrentUserId();
+    const settings = this.getSettings(userId);
+    const history = this.getHistory(userId);
+    const userAccountIds = this.getUserAccounts(userId).map((a) => a.id);
+    const rows =
+      userAccountIds.length > 0
+        ? this.ctx.db
+            .select()
+            .from(deadTrackFindings)
+            .where(inArray(deadTrackFindings.accountId, userAccountIds))
+            .all()
+        : [];
 
     let open = 0;
     let replaced = 0;
@@ -324,7 +355,7 @@ export class DeadTrackMonitorService {
     return {
       settings,
       nextRunAt,
-      running: this.running,
+      running: this.isRunning(userId),
       lastScan: history[0] ?? null,
       history,
       summary: {
@@ -344,13 +375,20 @@ export class DeadTrackMonitorService {
     accountId?: string;
     search?: string;
   }): DeadTrackFindingDto[] {
+    const userId = getCurrentUserId();
+    const accounts = this.getUserAccounts(userId);
+    const userAccountIds = accounts.map((a) => a.id);
+    if (userAccountIds.length === 0) {
+      return [];
+    }
     const rows = this.ctx.db
       .select()
       .from(deadTrackFindings)
+      .where(inArray(deadTrackFindings.accountId, userAccountIds))
       .orderBy(desc(deadTrackFindings.lastDetectedAt))
       .all();
 
-    const accountNameMap = this.buildAccountNameMap();
+    const accountNameMap = new Map(accounts.map((a) => [a.id, a.displayName]));
     const keyword = filters?.search?.trim().toLowerCase() ?? '';
 
     const result: DeadTrackFindingDto[] = [];
@@ -380,22 +418,25 @@ export class DeadTrackMonitorService {
   }
 
   getFindingById(id: string): DeadTrackFindingDto {
+    const userId = getCurrentUserId();
+    const accountNameMap = this.buildAccountNameMap(userId);
     const row = this.ctx.db
       .select()
       .from(deadTrackFindings)
       .where(eq(deadTrackFindings.id, id))
       .get();
-    if (!row) {
+    if (!row || !accountNameMap.has(row.accountId)) {
       throw new DeadTrackMonitorError('未找到对应的下架歌曲记录', 404);
     }
-    return this.rowToFindingDto(row, this.buildAccountNameMap());
+    return this.rowToFindingDto(row, accountNameMap);
   }
 
   private async collectScanTargets(
     options: DeadTrackScanRequest | undefined,
     defaultScope: DeadTrackMonitorSettings['scanScope'],
   ): Promise<{ targets: ScanTarget[]; errors: string[] }> {
-    const accounts = this.ctx.db.select().from(platformAccounts).all();
+    const userId = getCurrentUserId();
+    const accounts = this.getUserAccounts(userId);
     const accountMap = new Map(accounts.map((a) => [a.id, a]));
     const targetMap = new Map<string, ScanTarget>();
     const errors: string[] = [];
@@ -432,7 +473,11 @@ export class DeadTrackMonitorService {
       throw new DeadTrackMonitorError('指定的平台账号不存在', 404);
     }
 
-    const rules = this.ctx.db.select().from(syncRules).all();
+    const rules = this.ctx.db
+      .select()
+      .from(syncRules)
+      .where(eq(syncRules.userId, userId))
+      .all();
 
     if (effectiveScope === 'RULE_PLAYLISTS') {
       for (const rule of rules) {
@@ -521,13 +566,14 @@ export class DeadTrackMonitorService {
     trigger: 'SCHEDULED' | 'MANUAL',
     options?: DeadTrackScanRequest,
   ): Promise<DeadTrackScanRecord> {
-    if (this.running) {
+    const userId = getCurrentUserId();
+    if (this.runningUsers.has(userId)) {
       throw new DeadTrackMonitorError('已有下架巡检任务正在执行中，请稍后再试', 409);
     }
 
-    this.running = true;
+    this.runningUsers.add(userId);
     const startedAt = Date.now();
-    const settings = this.getSettings();
+    const settings = this.getSettings(userId);
 
     try {
       const { targets, errors } = await this.collectScanTargets(options, settings.scanScope);
@@ -730,7 +776,7 @@ export class DeadTrackMonitorService {
         errorMessage: errors.length > 0 ? errors.join('; ') : null,
       };
 
-      this.appendHistory(record);
+      this.appendHistory(record, userId);
 
       if (
         settings.notifyOnNewDeadTracks &&
@@ -741,7 +787,7 @@ export class DeadTrackMonitorService {
 
       return record;
     } finally {
-      this.running = false;
+      this.runningUsers.delete(userId);
     }
   }
 
@@ -1114,20 +1160,13 @@ export class DeadTrackMonitorService {
   }
 
   updateFindingStatus(id: string, status: 'OPEN' | 'IGNORED'): DeadTrackFindingDto {
-    const existing = this.ctx.db
-      .select()
-      .from(deadTrackFindings)
-      .where(eq(deadTrackFindings.id, id))
-      .get();
-    if (!existing) {
-      throw new DeadTrackMonitorError('未找到对应的下架歌曲记录', 404);
-    }
+    const existing = this.getFindingById(id);
 
     const resolvedAt = status === 'IGNORED' ? Date.now() : null;
     this.ctx.db
       .update(deadTrackFindings)
       .set({ status, resolvedAt })
-      .where(eq(deadTrackFindings.id, id))
+      .where(eq(deadTrackFindings.id, existing.id))
       .run();
 
     return this.getFindingById(id);
@@ -1141,26 +1180,28 @@ export class DeadTrackMonitorService {
     if (uniqueIds.length === 0) {
       return { updated: 0, status };
     }
+    const userAccountIds = this.getUserAccounts().map((a) => a.id);
+    if (userAccountIds.length === 0) {
+      return { updated: 0, status };
+    }
     const resolvedAt = status === 'IGNORED' ? Date.now() : null;
     const res = this.ctx.db
       .update(deadTrackFindings)
       .set({ status, resolvedAt })
-      .where(inArray(deadTrackFindings.id, uniqueIds))
+      .where(
+        and(
+          inArray(deadTrackFindings.id, uniqueIds),
+          inArray(deadTrackFindings.accountId, userAccountIds),
+        ),
+      )
       .run();
 
     return { updated: res.changes, status };
   }
 
   deleteFinding(id: string): { deleted: true; id: string } {
-    const existing = this.ctx.db
-      .select()
-      .from(deadTrackFindings)
-      .where(eq(deadTrackFindings.id, id))
-      .get();
-    if (!existing) {
-      throw new DeadTrackMonitorError('未找到对应的下架歌曲记录', 404);
-    }
-    this.ctx.db.delete(deadTrackFindings).where(eq(deadTrackFindings.id, id)).run();
+    const existing = this.getFindingById(id);
+    this.ctx.db.delete(deadTrackFindings).where(eq(deadTrackFindings.id, existing.id)).run();
     return { deleted: true, id };
   }
 }

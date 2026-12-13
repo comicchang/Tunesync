@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { syncEventBus } from '../core/events.js';
+import { getCurrentUserId } from '../core/user-context.js';
 
 export function registerEventRoutes(app: FastifyInstance): void {
   app.get('/api/sse', async (req, reply) => {
+    const currentUserId = getCurrentUserId();
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -18,7 +20,7 @@ export function registerEventRoutes(app: FastifyInstance): void {
 
     const unsubscribe = syncEventBus.subscribe((event) => {
       send(event);
-    });
+    }, currentUserId);
 
     const timer = setInterval(() => {
       send({ type: 'heartbeat', timestamp: Date.now() });

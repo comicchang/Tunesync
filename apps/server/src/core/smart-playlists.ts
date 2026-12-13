@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import {
   SmartPlaylistFilterSchema,
   VideoMatchOptionsSchema,
@@ -30,6 +30,7 @@ import {
 } from './library.js';
 import type { PlaylistTransferService } from './playlist-transfer.js';
 import type { SyncService } from './sync-engine.js';
+import { getCurrentUserId } from './user-context.js';
 
 export class SmartPlaylistError extends Error {
   constructor(
@@ -328,8 +329,14 @@ export class SmartPlaylistService {
     };
   }
 
-  private loadAccountMap(): Map<string, { id: string; displayName: string; platform: Platform }> {
-    const rows = this.ctx.db.select().from(platformAccounts).all();
+  private loadAccountMap(
+    userId = getCurrentUserId(),
+  ): Map<string, { id: string; displayName: string; platform: Platform }> {
+    const rows = this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.userId, userId))
+      .all();
     const map = new Map<string, { id: string; displayName: string; platform: Platform }>();
     for (const r of rows) {
       map.set(r.id, {
@@ -342,12 +349,14 @@ export class SmartPlaylistService {
   }
 
   listRules(includePreviewCounts = true): SmartPlaylistRuleDto[] {
+    const userId = getCurrentUserId();
     const rows = this.ctx.db
       .select()
       .from(smartPlaylistRules)
+      .where(eq(smartPlaylistRules.userId, userId))
       .orderBy(desc(smartPlaylistRules.createdAt))
       .all();
-    const accountMap = this.loadAccountMap();
+    const accountMap = this.loadAccountMap(userId);
     const libraryEntries = includePreviewCounts && rows.length > 0
       ? buildLibraryIndex(this.ctx).entries
       : undefined;
@@ -355,22 +364,26 @@ export class SmartPlaylistService {
   }
 
   getRule(id: string): SmartPlaylistRuleDto | null {
+    const userId = getCurrentUserId();
     const row = this.ctx.db
       .select()
       .from(smartPlaylistRules)
-      .where(eq(smartPlaylistRules.id, id))
+      .where(and(eq(smartPlaylistRules.id, id), eq(smartPlaylistRules.userId, userId)))
       .get();
     if (!row) return null;
-    const accountMap = this.loadAccountMap();
+    const accountMap = this.loadAccountMap(userId);
     const libraryEntries = buildLibraryIndex(this.ctx).entries;
     return this.toDto(row, accountMap, libraryEntries);
   }
 
   async createRule(input: CreateSmartPlaylistRuleInput): Promise<SmartPlaylistRuleDto> {
+    const userId = getCurrentUserId();
     const accountRow = this.ctx.db
       .select()
       .from(platformAccounts)
-      .where(eq(platformAccounts.id, input.targetAccountId))
+      .where(
+        and(eq(platformAccounts.id, input.targetAccountId), eq(platformAccounts.userId, userId)),
+      )
       .get();
     if (!accountRow) {
       throw new SmartPlaylistError('目标平台账号不存在', 404);
@@ -414,6 +427,7 @@ export class SmartPlaylistService {
       .insert(smartPlaylistRules)
       .values({
         id,
+        userId,
         name: input.name.trim(),
         description: input.description?.trim() || null,
         filtersJson: JSON.stringify(normalizedFilters),
@@ -444,10 +458,11 @@ export class SmartPlaylistService {
   }
 
   updateRule(id: string, input: UpdateSmartPlaylistRuleInput): SmartPlaylistRuleDto {
+    const userId = getCurrentUserId();
     const existing = this.ctx.db
       .select()
       .from(smartPlaylistRules)
-      .where(eq(smartPlaylistRules.id, id))
+      .where(and(eq(smartPlaylistRules.id, id), eq(smartPlaylistRules.userId, userId)))
       .get();
     if (!existing) {
       throw new SmartPlaylistError('智能动态歌单规则不存在', 404);
@@ -457,7 +472,12 @@ export class SmartPlaylistService {
       const accountRow = this.ctx.db
         .select()
         .from(platformAccounts)
-        .where(eq(platformAccounts.id, input.targetAccountId))
+        .where(
+          and(
+            eq(platformAccounts.id, input.targetAccountId),
+            eq(platformAccounts.userId, userId),
+          ),
+        )
         .get();
       if (!accountRow) {
         throw new SmartPlaylistError('目标平台账号不存在', 404);
@@ -504,13 +524,17 @@ export class SmartPlaylistService {
   }
 
   deleteRule(id: string): boolean {
+    const userId = getCurrentUserId();
     const existing = this.ctx.db
       .select({ id: smartPlaylistRules.id })
       .from(smartPlaylistRules)
-      .where(eq(smartPlaylistRules.id, id))
+      .where(and(eq(smartPlaylistRules.id, id), eq(smartPlaylistRules.userId, userId)))
       .get();
     if (!existing) return false;
-    this.ctx.db.delete(smartPlaylistRules).where(eq(smartPlaylistRules.id, id)).run();
+    this.ctx.db
+      .delete(smartPlaylistRules)
+      .where(and(eq(smartPlaylistRules.id, id), eq(smartPlaylistRules.userId, userId)))
+      .run();
     return true;
   }
 
@@ -519,10 +543,11 @@ export class SmartPlaylistService {
     options: { dryRun?: boolean } = {},
   ): Promise<SmartPlaylistRunResultDto> {
     const dryRun = Boolean(options.dryRun);
+    const userId = getCurrentUserId();
     const row = this.ctx.db
       .select()
       .from(smartPlaylistRules)
-      .where(eq(smartPlaylistRules.id, id))
+      .where(and(eq(smartPlaylistRules.id, id), eq(smartPlaylistRules.userId, userId)))
       .get();
     if (!row) {
       throw new SmartPlaylistError('智能动态歌单规则不存在', 404);

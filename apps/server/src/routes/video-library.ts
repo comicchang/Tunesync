@@ -55,6 +55,7 @@ import {
 } from '../core/video-creator-feed.js';
 import { parseVideoChapters } from '../core/video-chapters.js';
 import { runMaybeAsync } from '../core/async-jobs.js';
+import { getCurrentUserId } from '../core/user-context.js';
 import type { PlaylistTransferService } from '../core/playlist-transfer.js';
 import {
   extractPureMusicToPlaylist,
@@ -686,7 +687,9 @@ export function registerVideoLibraryRoutes(
     const existing = ctx.db
       .select({ id: platformAccounts.id })
       .from(platformAccounts)
-      .where(eq(platformAccounts.platform, platform))
+      .where(
+        and(eq(platformAccounts.platform, platform), eq(platformAccounts.userId, getCurrentUserId())),
+      )
       .limit(1)
       .get();
     if (existing) {
@@ -741,7 +744,13 @@ export function registerVideoLibraryRoutes(
   });
 
   app.get('/api/video-library/subscriptions', async () => {
-    const allRules = ctx.db.select().from(syncRules).orderBy(desc(syncRules.createdAt)).all();
+    const currentUserId = getCurrentUserId();
+    const allRules = ctx.db
+      .select()
+      .from(syncRules)
+      .where(eq(syncRules.userId, currentUserId))
+      .orderBy(desc(syncRules.createdAt))
+      .all();
     const accountRows = ctx.db
       .select({
         id: platformAccounts.id,
@@ -749,6 +758,7 @@ export function registerVideoLibraryRoutes(
         displayName: platformAccounts.displayName,
       })
       .from(platformAccounts)
+      .where(eq(platformAccounts.userId, currentUserId))
       .all();
     const accMap = new Map(accountRows.map((a) => [a.id, a]));
 
@@ -811,15 +821,20 @@ export function registerVideoLibraryRoutes(
       });
     }
     const body = parsed.data;
+    const currentUserId = getCurrentUserId();
     const srcAcc = ctx.db
       .select()
       .from(platformAccounts)
-      .where(eq(platformAccounts.id, body.sourceAccountId))
+      .where(
+        and(eq(platformAccounts.id, body.sourceAccountId), eq(platformAccounts.userId, currentUserId)),
+      )
       .get();
     const tgtAcc = ctx.db
       .select()
       .from(platformAccounts)
-      .where(eq(platformAccounts.id, body.targetAccountId))
+      .where(
+        and(eq(platformAccounts.id, body.targetAccountId), eq(platformAccounts.userId, currentUserId)),
+      )
       .get();
     if (!srcAcc || !isVideoPlatform(srcAcc.platform as Platform)) {
       return reply.code(400).send({ error: '源账号必须是已连接的 Bilibili 或 YouTube 账号' });
@@ -845,6 +860,7 @@ export function registerVideoLibraryRoutes(
       .insert(syncRules)
       .values({
         id,
+        userId: currentUserId,
         name: ruleName,
         enabled: body.enabled ?? true,
         sourceAccountId: body.sourceAccountId,
@@ -907,10 +923,11 @@ export function registerVideoLibraryRoutes(
       return reply.code(400).send({ error: 'accountId 与 creatorName 不能为空' });
     }
 
+    const currentUserId = getCurrentUserId();
     const acc = ctx.db
       .select()
       .from(platformAccounts)
-      .where(eq(platformAccounts.id, accountId))
+      .where(and(eq(platformAccounts.id, accountId), eq(platformAccounts.userId, currentUserId)))
       .get();
     if (!acc || !isVideoPlatform(acc.platform as Platform)) {
       return reply.code(400).send({ error: '仅支持对 Bilibili / YouTube 视频账号的规则拉黑创作者' });
@@ -920,7 +937,7 @@ export function registerVideoLibraryRoutes(
     const allTargetRules = ctx.db
       .select()
       .from(syncRules)
-      .where(eq(syncRules.targetAccountId, accountId))
+      .where(and(eq(syncRules.targetAccountId, accountId), eq(syncRules.userId, currentUserId)))
       .all();
     const matched = playlistId
       ? allTargetRules.filter((r) => r.targetPlaylistId === playlistId)
@@ -1023,7 +1040,12 @@ export function registerVideoLibraryRoutes(
         const existingBili = ctx.db
           .select({ id: platformAccounts.id })
           .from(platformAccounts)
-          .where(eq(platformAccounts.platform, 'bilibili'))
+          .where(
+            and(
+              eq(platformAccounts.platform, 'bilibili'),
+              eq(platformAccounts.userId, getCurrentUserId()),
+            ),
+          )
           .limit(1)
           .get();
         if (existingBili) {

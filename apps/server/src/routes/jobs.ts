@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { defaultAsyncJobManager, type AsyncJobManager } from '../core/async-jobs.js';
+import { getCurrentUserId } from '../core/user-context.js';
 
 export function registerJobRoutes(
   app: FastifyInstance,
@@ -7,7 +8,7 @@ export function registerJobRoutes(
 ): void {
   app.get('/api/jobs/:jobId', async (req, reply) => {
     const { jobId } = req.params as { jobId: string };
-    const job = manager.get(jobId);
+    const job = manager.get(jobId, getCurrentUserId());
     if (!job) {
       return reply.code(404).send({
         error: '后台任务不存在或已过期，请刷新页面查看最新状态',

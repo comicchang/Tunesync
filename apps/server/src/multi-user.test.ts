@@ -8,6 +8,17 @@ import {
   type PlatformCredentials,
 } from './adapters/index.js';
 import { buildServer } from './app.js';
+import { AsyncJobManager } from './core/async-jobs.js';
+import { syncEventBus } from './core/events.js';
+import { runWithUserContext } from './core/user-context.js';
+import {
+  deadTrackFindings,
+  localMusicFolders,
+  smartPlaylistRules,
+  syncRules,
+  syncTrackMappings,
+  trackCatalogCache,
+} from './db/index.js';
 
 const tempDirs: string[] = [];
 const cleanups: Array<() => Promise<void>> = [];
@@ -261,5 +272,316 @@ describe('Lightweight Multi-User / Household Spaces', () => {
     });
     expect(adminAccountsAfter.json()).toHaveLength(1);
     expect(adminAccountsAfter.json()[0].id).toBe(adminAccId);
+  });
+
+  it('strictly isolates dead-track monitor, library audit, SSE events, async jobs, smart playlists, local folders, and creator subscriptions across users', async () => {
+    const dataDir = createTempDataDir();
+    const bundle = await buildServer({
+      dataDir,
+      adapters: new AdapterRegistry({ qqmusic: createMinimalFakeAdapter('qqmusic') }),
+      enableScheduler: false,
+    });
+    cleanups.push(async () => {
+      await bundle.app.close();
+    });
+
+    // Enable multi-user & create member alice
+    const enablePwd = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/auth/configure',
+      payload: { action: 'enable', newPassword: 'admin-password-123' },
+    });
+    const adminCookie = extractSessionCookie(enablePwd.headers['set-cookie']);
+
+    await bundle.app.inject({
+      method: 'PUT',
+      url: '/api/auth/multi-user',
+      headers: { cookie: adminCookie },
+      payload: { enabled: true },
+    });
+
+    const createAlice = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/users',
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'alice',
+        displayName: 'Alice',
+        password: 'alice-password-123',
+        role: 'member',
+      },
+    });
+    const aliceId = createAlice.json().id as string;
+
+    const aliceLogin = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { username: 'alice', password: 'alice-password-123' },
+    });
+    const aliceCookie = extractSessionCookie(aliceLogin.headers['set-cookie']);
+
+    // Seed Admin-owned account, rule, dead-track finding, smart playlist, local folder, and creator subscription
+    const adminAccRes = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/accounts/qqmusic',
+      headers: { cookie: adminCookie },
+      payload: { displayName: 'Admin QQ', mode: 'public_only' },
+    });
+    const adminAccId = adminAccRes.json().id as string;
+    const now = Date.now();
+
+    bundle.ctx.db
+      .insert(deadTrackFindings)
+      .values({
+        id: 'dead-admin-1',
+        accountId: adminAccId,
+        platform: 'qqmusic',
+        playlistId: 'pl-admin',
+        playlistName: 'Admin Playlist',
+        trackId: 'tr-dead-1',
+        trackJson: JSON.stringify({
+          platform: 'qqmusic',
+          trackId: 'tr-dead-1',
+          title: 'Admin Secret Song',
+          artists: ['Admin Artist'],
+        }),
+        reason: 'NO_COPYRIGHT',
+        status: 'OPEN',
+        firstDetectedAt: now,
+        lastDetectedAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(syncRules)
+      .values({
+        id: 'rule-admin-sub',
+        userId: 'default',
+        name: 'Admin Creator Sub',
+        sourceAccountId: adminAccId,
+        sourcePlaylistId: 'creator:bilibili:12345',
+        sourcePlaylistName: '追更: UP',
+        targetAccountId: adminAccId,
+        targetPlaylistId: 'pl-admin',
+        targetPlaylistName: 'Admin Playlist',
+        syncMode: 'APPEND_ONLY',
+        versionPolicy: 'PREFER_STUDIO',
+        enabled: true,
+        pollIntervalMinutes: 60,
+        createdAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(trackCatalogCache)
+      .values([
+        {
+          cacheKey: 'qqmusic:dup1',
+          platform: 'qqmusic',
+          trackId: 'dup1',
+          title: 'Same Song',
+          artistsJson: JSON.stringify(['Same Artist']),
+          versionType: 'STUDIO',
+          classifierSource: 'RULE',
+          versionConfidence: 0.9,
+          updatedAt: now,
+        },
+        {
+          cacheKey: 'qqmusic:dup2',
+          platform: 'qqmusic',
+          trackId: 'dup2',
+          title: 'Same Song',
+          artistsJson: JSON.stringify(['Same Artist']),
+          versionType: 'STUDIO',
+          classifierSource: 'RULE',
+          versionConfidence: 0.9,
+          updatedAt: now,
+        },
+      ])
+      .run();
+
+    bundle.ctx.db
+      .insert(syncTrackMappings)
+      .values([
+        {
+          id: 'm1',
+          ruleId: 'rule-admin-sub',
+          sourceTrackKey: 'qqmusic:dup1',
+          targetTrackKey: 'qqmusic:dup1',
+          status: 'SYNCED',
+          matchScore: 1,
+          lastSyncedAt: now,
+        },
+        {
+          id: 'm2',
+          ruleId: 'rule-admin-sub',
+          sourceTrackKey: 'qqmusic:dup2',
+          targetTrackKey: 'qqmusic:dup2',
+          status: 'SYNCED',
+          matchScore: 1,
+          lastSyncedAt: now,
+        },
+      ])
+      .run();
+
+    bundle.ctx.db
+      .insert(smartPlaylistRules)
+      .values({
+        id: 'smart-admin-1',
+        userId: 'default',
+        name: 'Admin Smart List',
+        filtersJson: '{}',
+        targetAccountId: adminAccId,
+        targetPlaylistId: 'pl-admin',
+        syncMode: 'APPEND_ONLY',
+        versionPolicy: 'PREFER_STUDIO',
+        pollIntervalMinutes: 0,
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    bundle.ctx.db
+      .insert(localMusicFolders)
+      .values({
+        id: 'folder-admin-1',
+        userId: 'default',
+        name: 'Admin NAS',
+        folderPath: dataDir,
+        trackCount: 10,
+        losslessCount: 5,
+        totalSizeBytes: 1024,
+        createdAt: now,
+      })
+      .run();
+
+    // Admin enables dead-track schedule
+    await bundle.app.inject({
+      method: 'PUT',
+      url: '/api/dead-tracks/settings',
+      headers: { cookie: adminCookie },
+      payload: { enabled: true, frequency: 'daily', timeOfDay: '03:00' },
+    });
+
+    // 1. Dead-Track Monitor: Admin sees 1 OPEN finding & enabled schedule; Alice sees 0 & disabled
+    const adminDeadStatus = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dead-tracks/status',
+      headers: { cookie: adminCookie },
+    });
+    expect(adminDeadStatus.json().summary.open).toBe(1);
+    expect(adminDeadStatus.json().settings.enabled).toBe(true);
+
+    const aliceDeadStatus = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dead-tracks/status',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceDeadStatus.json().summary.open).toBe(0);
+    expect(aliceDeadStatus.json().settings.enabled).toBe(false);
+    expect(aliceDeadStatus.json().nextRunAt).toBeNull();
+
+    const aliceDeadList = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dead-tracks',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceDeadList.json()).toHaveLength(0);
+
+    // Alice cannot mutate or delete Admin's dead-track finding
+    const alicePatchAdminDead = await bundle.app.inject({
+      method: 'PATCH',
+      url: '/api/dead-tracks/dead-admin-1',
+      headers: { cookie: aliceCookie },
+      payload: { status: 'IGNORED' },
+    });
+    expect(alicePatchAdminDead.statusCode).toBe(404);
+
+    // 2. Library Audit: Admin sees duplicate group; Alice sees 0
+    const adminAudit = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/library/audit',
+      headers: { cookie: adminCookie },
+    });
+    expect(adminAudit.json().scannedTrackCount).toBeGreaterThan(0);
+
+    const aliceAudit = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/library/audit',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceAudit.json().scannedTrackCount).toBe(0);
+    expect(aliceAudit.json().groups).toHaveLength(0);
+
+    // 3. Smart Playlists, Local Folders, and Creator Subscriptions: Alice sees empty lists
+    const aliceSmart = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/smart-playlists',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceSmart.json()).toHaveLength(0);
+
+    const aliceFolders = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/local-folders',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceFolders.json()).toHaveLength(0);
+
+    const aliceSubs = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/video-library/subscriptions',
+      headers: { cookie: aliceCookie },
+    });
+    expect(aliceSubs.json()).toHaveLength(0);
+
+    // 4. SSE Event Bus strictly scopes live sync events by userId
+    const adminEvents: string[] = [];
+    const aliceEvents: string[] = [];
+    const unsubAdmin = syncEventBus.subscribe(
+      (ev) => adminEvents.push(ev.message ?? ''),
+      'default',
+    );
+    const unsubAlice = syncEventBus.subscribe(
+      (ev) => aliceEvents.push(ev.message ?? ''),
+      aliceId,
+    );
+    try {
+      runWithUserContext(
+        { id: 'default', username: 'admin', displayName: 'Admin', role: 'admin' },
+        () => {
+          syncEventBus.emit({
+            type: 'track_processed',
+            message: 'Admin Secret Track -> SYNCED',
+            timestamp: Date.now(),
+          });
+        },
+      );
+      runWithUserContext(
+        { id: aliceId, username: 'alice', displayName: 'Alice', role: 'member' },
+        () => {
+          syncEventBus.emit({
+            type: 'track_processed',
+            message: 'Alice Track -> SYNCED',
+            timestamp: Date.now(),
+          });
+        },
+      );
+    } finally {
+      unsubAdmin();
+      unsubAlice();
+    }
+    expect(adminEvents).toEqual(['Admin Secret Track -> SYNCED']);
+    expect(aliceEvents).toEqual(['Alice Track -> SYNCED']);
+
+    // 5. AsyncJobManager strictly isolates background job polling by userId
+    const jobMgr = new AsyncJobManager();
+    const adminJob = runWithUserContext(
+      { id: 'default', username: 'admin', displayName: 'Admin', role: 'admin' },
+      () => jobMgr.start('admin-job', async () => ({ secret: true })),
+    );
+    expect(jobMgr.get(adminJob.jobId, 'default')).not.toBeNull();
+    expect(jobMgr.get(adminJob.jobId, aliceId)).toBeNull();
   });
 });
