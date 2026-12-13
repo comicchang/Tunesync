@@ -38,6 +38,8 @@ import type {
   DailyMixMatchResultDto,
   DailyMixRefreshRequest,
   DailyMixViewDto,
+  DashboardHomeDto,
+  DashboardLinerNoteDto,
   DeadTrackAlternativesDto,
   DeadTrackFindingDto,
   DeadTrackMonitorSettings,
@@ -1929,6 +1931,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  // Music Home (Redesigned Dashboard)
+  getDashboardHome: (params?: { shuffle?: number; locale?: 'zh' | 'en' }) => {
+    const qs = new URLSearchParams();
+    if (params?.shuffle !== undefined) qs.set('shuffle', String(params.shuffle));
+    if (params?.locale) qs.set('locale', params.locale);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<DashboardHomeDto>(`/api/dashboard/home${suffix}`);
+  },
+  generateDashboardLinerNote: (body?: { forceNext?: boolean; locale?: 'zh' | 'en' }) =>
+    request<{ linerNote: DashboardLinerNoteDto | null }>('/api/dashboard/liner-note', {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    }),
+  getDashboardCoverProxyUrl: (url: string) =>
+    `/api/dashboard/cover-proxy?url=${encodeURIComponent(url)}`,
 
   // SSE
   subscribeProgress: (onEvent: (event: SyncProgressEvent) => void): (() => void) => {

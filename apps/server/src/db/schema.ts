@@ -456,3 +456,19 @@ export const dailyMixSources = sqliteTable('daily_mix_sources', {
   lastAttemptAt: integer('last_attempt_at').notNull(),
   lastError: text('last_error'),
 });
+
+export const dailyLinerNotes = sqliteTable('daily_liner_notes', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().default('default'),
+  dateKey: text('date_key').notNull(),
+  locale: text('locale').notNull().default('zh'),
+  trackKey: text('track_key').notNull(),
+  source: text('source').notNull().default('local'), // 'ai' | 'local'
+  category: text('category').notNull().default('library_memory'),
+  headline: text('headline').notNull(),
+  story: text('story').notNull(),
+  funFact: text('fun_fact'),
+  tagsJson: text('tags_json').notNull().default('[]'),
+  trackJson: text('track_json').notNull(),
+  createdAt: integer('created_at').notNull(),
+});

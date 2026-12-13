@@ -12,6 +12,7 @@ import { AiCuratorService } from './core/ai-curator.js';
 import { AutoBackupService } from './core/auto-backup.js';
 import { DailyDiscoveryService } from './core/daily-discovery.js';
 import { DailyMixService } from './core/daily-mix.js';
+import { DashboardHomeService } from './core/dashboard-home.js';
 import { DeadTrackMonitorService } from './core/dead-track-monitor.js';
 import { LocalMusicFolderService } from './core/local-folder.js';
 import { MCP_TOOL_COUNT } from './core/mcp-server.js';
@@ -28,6 +29,7 @@ import { registerAccountRoutes } from './routes/accounts.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDailyDiscoveryRoutes } from './routes/daily-discovery.js';
 import { registerDailyMixRoutes } from './routes/daily-mix.js';
+import { registerDashboardRoutes } from './routes/dashboard.js';
 import { registerDeadTrackRoutes } from './routes/dead-tracks.js';
 import { registerPlaylistPolishRoutes } from './routes/playlist-polish.js';
 import { registerReleaseRadarRoutes } from './routes/release-radar.js';
@@ -89,6 +91,7 @@ export interface ServerBundle {
   localFolderService: LocalMusicFolderService;
   dailyDiscoveryService: DailyDiscoveryService;
   dailyMixService: DailyMixService;
+  dashboardHomeService: DashboardHomeService;
   aiCuratorService: AiCuratorService;
   releaseRadarService: ReleaseRadarService;
 }
@@ -137,6 +140,13 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     adapters,
     syncService,
     playlistTransferService,
+  );
+  const dashboardHomeService = new DashboardHomeService(
+    ctx,
+    syncService,
+    dailyMixService,
+    dailyDiscoveryService,
+    deadTrackMonitor,
   );
   const aiCuratorService = new AiCuratorService(
     ctx,
@@ -274,6 +284,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerSmartPlaylistRoutes(app, ctx, adapters, syncService, smartPlaylistService, scheduler);
   registerDailyDiscoveryRoutes(app, dailyDiscoveryService, scheduler, aiCuratorService);
   registerDailyMixRoutes(app, dailyMixService, scheduler);
+  registerDashboardRoutes(app, dashboardHomeService);
   registerReleaseRadarRoutes(app, releaseRadarService, scheduler);
   registerInsightsRoutes(app, ctx, adapters, syncService, playlistTransferService);
   registerTransferRoutes(app, playlistTransferService);
@@ -323,6 +334,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     localFolderService,
     dailyDiscoveryService,
     dailyMixService,
+    dashboardHomeService,
     aiCuratorService,
     releaseRadarService,
   };

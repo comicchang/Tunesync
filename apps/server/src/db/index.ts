@@ -484,6 +484,24 @@ CREATE TABLE IF NOT EXISTS daily_mix_sources (
 );
 CREATE INDEX IF NOT EXISTS idx_daily_mix_sources_user_date
   ON daily_mix_sources(user_id, date_key DESC);
+
+CREATE TABLE IF NOT EXISTS daily_liner_notes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'default',
+  date_key TEXT NOT NULL,
+  locale TEXT NOT NULL DEFAULT 'zh',
+  track_key TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'local',
+  category TEXT NOT NULL DEFAULT 'library_memory',
+  headline TEXT NOT NULL,
+  story TEXT NOT NULL,
+  fun_fact TEXT,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  track_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_daily_liner_notes_user_date
+  ON daily_liner_notes(user_id, date_key DESC, locale);
 `;
 
 export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext {
@@ -656,6 +674,7 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     'inbox_items',
     'inbox_tracks',
     'daily_mix_sources',
+    'daily_liner_notes',
   ];
   for (const table of userScopedTables) {
     const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;

@@ -1,0 +1,69 @@
+import type { FastifyInstance } from 'fastify';
+import {
+  isAllowedCoverProxyUrl,
+  type DashboardHomeService,
+} from '../core/dashboard-home.js';
+
+export function registerDashboardRoutes(
+  app: FastifyInstance,
+  dashboardHomeService: DashboardHomeService,
+): void {
+  app.get('/api/dashboard/home', async (req) => {
+    const q = (req.query ?? {}) as { shuffle?: string; locale?: string };
+    const shuffle = q.shuffle !== undefined ? Number(q.shuffle) : 0;
+    const locale = q.locale === 'en' ? 'en' : 'zh';
+    return dashboardHomeService.getHome({
+      shuffle: Number.isFinite(shuffle) ? shuffle : 0,
+      locale,
+    });
+  });
+
+  app.post('/api/dashboard/liner-note', async (req, reply) => {
+    const body = (req.body ?? {}) as { forceNext?: boolean; locale?: string };
+    try {
+      const note = await dashboardHomeService.generateLinerNote({
+        forceNext: Boolean(body.forceNext),
+        locale: body.locale === 'en' ? 'en' : 'zh',
+      });
+      return { linerNote: note };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return reply.code(500).send({ error: msg });
+    }
+  });
+
+  app.get('/api/dashboard/cover-proxy', async (req, reply) => {
+    const q = (req.query ?? {}) as { url?: string };
+    const rawUrl = q.url?.trim() || '';
+    if (!rawUrl || !isAllowedCoverProxyUrl(rawUrl)) {
+      return reply.code(400).send({ error: 'Invalid cover URL' });
+    }
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const upstream = await fetch(rawUrl, {
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        },
+      });
+      clearTimeout(timer);
+      if (!upstream.ok) {
+        return reply.code(502).send({ error: `Upstream HTTP ${upstream.status}` });
+      }
+      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.toLowerCase().startsWith('image/')) {
+        return reply.code(400).send({ error: 'Upstream did not return an image' });
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return reply
+        .header('Content-Type', contentType)
+        .header('Cache-Control', 'public, max-age=86400')
+        .send(buf);
+    } catch {
+      return reply.code(502).send({ error: 'Failed to proxy cover image' });
+    }
+  });
+}

@@ -1,0 +1,222 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildServer, type ServerBundle } from './app.js';
+import { isAllowedCoverProxyUrl } from './core/dashboard-home.js';
+import { encryptJson } from './db/crypto.js';
+import { platformAccounts, syncRules, syncTrackMappings, trackCatalogCache } from './db/index.js';
+
+const tempDirs: string[] = [];
+const bundles: ServerBundle[] = [];
+
+async function createTestBundle(): Promise<ServerBundle> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tunesync-dashboard-home-test-'));
+  tempDirs.push(dir);
+  const bundle = await buildServer({
+    dataDir: dir,
+    enableScheduler: false,
+    logger: false,
+  });
+  bundles.push(bundle);
+  return bundle;
+}
+
+afterEach(async () => {
+  while (bundles.length > 0) {
+    const b = bundles.pop();
+    if (b) await b.app.close();
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('Music Home (Dashboard Redesign)', () => {
+  it('enforces SSRF-safe CDN allowlist on cover proxy URLs', () => {
+    expect(isAllowedCoverProxyUrl('https://p1.music.126.net/abc/123.jpg')).toBe(true);
+    expect(isAllowedCoverProxyUrl('https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg')).toBe(
+      true,
+    );
+    expect(isAllowedCoverProxyUrl('https://i.scdn.co/image/ab67616d0000b273123')).toBe(true);
+    expect(isAllowedCoverProxyUrl('https://is1-ssl.mzstatic.com/image/thumb/a.jpg')).toBe(true);
+
+    expect(isAllowedCoverProxyUrl('http://127.0.0.1:3000/api/health')).toBe(false);
+    expect(isAllowedCoverProxyUrl('http://localhost:8080/secret')).toBe(false);
+    expect(isAllowedCoverProxyUrl('http://192.168.1.1/admin')).toBe(false);
+    expect(isAllowedCoverProxyUrl('https://evil.example.com/cover.jpg')).toBe(false);
+    expect(isAllowedCoverProxyUrl('file:///etc/passwd')).toBe(false);
+  });
+
+  it('computes Music Passport, Time Capsule, and Daily Liner Notes from real SQLite library data', async () => {
+    const bundle = await createTestBundle();
+    const now = Date.now();
+
+    bundle.ctx.db
+      .insert(platformAccounts)
+      .values([
+        {
+          id: 'acc-ne',
+          userId: 'default',
+          platform: 'netease',
+          displayName: '我的网易云',
+          authMode: 'cookie',
+          credentialsEncrypted: encryptJson({ cookie: 'a=1' }, bundle.ctx.dataDir),
+          healthStatus: 'ACTIVE',
+          createdAt: now,
+        },
+        {
+          id: 'acc-qq',
+          userId: 'default',
+          platform: 'qqmusic',
+          displayName: '我的 QQ',
+          authMode: 'cookie',
+          credentialsEncrypted: encryptJson({ cookie: 'b=2' }, bundle.ctx.dataDir),
+          healthStatus: 'ACTIVE',
+          createdAt: now,
+        },
+      ])
+      .run();
+
+    bundle.ctx.db
+      .insert(syncRules)
+      .values({
+        id: 'rule-1',
+        userId: 'default',
+        name: 'NE -> QQ',
+        sourceAccountId: 'acc-ne',
+        sourcePlaylistId: 'pl-1',
+        sourcePlaylistName: 'Favs',
+        targetAccountId: 'acc-qq',
+        targetPlaylistId: 'pl-2',
+        targetPlaylistName: 'Favs QQ',
+        syncMode: 'APPEND_ONLY',
+        versionPolicy: 'PREFER_STUDIO',
+        enabled: true,
+        pollIntervalMinutes: 60,
+        createdAt: now,
+      })
+      .run();
+
+    const sampleTracks = [
+      {
+        key: 'netease:t1',
+        platform: 'netease',
+        trackId: 't1',
+        title: '晴天',
+        artists: ['周杰伦'],
+        album: '叶惠美',
+        releaseDate: '2003-07-31',
+        durationMs: 269_000,
+        coverUrl: 'https://p1.music.126.net/a.jpg',
+      },
+      {
+        key: 'netease:t2',
+        platform: 'netease',
+        trackId: 't2',
+        title: '七里香',
+        artists: ['周杰伦'],
+        album: '七里香',
+        releaseDate: '2004-08-03',
+        durationMs: 299_000,
+        coverUrl: 'https://p1.music.126.net/b.jpg',
+      },
+      {
+        key: 'netease:t3',
+        platform: 'netease',
+        trackId: 't3',
+        title: '江南',
+        artists: ['林俊杰'],
+        album: '第二天堂',
+        releaseDate: '2004-06-04',
+        durationMs: 267_000,
+        coverUrl: 'https://p1.music.126.net/c.jpg',
+      },
+      {
+        key: 'netease:t4',
+        platform: 'netease',
+        trackId: 't4',
+        title: '海阔天空',
+        artists: ['Beyond'],
+        album: '乐与怒',
+        releaseDate: '1993-05-14',
+        durationMs: 326_000,
+        coverUrl: 'https://p1.music.126.net/d.jpg',
+      },
+    ];
+
+    for (const tr of sampleTracks) {
+      bundle.ctx.db
+        .insert(trackCatalogCache)
+        .values({
+          cacheKey: tr.key,
+          platform: tr.platform,
+          trackId: tr.trackId,
+          title: tr.title,
+          artistsJson: JSON.stringify(tr.artists),
+          album: tr.album,
+          releaseDate: tr.releaseDate,
+          durationMs: tr.durationMs,
+          coverUrl: tr.coverUrl,
+          versionType: 'STUDIO',
+          classifierSource: 'RULE',
+          versionConfidence: 0.95,
+          updatedAt: now,
+        })
+        .run();
+
+      bundle.ctx.db
+        .insert(syncTrackMappings)
+        .values({
+          id: `map-${tr.trackId}`,
+          ruleId: 'rule-1',
+          sourceTrackKey: tr.key,
+          targetTrackKey: tr.key,
+          status: 'SYNCED',
+          matchScore: 1,
+          lastSyncedAt: now,
+        })
+        .run();
+    }
+
+    const res = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dashboard/home?shuffle=0&locale=zh',
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    expect(body.passport.totalTracks).toBe(4);
+    expect(body.passport.totalArtists).toBe(3);
+    expect(body.passport.totalDurationMs).toBe(269_000 + 299_000 + 267_000 + 326_000);
+    expect(body.passport.topArtists[0].name).toBe('周杰伦');
+    expect(body.passport.topArtists[0].trackCount).toBe(2);
+    expect(body.passport.oldestTrack.year).toBe(1993);
+    expect(body.passport.oldestTrack.title).toBe('海阔天空');
+    expect(body.passport.mosaicCovers).toHaveLength(4);
+    expect(body.timeCapsule).toHaveLength(3);
+    expect(body.linerNote).not.toBeNull();
+    expect(body.linerNote.source).toBe('local');
+    expect(body.lightStatus.scheduledRulesCount).toBe(1);
+
+    // Flipping liner note persists and rotates to another track
+    const flipRes = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/dashboard/liner-note',
+      payload: { forceNext: true, locale: 'zh' },
+    });
+    expect(flipRes.statusCode).toBe(200);
+    expect(flipRes.json().linerNote).not.toBeNull();
+    expect(flipRes.json().linerNote.headline.length).toBeGreaterThan(0);
+
+    // Cover proxy rejects unsafe host cleanly with 400
+    const badProxy = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/dashboard/cover-proxy?url=http%3A%2F%2F127.0.0.1%3A3000%2Fapi%2Fhealth',
+    });
+    expect(badProxy.statusCode).toBe(400);
+  });
+});

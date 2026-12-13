@@ -1,24 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Activity,
   AlertTriangle,
-  ArrowLeftRight,
   ArrowRight,
-  CalendarClock,
-  Compass,
-  Flame,
-  ListMusic,
+  BookOpen,
+  Dices,
+  Disc3,
+  Loader2,
+  Music2,
+  Pause,
   Play,
-  ShieldAlert,
-  Square,
-  Terminal,
-  Trash2,
-  Users,
+  RefreshCw,
+  Volume1,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import type {
-  DailyDiscoveryConfigDto,
-  DailyMixConfigDto,
+  DashboardHomeDto,
+  DashboardLinerNoteCategory,
+  DashboardLinerNoteDto,
+  DashboardTimeCapsuleTrackDto,
   DeadTrackMonitorStatusDto,
+  Platform,
   PlatformAccountDto,
   ReviewItemDto,
   SyncProgressEvent,
@@ -26,29 +30,12 @@ import type {
   SyncRunDto,
 } from '@tunesync/shared';
 import { api } from '../api';
-import {
-  HealthBadge,
-  PlatformBadge,
-  RunStatusBadge,
-  SyncModeBadge,
-  getVersionPolicyLabel,
-} from '../components/Badges';
-import {
-  AlertBanner,
-  Button,
-  Card,
-  CardHeader,
-  PageHeader,
-  Pill,
-  StatCard,
-  StatusDot,
-} from '../components/ui';
-import {
-  localizeEventMessage,
-  localizeHealthMessage,
-  localizeRunError,
-  useI18n,
-} from '../lib/i18n';
+import { getPlatformLabel } from '../components/Badges';
+import { DailyMixOverlapEmblem } from '../components/EmptyIllustrations';
+import { MusicPassportCard } from '../components/MusicPassportCard';
+import { PlatformLogo } from '../components/PlatformLogos';
+import { Button, EmptyState, cn } from '../components/ui';
+import { localizeEventMessage, useI18n } from '../lib/i18n';
 
 interface Props {
   accounts: PlatformAccountDto[];
@@ -80,711 +67,1276 @@ interface Props {
       openDeadTrackSchedule?: boolean;
     },
   ) => void;
+  onNotify?: (msg: string, isError?: boolean) => void;
   busyRuleIds: ReadonlySet<string>;
+}
+
+interface PlayableHomeTrack {
+  key: string;
+  title: string;
+  artists: string[];
+  album?: string;
+  coverUrl?: string;
+  previewUrl?: string;
+  isrc?: string;
+}
+
+function formatMiniTime(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function CoverThumb({
+  src,
+  alt,
+  className,
+  iconClassName = 'size-4',
+}: {
+  src?: string;
+  alt: string;
+  className?: string;
+  iconClassName?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        className={cn(
+          'grid place-items-center bg-stone-100 dark:bg-zinc-800 text-stone-400 dark:text-zinc-500 select-none',
+          className,
+        )}
+      >
+        <Music2 className={iconClassName} />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={cn('object-cover bg-stone-100 dark:bg-zinc-800', className)}
+    />
+  );
+}
+
+function getTimeGreetingKey():
+  | 'home.greetingMorning'
+  | 'home.greetingAfternoon'
+  | 'home.greetingEvening'
+  | 'home.greetingLateNight' {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'home.greetingMorning';
+  if (hour >= 12 && hour < 18) return 'home.greetingAfternoon';
+  if (hour >= 18 && hour < 23) return 'home.greetingEvening';
+  return 'home.greetingLateNight';
+}
+
+function getLinerCategoryLabel(
+  cat: DashboardLinerNoteCategory,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  switch (cat) {
+    case 'inspiration':
+      return t('home.linerCatInspiration');
+    case 'awards':
+      return t('home.linerCatAwards');
+    case 'artist_trivia':
+      return t('home.linerCatTrivia');
+    case 'album_story':
+      return t('home.linerCatAlbum');
+    default:
+      return t('home.linerCatLibrary');
+  }
+}
+
+function getCapsuleTagLabel(
+  item: DashboardTimeCapsuleTrackDto,
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  switch (item.tagKind) {
+    case 'multi_platform':
+      return t('home.capsuleTagMulti', { count: item.tagMeta || String(item.platforms.length) });
+    case 'vintage':
+      return t('home.capsuleTagVintage', { year: item.tagMeta || String(item.releaseYear ?? '') });
+    case 'live_gem':
+      return t('home.capsuleTagLive');
+    case 'artist_favorite':
+      return t('home.capsuleTagStarred');
+    default:
+      return t('home.capsuleTagDeepCut');
+  }
 }
 
 export function DashboardPage({
   accounts,
   rules,
-  runs,
   reviews,
   events,
-  deadTrackStatus,
-  onClearEvents,
-  onSyncRule,
-  onCancelSyncRule,
   onSyncAllRules,
   syncingAll,
   onNavigate,
+  onNotify,
   busyRuleIds,
 }: Props) {
   const { locale, isEn, t } = useI18n();
-  const [discoveryConfig, setDiscoveryConfig] = useState<DailyDiscoveryConfigDto | null>(null);
-  const [dailyMixConfig, setDailyMixConfig] = useState<DailyMixConfigDto | null>(null);
-  const activeAccountsCount = accounts.filter((a) => a.healthStatus === 'ACTIVE').length;
-  const expiredAccounts = accounts.filter((a) => a.healthStatus !== 'ACTIVE');
-  const enabledRulesCount = rules.filter((r) => r.enabled).length;
-  const scheduledRulesCount = rules.filter((r) => r.enabled && r.pollIntervalMinutes > 0).length;
-  const totalAddedCount = runs.reduce((acc, r) => acc + r.addedCount, 0);
-  const ruleMap = new Map(rules.map((r) => [r.id, r]));
-  const terminalRef = useRef<HTMLDivElement | null>(null);
+  const langParam: 'zh' | 'en' = isEn ? 'en' : 'zh';
+  const notify = useCallback(
+    (msg: string, isError = false) => {
+      onNotify?.(msg, isError);
+    },
+    [onNotify],
+  );
+
+  const [home, setHome] = useState<DashboardHomeDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [shuffling, setShuffling] = useState(false);
+
+  // Daily Liner Note state
+  const [linerNote, setLinerNote] = useState<DashboardLinerNoteDto | null>(null);
+  const [enrichingNote, setEnrichingNote] = useState(false);
+  const [flippingNote, setFlippingNote] = useState(false);
+  const enrichedDateRef = useRef<string | null>(null);
+
+  // Audio preview player state
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const volumeBarRef = useRef<HTMLDivElement | null>(null);
+  const scrubTimeRef = useRef<number | null>(null);
+  const draggingVolumeRef = useRef(false);
+  const previewCacheRef = useRef<Map<string, { url: string; source: string }>>(new Map());
+  const [playerTrack, setPlayerTrack] = useState<PlayableHomeTrack | null>(null);
+  const [playerSource, setPlayerSource] = useState<string | null>(null);
+  const [loadingPreviewKey, setLoadingPreviewKey] = useState<string | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioTimeMs, setAudioTimeMs] = useState(0);
+  const [audioDurationMs, setAudioDurationMs] = useState(30_000);
+  const [scrubTimeMs, setScrubTimeMs] = useState<number | null>(null);
+  const [volume, setVolume] = useState(0.85);
+  const [muted, setMuted] = useState(false);
+  const [draggingVolume, setDraggingVolume] = useState(false);
+
+  const loadHome = useCallback(
+    async (nextShuffle: number, silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const data = await api.getDashboardHome({ shuffle: nextShuffle, locale: langParam });
+        setHome(data);
+        setLinerNote(data.linerNote);
+
+        // Kick off non-blocking background AI liner-note enrichment once per day/locale
+        const enrichKey = `${data.dateKey}:${langParam}`;
+        if (
+          data.linerNote?.aiAvailable &&
+          data.linerNote.needsAiEnrich &&
+          enrichedDateRef.current !== enrichKey
+        ) {
+          enrichedDateRef.current = enrichKey;
+          setEnrichingNote(true);
+          api
+            .generateDashboardLinerNote({ forceNext: false, locale: langParam })
+            .then((res) => {
+              if (res.linerNote) setLinerNote(res.linerNote);
+            })
+            .catch(() => {
+              // keep local fallback quietly
+            })
+            .finally(() => setEnrichingNote(false));
+        }
+      } catch (err) {
+        if (!silent) {
+          notify(err instanceof Error ? err.message : String(err), true);
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [langParam, notify],
+  );
 
   useEffect(() => {
-    api
-      .getDailyDiscoveryConfig()
-      .then((res) => setDiscoveryConfig(res))
-      .catch(() => {
-        // non-fatal
-      });
-    api
-      .getDailyMixConfig()
-      .then((res) => setDailyMixConfig(res))
-      .catch(() => {
-        // non-fatal
-      });
+    void loadHome(0, false);
+  }, [loadHome]);
+
+  const handleShuffleCapsule = async () => {
+    const next = shuffleSeed + 1;
+    setShuffleSeed(next);
+    setShuffling(true);
+    try {
+      const data = await api.getDashboardHome({ shuffle: next, locale: langParam });
+      setHome((prev) => (prev ? { ...prev, timeCapsule: data.timeCapsule } : data));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setShuffling(false);
+    }
+  };
+
+  const handleFlipLinerNote = async () => {
+    setFlippingNote(true);
+    try {
+      const res = await api.generateDashboardLinerNote({ forceNext: true, locale: langParam });
+      if (res.linerNote) {
+        setLinerNote(res.linerNote);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setFlippingNote(false);
+    }
+  };
+
+  // Audio playback controls
+  const stopAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    setPlayerTrack(null);
+    setPlayerSource(null);
+    setIsPlaying(false);
+    setAudioTimeMs(0);
   }, []);
 
-  useEffect(() => {
-    const el = terminalRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
+  const handlePlayTrack = useCallback(
+    async (tr: PlayableHomeTrack) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      if (playerTrack?.key === tr.key) {
+        if (isPlaying) {
+          audio.pause();
+          setIsPlaying(false);
+        } else {
+          try {
+            await audio.play();
+            setIsPlaying(true);
+          } catch {
+            notify(t('common.browserBlockedOrFailed'), true);
+          }
+        }
+        return;
+      }
+
+      setLoadingPreviewKey(tr.key);
+      try {
+        let previewUrl = tr.previewUrl;
+        let source = 'CACHE';
+        const cached = previewCacheRef.current.get(tr.key);
+        if (cached) {
+          previewUrl = cached.url;
+          source = cached.source;
+        } else if (!previewUrl) {
+          const res = await api.getLibraryPreview({
+            title: tr.title,
+            artist: tr.artists[0],
+            isrc: tr.isrc,
+          });
+          if (res.previewUrl) {
+            previewUrl = res.previewUrl;
+            source = res.source ?? 'DEEZER';
+            previewCacheRef.current.set(tr.key, { url: previewUrl, source });
+          }
+        }
+
+        if (!previewUrl) {
+          notify(t('library.no30sAudioPreview'), true);
+          return;
+        }
+
+        const playableUrl = /dzcdn\.net/i.test(previewUrl)
+          ? api.getLibraryPreviewStreamUrl(previewUrl)
+          : previewUrl;
+        audio.src = playableUrl;
+        audio.volume = muted ? 0 : volume;
+        setPlayerTrack(tr);
+        setPlayerSource(source);
+        setAudioTimeMs(0);
+        setAudioDurationMs(30_000);
+        await audio.play();
+        setIsPlaying(true);
+      } catch {
+        setIsPlaying(false);
+        notify(t('common.browserBlockedOrFailed'), true);
+      } finally {
+        setLoadingPreviewKey(null);
+      }
+    },
+    [isPlaying, muted, notify, playerTrack, t, volume],
+  );
+
+  const togglePlayerPlayPause = async () => {
+    const audio = audioRef.current;
+    if (!audio || !playerTrack) return;
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+    } else {
+      try {
+        await audio.play();
+        setIsPlaying(true);
+      } catch {
+        notify(t('common.browserBlockedOrFailed'), true);
+      }
     }
-  }, [events]);
+  };
+
+  const computeScrubMsFromClientX = (clientX: number): number => {
+    const el = progressBarRef.current;
+    if (!el || audioDurationMs <= 0) return 0;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    return Math.round(ratio * audioDurationMs);
+  };
+
+  const seekAudioMs = (ms: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = Math.max(0, ms / 1000);
+    setAudioTimeMs(ms);
+  };
+
+  const computeVolumeFromClientX = (clientX: number): number => {
+    const el = volumeBarRef.current;
+    if (!el) return volume;
+    const rect = el.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  };
+
+  const applyVolumeLevel = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    setMuted(clamped === 0);
+    if (audioRef.current) audioRef.current.volume = clamped;
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    if (audioRef.current) audioRef.current.volume = nextMuted ? 0 : volume;
+  };
+
+  const activeAccountsCount = accounts.filter((a) => a.healthStatus === 'ACTIVE').length;
+  const expiredAccounts = accounts.filter((a) => a.healthStatus !== 'ACTIVE');
+  const isActivelySyncing = syncingAll || busyRuleIds.size > 0;
+  const latestEvent = events.length > 0 ? events[events.length - 1] : null;
+
+  const formattedToday = useMemo(() => {
+    return new Date().toLocaleDateString(locale, {
+      month: 'long',
+      day: 'numeric',
+      weekday: 'short',
+    });
+  }, [locale]);
+
+  const scheduleSummaryParts = useMemo(() => {
+    const st = home?.lightStatus;
+    if (!st) return [];
+    const parts: string[] = [];
+    if (st.scheduledRulesCount > 0) {
+      parts.push(t('home.utilityScheduleRules', { count: st.scheduledRulesCount }));
+    }
+    if (st.dailyDiscoveryEnabled && st.dailyDiscoveryTime) {
+      parts.push(t('home.utilityScheduleDiscovery', { time: st.dailyDiscoveryTime }));
+    }
+    if (st.dailyMixEnabled && st.dailyMixTime) {
+      parts.push(t('home.utilityScheduleMix', { time: st.dailyMixTime }));
+    }
+    if (st.deadTrackEnabled && st.deadTrackTime) {
+      parts.push(t('home.utilityScheduleDead', { time: st.deadTrackTime }));
+    }
+    return parts;
+  }, [home?.lightStatus, t]);
+
+  const displayedAudioTimeMs = scrubTimeMs ?? audioTimeMs;
+  const progressPct =
+    audioDurationMs > 0
+      ? Math.max(0, Math.min(100, (displayedAudioTimeMs / audioDurationMs) * 100))
+      : 0;
+  const effectiveVolume = muted ? 0 : volume;
+  const volumePct = Math.round(effectiveVolume * 100);
+
+  const renderSavedStack = (platforms: Platform[]) => {
+    const unique = [...new Set(platforms)];
+    if (unique.length === 0) return null;
+    return (
+      <span
+        className="inline-flex items-center -space-x-1.5 shrink-0"
+        title={unique.map((p) => getPlatformLabel(p, isEn)).join(' / ')}
+      >
+        {unique.slice(0, 4).map((plat) => (
+          <span
+            key={plat}
+            className="size-5 rounded-full bg-white dark:bg-zinc-900 ring-1 ring-stone-200 dark:ring-zinc-700 grid place-items-center"
+          >
+            <PlatformLogo platform={plat} className="size-3.5" />
+          </span>
+        ))}
+        {unique.length > 4 && (
+          <span className="size-5 rounded-full bg-stone-100 dark:bg-zinc-800 ring-1 ring-stone-200 dark:ring-zinc-700 grid place-items-center text-[9.5px] font-mono text-stone-600 dark:text-zinc-300">
+            +{unique.length - 4}
+          </span>
+        )}
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('common.overview')}
-        description={t('dashboard.monitorMusicPlatformAccount')}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => onNavigate('accounts')}>
-              {t('common.accounts')}
+    <div className={cn('space-y-6', playerTrack && 'pb-24')}>
+      {/* 1. Silent Ops Strip */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 flex-wrap min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+            {t(getTimeGreetingKey())}
+          </h1>
+          <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
+            {formattedToday}
+          </span>
+
+          {accounts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate('accounts')}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11.5px] text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 transition-colors cursor-pointer"
+            >
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              <span>{t('home.platformsOnline', { count: activeAccountsCount })}</span>
+            </button>
+          )}
+
+          {expiredAccounts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate('accounts')}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 hover:bg-amber-100/70 transition-colors cursor-pointer"
+            >
+              <AlertTriangle className="size-3" />
+              <span>{t('home.expiredAlertChip', { count: expiredAccounts.length })}</span>
+            </button>
+          )}
+
+          {reviews.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate('reviews')}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors cursor-pointer"
+            >
+              <span className="size-1.5 rounded-full bg-blue-500" />
+              <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {rules.length > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={syncingAll}
+              onClick={onSyncAllRules}
+            >
+              {!syncingAll && <RefreshCw className="size-3.5" />}
+              {syncingAll ? t('common.syncingAll') : t('home.syncAllShort')}
             </Button>
-            <Button variant="primary" onClick={() => onNavigate('rules')}>
-              {t('dashboard.manageRules')}
-            </Button>
-          </>
-        }
-      />
-
-      {expiredAccounts.length > 0 && (
-        <AlertBanner
-          tone="warning"
-          title={t('dashboard.expiredAccountsAlertTitle', {
-            count: expiredAccounts.length,
-          })}
-          description={t('dashboard.expiredAccountsAlertDesc', {
-            names: expiredAccounts.map((a) => a.displayName).join(isEn ? ', ' : '、'),
-          })}
-          action={
-            <Button variant="secondary" size="sm" onClick={() => onNavigate('accounts')}>
-              {t('dashboard.renew')}
-            </Button>
-          }
-        />
-      )}
-
-      {/* KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          label={t('dashboard.connectedAccounts')}
-          value={accounts.length}
-          meta={t('dashboard.activeAttention', { activeAccountsCount, expiredAccountsLength: expiredAccounts.length })}
-          icon={<Users className="size-4" />}
-          onClick={() => onNavigate('accounts')}
-        />
-
-        <StatCard
-          label={t('common.syncRules')}
-          value={rules.length}
-          meta={t('dashboard.enabledTotal', { enabledRulesCount, rulesLength: rules.length })}
-          icon={<ListMusic className="size-4" />}
-          onClick={() => onNavigate('rules')}
-        />
-
-        <StatCard
-          label={t('dashboard.pendingReviews')}
-          value={reviews.length}
-          meta={t('dashboard.degradedLowConfidenceUnavailable')}
-          icon={<AlertTriangle className="size-4" />}
-          onClick={() => onNavigate('reviews')}
-        />
-
-        <StatCard
-          label={t('dashboard.totalSyncRuns')}
-          value={runs.length}
-          meta={t('dashboard.tracksAdded', { totalAddedCount })}
-          icon={<Activity className="size-4" />}
-          onClick={() => onNavigate('rules', { rulesSubTab: 'history' })}
-        />
+          )}
+        </div>
       </div>
 
-      {/* Main 2/3 + 1/3 Grid: Quick Sync Rules & SSE Live Log */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-        <Card className="lg:col-span-2 overflow-hidden flex flex-col">
-          <CardHeader
-            title={t('dashboard.quickSyncTasks')}
-            description={t('dashboard.triggerAnImmediateSync')}
-            action={
-              <div className="flex items-center gap-1.5">
-                {rules.length > 1 && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={syncingAll}
-                    onClick={onSyncAllRules}
-                  >
-                    {!syncingAll && <Play className="size-3.5" aria-hidden="true" />}
-                    {syncingAll
-                      ? t('common.syncingAll')
-                      : t('dashboard.syncAll')}
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => onNavigate('rules')}>
-                  {t('dashboard.allRules')}
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            }
-          />
-
-          {rules.length === 0 ? (
-            <div className="flex-1 px-6 py-12 text-center flex flex-col items-center justify-center gap-3">
-              <div className="size-11 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 grid place-items-center">
-                <ListMusic className="size-5" />
-              </div>
-              <div className="space-y-1 max-w-sm">
-                <p className="text-sm font-medium text-slate-900 dark:text-zinc-100">
-                  {t('dashboard.noSyncRulesConfigured')}
-                </p>
-                <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-                  {t('dashboard.connectYourMusicPlatforms')}
-                </p>
-              </div>
-              <div className="pt-1 flex items-center gap-2 flex-wrap justify-center">
-                <Button variant="secondary" size="sm" onClick={() => onNavigate('accounts')}>
-                  {t('dashboard.connectAccounts')}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => onNavigate('rules')}>
-                  {t('dashboard.createRule')}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-              {rules.map((rule) => {
-                const isBusy = busyRuleIds.has(rule.id) || Boolean(rule.isRunning);
-                const policyLabel = getVersionPolicyLabel(rule.versionPolicy, isEn);
-                const isMultiSource = (rule.sources?.length ?? 1) > 1;
-                const uniqueSourcePlatforms = isMultiSource
-                  ? [...new Set(rule.sources!.map((s) => s.platform))]
-                  : [rule.sourcePlatform];
-                return (
-                  <div
-                    key={rule.id}
-                    className="px-4 py-3.5 sm:px-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50"
-                  >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                          {rule.name}
-                        </span>
-                        {isMultiSource ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 flex-wrap">
-                              {uniqueSourcePlatforms.map((platform) => (
-                                <PlatformBadge key={platform} platform={platform} />
-                              ))}
-                            </span>
-                            <Pill tone="info" mono>
-                              {rule.sources!.length}→1
-                            </Pill>
-                          </>
-                        ) : (
-                          <PlatformBadge platform={rule.sourcePlatform} />
-                        )}
-                        <span className="inline-flex items-center gap-1.5 shrink-0">
-                          {rule.syncMode === 'BIDIRECTIONAL' ? (
-                            <ArrowLeftRight
-                              className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <ArrowRight
-                              className="size-3.5 text-slate-400 dark:text-zinc-500 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <PlatformBadge platform={rule.targetPlatform} />
-                        </span>
-                        <SyncModeBadge mode={rule.syncMode} />
-                        {!rule.enabled && (
-                          <StatusDot
-                            tone="neutral"
-                            label={t('dashboard.paused')}
-                            className="text-xs text-slate-400 dark:text-zinc-500"
-                          />
-                        )}
-                      </div>
-                      <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap text-xs text-slate-500 dark:text-zinc-400">
-                        <span>{t('dashboard.policy', { policyLabel })}</span>
-                        {(rule.sourceTrackCount != null || rule.targetTrackCount != null) && (
-                          <span className="font-mono text-slate-700 dark:text-zinc-200">
-                            {t('dashboard.srcDst', { ruleSourceTrackCount: rule.sourceTrackCount ?? '-', ruleTargetTrackCount: rule.targetTrackCount ?? '-' })}
-                          </span>
-                        )}
-                        <span className="font-mono">
-                          {t('dashboard.everyM', { rulePollIntervalMinutes: rule.pollIntervalMinutes })}
-                        </span>
-                        {rule.lastRunAt && (
-                          <span className="font-mono">
-                            {t('dashboard.last')}
-                            {new Date(rule.lastRunAt).toLocaleString(locale)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isBusy ? (
-                        <Button
-                          variant="danger-soft"
-                          size="sm"
-                          onClick={() => onCancelSyncRule(rule.id)}
-                        >
-                          <Square className="size-3 fill-current" aria-hidden="true" />
-                          {t('dashboard.stop')}
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => onSyncRule(rule.id)}
-                        >
-                          <Play className="size-3.5" aria-hidden="true" />
-                          {t('common.syncNow')}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-
-        {/* Live SSE Terminal */}
-        <div className="rounded-xl bg-slate-900 dark:bg-zinc-950 border border-slate-800 dark:border-zinc-800 text-slate-200 overflow-hidden flex flex-col min-h-[280px] lg:min-h-[340px] shadow-xs">
-          <div className="bg-slate-950/60 dark:bg-zinc-900/80 border-b border-slate-800 dark:border-zinc-800 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <Terminal className="size-4 text-slate-400 shrink-0" aria-hidden="true" />
-              <h2 className="text-[13px] font-medium text-slate-100 truncate">
-                {t('dashboard.liveSyncStream')}
-              </h2>
-              <span className="text-[11px] font-mono text-slate-400 shrink-0">SSE</span>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              {events.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearEvents}
-                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 cursor-pointer"
-                  title={t('dashboard.clearLogs')}
-                >
-                  <Trash2 className="size-3" />
-                  {t('common.clear')}
-                </button>
-              )}
-              <StatusDot
-                tone="success"
-                pulse
-                label={
-                  <span className="text-[11.5px] text-slate-400">
-                    {t('dashboard.listening')}
-                  </span>
-                }
-              />
-            </div>
-          </div>
-
-          <div
-            ref={terminalRef}
-            className="flex-1 min-h-56 max-h-80 overflow-y-auto px-4 py-3 space-y-2 text-xs font-mono"
-          >
-            {events.length === 0 ? (
-              <div className="text-slate-400 leading-relaxed">
-                {t('common.waitingForSyncEvents')}
-              </div>
-            ) : (
-              events.map((ev, idx) => (
-                <div key={`${ev.timestamp}-${idx}`} className="leading-relaxed break-words">
-                  <span className="text-slate-500">
-                    [{new Date(ev.timestamp).toLocaleTimeString(locale)}]
-                  </span>{' '}
-                  {ev.processed !== undefined && ev.total !== undefined && (
-                    <span className="text-blue-400">
-                      ({ev.processed}/{ev.total}){' '}
-                    </span>
-                  )}
-                  <span
-                    className={
-                      ev.type === 'sync_error'
-                        ? 'text-rose-400'
-                        : ev.type === 'sync_finished'
-                          ? 'text-emerald-400'
-                          : 'text-slate-200'
-                    }
-                  >
-                    {localizeEventMessage(ev.message, isEn)}
-                  </span>
-                </div>
-              ))
+      {/* Conditional Active Sync Bar (only visible while actively syncing) */}
+      {isActivelySyncing && (
+        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0 text-xs">
+            <Loader2 className="size-3.5 animate-spin text-blue-600 dark:text-blue-400 shrink-0" />
+            <span className="font-medium text-slate-800 dark:text-zinc-200 shrink-0">
+              {t('home.syncingNow', { count: Math.max(1, busyRuleIds.size) })}
+            </span>
+            {latestEvent && (
+              <span className="text-slate-500 dark:text-zinc-400 truncate font-mono">
+                {localizeEventMessage(latestEvent.message, isEn)}
+              </span>
             )}
           </div>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}
+          >
+            {t('dashboard.allRules')}
+            <ArrowRight className="size-3" />
+          </Button>
         </div>
-      </div>
+      )}
 
-      {/* Bottom Row: Recent Runs & Account Health */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <Card className="overflow-hidden">
-          <CardHeader
-            title={t('dashboard.recentSyncRuns')}
-            description={t('dashboard.showingResultsFromThe')}
-            action={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onNavigate('rules', { rulesSubTab: 'history' })}
-              >
-                {t('dashboard.viewAll')}
-                <ArrowRight className="size-3.5" aria-hidden="true" />
+      {/* Main Content */}
+      {loading && !home ? (
+        <div className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 py-20 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+          <Loader2 className="size-4 animate-spin" />
+          <span>{t('common.loading')}</span>
+        </div>
+      ) : !home || home.passport.totalTracks === 0 ? (
+        <EmptyState
+          illustration={<DailyMixOverlapEmblem />}
+          title={t('home.emptyLibraryTitle')}
+          description={t('home.emptyLibraryDesc')}
+          action={
+            <div className="flex items-center gap-2">
+              <Button variant="primary" size="sm" onClick={() => onNavigate('accounts')}>
+                {t('home.connectFirstAccount')}
               </Button>
-            }
-          />
-          {runs.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs text-slate-500 dark:text-zinc-400">
-              {t('dashboard.noSyncHistoryYet')}
+              <Button variant="secondary" size="sm" onClick={() => onNavigate('rules')}>
+                {t('dashboard.manageRules')}
+              </Button>
             </div>
-          ) : (
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800 max-h-96 overflow-y-auto">
-              {runs.slice(0, 10).map((run) => {
-                const rule = ruleMap.get(run.ruleId);
-                const runDate = new Date(run.startedAt);
-                const isToday = runDate.toDateString() === new Date().toDateString();
-                const timeLabel = isToday
-                  ? runDate.toLocaleTimeString(locale, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                      hour12: false,
+          }
+        />
+      ) : (
+        <>
+          {/* 2. Hero: Shareable Cross-Platform Music Passport */}
+          <MusicPassportCard
+            passport={home.passport}
+            dateKey={home.dateKey}
+            activeTrackKey={playerTrack?.key ?? null}
+            loadingTrackKey={loadingPreviewKey}
+            isPlaying={isPlaying}
+            onPlayCover={(cover) =>
+              void handlePlayTrack({
+                key: cover.key,
+                title: cover.title,
+                artists: cover.artists,
+                album: cover.album,
+                coverUrl: cover.coverUrl,
+                previewUrl: cover.previewUrl,
+                isrc: cover.isrc,
+              })
+            }
+            onNotify={notify}
+          />
+
+          {/* 3. Editorial Feature: Daily Liner Notes (Songs, Awards, Inspiration & Artist Trivia) */}
+          {linerNote && (
+            <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 overflow-hidden shadow-2xs">
+              <div className="p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start">
+                {/* Album Cover + One-Click Preview */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handlePlayTrack({
+                      key: linerNote.track.key,
+                      title: linerNote.track.title,
+                      artists: linerNote.track.artists,
+                      album: linerNote.track.album,
+                      coverUrl: linerNote.track.coverUrl,
+                      previewUrl: linerNote.track.previewUrl,
+                      isrc: linerNote.track.isrc,
                     })
-                  : `${String(runDate.getMonth() + 1).padStart(2, '0')}-${String(
-                      runDate.getDate(),
-                    ).padStart(2, '0')} ${runDate.toLocaleTimeString(locale, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: false,
-                    })}`;
-
-                const removedCount = run.removedCount ?? 0;
-                const detailParts: string[] = [];
-                if (removedCount > 0 && run.addedCount > 0) {
-                  detailParts.push(t('dashboard.removed', { removedCount }));
-                }
-                if (run.degradedCount > 0) {
-                  detailParts.push(t('dashboard.degraded', { runDegradedCount: run.degradedCount }));
-                }
-                if (run.reviewCount > 0) {
-                  detailParts.push(t('dashboard.review', { runReviewCount: run.reviewCount }));
-                }
-                if (run.notFoundCount > 0) {
-                  detailParts.push(
-                    t('dashboard.notFound', { runNotFoundCount: run.notFoundCount }),
-                  );
-                }
-
-                return (
-                  <div
-                    key={run.id}
-                    className="px-4 py-3.5 sm:px-5 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
-                  >
-                    {/* Top row: Rule Name + Status on left, Diff Badge + Timestamp on right */}
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                          {run.ruleName ?? run.ruleId}
-                        </span>
-                        <RunStatusBadge status={run.status} className="shrink-0" />
-                      </div>
-
-                      <div className="shrink-0 flex items-center gap-2">
-                        {run.addedCount > 0 ? (
-                          <Pill tone="success" mono>
-                            {t('dashboard.label', { runAddedCount: run.addedCount })}
-                          </Pill>
-                        ) : removedCount > 0 ? (
-                          <Pill tone="warning" mono>
-                            {t('dashboard.label2', { removedCount })}
-                          </Pill>
-                        ) : (
-                          <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500">
-                            {t('dashboard.noChanges')}
-                          </span>
-                        )}
-                        <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-zinc-500">
-                          {timeLabel}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Second row: Platform flow + only non-zero secondary counters */}
-                    <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
-                      {rule ? (
-                        (() => {
-                          const isMultiSource = (rule.sources?.length ?? 1) > 1;
-                          const uniqueSourcePlatforms = isMultiSource
-                            ? [...new Set(rule.sources!.map((s) => s.platform))]
-                            : [rule.sourcePlatform];
-                          return (
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {isMultiSource ? (
-                                <>
-                                  <span className="inline-flex items-center gap-1 flex-wrap">
-                                    {uniqueSourcePlatforms.map((platform) => (
-                                      <PlatformBadge key={platform} platform={platform} />
-                                    ))}
-                                  </span>
-                                  <Pill tone="info" mono>
-                                    {rule.sources!.length}→1
-                                  </Pill>
-                                </>
-                              ) : (
-                                <PlatformBadge platform={rule.sourcePlatform} />
-                              )}
-                              <span className="inline-flex items-center gap-1.5 shrink-0">
-                                {rule.syncMode === 'BIDIRECTIONAL' ? (
-                                  <ArrowLeftRight className="size-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                                ) : (
-                                  <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
-                                )}
-                                <PlatformBadge platform={rule.targetPlatform} />
-                              </span>
-                            </div>
-                          );
-                        })()
-                      ) : (
-                        <span />
-                      )}
-
-                      {detailParts.length > 0 && (
-                        <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 font-mono">
-                          {detailParts.join(' · ')}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Full-width notice callout when errorMessage exists */}
-                    {run.errorMessage && (
-                      <div
-                        className={`mt-2.5 rounded-lg px-3 py-2 text-xs leading-relaxed break-words border ${
-                          run.status === 'PARTIAL'
-                            ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-900/50 text-amber-800 dark:text-amber-300'
-                            : 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/50 text-rose-700 dark:text-rose-300'
-                        }`}
-                      >
-                        {localizeRunError(run.errorMessage, isEn)}
-                      </div>
+                  }
+                  className="group/cover relative size-24 sm:size-28 rounded-xl overflow-hidden shrink-0 ring-1 ring-stone-200/90 dark:ring-zinc-700 cursor-pointer shadow-xs"
+                >
+                  <CoverThumb
+                    src={linerNote.track.coverUrl}
+                    alt={linerNote.track.title}
+                    className="size-full transition-transform duration-300 group-hover/cover:scale-105"
+                    iconClassName="size-8"
+                  />
+                  <span
+                    className={cn(
+                      'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                      playerTrack?.key === linerNote.track.key ||
+                        loadingPreviewKey === linerNote.track.key
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover/cover:opacity-100',
                     )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
+                  >
+                    {loadingPreviewKey === linerNote.track.key ? (
+                      <Loader2 className="size-6 animate-spin" />
+                    ) : playerTrack?.key === linerNote.track.key && isPlaying ? (
+                      <Pause className="size-6" />
+                    ) : (
+                      <Play className="size-6 translate-x-[1px]" />
+                    )}
+                  </span>
+                </button>
 
-        <Card className="overflow-hidden">
-          <CardHeader
-            title={t('dashboard.accountHealth')}
-            description={t('dashboard.authorizationValidityAndConnectivity')}
-            action={
-              <Button variant="ghost" size="sm" onClick={() => onNavigate('accounts')}>
-                {t('dashboard.manage')}
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Button>
-            }
-          />
-          {accounts.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs text-slate-500 dark:text-zinc-400">
-              {t('dashboard.noPlatformAccountsConnected')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto max-h-96 overflow-y-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-zinc-950/60 border-b border-slate-200 dark:border-zinc-800">
-                    <th className="px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400 whitespace-nowrap">
-                      {t('dashboard.account')}
-                    </th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400 whitespace-nowrap">
-                      {t('dashboard.platform')}
-                    </th>
-                    <th className="px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                      {t('common.status')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
-                  {accounts.map((acc) => (
-                    <tr
-                      key={acc.id}
-                      className="hover:bg-slate-50 dark:hover:bg-zinc-800/50"
+                {/* Editorial Story Body */}
+                <div className="min-w-0 flex-1 space-y-2.5 w-full">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                        <BookOpen className="size-3.5" />
+                        {t('home.linerNoteEyebrow')}
+                      </span>
+                      <span className="text-stone-300 dark:text-zinc-700">·</span>
+                      <span className="text-[11.5px] font-medium px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                        {getLinerCategoryLabel(linerNote.category, t)}
+                      </span>
+                      {enrichingNote && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-stone-400 dark:text-zinc-500">
+                          <Loader2 className="size-3 animate-spin" />
+                          {t('home.linerEnriching')}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={flippingNote || enrichingNote}
+                      onClick={() => void handleFlipLinerNote()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 bg-stone-100/80 dark:bg-zinc-800/80 hover:bg-stone-200/70 dark:hover:bg-zinc-700/80 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <td className="px-4 py-3 align-top">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
-                            {acc.displayName}
+                      {flippingNote ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-3.5" />
+                      )}
+                      <span>{t('home.linerNextBtn')}</span>
+                    </button>
+                  </div>
+
+                  <h3 className="text-base sm:text-[17px] font-semibold text-stone-900 dark:text-zinc-100 leading-snug">
+                    {linerNote.headline}
+                  </h3>
+
+                  <p className="text-[13px] leading-relaxed text-stone-600 dark:text-zinc-300">
+                    {linerNote.story}
+                  </p>
+
+                  {linerNote.funFact && (
+                    <div className="pl-3 border-l-2 border-stone-300 dark:border-zinc-700 text-xs text-stone-500 dark:text-zinc-400 leading-relaxed flex items-center justify-between gap-3 flex-wrap">
+                      <span>
+                        <strong className="font-medium text-stone-700 dark:text-zinc-300 mr-1.5">
+                          {t('home.linerFunFactLabel')}:
+                        </strong>
+                        {linerNote.funFact}
+                      </span>
+                      {!linerNote.aiAvailable && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('settings')}
+                          className="text-xs font-medium text-slate-700 dark:text-zinc-200 underline underline-offset-2 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer shrink-0"
+                        >
+                          {t('home.linerSetupAiLink')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Footer Track Metadata */}
+                  <div className="pt-2 flex items-center justify-between gap-3 flex-wrap border-t border-stone-100 dark:border-zinc-800/80 text-xs">
+                    <div className="flex items-center gap-2 flex-wrap text-stone-500 dark:text-zinc-400 min-w-0">
+                      <span className="font-medium text-stone-800 dark:text-zinc-200 truncate">
+                        {linerNote.track.title}
+                      </span>
+                      <span>·</span>
+                      <span className="truncate">{linerNote.track.artists.join(' / ')}</span>
+                      {linerNote.track.album && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate">{linerNote.track.album}</span>
+                        </>
+                      )}
+                      {linerNote.track.releaseYear && (
+                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                          {linerNote.track.releaseYear}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {linerNote.track.artistTrackCount >= 2 && (
+                        <span className="text-[11px] text-stone-400 dark:text-zinc-500 hidden md:inline">
+                          {t('home.linerArtistCount', {
+                            count: linerNote.track.artistTrackCount,
+                          })}
+                        </span>
+                      )}
+                      {renderSavedStack(linerNote.track.platforms)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 4. Two-Column Today's Music Pulse */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+            {/* Left: Today's Overlaps / Daily Mix / Smart Discovery */}
+            <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 flex flex-col overflow-hidden shadow-2xs">
+              <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Disc3 className="size-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+                    <h3 className="text-[14px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                      {home.todayPulse.mode === 'daily_mix_overlap'
+                        ? t('home.todayPulseOverlapTitle')
+                        : home.todayPulse.mode === 'daily_mix'
+                          ? t('home.todayPulseMixTitle')
+                          : t('home.todayPulseDiscoveryTitle')}
+                    </h3>
+                  </div>
+                  {home.todayPulse.mode !== 'empty' && (
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                      {home.todayPulse.mode === 'daily_mix_overlap'
+                        ? t('home.todayPulseOverlapSummary', {
+                            count: home.todayPulse.overlapCount,
+                          })
+                        : t('home.todayPulseTotalSummary', {
+                            count: home.todayPulse.totalCount,
+                          })}
+                      {home.todayPulse.dateKey ? ` · ${home.todayPulse.dateKey}` : ''}
+                    </p>
+                  )}
+                </div>
+
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    onNavigate('daily-discovery', {
+                      dailyDiscoverySubTab: 'today',
+                      dailyDiscoveryTodayView:
+                        home.todayPulse.mode === 'daily_discovery' ? 'ai' : 'official',
+                    })
+                  }
+                >
+                  {t('dashboard.viewAll')}
+                  <ArrowRight className="size-3" />
+                </Button>
+              </div>
+
+              {home.todayPulse.tracks.length === 0 ? (
+                <div className="flex-1 px-5 py-10 flex flex-col items-center justify-center text-center gap-2.5">
+                  <p className="text-sm font-medium text-stone-800 dark:text-zinc-200">
+                    {t('home.todayPulseEmptyTitle')}
+                  </p>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 max-w-xs leading-relaxed">
+                    {t('home.todayPulseEmptyDesc')}
+                  </p>
+                  <div className="flex items-center gap-2 pt-1 flex-wrap justify-center">
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() =>
+                        onNavigate('daily-discovery', {
+                          dailyDiscoverySubTab: 'today',
+                          dailyDiscoveryTodayView: 'official',
+                        })
+                      }
+                    >
+                      {t('home.todayPulseGoMix')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() =>
+                        onNavigate('daily-discovery', {
+                          dailyDiscoverySubTab: 'today',
+                          dailyDiscoveryTodayView: 'ai',
+                        })
+                      }
+                    >
+                      {t('home.todayPulseGoDiscovery')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 flex-1">
+                  {home.todayPulse.tracks.map((tr) => {
+                    const active = playerTrack?.key === tr.key;
+                    const busy = loadingPreviewKey === tr.key;
+                    return (
+                      <div
+                        key={tr.key}
+                        className="px-5 py-3 flex items-center gap-3 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handlePlayTrack({
+                              key: tr.key,
+                              title: tr.title,
+                              artists: tr.artists,
+                              album: tr.album,
+                              coverUrl: tr.coverUrl,
+                              previewUrl: tr.previewUrl,
+                              isrc: tr.isrc,
+                            })
+                          }
+                          className="group/t relative size-11 rounded-lg overflow-hidden shrink-0 ring-1 ring-stone-200/80 dark:ring-zinc-700 cursor-pointer"
+                        >
+                          <CoverThumb src={tr.coverUrl} alt={tr.title} className="size-full" />
+                          <span
+                            className={cn(
+                              'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                              active || busy
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover/t:opacity-100',
+                            )}
+                          >
+                            {busy ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : active && isPlaying ? (
+                              <Pause className="size-4" />
+                            ) : (
+                              <Play className="size-4 translate-x-[1px]" />
+                            )}
                           </span>
-                          {acc.storefront && (
-                            <Pill mono className="uppercase">
-                              {acc.storefront}
-                            </Pill>
-                          )}
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                            {tr.title}
+                          </div>
+                          <div className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                            {tr.artists.join(' / ')}
+                            {tr.badgeText && !tr.ranks?.length ? ` · ${tr.badgeText}` : ''}
+                          </div>
                         </div>
-                        {acc.healthMessage && (
-                          <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 break-words">
-                            {localizeHealthMessage(acc.healthMessage, isEn)}
+
+                        {tr.ranks && tr.ranks.length > 0 && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            {tr.ranks.map((rk) => (
+                              <span
+                                key={`${rk.platform}:${rk.rank}`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[11px] font-mono text-stone-700 dark:text-zinc-300"
+                              >
+                                <PlatformLogo platform={rk.platform} className="size-3" />
+                                #{rk.rank}
+                              </span>
+                            ))}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 align-top whitespace-nowrap">
-                        <PlatformBadge platform={acc.platform} />
-                      </td>
-                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
-                        <HealthBadge status={acc.healthStatus} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
 
-      {/* Unified Background Schedules Overview */}
-      <Card className="overflow-hidden">
-        <CardHeader
-          title={t('dashboard.schedulesTitle')}
-          description={t('dashboard.schedulesDesc')}
-          icon={<CalendarClock className="size-4" />}
-        />
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800">
-          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="size-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0">
-                <ListMusic className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                  {t('dashboard.scheduleSyncRules')}
+            {/* Right: Library Time Capsule (Random 3 Tracks Blind Box) */}
+            <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 flex flex-col overflow-hidden shadow-2xs">
+              <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Dices className="size-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+                    <h3 className="text-[14px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                      {t('home.capsuleTitle')}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                    {t('home.capsuleSubtitle')}
+                  </p>
                 </div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                  {scheduledRulesCount > 0 ? (
-                    <Pill tone="success" mono>
-                      {t('dashboard.scheduleEnabledCount', { count: scheduledRulesCount })}
-                    </Pill>
-                  ) : (
-                    <span>{t('dashboard.scheduleNotEnabled')}</span>
-                  )}
-                </div>
+
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  loading={shuffling}
+                  onClick={() => void handleShuffleCapsule()}
+                >
+                  {!shuffling && <Dices className="size-3.5" />}
+                  {t('home.capsuleShuffleBtn')}
+                </Button>
               </div>
-            </div>
-            <Button variant="ghost" size="xs" onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}>
-              {t('dashboard.scheduleConfigure')}
-              <ArrowRight className="size-3" />
-            </Button>
+
+              {home.timeCapsule.length === 0 ? (
+                <div className="flex-1 px-5 py-10 flex items-center justify-center text-xs text-stone-500 dark:text-zinc-400">
+                  {t('home.capsuleEmpty')}
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 flex-1">
+                  {home.timeCapsule.map((item) => {
+                    const active = playerTrack?.key === item.key;
+                    const busy = loadingPreviewKey === item.key;
+                    return (
+                      <div
+                        key={item.key}
+                        className="px-5 py-3.5 flex items-center gap-3.5 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handlePlayTrack({
+                              key: item.key,
+                              title: item.title,
+                              artists: item.artists,
+                              album: item.album,
+                              coverUrl: item.coverUrl,
+                              previewUrl: item.previewUrl,
+                              isrc: item.isrc,
+                            })
+                          }
+                          className="group/c relative size-12 rounded-lg overflow-hidden shrink-0 ring-1 ring-stone-200/80 dark:ring-zinc-700 cursor-pointer"
+                        >
+                          <CoverThumb src={item.coverUrl} alt={item.title} className="size-full" />
+                          <span
+                            className={cn(
+                              'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                              active || busy
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover/c:opacity-100',
+                            )}
+                          >
+                            {busy ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : active && isPlaying ? (
+                              <Pause className="size-4" />
+                            ) : (
+                              <Play className="size-4 translate-x-[1px]" />
+                            )}
+                          </span>
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                              {item.title}
+                            </span>
+                            <span className="shrink-0 text-[10.5px] font-medium px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                              {getCapsuleTagLabel(item, t)}
+                            </span>
+                          </div>
+                          <div className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                            {[item.artists.join(' / '), item.album].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+
+                        {renderSavedStack(item.platforms)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
 
-          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="size-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 grid place-items-center shrink-0">
-                <ShieldAlert className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                  {t('dashboard.scheduleDeadTracks')}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                  {deadTrackStatus?.settings.enabled ? (
-                    <Pill tone="success">
-                      {t('dashboard.scheduleActive')}
-                      {deadTrackStatus.settings.timeOfDay ? ` · ${deadTrackStatus.settings.timeOfDay}` : ''}
-                    </Pill>
-                  ) : (
-                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+          {/* 5. Minimal Monochrome Utility Strip (Zero Rainbow Pastel Boxes) */}
+          <section className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 overflow-hidden shadow-2xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-stone-100 dark:divide-zinc-800">
+              {/* Music Inbox */}
+              <button
+                type="button"
+                onClick={() => onNavigate('transfer')}
+                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                    {t('home.utilityInboxTitle')}
+                  </div>
+                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                    {home.lightStatus.pendingInboxItems > 0
+                      ? t('home.utilityInboxCount', {
+                          count: home.lightStatus.pendingInboxItems,
+                        })
+                      : t('home.utilityInboxEmpty')}
+                  </div>
+                  {home.lightStatus.latestInboxTitle && (
+                    <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                      {home.lightStatus.latestInboxTitle}
+                    </div>
                   )}
                 </div>
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => onNavigate('dead-tracks', { openDeadTrackSchedule: true })}
-            >
-              {t('dashboard.scheduleConfigure')}
-              <ArrowRight className="size-3" />
-            </Button>
-          </div>
+                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
 
-          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="size-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 grid place-items-center shrink-0">
-                <Compass className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                  {t('dashboard.scheduleDailyDiscovery')}
-                </div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                  {discoveryConfig?.enabled ? (
-                    <Pill tone="success">
-                      {t('dashboard.scheduleActive')}
-                      {discoveryConfig.scheduleTime ? ` · ${discoveryConfig.scheduleTime}` : ''}
-                    </Pill>
-                  ) : (
-                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+              {/* Release Radar & Health */}
+              <button
+                type="button"
+                onClick={() =>
+                  home.lightStatus.openDeadTracks > 0
+                    ? onNavigate('dead-tracks')
+                    : onNavigate('daily-discovery', { dailyDiscoverySubTab: 'radar' })
+                }
+                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                    {t('home.utilityRadarTitle')}
+                  </div>
+                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                    {home.lightStatus.openDeadTracks > 0
+                      ? t('home.utilityDeadAlert', {
+                          count: home.lightStatus.openDeadTracks,
+                        })
+                      : home.lightStatus.latestRadarTracks > 0
+                        ? t('home.utilityRadarNew', {
+                            count: home.lightStatus.latestRadarTracks,
+                          })
+                        : t('home.utilityLibraryHealthy')}
+                  </div>
+                  {home.lightStatus.latestRadarDate && (
+                    <div className="text-xs text-stone-500 dark:text-zinc-400 font-mono">
+                      {home.lightStatus.latestRadarDate}
+                    </div>
                   )}
                 </div>
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => onNavigate('daily-discovery', { dailyDiscoverySubTab: 'settings' })}
-            >
-              {t('dashboard.scheduleConfigure')}
-              <ArrowRight className="size-3" />
-            </Button>
-          </div>
+                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
 
-          <div className="px-5 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="size-8 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 grid place-items-center shrink-0">
-                <Flame className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                  {t('dailyMix.dashboardCardLabel')}
+              {/* Background Automation Quiet Summary */}
+              <button
+                type="button"
+                onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}
+                className="px-5 py-4 text-left flex items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-zinc-800/40 transition-colors cursor-pointer group"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                    {t('home.utilityScheduleTitle')}
+                  </div>
+                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 truncate flex items-center gap-1.5">
+                    {scheduleSummaryParts.length > 0 && (
+                      <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {scheduleSummaryParts.length > 0
+                        ? scheduleSummaryParts.join(' · ')
+                        : t('home.utilityScheduleIdle')}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                  {dailyMixConfig?.enabled ? (
-                    <Pill tone="success">
-                      {t('dashboard.scheduleActive')}
-                      {dailyMixConfig.scheduleTime ? ` · ${dailyMixConfig.scheduleTime}` : ''}
-                    </Pill>
-                  ) : (
-                    <span>{t('dashboard.scheduleNotEnabled')}</span>
+                <ArrowRight className="size-4 text-stone-300 dark:text-zinc-600 group-hover:text-stone-600 dark:group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Hidden Persistent Audio Element */}
+      <audio
+        ref={audioRef}
+        preload="auto"
+        playsInline
+        className="hidden"
+        onLoadedMetadata={() => {
+          const audio = audioRef.current;
+          if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+            setAudioDurationMs(Math.round(audio.duration * 1000));
+          }
+        }}
+        onTimeUpdate={() => {
+          const audio = audioRef.current;
+          if (audio && scrubTimeRef.current === null) {
+            setAudioTimeMs(Math.round(audio.currentTime * 1000));
+          }
+        }}
+        onEnded={() => {
+          setIsPlaying(false);
+          setAudioTimeMs(0);
+        }}
+        onError={() => {
+          setIsPlaying(false);
+          notify(t('common.browserBlockedOrFailed'), true);
+        }}
+      />
+
+      {/* Portaled Bottom 30s Audio Preview Mini-Player */}
+      {playerTrack &&
+        createPortal(
+          <div className="fixed bottom-4 left-4 right-4 lg:left-[268px] z-40 pointer-events-none flex justify-center">
+            <div className="pointer-events-auto w-full max-w-4xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-700 rounded-2xl shadow-xl px-3.5 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 animate-ts-player">
+              <div
+                key={playerTrack.key}
+                className="flex items-center gap-3 min-w-0 sm:w-64 shrink-0 animate-ts-page"
+              >
+                <CoverThumb
+                  src={playerTrack.coverUrl}
+                  alt={playerTrack.title}
+                  className={cn(
+                    'size-11 rounded-lg shrink-0',
+                    isPlaying && 'ring-2 ring-blue-500/35',
                   )}
+                  iconClassName="size-5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                      {playerTrack.title}
+                    </span>
+                    {playerSource && (
+                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 shrink-0">
+                        {playerSource === 'CACHE' ? t('library.cache') : playerSource} ·{' '}
+                        {t('library.previewClipTag')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate">
+                    {playerTrack.artists.join(' / ') || t('common.unknownArtist')}
+                  </p>
                 </div>
               </div>
+
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  iconOnly
+                  onClick={() => void togglePlayerPlayPause()}
+                  aria-label={isPlaying ? t('library.pause') : t('library.play')}
+                  className="rounded-full"
+                >
+                  {isPlaying ? (
+                    <Pause className="size-4" />
+                  ) : (
+                    <Play className="size-4 translate-x-[1px]" />
+                  )}
+                </Button>
+
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums w-9 text-right shrink-0">
+                    {formatMiniTime(displayedAudioTimeMs)}
+                  </span>
+
+                  <div
+                    ref={progressBarRef}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t('library.previewProgress')}
+                    aria-valuemin={0}
+                    aria-valuemax={audioDurationMs}
+                    aria-valuenow={displayedAudioTimeMs}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      const nextMs = computeScrubMsFromClientX(e.clientX);
+                      scrubTimeRef.current = nextMs;
+                      setScrubTimeMs(nextMs);
+                    }}
+                    onPointerMove={(e) => {
+                      if (scrubTimeRef.current === null) return;
+                      const nextMs = computeScrubMsFromClientX(e.clientX);
+                      scrubTimeRef.current = nextMs;
+                      setScrubTimeMs(nextMs);
+                    }}
+                    onPointerUp={(e) => {
+                      if (scrubTimeRef.current === null) return;
+                      const finalMs = computeScrubMsFromClientX(e.clientX);
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      scrubTimeRef.current = null;
+                      setScrubTimeMs(null);
+                      seekAudioMs(finalMs);
+                    }}
+                    onPointerCancel={(e) => {
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      scrubTimeRef.current = null;
+                      setScrubTimeMs(null);
+                    }}
+                    className="relative py-2.5 flex-1 flex items-center cursor-pointer touch-none select-none group/bar focus-visible:outline-none"
+                  >
+                    <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
+                      <div
+                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                      <span
+                        className={cn(
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                          scrubTimeMs !== null
+                            ? 'scale-115 opacity-100'
+                            : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100',
+                        )}
+                        style={{ left: `${progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums w-9 shrink-0">
+                    {formatMiniTime(audioDurationMs)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 pr-1 sm:border-r sm:border-slate-200/80 dark:sm:border-zinc-800 sm:pr-2.5">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    onClick={toggleMute}
+                    aria-label={effectiveVolume === 0 ? t('library.unmute') : t('library.mute')}
+                  >
+                    {effectiveVolume === 0 ? (
+                      <VolumeX className="size-4 text-slate-400 dark:text-zinc-500" />
+                    ) : effectiveVolume <= 0.5 ? (
+                      <Volume1 className="size-4" />
+                    ) : (
+                      <Volume2 className="size-4" />
+                    )}
+                  </Button>
+                  <div
+                    ref={volumeBarRef}
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t('library.volume')}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={volumePct}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      draggingVolumeRef.current = true;
+                      setDraggingVolume(true);
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                    }}
+                    onPointerMove={(e) => {
+                      if (!draggingVolumeRef.current) return;
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                    }}
+                    onPointerUp={(e) => {
+                      if (!draggingVolumeRef.current) return;
+                      applyVolumeLevel(computeVolumeFromClientX(e.clientX));
+                      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }
+                      draggingVolumeRef.current = false;
+                      setDraggingVolume(false);
+                    }}
+                    className="relative py-2 w-16 flex items-center cursor-pointer touch-none select-none group/vol"
+                  >
+                    <div className="relative h-1.5 w-full rounded-full bg-slate-200 dark:bg-zinc-800">
+                      <div
+                        className="h-full rounded-full bg-slate-600 dark:bg-zinc-300"
+                        style={{ width: `${volumePct}%` }}
+                      />
+                      <span
+                        className={cn(
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-slate-700 dark:bg-zinc-200 ring-2 ring-white dark:ring-zinc-900 shadow-xs transition-opacity',
+                          draggingVolume ? 'opacity-100' : 'opacity-0 group-hover/vol:opacity-100',
+                        )}
+                        style={{ left: `${volumePct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  onClick={stopAudio}
+                  aria-label={t('common.close')}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
             </div>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() =>
-                onNavigate('daily-discovery', {
-                  dailyDiscoverySubTab: 'today',
-                  dailyDiscoveryTodayView: 'official',
-                })
-              }
-            >
-              {t('dashboard.scheduleConfigure')}
-              <ArrowRight className="size-3" />
-            </Button>
-          </div>
-        </div>
-      </Card>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

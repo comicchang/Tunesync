@@ -1274,6 +1274,7 @@ export function App() {
                 onSyncAllRules={handleSyncAllRules}
                 syncingAll={syncingAll}
                 onNavigate={handleNavigate}
+                onNotify={notify}
                 busyRuleIds={busyRuleIds}
               />
             )}
