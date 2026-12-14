@@ -2086,7 +2086,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       <div className="ts-gatefold-panel-left relative h-full px-7 py-7 pr-8 bg-gradient-to-r from-white via-white via-[91%] to-[#f4f4f1] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 flex flex-col justify-between overflow-hidden">
                         <div>
                           <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87]">
-                            <span>CAT. TS-{outgoingGhost.orderNo} · 33⅓ RPM · STEREO</span>
+                            <span>CAT. TS-{outgoingGhost.orderNo} · 33 RPM · STEREO</span>
                           </div>
                           <div className="mt-6 grid grid-cols-[172px_minmax(0,1fr)] xl:grid-cols-[192px_minmax(0,1fr)] gap-6 items-start">
                             <div className="size-[172px] xl:size-[192px] bg-[#141413] overflow-hidden shadow-md">
@@ -2228,7 +2228,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       <div className="relative z-[2] min-w-0">
                         {/* Archival Catalog Top Hairline */}
                         <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-400">
-                          <span className="truncate">CAT. TS-{sheetOrderNum} · 33⅓ RPM · STEREO</span>
+                          <span className="truncate">CAT. TS-{sheetOrderNum} · 33 RPM · STEREO</span>
                           <span className="text-[#c94a22] font-bold tracking-[0.12em] shrink-0">
                             {isResolvedBucket ? t('reviews.bucket.resolved') : reasonLabel}
                           </span>
@@ -3098,7 +3098,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   <div className="flex items-baseline justify-between gap-2 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
                                     <span>NO.{orderNo}</span>
                                     <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
-                                      {topScore ?? '33⅓'}
+                                      {topScore ?? 'LP'}
                                       {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
                                     </span>
                                   </div>
