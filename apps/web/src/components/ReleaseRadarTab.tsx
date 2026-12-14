@@ -3,15 +3,13 @@ import {
   Ban,
   Bell,
   BookmarkPlus,
-  Calendar,
   Check,
   ChevronDown,
-  ChevronUp,
   Clock,
-  Disc3,
-  ExternalLink,
+  LayoutGrid,
+  List,
   Loader2,
-  Music2,
+  MoreHorizontal,
   Pause,
   Pin,
   Play,
@@ -19,7 +17,7 @@ import {
   Radio,
   RefreshCw,
   Save,
-  Settings2,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -34,13 +32,13 @@ import type {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { PlatformBadge, formatDuration, getPlatformLabel } from './Badges';
-import { ReleaseRadarEmblem } from './EmptyIllustrations';
+import { PlatformLogo } from './PlatformLogos';
+import { VinylCheckButton, VinylSleeveThumb } from './TactileRecordPrimitives';
 import {
   Button,
   Card,
   CardBody,
   CardHeader,
-  EmptyState,
   Input,
   Modal,
   Pill,
@@ -54,6 +52,10 @@ interface ReleaseRadarTabProps {
   accounts: PlatformAccountDto[];
   onNotify: (msg: string, isError?: boolean) => void;
 }
+
+type RadarViewMode = 'gallery' | 'timeline';
+
+const VIEW_MODE_KEY = 'tunesync_release_radar_view_mode';
 
 function isWritableMusicAccount(acc: PlatformAccountDto): boolean {
   if (acc.platform === 'bilibili' || acc.platform === 'youtube') return false;
@@ -81,6 +83,22 @@ function formatDateTime(ts: number): string {
   });
 }
 
+function daysSinceRelease(releaseDate: string): number | null {
+  const parsed = Date.parse(releaseDate);
+  if (!Number.isFinite(parsed)) return null;
+  const diffDays = Math.floor((Date.now() - parsed) / 86_400_000);
+  return Math.max(0, diffDays);
+}
+
+function hashAngleDeg(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h) % 360;
+}
+
 const WEEKDAY_OPTIONS: Array<{ value: number; labelKey: TranslationKey }> = [
   { value: 5, labelKey: 'releaseRadar.weekdayFri' },
   { value: 6, labelKey: 'releaseRadar.weekdaySat' },
@@ -91,6 +109,139 @@ const WEEKDAY_OPTIONS: Array<{ value: number; labelKey: TranslationKey }> = [
   { value: 4, labelKey: 'releaseRadar.weekdayThu' },
 ];
 
+const WINDOW_OPTIONS = [
+  { value: 14, labelKey: 'releaseRadar.window14' as TranslationKey },
+  { value: 30, labelKey: 'releaseRadar.window30' as TranslationKey },
+  { value: 60, labelKey: 'releaseRadar.window60' as TranslationKey },
+];
+
+/**
+ * Tactile analog acoustic radar scope plotting real detected new releases by recency.
+ */
+function AnalogRadarScope({
+  tracks,
+  windowDays,
+  isSweeping,
+  statusLabel,
+}: {
+  tracks: ReleaseRadarTrackDto[];
+  windowDays: number;
+  isSweeping: boolean;
+  statusLabel: string;
+}) {
+  const blips = useMemo(() => {
+    const seen = new Set<string>();
+    const pts: Array<{
+      id: string;
+      x: number;
+      y: number;
+      isFresh: boolean;
+      label: string;
+    }> = [];
+
+    for (const tr of tracks) {
+      const key = `${tr.seedArtist}:${tr.album || tr.title}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const age = daysSinceRelease(tr.releaseDate);
+      const ratio = age === null ? 0.55 : Math.min(1, age / Math.max(1, windowDays));
+      const r = 15 + ratio * 44;
+      const deg = (hashAngleDeg(key) + pts.length * 37) % 360;
+      const rad = (deg * Math.PI) / 180;
+      pts.push({
+        id: tr.id,
+        x: 74 + Math.cos(rad) * r,
+        y: 74 + Math.sin(rad) * r,
+        isFresh: (age !== null && age <= 7) || Boolean(tr.seedArtistPinned),
+        label: `${tr.title} · ${tr.artists.join(' / ')} (${tr.releaseDate})`,
+      });
+      if (pts.length >= 14) break;
+    }
+    return pts;
+  }, [tracks, windowDays]);
+
+  return (
+    <div className="relative w-[148px] h-[148px] rounded-full shrink-0 select-none bg-[#0e1513] border-2 border-[#31413b] shadow-[inset_0_4px_14px_rgba(0,0,0,0.75),0_4px_14px_rgba(0,0,0,0.22)] overflow-hidden">
+      {/* Rotating acoustic sweep beam */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-0 rounded-full',
+          isSweeping ? 'animate-ts-radar-fast' : 'animate-ts-radar-slow',
+        )}
+        style={{
+          background:
+            'conic-gradient(from 0deg, rgba(167, 206, 186, 0.26) 0deg, rgba(167, 206, 186, 0.08) 34deg, rgba(167, 206, 186, 0) 76deg, transparent 360deg)',
+        }}
+      />
+
+      {/* Precision SVG reticle & plotted release targets */}
+      <svg viewBox="0 0 148 148" className="relative z-10 w-full h-full">
+        {/* Outer compass ticks */}
+        {Array.from({ length: 24 }).map((_, idx) => {
+          const rad = ((idx * 15) * Math.PI) / 180;
+          const inner = idx % 6 === 0 ? 63 : 66;
+          const outer = 70;
+          return (
+            <line
+              key={idx}
+              x1={74 + Math.cos(rad) * inner}
+              y1={74 + Math.sin(rad) * inner}
+              x2={74 + Math.cos(rad) * outer}
+              y2={74 + Math.sin(rad) * outer}
+              stroke="rgba(180, 204, 193, 0.28)"
+              strokeWidth={idx % 6 === 0 ? 1.2 : 0.7}
+            />
+          );
+        })}
+
+        {/* Concentric range rings */}
+        <circle cx="74" cy="74" r="20" fill="none" stroke="rgba(167, 196, 181, 0.16)" strokeWidth="0.9" />
+        <circle cx="74" cy="74" r="40" fill="none" stroke="rgba(167, 196, 181, 0.16)" strokeWidth="0.9" />
+        <circle cx="74" cy="74" r="60" fill="none" stroke="rgba(167, 196, 181, 0.22)" strokeWidth="0.9" />
+
+        {/* Crosshair axes */}
+        <line x1="14" y1="74" x2="134" y2="74" stroke="rgba(167, 196, 181, 0.13)" strokeWidth="0.8" />
+        <line x1="74" y1="14" x2="74" y2="134" stroke="rgba(167, 196, 181, 0.13)" strokeWidth="0.8" />
+
+        {/* Center brass pivot */}
+        <circle cx="74" cy="74" r="2.6" fill="#d8a35d" />
+
+        {/* Plotted real release blips */}
+        {blips.map((pt) => (
+          <g key={pt.id}>
+            <title>{pt.label}</title>
+            {pt.isFresh && (
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r="5.5"
+                fill="none"
+                stroke="rgba(232, 164, 75, 0.42)"
+                strokeWidth="0.9"
+              />
+            )}
+            <circle
+              cx={pt.x}
+              cy={pt.y}
+              r={pt.isFresh ? 2.7 : 2.1}
+              fill={pt.isFresh ? '#e8a44b' : '#a8cbb9'}
+            />
+          </g>
+        ))}
+      </svg>
+
+      {/* Bottom engraved bezel readout */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex justify-center">
+        <span className="px-2 py-0.5 rounded bg-[#0b110f]/85 border border-[#2c3b35] text-[9px] font-mono tracking-wider text-[#c5d9cf]">
+          {statusLabel}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   const { t, isEn } = useI18n();
   const [loading, setLoading] = useState(true);
@@ -98,6 +249,16 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   const [savingConfig, setSavingConfig] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [onlyNewInLibrary, setOnlyNewInLibrary] = useState(false);
+  const [viewMode, setViewMode] = useState<RadarViewMode>(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      if (saved === 'gallery' || saved === 'timeline') return saved;
+    } catch {
+      // ignore
+    }
+    return 'gallery';
+  });
+  const [openMenuTrackId, setOpenMenuTrackId] = useState<string | null>(null);
 
   const [config, setConfig] = useState<(ReleaseRadarConfigDto & { nextRunAt: number | null }) | null>(null);
   const [history, setHistory] = useState<ReleaseRadarRunDto[]>([]);
@@ -122,6 +283,22 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   const [savingTrack, setSavingTrack] = useState(false);
 
   const writableAccounts = useMemo(() => accounts.filter(isWritableMusicAccount), [accounts]);
+
+  useEffect(() => {
+    if (!openMenuTrackId) return;
+    const handleOutsideClick = () => setOpenMenuTrackId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, [openMenuTrackId]);
+
+  const handleViewModeChange = (next: RadarViewMode) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (writableAccounts.length > 0) {
@@ -366,114 +543,529 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
     }
   };
 
+  const allRunTracks = selectedRun?.tracks ?? [];
   const visibleTracks = useMemo(() => {
-    const list = selectedRun?.tracks ?? [];
-    if (!onlyNewInLibrary) return list;
-    return list.filter((tr) => !tr.inLibrary);
-  }, [selectedRun, onlyNewInLibrary]);
+    if (!onlyNewInLibrary) return allRunTracks;
+    return allRunTracks.filter((tr) => !tr.inLibrary);
+  }, [allRunTracks, onlyNewInLibrary]);
 
-  const renderReleaseTypeBadge = (type: ReleaseRadarTrackDto['releaseType']) => {
-    if (type === 'album') return <Pill tone="info">{t('releaseRadar.typeAlbum')}</Pill>;
-    if (type === 'ep') return <Pill tone="warning">{t('releaseRadar.typeEp')}</Pill>;
-    return <Pill tone="neutral">{t('releaseRadar.typeSingle')}</Pill>;
+  const uncollectedCount = useMemo(
+    () => allRunTracks.filter((tr) => !tr.inLibrary).length,
+    [allRunTracks],
+  );
+
+  const releaseBands = useMemo(() => {
+    const thisWeek: ReleaseRadarTrackDto[] = [];
+    const earlier: ReleaseRadarTrackDto[] = [];
+    for (const tr of visibleTracks) {
+      const age = daysSinceRelease(tr.releaseDate);
+      if (age !== null && age <= 7) {
+        thisWeek.push(tr);
+      } else {
+        earlier.push(tr);
+      }
+    }
+    return { thisWeek, earlier };
+  }, [visibleTracks]);
+
+  const getReleaseTypeLabel = (type: ReleaseRadarTrackDto['releaseType']) => {
+    if (type === 'album') return t('releaseRadar.typeAlbum');
+    if (type === 'ep') return t('releaseRadar.typeEp');
+    return t('releaseRadar.typeSingle');
+  };
+
+  const getFreshDateLabel = (releaseDate: string) => {
+    const age = daysSinceRelease(releaseDate);
+    if (age === 0) return t('releaseRadar.todayDropped');
+    if (age !== null && age <= 7) return t('releaseRadar.daysAgo', { days: age });
+    return releaseDate.length >= 10 ? releaseDate.slice(5) : releaseDate;
   };
 
   if (loading && !config) {
     return (
-      <div className="py-16 flex items-center justify-center text-slate-400 dark:text-zinc-500">
-        <Loader2 className="size-5 animate-spin mr-2" />
-        {t('common.loading')}
-      </div>
+      <Card>
+        <CardBody className="py-16 flex items-center justify-center gap-2 text-sm text-stone-500 dark:text-zinc-400">
+          <Loader2 className="size-4 animate-spin" />
+          {t('common.loading')}
+        </CardBody>
+      </Card>
     );
   }
 
+  const isRunSweeping = scanning || selectedRun?.status === 'RUNNING';
+  const activeWindowDays = selectedRun?.windowDays ?? config?.windowDays ?? 30;
+  const scopeStatusLabel = isRunSweeping
+    ? t('releaseRadar.radarScopeActive')
+    : selectedRun && selectedRun.releaseCount > 0
+      ? t('releaseRadar.radarScopeLocked', { count: selectedRun.releaseCount })
+      : t('releaseRadar.radarScopeStandby');
+
+  const renderGalleryCard = (tr: ReleaseRadarTrackDto) => {
+    const isPlaying = playingTrackId === tr.id;
+    const age = daysSinceRelease(tr.releaseDate);
+    const isVeryFresh = age !== null && age <= 7;
+    const isSaved = tr.savedToPlaylists.length > 0;
+    const isMenuOpen = openMenuTrackId === tr.id;
+    const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
+      [Platform, { trackId: string; url?: string }]
+    >;
+
+    return (
+      <div key={tr.id} className="group flex flex-col min-w-0">
+        <VinylSleeveThumb
+          size="lg"
+          coverUrl={tr.coverUrl}
+          title={tr.album || tr.title}
+          seed={`${tr.title}:${tr.artists[0] ?? ''}`}
+          isPlaying={isPlaying}
+          overlay={
+            <div className="absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/72 via-black/5 to-black/38">
+              {/* Top strip: Fresh release stamp + Pinned / In-Library mark */}
+              <div className="flex items-start justify-between gap-1">
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none backdrop-blur-xs',
+                    isVeryFresh
+                      ? 'bg-[#d96236] text-white shadow-xs'
+                      : 'bg-black/60 text-stone-100',
+                  )}
+                >
+                  <span>{getFreshDateLabel(tr.releaseDate)}</span>
+                  <span className="opacity-65">·</span>
+                  <span>{getReleaseTypeLabel(tr.releaseType)}</span>
+                </span>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {tr.seedArtistPinned && (
+                    <span
+                      title={t('releaseRadar.pinnedArtistBadge')}
+                      className="size-5 rounded bg-black/55 text-[#f0b464] grid place-items-center backdrop-blur-xs"
+                    >
+                      <Pin className="size-2.5" />
+                    </span>
+                  )}
+                  {tr.inLibrary && (
+                    <span
+                      title={t('releaseRadar.inLibrary')}
+                      className="size-5 rounded bg-black/55 text-stone-200 grid place-items-center backdrop-blur-xs"
+                    >
+                      <Check className="size-2.5" />
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom strip: duration + preview play */}
+              <div className="flex items-end justify-between gap-1">
+                {tr.durationMs ? (
+                  <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
+                    {formatDuration(tr.durationMs)}
+                  </span>
+                ) : (
+                  <span />
+                )}
+
+                {tr.previewUrl && (
+                  <button
+                    type="button"
+                    onClick={() => togglePreview(tr)}
+                    aria-label={isPlaying ? t('library.pause') : t('library.play')}
+                    className={cn(
+                      'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                      isPlaying
+                        ? 'bg-[#f4efe4] text-stone-950 opacity-100 scale-100'
+                        : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
+                    )}
+                  >
+                    {isPlaying ? (
+                      <Pause className="size-3.5" />
+                    ) : (
+                      <Play className="size-3.5 translate-x-[1px]" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          }
+        />
+
+        {/* Fresh Release Metadata underneath Sleeve */}
+        <div className="pt-2.5 pr-5 flex flex-col gap-1.5 flex-1 min-w-0">
+          <div className="min-w-0">
+            <h3
+              className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+              title={tr.title}
+            >
+              {tr.title}
+            </h3>
+            <p
+              className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate mt-0.5"
+              title={[tr.artists.join(' / '), tr.album].filter(Boolean).join(' · ')}
+            >
+              {tr.artists.join(' / ')}
+              {tr.album && tr.album !== tr.title ? ` · ${tr.album}` : ''}
+            </p>
+          </div>
+
+          {/* Action Row: Platform Logos (left) + Save & Overflow Menu (right) */}
+          <div className="mt-auto pt-1.5 border-t border-dashed border-stone-200/90 dark:border-zinc-800 flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1 min-w-0">
+              {linkEntries.slice(0, 3).map(([platform, link]) => {
+                const url = getPlatformExternalUrl(platform, link.trackId, link.url);
+                if (!url) return null;
+                return (
+                  <a
+                    key={platform}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={getPlatformLabel(platform, isEn)}
+                    className="size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center hover:border-stone-400 dark:hover:border-zinc-500 transition-colors shrink-0"
+                  >
+                    <PlatformLogo platform={platform} className="size-3.5" />
+                  </a>
+                );
+              })}
+              {linkEntries.length === 0 && tr.seedArtistTrackCount ? (
+                <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 truncate">
+                  {t('releaseRadar.artistDepthBadge', { count: tr.seedArtistTrackCount })}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {writableAccounts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSaveTrack(tr)}
+                  title={isSaved ? t('releaseRadar.savedBtn') : t('releaseRadar.saveBtn')}
+                  className={cn(
+                    'h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium border transition-colors cursor-pointer',
+                    isSaved
+                      ? 'bg-stone-100 dark:bg-zinc-800 border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300'
+                      : 'bg-white dark:bg-zinc-900 border-stone-200/90 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-stone-900 hover:text-white hover:border-stone-900 dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                  )}
+                >
+                  {isSaved ? (
+                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <BookmarkPlus className="size-3" />
+                  )}
+                  <span>{isSaved ? t('releaseRadar.savedBtn') : t('releaseRadar.saveBtn')}</span>
+                </button>
+              )}
+
+              <div className="relative" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => setOpenMenuTrackId(isMenuOpen ? null : tr.id)}
+                  aria-label={t('recordRoom.moreTrackActions')}
+                  aria-expanded={isMenuOpen}
+                  className="size-6 rounded-md text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 hover:bg-stone-200/70 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </button>
+                {isMenuOpen && (
+                  <div className="absolute right-0 bottom-full mb-1 w-44 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-lg p-1 z-30 animate-ts-panel">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuTrackId(null);
+                        void handleBlockSeedArtist(tr);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Ban className="size-3.5 text-stone-400 shrink-0" />
+                      <span className="truncate">
+                        {t('releaseRadar.blockArtistBtn', { artist: tr.seedArtist })}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuTrackId(null);
+                        void handleDeleteTrack(tr);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5 shrink-0" />
+                      <span>{t('releaseRadar.deleteTrackBtn')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Control bar */}
-      <Card>
-        <CardBody className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="w-[116px] shrink-0">
-              <Select
-                size="sm"
-                value={String(config?.windowDays ?? 30)}
-                disabled={scanning || savingConfig}
-                onChange={(e) => {
-                  const windowDays = Number(e.target.value);
-                  setConfig((prev) => (prev ? { ...prev, windowDays } : prev));
-                  void handleSaveConfig({ windowDays });
-                }}
-              >
-                <option value="14">{t('releaseRadar.window14')}</option>
-                <option value="30">{t('releaseRadar.window30')}</option>
-                <option value="60">{t('releaseRadar.window60')}</option>
-              </Select>
+    <div className="space-y-5">
+      {/* Precision Deep-Spruce Acoustic Radar Monitor Chassis */}
+      <section className="rounded-2xl bg-gradient-to-br from-[#1d2723] via-[#17201c] to-[#121916] text-[#f5f2eb] border border-[#2d3c36] shadow-[0_12px_28px_rgba(16,24,20,0.16),inset_0_1px_0_rgba(255,255,255,0.07)] overflow-hidden">
+        <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          {/* Left: Interactive Circular Analog Radar Scope + Telemetry */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
+            <AnalogRadarScope
+              tracks={visibleTracks}
+              windowDays={activeWindowDays}
+              isSweeping={isRunSweeping}
+              statusLabel={scopeStatusLabel}
+            />
+
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="flex items-center gap-2 text-[10.5px] font-mono tracking-[0.12em] text-[#a7c4b5] flex-wrap">
+                <span>{t('releaseRadar.eyebrow')}</span>
+                <span className="text-[#455a51]">/</span>
+                <span>{t('releaseRadar.windowBadge', { days: activeWindowDays })}</span>
+                {config?.enabled && config.nextRunAt && (
+                  <>
+                    <span className="text-[#455a51]">/</span>
+                    <span className="inline-flex items-center gap-1 tracking-normal text-[#c5d6ce]">
+                      <Clock className="size-3 text-[#88a898]" />
+                      {t('releaseRadar.nextRun', { time: formatDateTime(config.nextRunAt) })}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-white leading-snug">
+                {selectedRun && selectedRun.status === 'COMPLETED'
+                  ? t('releaseRadar.heroHeadlineCount', {
+                      days: selectedRun.windowDays,
+                      releases: selectedRun.releaseCount,
+                    })
+                  : t('releaseRadar.latestTitle')}
+              </h2>
+
+              <p className="text-xs text-[#9cb2a7] leading-relaxed max-w-xl">
+                {selectedRun?.status === 'RUNNING'
+                  ? selectedRun.progressMessage || t('releaseRadar.scanning')
+                  : t('releaseRadar.heroSubtitle')}
+              </p>
+
+              {/* Inline Monospace Telemetry Strip */}
+              <div className="pt-1 flex items-center gap-5 flex-wrap">
+                <div>
+                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
+                    {t('releaseRadar.statArtists')}
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-white leading-tight mt-0.5">
+                    {selectedRun ? selectedRun.scannedArtists : (config?.artistLimit ?? 30)}
+                  </div>
+                </div>
+                <div className="h-7 w-[1px] bg-white/10" aria-hidden="true" />
+                <div>
+                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
+                    {t('releaseRadar.statReleases')}
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#f0b464] leading-tight mt-0.5">
+                    {selectedRun ? selectedRun.releaseCount : 0}
+                  </div>
+                </div>
+                <div className="h-7 w-[1px] bg-white/10" aria-hidden="true" />
+                <div>
+                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
+                    {t('releaseRadar.statUncollected')}
+                  </div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-white leading-tight mt-0.5">
+                    {selectedRun ? uncollectedCount : 0}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="w-[128px] shrink-0">
-              <Select
-                size="sm"
-                value={String(config?.artistLimit ?? 30)}
-                disabled={scanning || savingConfig}
-                onChange={(e) => {
-                  const artistLimit = Number(e.target.value);
-                  setConfig((prev) => (prev ? { ...prev, artistLimit } : prev));
-                  void handleSaveConfig({ artistLimit });
-                }}
-              >
-                <option value="15">{t('releaseRadar.artistLimitOption', { count: 15 })}</option>
-                <option value="30">{t('releaseRadar.artistLimitOption', { count: 30 })}</option>
-                <option value="50">{t('releaseRadar.artistLimitOption', { count: 50 })}</option>
-              </Select>
-            </div>
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-300 cursor-pointer select-none px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800">
-              <input
-                type="checkbox"
-                checked={onlyNewInLibrary}
-                onChange={(e) => setOnlyNewInLibrary(e.target.checked)}
-                className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-              />
-              {t('releaseRadar.onlyUncollected')}
-            </label>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowSettings((v) => !v)}
-            >
-              <Settings2 className="size-3.5" />
-              {t('releaseRadar.scheduleAndTargets')}
-              {config?.targets.length ? ` (${config.targets.length})` : ''}
-              {showSettings ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={scanning}
-              onClick={() => void handleScan(false)}
-            >
-              {scanning ? <Loader2 className="size-3.5 animate-spin" /> : <Radio className="size-3.5" />}
-              {scanning ? t('releaseRadar.scanning') : t('releaseRadar.scanOnly')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={scanning}
-              onClick={() => void handleScan(true)}
-            >
-              {scanning ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-              {t('releaseRadar.scanAndPush')}
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
+          {/* Right: Equal-Height Instrument Action Controls */}
+          <div className="flex flex-col lg:items-end gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowSettings((v) => !v)}
+                aria-expanded={showSettings}
+                className={cn(
+                  'h-9 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 cursor-pointer focus:outline-none',
+                  showSettings
+                    ? 'bg-white/[0.15] border-white/25 text-white shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]'
+                    : 'bg-white/[0.06] border-white/[0.11] text-[#dbe6e0] hover:bg-white/[0.12] hover:text-white',
+                )}
+              >
+                <SlidersHorizontal className="size-3.5 text-[#a7c4b5] shrink-0" />
+                <span>{t('releaseRadar.scheduleAndTargets')}</span>
+                {config?.targets.length ? (
+                  <span className="px-1.5 py-0.5 rounded bg-white/12 text-[10px] font-mono text-[#dbe6e0] leading-none">
+                    {config.targets.length}
+                  </span>
+                ) : null}
+                <ChevronDown
+                  className={cn(
+                    'size-3.5 text-[#8ea89b] transition-transform duration-200',
+                    showSettings && 'rotate-180',
+                  )}
+                />
+              </button>
 
-      {/* Collapsible schedule & push target settings */}
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => void handleScan(false)}
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[#eef4f1] text-xs font-medium transition-colors cursor-pointer"
+              >
+                {scanning ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Radio className="size-3.5 text-[#a7c4b5]" />
+                )}
+                <span>{scanning ? t('releaseRadar.scanning') : t('releaseRadar.scanOnly')}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => void handleScan(true)}
+                className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#f4efe4] hover:bg-white active:scale-[0.985] disabled:opacity-45 text-stone-950 text-xs font-semibold shadow-[0_2px_10px_rgba(0,0,0,0.3)] transition-all cursor-pointer"
+              >
+                {scanning ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3.5" />
+                )}
+                <span>{t('releaseRadar.scanAndPush')}</span>
+              </button>
+            </div>
+
+            {selectedRun?.pushedTargets.length ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {selectedRun.pushedTargets.map((pt) => (
+                  <span
+                    key={`${pt.accountId}:${pt.playlistId}`}
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-[10.5px] font-mono border',
+                      pt.status === 'FAILED'
+                        ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+                        : 'bg-white/[0.06] border-white/10 text-[#c8dcd2]',
+                    )}
+                  >
+                    {pt.playlistName} +{pt.addedCount}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Bottom Integrated Radar Range & View Control Rail */}
+        <div className="px-5 py-2.5 border-t border-white/[0.07] bg-black/20 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Window Range Segmented Buttons */}
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-black/30 border border-white/[0.08]">
+              {WINDOW_OPTIONS.map((opt) => {
+                const active = (config?.windowDays ?? 30) === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={scanning || savingConfig}
+                    onClick={() => {
+                      const windowDays = opt.value;
+                      setConfig((prev) => (prev ? { ...prev, windowDays } : prev));
+                      void handleSaveConfig({ windowDays });
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50',
+                      active
+                        ? 'bg-[#f4efe4] text-stone-950 font-semibold'
+                        : 'text-[#a3bab0] hover:text-white',
+                    )}
+                  >
+                    {t(opt.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Artist Limit Selector */}
+            <select
+              aria-label={t('releaseRadar.statArtists')}
+              value={String(config?.artistLimit ?? 30)}
+              disabled={scanning || savingConfig}
+              onChange={(e) => {
+                const artistLimit = Number(e.target.value);
+                setConfig((prev) => (prev ? { ...prev, artistLimit } : prev));
+                void handleSaveConfig({ artistLimit });
+              }}
+              className="h-7 px-2.5 rounded-lg bg-black/30 border border-white/[0.10] text-[11.5px] text-[#dbe6e0] focus:outline-none focus:border-white/25 cursor-pointer"
+            >
+              <option value="15" className="bg-[#18201d] text-white">
+                {t('releaseRadar.artistLimitOption', { count: 15 })}
+              </option>
+              <option value="30" className="bg-[#18201d] text-white">
+                {t('releaseRadar.artistLimitOption', { count: 30 })}
+              </option>
+              <option value="50" className="bg-[#18201d] text-white">
+                {t('releaseRadar.artistLimitOption', { count: 50 })}
+              </option>
+            </select>
+
+            {/* Uncollected Only Toggle */}
+            <button
+              type="button"
+              onClick={() => setOnlyNewInLibrary((v) => !v)}
+              className="inline-flex items-center gap-2 text-xs text-[#c5d7ce] hover:text-white transition-colors cursor-pointer"
+            >
+              <span
+                className={cn(
+                  'size-4 rounded-[4px] border grid place-items-center transition-colors',
+                  onlyNewInLibrary
+                    ? 'bg-[#f4efe4] border-[#f4efe4] text-stone-950'
+                    : 'bg-black/25 border-white/25 text-transparent',
+                )}
+              >
+                <Check className="size-2.5 stroke-[3]" />
+              </span>
+              <span>{t('releaseRadar.onlyUncollected')}</span>
+            </button>
+          </div>
+
+          {/* Right: Gallery / Timeline View Switcher */}
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-black/30 border border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('gallery')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                viewMode === 'gallery'
+                  ? 'bg-white/15 text-white'
+                  : 'text-[#9ab1a6] hover:text-white',
+              )}
+            >
+              <LayoutGrid className="size-3" />
+              <span>{t('releaseRadar.viewGallery')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('timeline')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                viewMode === 'timeline'
+                  ? 'bg-white/15 text-white'
+                  : 'text-[#9ab1a6] hover:text-white',
+              )}
+            >
+              <List className="size-3" />
+              <span>{t('releaseRadar.viewTimeline')}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Collapsible Schedule & Push Target Settings */}
       {showSettings && config && (
-        <Card>
+        <Card className="animate-ts-panel">
           <CardHeader
-            icon={<Settings2 className="size-4 text-stone-600 dark:text-zinc-300" />}
+            icon={<SlidersHorizontal className="size-4 text-stone-600 dark:text-zinc-300" />}
             title={t('releaseRadar.scheduleAndTargets')}
             action={
               config.nextRunAt ? (
@@ -486,18 +1078,24 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           />
           <CardBody className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-200 cursor-pointer">
-                <input
-                  type="checkbox"
+              <div className="flex items-center gap-2 text-sm text-stone-700 dark:text-zinc-200">
+                <VinylCheckButton
+                  variant="inline"
                   checked={config.enabled}
-                  onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
-                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
+                  onClick={() => setConfig({ ...config, enabled: !config.enabled })}
+                  ariaLabel={t('releaseRadar.enableSchedule')}
                 />
-                {t('releaseRadar.enableSchedule')}
-              </label>
+                <button
+                  type="button"
+                  onClick={() => setConfig({ ...config, enabled: !config.enabled })}
+                  className="cursor-pointer text-left"
+                >
+                  {t('releaseRadar.enableSchedule')}
+                </button>
+              </div>
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+                <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                   {t('releaseRadar.frequency')}
                 </div>
                 <Select
@@ -514,7 +1112,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
               {config.frequency === 'weekly' && (
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+                  <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                     {t('releaseRadar.dayOfWeek')}
                   </div>
                   <Select
@@ -532,7 +1130,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               )}
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+                <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                   {t('releaseRadar.timeOfDay')}
                 </div>
                 <TimePicker
@@ -543,34 +1141,52 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             </div>
 
             <div className="flex items-center gap-4 flex-wrap">
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
+              <div className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-zinc-300">
+                <VinylCheckButton
+                  variant="inline"
                   checked={config.includeSingles}
-                  onChange={(e) => setConfig({ ...config, includeSingles: e.target.checked })}
-                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
+                  onClick={() => setConfig({ ...config, includeSingles: !config.includeSingles })}
+                  ariaLabel={t('releaseRadar.includeSingles')}
                 />
-                {t('releaseRadar.includeSingles')}
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
+                <button
+                  type="button"
+                  onClick={() => setConfig({ ...config, includeSingles: !config.includeSingles })}
+                  className="cursor-pointer"
+                >
+                  {t('releaseRadar.includeSingles')}
+                </button>
+              </div>
+              <div className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-zinc-300">
+                <VinylCheckButton
+                  variant="inline"
                   checked={config.includeAlbums}
-                  onChange={(e) => setConfig({ ...config, includeAlbums: e.target.checked })}
-                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
+                  onClick={() => setConfig({ ...config, includeAlbums: !config.includeAlbums })}
+                  ariaLabel={t('releaseRadar.includeAlbums')}
                 />
-                {t('releaseRadar.includeAlbums')}
-              </label>
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-300 cursor-pointer">
-                <input
-                  type="checkbox"
+                <button
+                  type="button"
+                  onClick={() => setConfig({ ...config, includeAlbums: !config.includeAlbums })}
+                  className="cursor-pointer"
+                >
+                  {t('releaseRadar.includeAlbums')}
+                </button>
+              </div>
+              <div className="inline-flex items-center gap-2 text-xs text-stone-600 dark:text-zinc-300">
+                <VinylCheckButton
+                  variant="inline"
                   checked={config.notifyOnNew}
-                  onChange={(e) => setConfig({ ...config, notifyOnNew: e.target.checked })}
-                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
+                  onClick={() => setConfig({ ...config, notifyOnNew: !config.notifyOnNew })}
+                  ariaLabel={t('releaseRadar.notifyOnNew')}
                 />
-                <Bell className="size-3.5 text-slate-400" />
-                {t('releaseRadar.notifyOnNew')}
-              </label>
+                <button
+                  type="button"
+                  onClick={() => setConfig({ ...config, notifyOnNew: !config.notifyOnNew })}
+                  className="inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Bell className="size-3.5 text-stone-400" />
+                  {t('releaseRadar.notifyOnNew')}
+                </button>
+              </div>
               <div className="ml-auto">
                 <Button
                   variant="primary"
@@ -585,8 +1201,8 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             </div>
 
             {/* Push targets */}
-            <div className="border-t border-slate-200/70 dark:border-zinc-800 pt-4 space-y-3">
-              <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+            <div className="border-t border-stone-200/70 dark:border-zinc-800 pt-4 space-y-3">
+              <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                 {t('releaseRadar.targetsTitle')}
               </div>
               {config.targets.length > 0 && (
@@ -594,11 +1210,11 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   {config.targets.map((tg) => (
                     <div
                       key={`${tg.accountId}:${tg.playlistId}`}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/50"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <PlatformBadge platform={tg.platform} />
-                        <span className="text-sm font-medium text-slate-800 dark:text-zinc-100 truncate">
+                        <span className="text-sm font-medium text-stone-800 dark:text-zinc-100 truncate">
                           {tg.playlistName}
                         </span>
                         <Pill tone="neutral">
@@ -663,8 +1279,8 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
       {/* History selector strip */}
       {history.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="text-xs text-slate-500 dark:text-zinc-400 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <span className="text-[11px] text-stone-400 dark:text-zinc-500 shrink-0 mr-1">
             {t('releaseRadar.historyLabel')}
           </span>
           {history.map((run) => {
@@ -673,20 +1289,21 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               <div
                 key={run.id}
                 className={cn(
-                  'inline-flex items-center rounded-full text-xs font-medium border transition-colors shrink-0',
+                  'inline-flex items-center h-7 rounded-full text-[11px] font-medium border transition-colors shrink-0 overflow-hidden',
                   active
-                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                    : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-800',
+                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                    : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                 )}
               >
                 <button
                   type="button"
                   onClick={() => setSelectedRun(run)}
-                  className="pl-2.5 pr-1.5 py-1 inline-flex items-center gap-1 cursor-pointer"
+                  className="pl-2.5 pr-1.5 h-full inline-flex items-center gap-1 cursor-pointer font-mono tabular-nums"
                 >
                   {run.status === 'RUNNING' && <Loader2 className="size-3 animate-spin" />}
                   <span>
-                    {formatDateTime(run.scannedAt)} · {run.status === 'RUNNING' ? t('playlistPolish.runningTag') : run.trackCount}
+                    {formatDateTime(run.scannedAt)} ·{' '}
+                    {run.status === 'RUNNING' ? t('playlistPolish.runningTag') : run.trackCount}
                   </span>
                 </button>
                 <button
@@ -695,11 +1312,13 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   title={t('common.delete')}
                   aria-label={t('common.delete')}
                   className={cn(
-                    'pr-2 pl-0.5 py-1 cursor-pointer opacity-70 hover:opacity-100',
-                    active ? 'text-white dark:text-zinc-900' : 'text-stone-400 hover:text-rose-500',
+                    'pr-2 pl-0.5 h-full inline-flex items-center cursor-pointer transition-colors',
+                    active
+                      ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
+                      : 'text-stone-400 hover:text-rose-500',
                   )}
                 >
-                  <X className="size-3" />
+                  <X className="size-2.5" />
                 </button>
               </div>
             );
@@ -707,215 +1326,267 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
         </div>
       )}
 
-      {/* Track list */}
+      {/* Main Content Area */}
       {!selectedRun ? (
-        <Card>
-          <CardBody>
-            <EmptyState
-              illustration={<ReleaseRadarEmblem />}
-              title={t('releaseRadar.emptyTitle')}
-              description={t('releaseRadar.emptyDesc')}
-              action={
-                <Button variant="primary" size="sm" disabled={scanning} onClick={() => void handleScan(false)}>
-                  {scanning ? <Loader2 className="size-3.5 animate-spin" /> : <Radio className="size-3.5" />}
-                  {t('releaseRadar.scanOnly')}
-                </Button>
-              }
-            />
-          </CardBody>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader
-            icon={<Disc3 className="size-4 text-stone-600 dark:text-zinc-300" />}
-            title={t('releaseRadar.latestTitle')}
-            description={t('releaseRadar.summaryStats', {
-              artists: selectedRun.scannedArtists,
-              releases: selectedRun.releaseCount,
-              tracks: visibleTracks.length,
-            })}
-            action={
-              <div className="flex items-center gap-2 flex-wrap">
-                <Pill tone="neutral">
-                  <Calendar className="size-3" />
-                  {t('releaseRadar.windowBadge', { days: selectedRun.windowDays })}
-                </Pill>
-                <span className="text-xs text-slate-400 dark:text-zinc-500">
-                  {formatDateTime(selectedRun.scannedAt)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => void handleDeleteRun(selectedRun.id)}
-                  title={t('common.delete')}
-                >
-                  <Trash2 className="size-3.5 text-slate-400 hover:text-rose-500" />
-                </Button>
+        /* Clean Archival Coordinate Standby Sheet */
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-12 text-center shadow-2xs">
+          <div className="max-w-md mx-auto space-y-2">
+            <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100">
+              {t('releaseRadar.emptyTitle')}
+            </h3>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+              {t('releaseRadar.emptyDesc')}
+            </p>
+            <div className="pt-3">
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={scanning}
+                onClick={() => void handleScan(false)}
+                className="rounded-xl px-4"
+              >
+                {scanning ? <Loader2 className="size-3.5 animate-spin" /> : <Radio className="size-3.5" />}
+                {t('releaseRadar.scanOnly')}
+              </Button>
+            </div>
+          </div>
+        </section>
+      ) : selectedRun.status === 'RUNNING' ? (
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-12 text-center space-y-2 shadow-2xs">
+          <Loader2 className="size-6 animate-spin text-stone-700 dark:text-zinc-300 mx-auto" />
+          <div className="text-sm font-medium text-stone-800 dark:text-zinc-100">
+            {selectedRun.progressMessage || t('releaseRadar.scanning')}
+          </div>
+          <div className="text-xs text-stone-500 dark:text-zinc-400">
+            {t('playlistPolish.backgroundRunningHint')}
+          </div>
+        </section>
+      ) : selectedRun.status === 'FAILED' ? (
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-rose-200 dark:border-rose-900/60 px-6 py-8 text-center text-sm text-rose-600 dark:text-rose-400">
+          {selectedRun.errorMessage || t('common.failed')}
+        </section>
+      ) : visibleTracks.length === 0 ? (
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-10 text-center space-y-1.5 shadow-2xs">
+          <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+            {t('releaseRadar.noTracksTitle')}
+          </h3>
+          <p className="text-xs text-stone-500 dark:text-zinc-400">
+            {t('releaseRadar.noTracksDesc')}
+          </p>
+        </section>
+      ) : viewMode === 'gallery' ? (
+        /* Fresh Pressings Vinyl Wall (Grouped by Freshness when both bands exist) */
+        <div className="space-y-6 animate-ts-page">
+          {releaseBands.thisWeek.length > 0 && releaseBands.earlier.length > 0 ? (
+            <>
+              <div className="space-y-3.5">
+                <div className="flex items-center gap-2 px-0.5">
+                  <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold">
+                    NEW
+                  </span>
+                  <h3 className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                    {t('releaseRadar.freshBandThisWeek')}
+                  </h3>
+                  <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                    {releaseBands.thisWeek.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                  {releaseBands.thisWeek.map(renderGalleryCard)}
+                </div>
               </div>
-            }
-          />
-          {selectedRun.pushedTargets.length > 0 && (
-            <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-zinc-950/60 border-b border-slate-100 dark:border-zinc-800 flex items-center gap-2 flex-wrap">
-              {selectedRun.pushedTargets.map((pt) => (
-                <Pill
-                  key={`${pt.accountId}:${pt.playlistId}`}
-                  tone={pt.status === 'FAILED' ? 'error' : pt.status === 'PARTIAL' ? 'warning' : 'success'}
-                >
-                  {pt.playlistName}: +{pt.addedCount}
-                </Pill>
-              ))}
+
+              <div className="space-y-3.5 pt-2 border-t border-dashed border-stone-200 dark:border-zinc-800">
+                <div className="flex items-center gap-2 px-0.5">
+                  <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                    {t('releaseRadar.freshBandEarlier')}
+                  </h3>
+                  <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                    {releaseBands.earlier.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                  {releaseBands.earlier.map(renderGalleryCard)}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+              {visibleTracks.map(renderGalleryCard)}
             </div>
           )}
+        </div>
+      ) : (
+        /* Archival Chronological Release Timeline */
+        <div className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800 overflow-hidden shadow-2xs animate-ts-page">
+          {visibleTracks.map((tr) => {
+            const isPlaying = playingTrackId === tr.id;
+            const age = daysSinceRelease(tr.releaseDate);
+            const isVeryFresh = age !== null && age <= 7;
+            const isSaved = tr.savedToPlaylists.length > 0;
+            const isMenuOpen = openMenuTrackId === tr.id;
+            const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
+              [Platform, { trackId: string; url?: string }]
+            >;
 
-          {selectedRun.status === 'RUNNING' ? (
-            <CardBody className="py-12 text-center space-y-2">
-              <Loader2 className="size-6 animate-spin text-stone-700 dark:text-zinc-300 mx-auto" />
-              <div className="text-sm font-medium text-slate-800 dark:text-zinc-100">
-                {selectedRun.progressMessage || t('releaseRadar.scanning')}
-              </div>
-              <div className="text-xs text-slate-500 dark:text-zinc-400">
-                {t('playlistPolish.backgroundRunningHint')}
-              </div>
-            </CardBody>
-          ) : selectedRun.status === 'FAILED' ? (
-            <CardBody className="py-8 text-center text-sm text-rose-600 dark:text-rose-400">
-              {selectedRun.errorMessage || t('common.failed')}
-            </CardBody>
-          ) : visibleTracks.length === 0 ? (
-            <CardBody>
-              <EmptyState
-                illustration={<ReleaseRadarEmblem />}
-                title={t('releaseRadar.noTracksTitle')}
-                description={t('releaseRadar.noTracksDesc')}
-              />
-            </CardBody>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-zinc-800/80">
-              {visibleTracks.map((tr) => {
-                const isPlaying = playingTrackId === tr.id;
-                const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
-                  [Platform, { trackId: string; url?: string }]
-                >;
-                return (
-                  <div
-                    key={tr.id}
-                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="relative size-12 rounded-xl overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-stone-200/80 dark:ring-zinc-700/80 shrink-0 flex items-center justify-center shadow-2xs">
-                        {tr.coverUrl ? (
-                          <img
-                            src={tr.coverUrl}
-                            alt={tr.album || tr.title}
-                            className="size-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <Music2 className="size-4 text-slate-400" />
-                        )}
-                        {tr.previewUrl && (
-                          <button
-                            type="button"
-                            onClick={() => togglePreview(tr)}
-                            className="absolute inset-0 bg-black/45 flex items-center justify-center text-white opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity"
-                          >
-                            {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {tr.title}
-                          </span>
-                          {renderReleaseTypeBadge(tr.releaseType)}
-                          <Pill tone="neutral">{tr.releaseDate}</Pill>
-                          {tr.seedArtistPinned ? (
-                            <Pill tone="info">
-                              <Pin className="size-3" />
-                              {t('releaseRadar.pinnedArtistBadge')}
-                            </Pill>
-                          ) : tr.seedArtistTrackCount ? (
-                            <Pill tone="neutral">
-                              {t('releaseRadar.artistDepthBadge', { count: tr.seedArtistTrackCount })}
-                            </Pill>
-                          ) : null}
-                          {tr.inLibrary && (
-                            <Pill tone="success">
-                              <Check className="size-3" />
-                              {t('releaseRadar.inLibrary')}
-                            </Pill>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                          {tr.artists.join(' / ')}
-                          {tr.album ? ` · ${tr.album}` : ''}
-                          {tr.durationMs ? ` · ${formatDuration(tr.durationMs)}` : ''}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                      {linkEntries.map(([platform, link]) => {
-                        const url = getPlatformExternalUrl(platform, link.trackId, link.url);
-                        if (!url) return null;
-                        return (
-                          <a
-                            key={platform}
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
-                          >
-                            <ExternalLink className="size-3" />
-                            {platform === 'qqmusic' ? 'QQ' : platform}
-                          </a>
-                        );
-                      })}
-                      {writableAccounts.length > 0 && (
-                        <Button
-                          variant={tr.savedToPlaylists.length > 0 ? 'secondary' : 'primary'}
-                          size="sm"
-                          onClick={() => setSaveTrack(tr)}
-                        >
-                          {tr.savedToPlaylists.length > 0 ? (
-                            <Check className="size-3.5 text-emerald-500" />
-                          ) : (
-                            <BookmarkPlus className="size-3.5" />
-                          )}
-                          {tr.savedToPlaylists.length > 0
-                            ? t('releaseRadar.savedBtn')
-                            : t('releaseRadar.saveBtn')}
-                        </Button>
+            return (
+              <div
+                key={tr.id}
+                className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-stone-50/90 dark:hover:bg-zinc-800/40 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {/* Date stamp column */}
+                  <div className="w-14 shrink-0 text-right hidden sm:block">
+                    <div
+                      className={cn(
+                        'text-[11px] font-mono font-semibold tabular-nums',
+                        isVeryFresh
+                          ? 'text-[#c95127] dark:text-[#f0a450]'
+                          : 'text-stone-400 dark:text-zinc-500',
                       )}
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        onClick={() => void handleBlockSeedArtist(tr)}
-                        title={t('releaseRadar.blockArtistBtn', { artist: tr.seedArtist })}
-                        aria-label={t('releaseRadar.blockArtistBtn', { artist: tr.seedArtist })}
-                      >
-                        <Ban className="size-3.5 text-slate-400 hover:text-amber-600" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        onClick={() => void handleDeleteTrack(tr)}
-                        title={t('releaseRadar.deleteTrackBtn')}
-                        aria-label={t('releaseRadar.deleteTrackBtn')}
-                      >
-                        <Trash2 className="size-3.5 text-slate-400 hover:text-rose-500" />
-                      </Button>
+                    >
+                      {tr.releaseDate.length >= 10 ? tr.releaseDate.slice(5) : tr.releaseDate}
+                    </div>
+                    <div className="text-[10px] text-stone-400 dark:text-zinc-500">
+                      {getReleaseTypeLabel(tr.releaseType)}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
+
+                  <VinylSleeveThumb
+                    size="xs"
+                    coverUrl={tr.coverUrl}
+                    title={tr.album || tr.title}
+                    seed={`${tr.title}:${tr.artists[0] ?? ''}`}
+                    isPlaying={isPlaying}
+                    overlay={
+                      tr.previewUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => togglePreview(tr)}
+                          aria-label={isPlaying ? t('library.pause') : t('library.play')}
+                          className={cn(
+                            'absolute inset-0 z-20 bg-black/45 text-white grid place-items-center transition-opacity cursor-pointer',
+                            isPlaying ? 'opacity-100' : 'opacity-0 group-hover/vinyl:opacity-100',
+                          )}
+                        >
+                          {isPlaying ? (
+                            <Pause className="size-3.5" />
+                          ) : (
+                            <Play className="size-3.5 translate-x-[0.5px]" />
+                          )}
+                        </button>
+                      ) : undefined
+                    }
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                        {tr.title}
+                      </span>
+                      <span className="sm:hidden text-[10.5px] font-mono text-stone-400">
+                        {getFreshDateLabel(tr.releaseDate)} · {getReleaseTypeLabel(tr.releaseType)}
+                      </span>
+                      {tr.seedArtistPinned && (
+                        <span className="ts-kraft-tag inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                          <Pin className="size-2.5" />
+                          {t('releaseRadar.pinnedArtistBadge')}
+                        </span>
+                      )}
+                      {tr.inLibrary && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                          <Check className="size-2.5 text-emerald-600 dark:text-emerald-400" />
+                          {t('releaseRadar.inLibrary')}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                      {tr.artists.join(' / ')}
+                      {tr.album && tr.album !== tr.title ? ` · ${tr.album}` : ''}
+                      {tr.durationMs ? ` · ${formatDuration(tr.durationMs)}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 justify-end">
+                  <div className="flex items-center gap-1">
+                    {linkEntries.map(([platform, link]) => {
+                      const url = getPlatformExternalUrl(platform, link.trackId, link.url);
+                      if (!url) return null;
+                      return (
+                        <a
+                          key={platform}
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={getPlatformLabel(platform, isEn)}
+                          className="size-7 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center hover:border-stone-400 dark:hover:border-zinc-500 transition-colors"
+                        >
+                          <PlatformLogo platform={platform} className="size-3.5" />
+                        </a>
+                      );
+                    })}
+                  </div>
+
+                  {writableAccounts.length > 0 && (
+                    <Button
+                      variant={isSaved ? 'secondary' : 'secondary'}
+                      size="xs"
+                      onClick={() => setSaveTrack(tr)}
+                    >
+                      {isSaved ? (
+                        <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <BookmarkPlus className="size-3.5" />
+                      )}
+                      {isSaved ? t('releaseRadar.savedBtn') : t('releaseRadar.saveBtn')}
+                    </Button>
+                  )}
+
+                  <div className="relative" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenMenuTrackId(isMenuOpen ? null : tr.id)}
+                      aria-label={t('recordRoom.moreTrackActions')}
+                      aria-expanded={isMenuOpen}
+                      className="size-7 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </button>
+                    {isMenuOpen && (
+                      <div className="absolute right-0 top-full mt-1 w-44 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-lg p-1 z-30 animate-ts-panel">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuTrackId(null);
+                            void handleBlockSeedArtist(tr);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Ban className="size-3.5 text-stone-400 shrink-0" />
+                          <span className="truncate">
+                            {t('releaseRadar.blockArtistBtn', { artist: tr.seedArtist })}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuTrackId(null);
+                            void handleDeleteTrack(tr);
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5 shrink-0" />
+                          <span>{t('releaseRadar.deleteTrackBtn')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Save track to playlist modal */}
@@ -926,9 +1597,9 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
       >
         {saveTrack && (
           <div className="space-y-4">
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-zinc-800/60 text-sm">
-              <div className="font-medium text-slate-900 dark:text-zinc-100">{saveTrack.title}</div>
-              <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+            <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-800/60 border border-stone-200/70 dark:border-zinc-700/60 text-sm">
+              <div className="font-medium text-stone-900 dark:text-zinc-100">{saveTrack.title}</div>
+              <div className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
                 {saveTrack.artists.join(' / ')}
                 {saveTrack.album ? ` · ${saveTrack.album}` : ''}
               </div>
@@ -936,7 +1607,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
             <div className="space-y-3">
               <div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+                <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                   {t('releaseRadar.targetAccount')}
                 </div>
                 <Select
@@ -953,11 +1624,11 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               </div>
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+                <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                   {t('releaseRadar.targetPlaylist')}
                 </div>
                 {loadingSavePlaylists ? (
-                  <div className="text-xs text-slate-400 py-2 flex items-center gap-1.5">
+                  <div className="text-xs text-stone-400 py-2 flex items-center gap-1.5">
                     <Loader2 className="size-3.5 animate-spin" />
                     {t('common.loading')}
                   </div>
