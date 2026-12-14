@@ -1425,22 +1425,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   return (
     <div className="max-w-[1260px] mx-auto space-y-6 pb-8 overflow-x-clip">
       {/* =====================================================================
-          SYMMETRICAL ARCHIVAL GALLERY HEADER (Unified 32px midline, zero floating lines)
+          SOFT SYMMETRICAL GALLERY HEADER (Unified 32px midline, whisper-light borders)
          ===================================================================== */}
-      <div className="pb-4 border-b border-[#e4e4df] dark:border-zinc-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+      <div className="pb-4 border-b border-stone-200/60 dark:border-zinc-800/70 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
         <div className="flex items-center gap-3.5 flex-wrap">
           <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[#141413] dark:text-zinc-100 shrink-0">
             {t('common.reviewQueue')}
           </h1>
 
-          <span
-            aria-hidden="true"
-            className="hidden sm:block h-4 w-px bg-[#dcdcd6] dark:bg-zinc-800 shrink-0"
-          />
-
           <div
             role="tablist"
-            className="inline-flex items-center h-8 p-[3px] rounded-[4px] bg-[#ecece8] dark:bg-zinc-900 border border-[#e0e0da] dark:border-zinc-800"
+            className="inline-flex items-center h-8 p-[3px] rounded-full bg-stone-200/55 dark:bg-zinc-900/90"
           >
             {bucketTabs.map((tab) => {
               const active = activeBucket === tab.id;
@@ -1452,9 +1447,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   aria-selected={active}
                   onClick={() => setActiveBucket(tab.id)}
                   className={cn(
-                    'h-full px-3 rounded-[2px] inline-flex items-center gap-1.5 text-[12px] transition-all cursor-pointer whitespace-nowrap',
+                    'h-full px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12px] transition-all cursor-pointer whitespace-nowrap',
                     active
-                      ? 'bg-white dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.06)]'
+                      ? 'bg-white dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold shadow-[0_1px_3px_rgba(20,20,19,0.08)]'
                       : 'text-[#73736e] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-200',
                   )}
                 >
@@ -1474,24 +1469,24 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Unified 32px Archival Search Input */}
-          <div className="relative w-44 sm:w-48 h-8">
+          {/* Soft 32px Pill Search Input */}
+          <div className="relative w-44 sm:w-52 h-8">
             <Search
               aria-hidden="true"
-              className="size-3.5 text-[#9a9a94] dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="size-3.5 text-[#9a9a94] dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('reviews.searchTitleArtistOr')}
-              className="w-full h-full pl-8 pr-7 rounded-[4px] bg-white dark:bg-zinc-900 border border-[#deded8] dark:border-zinc-800 focus:border-[#141413] dark:focus:border-zinc-400 focus:outline-none text-[12px] text-[#141413] dark:text-zinc-200 placeholder:text-[#a3a39d] dark:placeholder:text-zinc-500 transition-colors"
+              className="w-full h-full pl-8 pr-7 rounded-full bg-white/90 dark:bg-zinc-900 border border-stone-200/75 dark:border-zinc-800 shadow-[0_1px_2px_rgba(20,20,19,0.03)] focus:bg-white focus:border-stone-400/80 dark:focus:border-zinc-600 focus:outline-none text-[12px] text-[#141413] dark:text-zinc-200 placeholder:text-[#a3a39d] dark:placeholder:text-zinc-500 transition-colors"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 cursor-pointer"
                 aria-label={t('common.clearSelection')}
               >
                 <X className="size-3" />
@@ -1499,16 +1494,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             )}
           </div>
 
-          {/* Joined 32px Archival Utility Strip */}
-          <div className="inline-flex items-center h-8 rounded-[4px] bg-white dark:bg-zinc-900 border border-[#deded8] dark:border-zinc-800 divide-x divide-[#eaeae5] dark:divide-zinc-800 overflow-hidden">
+          {/* Soft 32px Pill Utility Capsule (zero hard grid dividers) */}
+          <div className="inline-flex items-center h-8 px-1 gap-0.5 rounded-full bg-white/90 dark:bg-zinc-900 border border-stone-200/75 dark:border-zinc-800 shadow-[0_1px_2px_rgba(20,20,19,0.03)]">
             <button
               type="button"
               onClick={() => setFiltersOpen((v) => !v)}
               className={cn(
-                'h-full px-2.5 inline-flex items-center gap-1.5 text-[12px] transition-colors cursor-pointer whitespace-nowrap',
+                'h-6 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] transition-colors cursor-pointer whitespace-nowrap',
                 filtersOpen || hasActiveFilters
-                  ? 'bg-[#f5f5f2] dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold'
-                  : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60',
+                  ? 'bg-stone-100 dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold'
+                  : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-stone-100/80 dark:hover:bg-zinc-800/60',
               )}
             >
               <span>{t('reviews.bookFilterBtn')}</span>
@@ -1526,10 +1521,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   });
                 }}
                 className={cn(
-                  'h-full px-2.5 inline-flex items-center text-[12px] transition-colors cursor-pointer whitespace-nowrap',
+                  'h-6 px-2.5 rounded-full inline-flex items-center text-[12px] transition-colors cursor-pointer whitespace-nowrap',
                   batchMode || selectedInPage.length > 0
-                    ? 'bg-[#141413] text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
-                    : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60',
+                    ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
+                    : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-stone-100/80 dark:hover:bg-zinc-800/60',
                 )}
               >
                 {t('reviews.vinylBatchShort')}
@@ -1542,7 +1537,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 disabled={triageLoading || triageApplying || clearing}
                 onClick={handleClearAll}
                 title={ruleFilter ? t('reviews.clearRuleReMatch') : t('reviews.clearQueueReMatch')}
-                className="h-full w-8 inline-grid place-items-center text-[#8c8c87] hover:text-[#c94a22] hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
+                className="size-6 rounded-full inline-grid place-items-center text-[#8c8c87] hover:text-[#c94a22] hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
               >
                 {clearing ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -1557,19 +1552,19 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               disabled={loadingList}
               onClick={() => void loadList()}
               title={t('common.refresh')}
-              className="h-full w-8 inline-grid place-items-center text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
+              className="size-6 rounded-full inline-grid place-items-center text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
             >
               <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
             </button>
           </div>
 
-          {/* Primary 32px Archival Ink Action */}
+          {/* Primary 32px Soft Ink Pill Action */}
           {totalUnresolved > 0 && (
             <button
               type="button"
               disabled={triageLoading || triageApplying || clearing}
               onClick={handleTriagePreview}
-              className="h-8 px-3.5 rounded-[4px] bg-[#141413] hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-[#e05a2b] dark:hover:text-white text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+              className="h-8 px-4 rounded-full bg-stone-900 hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-[#e05a2b] dark:hover:text-white text-white text-[12px] font-medium inline-flex items-center gap-1.5 shadow-[0_2px_6px_rgba(20,20,19,0.12)] transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
               {triageLoading && <Loader2 className="size-3 animate-spin" />}
               <span>
