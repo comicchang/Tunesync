@@ -900,13 +900,241 @@ html.dark .ts-emblem {
   background-color: rgba(120, 113, 108, 0.65);
 }
 
+/* ==========================================================================
+   Review Queue: 12" Gatefold Vinyl Inner Sleeve + 3D Scattered LP Pile
+   ========================================================================== */
+
+.ts-gatefold-vinyl {
+  border-radius: 9999px;
+  background:
+    radial-gradient(
+      circle at center,
+      #181817 0 8px,
+      #f7f6f2 8px 80px,
+      #c94a22 80px 82px,
+      #10100f 82px 94px,
+      #1e1e1c 94px 95.5px,
+      #111110 95.5px 134px,
+      #1f1f1d 134px 135.5px,
+      #10100f 135.5px 176px,
+      #1d1d1b 176px 177.5px,
+      #121211 177.5px 216px,
+      #1e1e1c 216px 217.5px,
+      #0d0d0c 217.5px 258px
+    );
+  box-shadow:
+    22px 26px 48px -12px rgba(18, 18, 16, 0.34),
+    6px 8px 16px -4px rgba(18, 18, 16, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ts-gatefold-vinyl-grooves {
+  border-radius: 9999px;
+  background:
+    repeating-radial-gradient(
+      circle at center,
+      transparent 0 2px,
+      rgba(255, 255, 255, 0.028) 2px 3px
+    ),
+    conic-gradient(
+      from 18deg,
+      transparent 0deg 26deg,
+      rgba(255, 255, 255, 0.14) 44deg,
+      rgba(255, 255, 255, 0.04) 58deg,
+      transparent 72deg 204deg,
+      rgba(255, 255, 255, 0.11) 224deg,
+      transparent 246deg 360deg
+    );
+}
+
+.ts-gatefold-sleeve {
+  background: #ffffff;
+  border: 1px solid #deded8;
+  border-radius: 1px;
+  box-shadow:
+    0 28px 54px -22px rgba(20, 20, 19, 0.2),
+    0 8px 18px -6px rgba(20, 20, 19, 0.08),
+    -2.5px 0 0 #ecece7,
+    -3.5px 0 0 #d8d8d2,
+    2px 0 0 #262624,
+    4px 0 0 #ecece7,
+    5px 0 0 #d4d4ce;
+}
+
+html.dark .ts-gatefold-sleeve {
+  background: #18181b;
+  border-color: #2c2c30;
+  box-shadow:
+    0 30px 56px -18px rgba(0, 0, 0, 0.65),
+    -2.5px 0 0 #232327,
+    -3.5px 0 0 #323238,
+    2px 0 0 #09090b,
+    4px 0 0 #232327,
+    5px 0 0 #323238;
+}
+
+.ts-gatefold-spine {
+  background: linear-gradient(
+    90deg,
+    rgba(20, 20, 19, 0) 0%,
+    rgba(20, 20, 19, 0.045) 28%,
+    rgba(20, 20, 19, 0.12) 48%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(20, 20, 19, 0.1) 53%,
+    rgba(20, 20, 19, 0.035) 74%,
+    rgba(20, 20, 19, 0) 100%
+  );
+}
+.ts-gatefold-spine::before,
+.ts-gatefold-spine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(20, 20, 19, 0.09);
+}
+.ts-gatefold-spine::before {
+  left: 9px;
+}
+.ts-gatefold-spine::after {
+  right: 9px;
+}
+html.dark .ts-gatefold-spine {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.24) 30%,
+    rgba(0, 0, 0, 0.52) 49%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(0, 0, 0, 0.48) 53%,
+    rgba(0, 0, 0, 0.18) 74%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+html.dark .ts-gatefold-spine::before,
+html.dark .ts-gatefold-spine::after {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ts-lp-jacket {
+  transform-style: preserve-3d;
+  border-radius: 1px;
+  box-shadow:
+    0 22px 30px -14px rgba(18, 18, 16, 0.34),
+    0 6px 12px -4px rgba(18, 18, 16, 0.16),
+    -2px 2px 0 #e6e6e0,
+    -3px 3px 0 #c9c9c2;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.dark .ts-lp-jacket {
+  box-shadow:
+    0 24px 34px -12px rgba(0, 0, 0, 0.72),
+    -2px 2px 0 #2b2b30,
+    -3px 3px 0 #1f1f24;
+}
+
+.ts-lp-jacket-face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.28) 0px,
+      rgba(255, 255, 255, 0.14) 5px,
+      rgba(0, 0, 0, 0.1) 9px,
+      transparent 14px
+    ),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      transparent 45%,
+      rgba(0, 0, 0, 0.12) 100%
+    );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.ts-lp-mini-disc {
+  border-radius: 9999px;
+  background:
+    radial-gradient(
+      circle at center,
+      #141413 0 4px,
+      #f2f2ee 4px 25px,
+      #c94a22 25px 26.5px,
+      #111110 26.5px 44px,
+      #1d1d1b 44px 45.5px,
+      #111110 45.5px 64px,
+      #1d1d1b 64px 65.5px,
+      #0d0d0c 65.5px 84px
+    );
+  box-shadow: 6px 10px 18px -6px rgba(18, 18, 16, 0.34);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ts-lp-mini-disc::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 24deg,
+    transparent 0 30deg,
+    rgba(255, 255, 255, 0.14) 46deg,
+    transparent 70deg 215deg,
+    rgba(255, 255, 255, 0.1) 232deg,
+    transparent 255deg
+  );
+}
+
+@keyframes ts-gatefold-open {
+  0% {
+    opacity: 0.55;
+    transform: perspective(1800px) translate3d(0, 12px, 0) rotateX(4deg) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes ts-gatefold-archive {
+  0% {
+    opacity: 1;
+    transform: perspective(1800px) translate3d(0, 0, 0) scale(1);
+  }
+  38% {
+    opacity: 0.96;
+    transform: perspective(1800px) translate3d(0, -4px, 0) scale(0.985) rotateX(4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1800px) translate3d(-44px, 32px, 0) scale(0.92) rotateZ(-3deg);
+  }
+}
+
+.animate-ts-gatefold-open {
+  animation: ts-gatefold-open 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-ts-gatefold-archive {
+  animation: ts-gatefold-archive 420ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,
   .animate-ts-sheet-reveal,
   .animate-ts-book-turn-next,
   .animate-ts-book-turn-prev,
-  .animate-ts-book-tear-sideways {
+  .animate-ts-book-tear-sideways,
+  .animate-ts-gatefold-open,
+  .animate-ts-gatefold-archive {
     animation: none !important;
   }
 }

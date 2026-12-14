@@ -1,20 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Ban,
+  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  List,
   Loader2,
   Pause,
   Play,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   Trash2,
-  Video,
   X,
 } from 'lucide-react';
 import {
@@ -33,15 +29,7 @@ import { api } from '../api';
 import { localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
 import { formatDuration, getPlatformLabel } from '../components/Badges';
 import { QueueClearEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
-import { PlatformLogo } from '../components/PlatformLogos';
-import { TrackOpenLinks } from '../components/TrackOpenLinks';
-import {
-  Button,
-  EmptyState,
-  Input,
-  Select,
-  cn,
-} from '../components/ui';
+import { Button, EmptyState, Input, Select, cn } from '../components/ui';
 
 interface Props {
   reviews: ReviewItemDto[];
@@ -66,29 +54,72 @@ const REASON_CONFIG = {
 type KnownReason = keyof typeof REASON_CONFIG;
 type ReviewSort = 'score_desc' | 'score_asc' | 'newest' | 'oldest';
 
-interface TearAnimationState {
+interface ArchiveAnimState {
   groupKey: string;
   reviewId: string;
   kind: 'approved' | 'ignored';
-  phase: 'stamp' | 'tear';
+  phase: 'retract' | 'fold';
 }
 
-interface TornLedgerEntry {
+interface ArchivedLedgerEntry {
   id: string;
   title: string;
   artists: string;
   kind: 'approved' | 'ignored';
 }
 
-interface BookFlipSnapshot {
-  key: string;
-  targetName: string;
-  candidates: Array<{
-    title: string;
-    artists: string;
-    scorePct: number;
-    duration: string;
-  }>;
+const SCATTER_SLOTS = [
+  {
+    leftPct: 0.8,
+    topPx: 14,
+    zIndex: 16,
+    restTransform: 'rotateX(14deg) rotateY(4deg) rotateZ(-7.2deg) translateZ(18px)',
+    activeTransform: 'rotateX(11deg) rotateY(3deg) rotateZ(-6.5deg) translateZ(26px)',
+    discPeekPx: 26,
+  },
+  {
+    leftPct: 17.4,
+    topPx: 50,
+    zIndex: 12,
+    restTransform: 'rotateX(15deg) rotateY(-3deg) rotateZ(5.6deg)',
+    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4.2deg) translateZ(22px)',
+    discPeekPx: 18,
+  },
+  {
+    leftPct: 33.4,
+    topPx: 18,
+    zIndex: 15,
+    restTransform: 'rotateX(13deg) rotateY(2deg) rotateZ(-4.8deg) translateZ(10px)',
+    activeTransform: 'rotateX(10deg) rotateY(1deg) rotateZ(-3.5deg) translateZ(24px)',
+    discPeekPx: 24,
+  },
+  {
+    leftPct: 49.6,
+    topPx: 54,
+    zIndex: 11,
+    restTransform: 'rotateX(16deg) rotateY(-4deg) rotateZ(7.2deg)',
+    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(5.2deg) translateZ(22px)',
+    discPeekPx: 16,
+  },
+  {
+    leftPct: 65.0,
+    topPx: 18,
+    zIndex: 14,
+    restTransform: 'rotateX(14deg) rotateY(3deg) rotateZ(-6deg) translateZ(8px)',
+    activeTransform: 'rotateX(10deg) rotateY(2deg) rotateZ(-4.2deg) translateZ(24px)',
+    discPeekPx: 24,
+  },
+] as const;
+
+const STACK_SIZE = 5;
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
 }
 
 function normCompareText(s: string): string {
@@ -190,27 +221,129 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function getInitialChar(text: string): string {
-  const trimmed = text.trim();
-  return trimmed ? trimmed.charAt(0).toUpperCase() : '♪';
+function getShortVersionCode(version?: TrackVersionType): string | null {
+  switch (version) {
+    case 'STUDIO':
+      return 'STUDIO';
+    case 'LIVE':
+      return 'LIVE';
+    case 'REMIX':
+      return 'REMIX';
+    case 'ACOUSTIC':
+      return 'ACOUSTIC';
+    case 'INSTRUMENTAL':
+      return 'INST';
+    default:
+      return null;
+  }
 }
 
-function GalleryVersionTag({ version }: { version?: TrackVersionType }) {
-  const { t } = useI18n();
-  const v = version ?? 'UNKNOWN';
-  if (v === 'UNKNOWN') return null;
-  const isSpecial = v === 'LIVE' || v === 'REMIX' || v === 'ACOUSTIC';
+function getPlatformShortUpper(platform: CanonicalTrack['platform']): string {
+  switch (platform) {
+    case 'apple_music':
+      return 'APPLE';
+    case 'youtube_music':
+      return 'YT MUSIC';
+    case 'qqmusic':
+      return 'QQ';
+    case 'netease':
+      return 'NETEASE';
+    default:
+      return platform.toUpperCase();
+  }
+}
+
+/** Deterministic minimalist Swiss / ECM / Charcoal archival cover when a track lacks cover art. */
+function ArchivalSleeveFallback({
+  seed,
+  title,
+  orderCode,
+  compact = false,
+}: {
+  seed: string;
+  title: string;
+  orderCode: string;
+  compact?: boolean;
+}) {
+  const variant = hashString(seed) % 3;
+  if (variant === 0) {
+    return (
+      <div className="relative size-full bg-[#f8f8f5] dark:bg-zinc-800 p-3.5 flex flex-col justify-between overflow-hidden text-[#141413] dark:text-zinc-100">
+        <div
+          aria-hidden="true"
+          className="absolute -right-5 -top-5 size-[96px] rounded-full border-[16px] border-[#141413] dark:border-zinc-200 opacity-90"
+        />
+        <span className="relative z-10 font-mono text-[8.5px] tracking-[0.16em] text-[#787872] dark:text-zinc-400">
+          EDITION · {orderCode}
+        </span>
+        {!compact && (
+          <span className="relative z-10 font-serif text-base font-bold tracking-tight line-clamp-2 pr-4">
+            {title}
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (variant === 1) {
+    return (
+      <div className="relative size-full bg-[#1b1b1a] p-3.5 flex flex-col justify-between overflow-hidden text-[#f4f4f0]">
+        <div aria-hidden="true" className="absolute top-3.5 right-3.5 flex gap-1.5">
+          <span className="w-2.5 h-16 bg-[#f4f4f0]" />
+          <span className="w-2.5 h-11 bg-[#c94a22]" />
+          <span className="w-2.5 h-14 bg-[#f4f4f0]/55" />
+        </div>
+        <span className="relative z-10 font-serif text-sm font-semibold tracking-wide line-clamp-2 max-w-[65%]">
+          {title}
+        </span>
+        {!compact && (
+          <span className="relative z-10 font-mono text-[8.5px] tracking-[0.16em] text-white/55">
+            NO.{orderCode}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
-    <span
-      className={cn(
-        'inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded whitespace-nowrap shrink-0 leading-none',
-        isSpecial
-          ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
-          : 'bg-stone-100 text-stone-500 dark:bg-zinc-800 dark:text-zinc-400',
+    <div className="relative size-full bg-[#efefe9] dark:bg-zinc-900 p-3.5 flex flex-col justify-between overflow-hidden text-[#141413] dark:text-zinc-100">
+      <div aria-hidden="true" className="absolute top-0 inset-x-0 h-[36%] bg-[#c94a22]" />
+      <div
+        aria-hidden="true"
+        className="absolute top-5 right-3.5 size-14 rounded-full bg-[#141413]"
+      />
+      <span className="relative z-10 font-mono text-[8.5px] tracking-[0.16em] text-white/90">
+        CAT · {orderCode}
+      </span>
+      {!compact && (
+        <span className="relative z-10 font-serif text-sm font-bold tracking-tight line-clamp-2">
+          {title}
+        </span>
       )}
-    >
-      {t(`badges.version.${v}` as TranslationKey)}
-    </span>
+    </div>
+  );
+}
+
+/** Deterministic archival matrix barcode bars for the left gatefold colophon. */
+function MiniMatrixBarcode({ seed }: { seed: string }) {
+  const widths = useMemo(() => {
+    let h = hashString(seed);
+    const out: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      out.push((h % 3) + 1);
+    }
+    return out;
+  }, [seed]);
+
+  return (
+    <div aria-hidden="true" className="flex items-end gap-[1.5px] h-[17px] opacity-70 shrink-0">
+      {widths.map((w, idx) => (
+        <i
+          key={idx}
+          className="block h-full bg-[#141413] dark:bg-zinc-200"
+          style={{ width: `${w}px` }}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -247,7 +380,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [pageSize, setPageSize] = useState(20);
   const [jumpInput, setJumpInput] = useState('1');
 
-  // Lightweight drawers/popovers (keeps main book stage 100% calm & borderless)
+  // Lightweight drawers (keeps gatefold + 3D vinyl tabletop pure & calm)
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
 
@@ -268,21 +401,21 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const lastClickedIndexRef = useRef<number | null>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  // Sideways 3D Book Page-Turn + Stamp/Tear State
-  const [tearAnim, setTearAnim] = useState<TearAnimationState | null>(null);
-  const [revealNonce, setRevealNonce] = useState(0);
-  const [sessionTorn, setSessionTorn] = useState<TornLedgerEntry[]>([]);
-  const [flipNextOverlay, setFlipNextOverlay] = useState<
-    (BookFlipSnapshot & { dir: 'next' | 'prev' }) | null
-  >(null);
-  const flipTimerRef = useRef<number | null>(null);
+  // Gatefold vinyl retract & fold archive animation state
+  const [archiveAnim, setArchiveAnim] = useState<ArchiveAnimState | null>(null);
+  const [openNonce, setOpenNonce] = useState(0);
+  const [sessionArchived, setSessionArchived] = useState<ArchivedLedgerEntry[]>([]);
+  const [hoveredCandidateIdx, setHoveredCandidateIdx] = useState<number | null>(null);
+  const [hoveredJacketIdx, setHoveredJacketIdx] = useState<number | null>(null);
 
   // AI Triage state
   const [triageLoading, setTriageLoading] = useState(false);
   const [triageApplying, setTriageApplying] = useState(false);
   const [triagePreview, setTriagePreview] = useState<ReviewAiTriageResultDto | null>(null);
   const [triageShowItems, setTriageShowItems] = useState(false);
-  const [triageDecisionFilter, setTriageDecisionFilter] = useState<'ALL' | ReviewTriageDecision>('ALL');
+  const [triageDecisionFilter, setTriageDecisionFilter] = useState<'ALL' | ReviewTriageDecision>(
+    'ALL',
+  );
   const [triageSearch, setTriageSearch] = useState('');
   const [triagePage, setTriagePage] = useState(1);
   const TRIAGE_PAGE_SIZE = 50;
@@ -300,7 +433,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
   const [openEmbedKey, setOpenEmbedKey] = useState<string | null>(null);
 
-  // Active page index & active target tab per merged group
+  // Active opened record index & active target pressing tab per merged group
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [activeGroupItemId, setActiveGroupItemId] = useState<Record<string, string>>({});
 
@@ -334,9 +467,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   useEffect(() => {
     return () => {
       stopAudio();
-      if (flipTimerRef.current !== null) {
-        window.clearTimeout(flipTimerRef.current);
-      }
     };
   }, [stopAudio]);
 
@@ -520,73 +650,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
-  // Real Sideways Book Page Turn (pivoting right-to-left around the center spine!)
-  const turnBookTo = useCallback(
+  const openVinylRecord = useCallback(
     (nextIndex: number) => {
       if (reviewGroups.length === 0) return;
       const clamped = Math.max(0, Math.min(reviewGroups.length - 1, nextIndex));
       if (clamped === focusedIndex) return;
-
-      const outgoingGroup = reviewGroups[focusedIndex];
-      const outgoingItem = outgoingGroup
-        ? outgoingGroup.items.find((it) => it.id === activeGroupItemId[outgoingGroup.key]) ??
-          outgoingGroup.items[0]
-        : null;
-
-      if (flipTimerRef.current !== null) {
-        window.clearTimeout(flipTimerRef.current);
-        flipTimerRef.current = null;
-      }
-
-      if (clamped > focusedIndex && outgoingGroup && outgoingItem) {
-        setFlipNextOverlay({
-          dir: 'next',
-          key: `${outgoingGroup.key}-${Date.now()}`,
-          targetName: outgoingItem.ruleName,
-          candidates: outgoingItem.candidates.slice(0, 4).map((c) => ({
-            title: c.track.title,
-            artists: c.track.artists.join(' / '),
-            scorePct: Math.round(c.score * 100),
-            duration: formatDuration(c.track.durationMs),
-          })),
-        });
-        flipTimerRef.current = window.setTimeout(() => {
-          setFlipNextOverlay(null);
-          flipTimerRef.current = null;
-        }, 630);
-      } else if (clamped < focusedIndex) {
-        const incomingGroup = reviewGroups[clamped];
-        const incomingItem = incomingGroup
-          ? incomingGroup.items.find((it) => it.id === activeGroupItemId[incomingGroup.key]) ??
-            incomingGroup.items[0]
-          : null;
-        if (incomingGroup && incomingItem) {
-          setFlipNextOverlay({
-            dir: 'prev',
-            key: `${incomingGroup.key}-${Date.now()}`,
-            targetName: incomingItem.ruleName,
-            candidates: incomingItem.candidates.slice(0, 4).map((c) => ({
-              title: c.track.title,
-              artists: c.track.artists.join(' / '),
-              scorePct: Math.round(c.score * 100),
-              duration: formatDuration(c.track.durationMs),
-            })),
-          });
-          flipTimerRef.current = window.setTimeout(() => {
-            setFlipNextOverlay(null);
-            flipTimerRef.current = null;
-          }, 610);
-        }
-      }
-
+      stopAudio();
       setFocusedIndex(clamped);
+      setOpenNonce((n) => n + 1);
       setOpenEmbedKey(null);
       setSearchOpenFor(null);
     },
-    [reviewGroups, focusedIndex, activeGroupItemId],
+    [reviewGroups.length, focusedIndex, stopAudio],
   );
 
-  const performStampedTear = useCallback(
+  // Slide peeking vinyl back into cardboard pocket -> fold/archive gatefold -> unfold next disc
+  const performVinylArchive = useCallback(
     async (
       groupKey: string,
       item: ReviewItemDto,
@@ -597,11 +676,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       stopAudio();
       setOpenEmbedKey(null);
       setBusyId(item.id);
-      setTearAnim({ groupKey, reviewId: item.id, kind, phase: 'stamp' });
+      setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'retract' });
       try {
-        await Promise.all([mutation(), sleep(220)]);
-        setTearAnim({ groupKey, reviewId: item.id, kind, phase: 'tear' });
-        setSessionTorn((prev) => [
+        await Promise.all([mutation(), sleep(260)]);
+        setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'fold' });
+        setSessionArchived((prev) => [
           {
             id: `${item.id}-${Date.now()}`,
             title: item.sourceTrack.title,
@@ -610,13 +689,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           },
           ...prev.slice(0, 8),
         ]);
-        await sleep(430);
-        setTearAnim(null);
-        setRevealNonce((n) => n + 1);
+        await sleep(360);
+        setArchiveAnim(null);
+        setOpenNonce((n) => n + 1);
         await refreshBoth();
         onNotify(successMsg);
       } catch (err) {
-        setTearAnim(null);
+        setArchiveAnim(null);
         onNotify(err instanceof Error ? err.message : String(err), true);
       } finally {
         setBusyId(null);
@@ -656,7 +735,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         }
         return remaining;
       });
-      setRevealNonce((n) => n + 1);
+      setOpenNonce((n) => n + 1);
       await refreshBoth();
       if (totalFailed === 0) {
         onNotify(messages.success(totalSucceeded));
@@ -777,7 +856,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         archiveUnmatched: true,
       });
       setTriagePreview(null);
-      setRevealNonce((n) => n + 1);
+      setOpenNonce((n) => n + 1);
       await refreshBoth();
       onNotify(
         t('reviews.triageAppliedToast', {
@@ -797,7 +876,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   const handleSelectCandidate = useCallback(
     async (groupKey: string, item: ReviewItemDto, candidateIndex: number) => {
-      await performStampedTear(
+      await performVinylArchive(
         groupKey,
         item,
         'approved',
@@ -807,7 +886,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         t('reviews.addedToTargetPlaylist'),
       );
     },
-    [performStampedTear, t],
+    [performVinylArchive, t],
   );
 
   const handleBlockCandidateArtist = useCallback(
@@ -835,7 +914,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   );
 
   const handleManualPick = async (groupKey: string, item: ReviewItemDto, track: CanonicalTrack) => {
-    await performStampedTear(
+    await performVinylArchive(
       groupKey,
       item,
       'approved',
@@ -852,7 +931,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   const handleIgnore = useCallback(
     async (groupKey: string, item: ReviewItemDto) => {
-      await performStampedTear(
+      await performVinylArchive(
         groupKey,
         item,
         'ignored',
@@ -862,7 +941,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         t('reviews.markedAsIgnoredFuture'),
       );
     },
-    [performStampedTear, t],
+    [performVinylArchive, t],
   );
 
   const handleIgnoreGroup = async (groupKey: string, groupItems: ReviewItemDto[]) => {
@@ -872,7 +951,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       return;
     }
     const lead = groupItems[0]!;
-    await performStampedTear(
+    await performVinylArchive(
       groupKey,
       lead,
       'ignored',
@@ -898,7 +977,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     try {
       const res = await api.clearReviews('reset_for_resync', ruleFilter || undefined);
       setTriagePreview(null);
-      setSessionTorn([]);
+      setSessionArchived([]);
       await refreshBoth();
       onNotify(
         t('reviews.clearedQueueToast', {
@@ -939,7 +1018,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
-  // Keyboard shortcuts (←/→ or J/K to turn pages sideways, 1-3/A to stamp, X to ignore)
+  // Keyboard shortcuts (←/→ or J/K switch vinyl disc, 1-5/A pick pressing, X ignore, B block artist)
   useEffect(() => {
     if (reviewGroups.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -954,7 +1033,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       ) {
         return;
       }
-      if (busyId !== null || batchBusyAction !== null || triageApplying || tearAnim !== null) return;
+      if (busyId !== null || batchBusyAction !== null || triageApplying || archiveAnim !== null) {
+        return;
+      }
 
       const group = reviewGroups[focusedIndex];
       if (!group) return;
@@ -965,16 +1046,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       const key = e.key.toLowerCase();
       if (key === 'arrowright' || key === 'j') {
         e.preventDefault();
-        turnBookTo(focusedIndex + 1);
+        openVinylRecord(focusedIndex + 1);
       } else if (key === 'arrowleft' || key === 'k') {
         e.preventDefault();
-        turnBookTo(focusedIndex - 1);
+        openVinylRecord(focusedIndex - 1);
       } else if (!isResolvedBucket && key === 'a') {
         if (current.candidates.length > 0) {
           e.preventDefault();
           void handleSelectCandidate(group.key, current, 0);
         }
-      } else if (!isResolvedBucket && (key === '1' || key === '2' || key === '3')) {
+      } else if (!isResolvedBucket && ['1', '2', '3', '4', '5'].includes(key)) {
         const idx = Number(key) - 1;
         if (current.candidates[idx]) {
           e.preventDefault();
@@ -1004,11 +1085,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     busyId,
     batchBusyAction,
     triageApplying,
-    tearAnim,
+    archiveAnim,
     handleSelectCandidate,
     handleIgnore,
     handleBlockCandidateArtist,
-    turnBookTo,
+    openVinylRecord,
   ]);
 
   const handleJumpPage = () => {
@@ -1074,108 +1155,104 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     ? activeGroup.items.find((it) => it.id === activeGroupItemId[activeGroup.key]) ??
       activeGroup.items[0]!
     : null;
-  const isTearingCurrent =
-    Boolean(tearAnim && activeGroup && tearAnim.groupKey === activeGroup.key);
+  const isArchivingCurrent = Boolean(
+    archiveAnim && activeGroup && archiveAnim.groupKey === activeGroup.key,
+  );
 
-  // Visible edge bookmark tabs (up to 6 around focusedIndex)
-  const edgeTabIndices = useMemo(() => {
-    const n = reviewGroups.length;
-    if (n === 0) return [];
-    const maxTabs = Math.min(6, n);
-    let start = Math.max(0, focusedIndex - 2);
-    if (start + maxTabs > n) start = Math.max(0, n - maxTabs);
-    return Array.from({ length: maxTabs }, (_, i) => start + i);
-  }, [reviewGroups.length, focusedIndex]);
+  // 5-record physical stack slice for the scattered 3D vinyl tabletop
+  const stackIndexInPage = Math.floor(focusedIndex / STACK_SIZE);
+  const stackStart = stackIndexInPage * STACK_SIZE;
+  const visibleStackGroups = reviewGroups.slice(stackStart, stackStart + STACK_SIZE);
+  const stacksPerPage = Math.max(1, Math.ceil(pageSize / STACK_SIZE));
+  const currentGlobalStack = (page - 1) * stacksPerPage + stackIndexInPage + 1;
+  const totalEstimatedStacks = Math.max(
+    currentGlobalStack,
+    Math.ceil(Math.max(total, reviewGroups.length) / STACK_SIZE),
+  );
+  const currentShownEndGlobal = (page - 1) * pageSize + stackStart + visibleStackGroups.length;
+  const remainingBeyondStack = Math.max(0, total - currentShownEndGlobal);
+  const hasNextStackInPage = stackStart + STACK_SIZE < reviewGroups.length;
+  const hasPrevStackInPage = stackStart > 0;
+  const hasNextServerPage = page < totalPages;
+  const hasPrevServerPage = page > 1;
 
-  const renderLedgerDiffText = (
+  const handleAdvanceStack = () => {
+    if (hasNextStackInPage) {
+      openVinylRecord(stackStart + STACK_SIZE);
+    } else if (hasNextServerPage) {
+      setFocusedIndex(0);
+      setPage((p) => p + 1);
+    } else if (stackStart > 0) {
+      openVinylRecord(0);
+    } else if (page > 1) {
+      setFocusedIndex(0);
+      setPage(1);
+    } else {
+      setCatalogOpen((v) => !v);
+    }
+  };
+
+  const handlePrevStack = () => {
+    if (hasPrevStackInPage) {
+      openVinylRecord(Math.max(0, stackStart - STACK_SIZE));
+    } else if (hasPrevServerPage) {
+      setFocusedIndex(0);
+      setPage((p) => Math.max(1, p - 1));
+    }
+  };
+
+  const renderInlinePrintNote = (
     source: CanonicalTrack,
     cand: MatchCandidate,
     artistState: 'match' | 'knockoff' | 'diff',
-    blockAction?: { artist: string; disabled: boolean; onBlock: () => void },
   ) => {
     const albumMatched = compareAlbums(source.album, cand.track.album);
     const deltaSec =
       source.durationMs && cand.track.durationMs
         ? Math.round((cand.track.durationMs - source.durationMs) / 1000)
         : null;
-    const absDelta = deltaSec !== null ? Math.abs(deltaSec) : null;
+    const deltaStr =
+      deltaSec !== null
+        ? deltaSec === 0
+          ? '±0s'
+          : deltaSec > 0
+            ? `+${deltaSec}s`
+            : `${deltaSec}s`
+        : null;
     const viewsText = formatCompactViews(cand.track.videoViewCount, isEn);
 
-    return (
-      <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[11.5px] leading-snug">
-        {artistState === 'match' && (
-          <span className="text-[#26664c] dark:text-emerald-400 font-medium">
-            {t('reviews.diff.artistMatch')}
-          </span>
-        )}
-        {artistState === 'knockoff' && (
-          <span className="text-rose-600 dark:text-rose-400 font-medium">
-            {t('reviews.diff.artistKnockoff')}
-          </span>
-        )}
-        {artistState === 'diff' && (
-          <span className="text-amber-700 dark:text-amber-400 font-medium">
-            {t('reviews.diff.artistDiff')}
-          </span>
-        )}
-        {albumMatched && (
-          <span className="text-[#26664c] dark:text-emerald-400">
-            {t('reviews.diff.albumMatch')}
-          </span>
-        )}
-        {absDelta !== null && (
-          <span
-            className={cn(
-              'font-mono tabular-nums',
-              absDelta <= 12
-                ? 'text-stone-400 dark:text-zinc-500'
-                : absDelta <= 35
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-rose-600 dark:text-rose-400',
-            )}
-          >
-            {deltaSec! === 0 ? '±0s' : deltaSec! > 0 ? `+${deltaSec}s` : `${deltaSec}s`}
-          </span>
-        )}
-        {cand.track.isOfficialChannel && (
-          <span className="text-stone-600 dark:text-zinc-300 font-medium">
-            {t('reviews.diff.officialChannel')}
-          </span>
-        )}
-        {viewsText && (
-          <span className="inline-flex items-center gap-1 font-mono text-stone-400 dark:text-zinc-500">
-            <Eye className="size-3" />
-            {viewsText}
-          </span>
-        )}
-        {blockAction && (
-          <button
-            type="button"
-            disabled={blockAction.disabled}
-            onClick={(e) => {
-              e.stopPropagation();
-              blockAction.onBlock();
-            }}
-            title={t('reviews.blockArtistTooltip', { artist: blockAction.artist })}
-            className="inline-flex items-center gap-1 text-rose-500/90 dark:text-rose-400 hover:text-rose-700 underline underline-offset-2 decoration-rose-300 opacity-0 group-hover/cand:opacity-100 focus:opacity-100 transition-opacity cursor-pointer disabled:opacity-50"
-          >
-            <Ban className="size-3 shrink-0" />
-            {t('reviews.blockArtistButton')}
-          </button>
-        )}
-      </div>
-    );
+    const parts: string[] = [];
+    if (artistState === 'match' && albumMatched) {
+      parts.push(t('reviews.vinylArtistAlbumMatch'));
+    } else if (artistState === 'match') {
+      parts.push(t('reviews.diff.artistMatch'));
+    } else if (artistState === 'knockoff') {
+      parts.push(t('reviews.diff.artistKnockoff'));
+    } else {
+      parts.push(t('reviews.vinylArtistDiffShort'));
+    }
+    if (deltaStr) parts.push(deltaStr);
+    if (cand.track.isOfficialChannel) parts.push(t('reviews.diff.officialChannel'));
+    if (viewsText) parts.push(viewsText);
+
+    return {
+      text: parts.join(' · '),
+      strong: artistState === 'match',
+    };
   };
 
   return (
-    <div className="space-y-5">
-      {/* Ultra-clean Borderless Top Strip (No yellow boxes, no stacked toolbars!) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-baseline gap-6 flex-wrap">
-          <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100">
+    <div className="max-w-[1260px] mx-auto space-y-6 pb-8">
+      {/* =====================================================================
+          QUIET ARCHIVAL PRINT TOP BAR (Zero SaaS boxes, pure editorial hairlines)
+         ===================================================================== */}
+      <div className="pb-3 border-b border-[#deded9] dark:border-zinc-800 flex flex-col lg:flex-row lg:items-baseline justify-between gap-4">
+        <div className="flex items-baseline gap-7 flex-wrap">
+          <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[#141413] dark:text-zinc-100">
             {t('common.reviewQueue')}
           </h1>
-          <div role="tablist" className="flex items-baseline gap-5 flex-wrap">
+
+          <div role="tablist" className="flex items-baseline gap-6 flex-wrap">
             {bucketTabs.map((tab) => {
               const active = activeBucket === tab.id;
               return (
@@ -1186,48 +1263,43 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   aria-selected={active}
                   onClick={() => setActiveBucket(tab.id)}
                   className={cn(
-                    'relative inline-flex items-baseline gap-1.5 text-[13px] pb-1.5 transition-colors cursor-pointer whitespace-nowrap',
+                    'relative inline-flex items-baseline gap-1.5 text-[12.5px] pb-3 -mb-[13px] transition-colors cursor-pointer whitespace-nowrap',
                     active
-                      ? 'font-semibold text-stone-900 dark:text-zinc-100'
-                      : 'font-medium text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300',
+                      ? 'font-semibold text-[#141413] dark:text-zinc-100 border-b-[1.5px] border-[#141413] dark:border-zinc-100'
+                      : 'text-[#8c8c87] dark:text-zinc-500 hover:text-[#141413] dark:hover:text-zinc-200 border-b-[1.5px] border-transparent',
                   )}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={cn(
-                      'font-mono text-[11.5px] tabular-nums',
-                      active
-                        ? 'text-[#d85a2b] font-semibold'
-                        : 'text-stone-400 dark:text-zinc-500',
+                      'font-mono text-[11px] tabular-nums',
+                      active ? 'text-[#c94a22] font-semibold' : 'text-[#a8a8a2] dark:text-zinc-600',
                     )}
                   >
                     {tab.count}
                   </span>
-                  {active && (
-                    <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#d85a2b]" />
-                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Minimal bottom-line search */}
-          <div className="relative w-44 sm:w-48">
-            <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-1 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="flex items-baseline gap-5 flex-wrap text-[12px] text-[#6b6b66] dark:text-zinc-400">
+          {/* Pure bottom-line archival search input */}
+          <div className="relative w-44">
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('reviews.searchTitleArtistOr')}
-              className="w-full h-8 pl-6 pr-6 bg-transparent border-b border-stone-200 dark:border-zinc-800 focus:border-stone-900 dark:focus:border-zinc-300 focus:outline-none text-xs text-stone-800 dark:text-zinc-200 placeholder:text-stone-400 dark:placeholder:text-zinc-500 transition-colors"
+              className="w-full pb-1 pr-5 bg-transparent border-b border-[#d4d4ce] dark:border-zinc-700 focus:border-[#141413] dark:focus:border-zinc-200 focus:outline-none text-[11.5px] text-[#141413] dark:text-zinc-200 placeholder:text-[#a3a39d] dark:placeholder:text-zinc-500 transition-colors"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                className="absolute right-0 top-0.5 text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 cursor-pointer"
+                aria-label={t('common.clearSelection')}
               >
                 <X className="size-3" />
               </button>
@@ -1238,15 +1310,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             type="button"
             onClick={() => setFiltersOpen((v) => !v)}
             className={cn(
-              'h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+              'transition-colors cursor-pointer whitespace-nowrap',
               filtersOpen || hasActiveFilters
-                ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100'
-                : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200 hover:bg-stone-100/70 dark:hover:bg-zinc-800/60',
+                ? 'text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#c94a22] pb-0.5'
+                : 'hover:text-[#141413] dark:hover:text-zinc-200',
             )}
           >
-            <SlidersHorizontal className="size-3.5" />
-            <span>{t('reviews.bookFilterBtn')}</span>
-            {hasActiveFilters && <span className="size-1.5 rounded-full bg-[#d85a2b]" />}
+            {t('reviews.bookFilterBtn')}
           </button>
 
           {!isResolvedBucket && items.length > 0 && (
@@ -1260,55 +1330,59 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 });
               }}
               className={cn(
-                'h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                'transition-colors cursor-pointer whitespace-nowrap',
                 batchMode || selectedInPage.length > 0
-                  ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                  : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200 hover:bg-stone-100/70 dark:hover:bg-zinc-800/60',
+                  ? 'text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#c94a22] pb-0.5'
+                  : 'hover:text-[#141413] dark:hover:text-zinc-200',
               )}
             >
-              {t('reviews.notepadBatchToggle')}
+              {t('reviews.vinylBatchShort')}
             </button>
-          )}
-
-          {totalUnresolved > 0 && (
-            <Button
-              variant="primary"
-              size="xs"
-              loading={triageLoading}
-              disabled={triageApplying || clearing}
-              onClick={handleTriagePreview}
-            >
-              {triageLoading ? t('reviews.triageScanning') : t('reviews.triageButton')}
-            </Button>
           )}
 
           {totalUnresolved > 0 && (
             <button
               type="button"
               disabled={triageLoading || triageApplying || clearing}
-              onClick={handleClearAll}
-              title={ruleFilter ? t('reviews.clearRuleReMatch') : t('reviews.clearQueueReMatch')}
-              className="size-8 rounded-lg text-stone-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-stone-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+              onClick={handleTriagePreview}
+              className="text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
-              {clearing ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              {triageLoading ? t('reviews.triageScanning') : t('reviews.vinylTriageShort')}
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={loadingList}
-            onClick={() => void loadList()}
-            title={t('common.refresh')}
-            className="size-8 rounded-lg text-stone-400 dark:text-zinc-500 hover:text-stone-900 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
-          >
-            <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
-          </button>
+          <div className="inline-flex items-center gap-2.5 self-center">
+            {totalUnresolved > 0 && (
+              <button
+                type="button"
+                disabled={triageLoading || triageApplying || clearing}
+                onClick={handleClearAll}
+                title={ruleFilter ? t('reviews.clearRuleReMatch') : t('reviews.clearQueueReMatch')}
+                className="text-[#9a9a94] hover:text-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+              >
+                {clearing ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="size-3.5" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={loadingList}
+              onClick={() => void loadList()}
+              title={t('common.refresh')}
+              className="text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-40"
+            >
+              <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Collapsible Filter Strip (Pure White Card — Hidden by default for visual calm!) */}
+      {/* Collapsible Filter Strip (Pure archival paper panel) */}
       {filtersOpen && (
-        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shadow-2xs">
+        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Select size="sm" value={ruleFilter} onChange={(e) => setRuleFilter(e.target.value)}>
             <option value="">{t('reviews.allSyncRulesShort')}</option>
             {rules.map((r) => (
@@ -1333,9 +1407,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         </div>
       )}
 
-      {/* Optional Batch Actions Ribbon (Pure white & neutral stone) */}
+      {/* Optional Batch Actions Ribbon */}
       {!isResolvedBucket && items.length > 0 && (batchMode || selectedInPage.length > 0) && (
-        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-wrap text-xs">
             <label className="inline-flex items-center gap-2 font-medium text-stone-700 dark:text-zinc-300 cursor-pointer select-none">
               <input
@@ -1344,7 +1418,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 checked={allPageSelected}
                 onChange={toggleSelectAllPage}
                 disabled={batchBusyAction !== null}
-                className="rounded border-stone-400 dark:border-zinc-600 accent-[#d85a2b] cursor-pointer"
+                className="rounded border-stone-400 dark:border-zinc-600 accent-[#c94a22] cursor-pointer"
               />
               <span>{t('reviews.selectAllPage', { count: items.length })}</span>
             </label>
@@ -1463,9 +1537,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         </div>
       )}
 
-      {/* Triage Dry-Run Panel (Pure white gallery styling) */}
+      {/* Triage Dry-Run Panel */}
       {triagePreview && (
-        <div className="rounded-2xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden shadow-xs">
+        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
           <div className="px-5 py-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
@@ -1473,7 +1547,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                     {t('reviews.triagePreviewTitle', { scanned: triagePreview.scanned })}
                   </span>
-                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700 px-2 py-0.5 rounded">
+                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700 px-2 py-0.5">
                     {triagePreview.aiUsed && triagePreview.aiModel
                       ? triagePreview.aiModel
                       : t('reviews.triageRuleOnlyBadge')}
@@ -1493,26 +1567,26 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 border border-stone-200 dark:border-zinc-800 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-zinc-800 overflow-hidden">
+            <div className="grid grid-cols-2 sm:grid-cols-4 border border-stone-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-zinc-800">
               {(
                 [
                   {
                     key: 'AUTO_APPROVE' as const,
                     label: t('reviews.triageStatApprove'),
                     val: triagePreview.autoApproveCount,
-                    color: 'text-[#26664c] dark:text-emerald-400',
+                    color: 'text-[#141413] dark:text-zinc-100',
                   },
                   {
                     key: 'AUTO_RESOLVE_DEGRADED' as const,
                     label: t('reviews.triageStatDegraded'),
                     val: triagePreview.autoResolveDegradedCount,
-                    color: 'text-[#d85a2b]',
+                    color: 'text-[#c94a22]',
                   },
                   {
                     key: 'AUTO_ARCHIVE_UNMATCHED' as const,
                     label: t('reviews.triageStatArchive'),
                     val: triagePreview.autoArchiveUnmatchedCount,
-                    color: 'text-amber-700 dark:text-amber-400',
+                    color: 'text-stone-600 dark:text-zinc-300',
                   },
                   {
                     key: 'KEEP_FOR_HUMAN' as const,
@@ -1536,7 +1610,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     )}
                   >
                     <div className="text-[11px] text-stone-500 dark:text-zinc-400">{stat.label}</div>
-                    <div className={cn('text-xl font-semibold font-mono tabular-nums mt-0.5', stat.color)}>
+                    <div
+                      className={cn(
+                        'text-xl font-semibold font-mono tabular-nums mt-0.5',
+                        stat.color,
+                      )}
+                    >
                       {stat.val}
                     </div>
                   </button>
@@ -1556,12 +1635,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     : t('reviews.triageShowDetails', { count: triagePreview.items.length })}
                 </button>
                 {triageShowItems && (
-                  <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
+                  <div className="border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
                     <div className="px-3.5 py-2 border-b border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-3 flex-wrap text-xs">
                         {(
                           [
-                            { key: 'ALL', label: t('reviews.triageFilterAll'), count: triagePreview.items.length },
+                            {
+                              key: 'ALL',
+                              label: t('reviews.triageFilterAll'),
+                              count: triagePreview.items.length,
+                            },
                             {
                               key: 'AUTO_APPROVE',
                               label: t('reviews.triageDecision.AUTO_APPROVE'),
@@ -1594,7 +1677,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             className={cn(
                               'cursor-pointer transition-colors',
                               triageDecisionFilter === opt.key
-                                ? 'font-semibold text-stone-900 dark:text-zinc-100 underline underline-offset-4 decoration-[#d85a2b]'
+                                ? 'font-semibold text-stone-900 dark:text-zinc-100 underline underline-offset-4 decoration-[#c94a22]'
                                 : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
                             )}
                           >
@@ -1634,12 +1717,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   className={cn(
                                     'font-medium shrink-0',
                                     row.decision === 'AUTO_APPROVE'
-                                      ? 'text-[#26664c] dark:text-emerald-400'
+                                      ? 'text-[#141413] dark:text-zinc-100'
                                       : row.decision === 'AUTO_RESOLVE_DEGRADED'
-                                        ? 'text-[#d85a2b]'
-                                        : row.decision === 'AUTO_ARCHIVE_UNMATCHED'
-                                          ? 'text-amber-700 dark:text-amber-400'
-                                          : 'text-stone-500 dark:text-zinc-400',
+                                        ? 'text-[#c94a22]'
+                                        : 'text-stone-500 dark:text-zinc-400',
                                   )}
                                 >
                                   [{t(`reviews.triageDecision.${row.decision}` as TranslationKey)}]
@@ -1732,9 +1813,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         </div>
       )}
 
-      {/* MAIN STAGE: Loading / Empty / Pure-White Open Art-Book Spread */}
+      {/* =====================================================================
+          MAIN STAGE: OPENED 12" GATEFOLD VINYL INNER SLEEVE + 3D SCATTERED PILE
+         ===================================================================== */}
       {loadingList && !listData ? (
-        <div className="py-20 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
+        <div className="py-24 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
           <Loader2 className="size-4 animate-spin" />
           <span>{t('common.loading')}</span>
         </div>
@@ -1785,9 +1868,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           const isMerged = group.items.length > 1;
           const reasonCfg =
             item.reason in REASON_CONFIG ? REASON_CONFIG[item.reason as KnownReason] : undefined;
-          const reasonMeta = reasonCfg
-            ? { label: t(reasonCfg.key), tone: reasonCfg.tone }
-            : { label: item.reason, tone: 'warning' as const };
+          const reasonLabel = reasonCfg ? t(reasonCfg.key) : item.reason;
           const rule = ruleMap.get(item.ruleId);
           const targetPlatform =
             item.direction === 'REVERSE' ? rule?.sourcePlatform : rule?.targetPlatform;
@@ -1798,160 +1879,123 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             group.items.some((it) => busyId === it.id) ||
             batchBusyAction !== null ||
             triageApplying ||
-            isTearingCurrent;
-          const sheetOrderNum = String((page - 1) * pageSize + focusedIndex + 1).padStart(3, '0');
-          const hasNextSheet = focusedIndex < reviewGroups.length - 1;
-          const hasPrevSheet = focusedIndex > 0;
+            isArchivingCurrent;
+          const globalOrderNum = (page - 1) * pageSize + focusedIndex + 1;
+          const sheetOrderNum = String(globalOrderNum).padStart(3, '0');
+          const sourcePlatformLabel = getPlatformLabel(item.sourceTrack.platform, isEn);
+          const targetPlatformLabel = targetPlatform
+            ? getPlatformLabel(targetPlatform, isEn)
+            : null;
+          const versionLabel =
+            item.sourceTrack.versionType && item.sourceTrack.versionType !== 'UNKNOWN'
+              ? t(`badges.version.${item.sourceTrack.versionType}` as TranslationKey)
+              : t('reviews.unknown');
+          const releaseYear = item.sourceTrack.releaseDate?.slice(0, 4);
+          const isDiscSpinning = Boolean(playingAudioKey !== null || hoveredCandidateIdx !== null);
+          const isVinylRetracting =
+            isArchivingCurrent &&
+            (archiveAnim?.phase === 'retract' || archiveAnim?.phase === 'fold');
+          const isGatefoldFolding = isArchivingCurrent && archiveAnim?.phase === 'fold';
 
           return (
-            <div className={cn('relative pt-1 pb-4 transition-opacity', loadingList && 'opacity-70')}>
-              {/* Book Wrapper leaving room on right for protruding bookmark tabs */}
-              <div className="relative pr-0 xl:pr-11">
-                {/* Protruding Crisp White Bookmark Tabs on Right Edge of Book */}
-                <div className="hidden xl:flex flex-col gap-2 absolute right-0 top-12 z-10">
-                  {edgeTabIndices.map((idx) => {
-                    const isCur = idx === focusedIndex;
-                    const g = reviewGroups[idx]!;
-                    return (
-                      <button
-                        key={g.key}
-                        type="button"
-                        onClick={() => turnBookTo(idx)}
-                        title={`${g.sourceTrack.title} · ${g.sourceTrack.artists[0] ?? ''}`}
-                        className={cn(
-                          'font-mono text-[10.5px] font-semibold py-2 pl-3 pr-2.5 rounded-r-lg border border-l-0 transition-all cursor-pointer text-right shadow-xs',
-                          isCur
-                            ? 'w-12 bg-[#d85a2b] text-white border-[#d85a2b] shadow-sm'
-                            : 'w-10 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:w-11 hover:text-stone-900 dark:hover:text-zinc-100',
-                        )}
-                      >
-                        {String(idx + 1).padStart(2, '0')}
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => setCatalogOpen((v) => !v)}
+            <div className={cn('space-y-7 transition-opacity', loadingList && 'opacity-70')}>
+              {/* =============================================================
+                  HERO: OPENED 12" GATEFOLD VINYL INNER SLEEVE (扉页) + PEEKING DISC
+                 ============================================================= */}
+              <div className="relative flex items-center justify-center lg:pr-[124px] xl:pr-[140px]">
+                {/* Peeking 12-inch Matte-Black Vinyl Disc emerging from right pocket slit */}
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'hidden lg:block pointer-events-none absolute right-[4px] xl:right-[6px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] z-[1] ts-gatefold-vinyl',
+                    isVinylRetracting && '-translate-x-[132px] opacity-90',
+                  )}
+                >
+                  {/* Grooves + Studio Specular Sheen (rotates smoothly when previewing!) */}
+                  <div
                     className={cn(
-                      'mt-2 w-11 py-2 pl-2.5 pr-2 rounded-r-lg border border-l-0 text-[10.5px] font-semibold transition-all cursor-pointer shadow-xs text-center',
-                      catalogOpen
-                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'bg-stone-800 text-stone-100 border-stone-800 hover:bg-stone-900 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700',
+                      'absolute inset-[2px] ts-gatefold-vinyl-grooves ts-vinyl-rotor',
+                      isDiscSpinning && 'ts-vinyl-playing',
                     )}
-                  >
-                    {t('reviews.bookCatalogTab')}
-                  </button>
+                  />
+                  {/* Recessed cast shadow from right cardboard pocket lip onto vinyl surface */}
+                  <div
+                    className="absolute inset-y-0 left-[50%] w-9 pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, rgba(10,10,9,0.55) 0%, rgba(10,10,9,0.18) 42%, transparent 100%)',
+                    }}
+                  />
+                  {/* Archival Minimal LP Center Label */}
+                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[144px] rounded-full border border-[#d8d8d2] flex flex-col items-center justify-between py-4 px-3 font-mono text-[8px] tracking-[0.16em] text-[#52524e] text-center">
+                    <span>TUNESYNC ARCHIVE</span>
+                    <strong className="text-[#c94a22] text-[9px]">SIDE A · 33⅓</strong>
+                    <span>CAT. TS-{sheetOrderNum}</span>
+                  </div>
                 </div>
 
-                {/* Hardcover Charcoal Art-Book Frame */}
-                <div className="relative z-20 rounded-2xl bg-gradient-to-br from-stone-800 via-stone-900 to-stone-950 dark:from-zinc-900 dark:via-zinc-950 dark:to-black p-2.5 sm:p-3.5 shadow-[0_24px_48px_-20px_rgba(28,25,23,0.28)] dark:shadow-[0_28px_56px_-18px_rgba(0,0,0,0.7)]">
-                  {/* PURE WHITE Museum Art-Book Two-Page Paper Block — Fixed Physical Height + Unclipped 3D Page Stage */}
-                  <div className="ts-book-stage relative rounded-lg bg-white dark:bg-zinc-900 shadow-[0_3px_0_#e7e5e4,0_6px_0_#d6d3d1] dark:shadow-[0_3px_0_#27272a,0_6px_0_#18181b] grid grid-cols-1 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:h-[640px]">
-                    {/* Bookmark Ribbon tucked cleanly INSIDE top spine seam (never poking above dark cover!) */}
+                {/* OPENED DOUBLE-PANEL GATEFOLD INNER SLEEVE (Pure Archival White Cardboard) */}
+                <div
+                  key={`gatefold-${group.key}-${openNonce}`}
+                  className={cn(
+                    'ts-gatefold-sleeve relative z-[3] w-full max-w-[1084px] lg:h-[552px] grid grid-cols-1 lg:grid-cols-2',
+                    isGatefoldFolding ? 'animate-ts-gatefold-archive' : 'animate-ts-gatefold-open',
+                  )}
+                >
+                  {/* Twin-scored cardboard center spine crease */}
+                  <div
+                    aria-hidden="true"
+                    className="hidden lg:block pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-7 z-[5] ts-gatefold-spine"
+                  />
+
+                  {/* Subtle matte archival paper dot grain */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-[4] opacity-30 dark:opacity-15"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(rgba(20,20,19,0.04) 0.5px, transparent 0.5px)',
+                      backgroundSize: '6px 6px',
+                    }}
+                  />
+
+                  {/* Archival confirmation ink stamp overlay when folding/archiving */}
+                  {isArchivingCurrent && archiveAnim && (
                     <div
                       aria-hidden="true"
-                      className="hidden lg:block pointer-events-none absolute top-0 left-[44%] -translate-x-1/2 w-3 h-9 z-30 shadow-xs"
-                      style={{
-                        background: 'linear-gradient(90deg, #b64218, #d85a2b 52%, #a83a13)',
-                        clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)',
-                      }}
-                    />
-
-                    {/* REAL 2-SIDED SOFT-FLEXING 3D BOOK LEAF (Unclipped across the spine onto left/right page!) */}
-                    {flipNextOverlay && (
+                      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-white/30 dark:bg-black/30"
+                    >
                       <div
-                        key={flipNextOverlay.key}
-                        aria-hidden="true"
                         className={cn(
-                          'hidden lg:block pointer-events-none absolute left-[44%] right-0 top-0 bottom-0 z-40',
-                          flipNextOverlay.dir === 'next'
-                            ? 'animate-ts-book-turn-next'
-                            : 'animate-ts-book-turn-prev',
+                          'animate-ts-stamp-slam border-[2px] px-5 py-2 font-mono text-sm sm:text-base font-bold tracking-[0.2em] uppercase bg-white/95 dark:bg-zinc-950/95',
+                          archiveAnim.kind === 'approved'
+                            ? 'border-[#c94a22] text-[#c94a22]'
+                            : 'border-[#141413] text-[#141413] dark:border-zinc-200 dark:text-zinc-200',
                         )}
                       >
-                        {/* Front face of turning right page */}
-                        <div className="absolute inset-0 rounded-r-lg bg-white dark:bg-zinc-900 border-l border-stone-200/80 dark:border-zinc-800 px-8 py-7 overflow-hidden [backface-visibility:hidden] shadow-[-6px_6px_24px_rgba(28,25,23,0.14)]">
-                          <div className="pb-3.5 border-b border-stone-900/15 dark:border-zinc-700 flex items-baseline justify-between">
-                            <span className="text-[15px] font-bold text-stone-900 dark:text-zinc-100">
-                              {t('reviews.bookPickTarget')}
-                            </span>
-                            <span className="text-xs text-stone-400 truncate max-w-[200px]">
-                              {flipNextOverlay.targetName}
-                            </span>
-                          </div>
-                          <div className="mt-2 divide-y divide-stone-100 dark:divide-zinc-800">
-                            {flipNextOverlay.candidates.map((c, i) => (
-                              <div key={i} className="py-3.5 flex items-center justify-between gap-4">
-                                <div className="min-w-0">
-                                  <div className="text-[14.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                                    {c.title}
-                                  </div>
-                                  <div className="text-xs text-stone-400 truncate mt-0.5">
-                                    {c.artists} · {c.duration}
-                                  </div>
-                                </div>
-                                <span className="font-mono text-xs font-semibold text-stone-400">
-                                  {c.scorePct}%
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                          {/* Curved paper-bend specular light & fold shadow */}
-                          <div
-                            className="absolute inset-0 animate-ts-book-fold-shadow"
-                            style={{
-                              background:
-                                'linear-gradient(90deg, rgba(28,25,23,0.12) 0%, rgba(255,255,255,0.45) 38%, rgba(28,25,23,0.06) 72%, rgba(28,25,23,0.16) 100%)',
-                            }}
-                          />
-                        </div>
-                        {/* Reverse translucent paper back face landing smoothly onto the left page */}
-                        <div
-                          className="absolute inset-0 rounded-l-lg bg-stone-50 dark:bg-zinc-900 border-r border-stone-200 dark:border-zinc-800 [transform:rotateY(180deg)] [backface-visibility:hidden] shadow-[8px_6px_26px_rgba(28,25,23,0.15)]"
-                          style={{
-                            background:
-                              'linear-gradient(270deg, #e7e5e4 0%, #f5f5f4 10%, #ffffff 55%, #fafaf9 100%)',
-                          }}
-                        />
+                        {archiveAnim.kind === 'approved'
+                          ? t('reviews.vinylResolvedStamp')
+                          : t('reviews.vinylIgnoredStamp')}
                       </div>
-                    )}
+                    </div>
+                  )}
 
-                    {/* ===================================================
-                        LEFT PAGE: Gallery Album Print + Track Story
-                       =================================================== */}
-                    <div
-                      key={`left-${group.key}-${revealNonce}`}
-                      className="relative rounded-t-lg lg:rounded-tr-none lg:rounded-l-lg bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-stone-200/60 dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-black/50 px-6 py-6 sm:px-8 sm:py-7 flex flex-col justify-between gap-4 border-b lg:border-b-0 border-stone-200 dark:border-zinc-800 overflow-hidden"
-                    >
-                      {/* Top Page Number & Rubber Stamp */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 tracking-wider">
-                          P.{String(focusedIndex + 1).padStart(2, '0')} /{' '}
-                          {String(reviewGroups.length).padStart(2, '0')} · NO.{sheetOrderNum}
-                        </span>
-                        <span
-                          className={cn(
-                            'border-[1.5px] rounded-[3px] px-2 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.1em] -rotate-2 whitespace-nowrap',
-                            isResolvedBucket
-                              ? 'border-[#26664c] text-[#26664c] dark:border-emerald-400 dark:text-emerald-400'
-                              : reasonMeta.tone === 'error'
-                                ? 'border-rose-600 text-rose-600 dark:border-rose-400 dark:text-rose-400'
-                                : 'border-[#c84d20] text-[#c84d20] dark:border-[#e8794d] dark:text-[#e8794d]',
-                          )}
-                        >
-                          {isResolvedBucket ? t('reviews.bucket.resolved') : reasonMeta.label}
+                  {/* =========================================================
+                      LEFT INNER PANEL: ARCHIVAL LP LINER NOTES / 扉页
+                     ========================================================= */}
+                  <div className="relative px-6 py-6 sm:px-9 sm:py-7 lg:pr-10 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
+                    <div className="min-w-0">
+                      {/* Archival Catalog Top Hairline */}
+                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-400">
+                        <span className="truncate">CAT. TS-{sheetOrderNum} · 33⅓ RPM · STEREO</span>
+                        <span className="text-[#c94a22] font-bold tracking-[0.12em] shrink-0">
+                          {isResolvedBucket ? t('reviews.bucket.resolved') : reasonLabel}
                         </span>
                       </div>
 
-                      {/* Centerpiece: Neutral-Taped Gallery Album Print */}
-                      <div className="flex flex-col items-center text-center my-auto">
-                        <div className="relative mb-6">
-                          {/* Neutral Frosted Translucent Tape (zero yellow!) */}
-                          <div
-                            aria-hidden="true"
-                            className="absolute -top-2.5 left-1/2 -translate-x-1/2 rotate-2 w-16 h-5 bg-stone-200/75 dark:bg-zinc-700/70 backdrop-blur-[1px] border-x border-dashed border-stone-300/80 dark:border-zinc-600/80 z-20"
-                          />
+                      {/* Mounted Square Album Plate + Editorial Credits Ledger */}
+                      <div className="mt-6 grid grid-cols-1 sm:grid-cols-[172px_minmax(0,1fr)] xl:grid-cols-[192px_minmax(0,1fr)] gap-6 items-start">
+                        <div className="flex flex-col gap-1.5">
                           <div
                             onClick={() => {
                               if (item.sourceTrack.previewUrl) {
@@ -1959,466 +2003,576 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               }
                             }}
                             className={cn(
-                              'group/art relative size-48 sm:size-52 bg-white dark:bg-zinc-800 p-2.5 pb-6 border border-stone-200/90 dark:border-zinc-700 shadow-[0_14px_28px_-12px_rgba(28,25,23,0.18),0_2px_6px_rgba(28,25,23,0.06)] -rotate-1 transition-transform duration-300 hover:rotate-0',
+                              'group/plate relative size-[172px] xl:size-[192px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
                               item.sourceTrack.previewUrl && 'cursor-pointer',
                             )}
                           >
-                            <div className="relative size-full overflow-hidden bg-stone-100 dark:bg-zinc-900">
-                              {item.sourceTrack.coverUrl ? (
-                                <img
-                                  src={item.sourceTrack.coverUrl}
-                                  alt={item.sourceTrack.title}
-                                  referrerPolicy="no-referrer"
-                                  className="size-full object-cover block"
-                                />
-                              ) : (
-                                <div className="size-full bg-stone-900 text-stone-100 flex items-center justify-center font-semibold text-4xl">
-                                  {getInitialChar(item.sourceTrack.title)}
-                                </div>
-                              )}
-                              {item.sourceTrack.previewUrl && (
-                                <div
-                                  className={cn(
-                                    'absolute inset-0 bg-black/35 flex items-center justify-center transition-opacity',
-                                    playingAudioKey === `src-${item.id}`
-                                      ? 'opacity-100'
-                                      : 'opacity-0 group-hover/art:opacity-100',
+                            {item.sourceTrack.coverUrl ? (
+                              <img
+                                src={item.sourceTrack.coverUrl}
+                                alt={item.sourceTrack.title}
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover block"
+                              />
+                            ) : (
+                              <ArchivalSleeveFallback
+                                seed={group.key}
+                                title={item.sourceTrack.title}
+                                orderCode={sheetOrderNum}
+                              />
+                            )}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_rgba(20,20,19,0.1)]"
+                            />
+                            {item.sourceTrack.previewUrl && (
+                              <div
+                                className={cn(
+                                  'absolute inset-0 bg-black/35 flex items-center justify-center transition-opacity',
+                                  playingAudioKey === `src-${item.id}`
+                                    ? 'opacity-100'
+                                    : 'opacity-0 group-hover/plate:opacity-100',
+                                )}
+                              >
+                                <span className="size-10 rounded-full bg-white/95 text-[#141413] flex items-center justify-center shadow-md">
+                                  {playingAudioKey === `src-${item.id}` ? (
+                                    <Pause className="size-4 text-[#c94a22]" />
+                                  ) : (
+                                    <Play className="size-4 translate-x-[1px]" />
                                   )}
-                                >
-                                  <span className="size-11 rounded-full bg-white/95 text-stone-900 flex items-center justify-center shadow-md">
-                                    {playingAudioKey === `src-${item.id}` ? (
-                                      <Pause className="size-4 text-[#d85a2b]" />
-                                    ) : (
-                                      <Play className="size-4 translate-x-[1px]" />
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                            <div className="absolute bottom-1.5 inset-x-2.5 flex items-center justify-between font-mono text-[9.5px] text-stone-400 dark:text-zinc-500">
-                              <span className="truncate max-w-[110px]">
-                                {getPlatformLabel(item.sourceTrack.platform, isEn)}
-                              </span>
-                              <span>{formatDuration(item.sourceTrack.durationMs)}</span>
-                            </div>
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 truncate">
+                            {t('reviews.vinylPlateCaption', { platform: sourcePlatformLabel })}
                           </div>
                         </div>
 
-                        <h2 className="text-[22px] sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug break-words max-w-sm">
-                          {item.sourceTrack.title}
-                        </h2>
-                        {item.sourceTrack.subtitle && (
-                          <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                            {item.sourceTrack.subtitle}
+                        <div className="min-w-0 flex flex-col gap-3">
+                          <div className="min-w-0">
+                            <h2 className="text-[24px] xl:text-[26px] font-bold tracking-[-0.025em] leading-[1.14] text-[#141413] dark:text-zinc-100 line-clamp-2 break-words">
+                              {item.sourceTrack.title}
+                            </h2>
+                            <p className="mt-1.5 text-[13px] text-[#52524e] dark:text-zinc-400 truncate">
+                              {item.sourceTrack.artists.join(' / ')}
+                              {item.sourceTrack.album ? ` · ${item.sourceTrack.album}` : ''}
+                            </p>
                           </div>
-                        )}
-                        <p className="text-[13.5px] text-stone-500 dark:text-zinc-400 mt-1.5 break-words max-w-sm">
-                          {item.sourceTrack.artists.join(' / ')}
-                          {item.sourceTrack.releaseDate
-                            ? ` · ${item.sourceTrack.releaseDate.slice(0, 4)}`
-                            : ''}
-                        </p>
 
-                        {/* Clean Neutral Platform Flow Pill */}
-                        <div className="mt-3.5 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-stone-100 dark:bg-zinc-800 text-xs text-stone-600 dark:text-zinc-300 flex-wrap justify-center">
-                          <span className="inline-flex items-center gap-1">
-                            <PlatformLogo platform={item.sourceTrack.platform} className="size-3.5" />
-                            {getPlatformLabel(item.sourceTrack.platform, isEn)}
-                          </span>
-                          {targetPlatform && (
-                            <>
-                              <ArrowRight className="size-3 text-stone-400" />
-                              <span className="inline-flex items-center gap-1 font-semibold text-stone-900 dark:text-zinc-100">
-                                <PlatformLogo platform={targetPlatform} className="size-3.5" />
-                                {getPlatformLabel(targetPlatform, isEn)}
+                          <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 space-y-1.5 text-[11px]">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                ROUTE
                               </span>
-                            </>
-                          )}
-                          <GalleryVersionTag version={item.sourceTrack.versionType} />
-                        </div>
-
-                        {/* Calm Neutral Margin Note (Why it paused) */}
-                        {item.matchReason && (
-                          <div className="mt-5 w-full text-left px-3.5 py-2.5 border-l-2 border-stone-300 dark:border-zinc-700 bg-stone-50/90 dark:bg-zinc-800/40 rounded-r-lg text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
-                            <span className="font-semibold text-stone-800 dark:text-zinc-200 mr-1.5">
-                              {t('reviews.bookWhyHere')}
-                            </span>
-                            {localizeMatchReason(item.matchReason, isEn)}
+                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                {sourcePlatformLabel}
+                                {targetPlatformLabel ? ` → ${targetPlatformLabel}` : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                EDITION
+                              </span>
+                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                {versionLabel}
+                                {releaseYear ? ` · ${releaseYear}` : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                RUNTIME
+                              </span>
+                              <span className="font-mono text-[#1f1f1d] dark:text-zinc-200 font-medium tabular-nums">
+                                {formatDuration(item.sourceTrack.durationMs)}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                RULE
+                              </span>
+                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                {targetPlaylistName || item.ruleName}
+                              </span>
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
 
-                      {/* Left Page Bottom Actions + Prev Page Flip */}
-                      <div className="pt-3.5 border-t border-dashed border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-xs">
-                        <div className="flex items-center gap-3.5 flex-wrap">
-                          {!isResolvedBucket && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isSearchOpen) {
-                                    setSearchOpenFor(null);
-                                    setManualSearchedFor(null);
-                                    setManualError(null);
-                                  } else {
-                                    setSearchOpenFor(item.id);
-                                    setManualQuery(
-                                      `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
-                                    );
-                                    setManualResults([]);
-                                    setManualSearchedFor(null);
-                                    setManualError(null);
-                                  }
-                                }}
-                                className="font-medium text-stone-800 dark:text-zinc-200 underline underline-offset-4 decoration-stone-300 dark:decoration-zinc-600 hover:decoration-stone-900 cursor-pointer"
-                              >
-                                {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => {
-                                  if (isMerged) {
-                                    void handleIgnoreGroup(group.key, group.items);
-                                  } else {
-                                    void handleIgnore(group.key, item);
-                                  }
-                                }}
-                                className="text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-40"
-                              >
-                                {isMerged
-                                  ? t('reviews.ignoreAllTargets', { count: group.items.length })
-                                  : t('reviews.bookIgnoreFlip')}
-                              </button>
-                            </>
-                          )}
-                          <TrackOpenLinks track={item.sourceTrack} />
+                      {/* Editorial Liner Note Prose + Archival Colophon Barcode */}
+                      <div className="mt-5 pt-4 border-t border-[#eaeae5] dark:border-zinc-800 space-y-4">
+                        <div className="pl-3.5 border-l-[1.5px] border-[#141413] dark:border-zinc-200">
+                          <div className="font-mono text-[9px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500 mb-1.5">
+                            {t('reviews.vinylLinerNoteLabel')}
+                          </div>
+                          <p className="font-serif text-[12.5px] leading-[1.7] text-[#363633] dark:text-zinc-300 line-clamp-3">
+                            {item.matchReason
+                              ? localizeMatchReason(item.matchReason, isEn)
+                              : t('reviews.vinylLinerNoteFallback')}
+                          </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setCatalogOpen((v) => !v)}
-                            className="xl:hidden inline-flex items-center gap-1 text-stone-500 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
-                          >
-                            <List className="size-3.5" />
-                            <span>{t('reviews.bookCatalogTab')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!hasPrevSheet || isBusy}
-                            onClick={() => turnBookTo(focusedIndex - 1)}
-                            className="inline-flex items-center gap-0.5 font-mono text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 disabled:opacity-30 cursor-pointer transition-colors"
-                          >
-                            <ChevronLeft className="size-3.5" />
-                            <span>{t('reviews.bookPrevPage')}</span>
-                          </button>
+                        <div className="pt-3 border-t border-dotted border-[#d8d8d2] dark:border-zinc-800 flex items-end justify-between gap-3 font-mono text-[8.5px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="truncate">PRESSING SHEET · ARCHIVAL REVIEW EDITION</div>
+                            <div className="truncate">
+                              MATRIX NO. TS-{sheetOrderNum}A · HAND VERIFIED
+                            </div>
+                          </div>
+                          <MiniMatrixBarcode seed={`${group.key}-${sheetOrderNum}`} />
                         </div>
                       </div>
                     </div>
 
-                    {/* ===================================================
-                        RIGHT PAGE: Pure-White Candidate Tasting Notes (Fixed Height + Silent Scroll)
-                       =================================================== */}
-                    <div className="relative rounded-b-lg lg:rounded-bl-none lg:rounded-r-lg bg-white dark:bg-zinc-900 overflow-hidden lg:h-full">
-                      {/* Center Spine Gutter Shadow & Bookbinding Stitches */}
-                      <div
-                        aria-hidden="true"
-                        className="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-stone-200/70 via-stone-100/20 to-transparent dark:from-black/55 dark:via-black/15 dark:to-transparent z-20"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="hidden lg:block pointer-events-none absolute left-0 top-16 bottom-16 w-[3px] z-20 opacity-35"
-                        style={{
-                          background:
-                            'repeating-linear-gradient(180deg, rgba(28,25,23,0.45) 0 12px, transparent 12px 46px)',
-                        }}
-                      />
+                    {/* Left Panel Pure Print Footer */}
+                    <div className="pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 text-[11px]">
+                      <div className="flex items-baseline gap-5 flex-wrap">
+                        {!isResolvedBucket && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isSearchOpen) {
+                                  setSearchOpenFor(null);
+                                  setManualSearchedFor(null);
+                                  setManualError(null);
+                                } else {
+                                  setSearchOpenFor(item.id);
+                                  setManualQuery(
+                                    `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
+                                  );
+                                  setManualResults([]);
+                                  setManualSearchedFor(null);
+                                  setManualError(null);
+                                }
+                              }}
+                              className="text-[#141413] dark:text-zinc-100 font-medium border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer"
+                            >
+                              {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                if (isMerged) {
+                                  void handleIgnoreGroup(group.key, group.items);
+                                } else {
+                                  void handleIgnore(group.key, item);
+                                }
+                              }}
+                              className="text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                            >
+                              {isMerged
+                                ? t('reviews.ignoreAllTargets', { count: group.items.length })
+                                : t('reviews.vinylIgnoreDisc')}
+                            </button>
+                          </>
+                        )}
+                        {item.sourceTrack.externalUrl && (
+                          <a
+                            href={item.sourceTrack.externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-baseline gap-0.5 text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors"
+                          >
+                            <span>{t('reviews.vinylOpenSource')}</span>
+                            <ArrowUpRight className="size-3 self-center" />
+                          </a>
+                        )}
+                      </div>
+                      <span className="font-mono text-[#6b6b66] dark:text-zinc-400 shrink-0">
+                        NO. {sheetOrderNum} / {Math.max(total, reviewGroups.length)}
+                      </span>
+                    </div>
+                  </div>
 
-                      {/* Soft cast shadow on newly revealed right page while previous leaf swings over */}
-                      {flipNextOverlay && (
-                        <div
-                          aria-hidden="true"
-                          className="hidden lg:block pointer-events-none absolute inset-0 z-20 animate-ts-book-fold-shadow bg-gradient-to-r from-stone-900/12 via-stone-900/4 to-transparent dark:from-black/40"
-                        />
+                  {/* =========================================================
+                      RIGHT INNER PANEL: CLASSIC LP SIDE-A TRACKLIST SHEET
+                     ========================================================= */}
+                  <div className="relative px-6 py-6 sm:px-9 sm:py-7 lg:pl-11 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
+                    {/* Subtle vertical shadow along right pocket opening */}
+                    <div
+                      aria-hidden="true"
+                      className="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-2.5"
+                      style={{
+                        background:
+                          'linear-gradient(270deg, rgba(20,20,19,0.085), transparent)',
+                      }}
+                    />
+
+                    <div className="flex-1 min-h-0 flex flex-col">
+                      {/* Side A Header + Merged Pressing Target Switcher */}
+                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-wrap shrink-0">
+                        <span className="font-mono text-[10px] font-bold tracking-[0.16em] text-[#141413] dark:text-zinc-100">
+                          {t('reviews.vinylSideATitle')}
+                        </span>
+
+                        {isMerged ? (
+                          <div className="flex items-baseline gap-4 font-mono text-[10px] tracking-[0.1em]">
+                            {group.items.map((subItem, subIdx) => {
+                              const subRule = ruleMap.get(subItem.ruleId);
+                              const subPlatform =
+                                subItem.direction === 'REVERSE'
+                                  ? subRule?.sourcePlatform
+                                  : subRule?.targetPlatform;
+                              const subActive = subItem.id === item.id;
+                              const topPct =
+                                subItem.candidates.length > 0
+                                  ? `${Math.round((subItem.candidates[0]?.score ?? 0) * 100)}%`
+                                  : '--';
+                              const platCode = subPlatform
+                                ? getPlatformShortUpper(subPlatform)
+                                : subItem.ruleName;
+                              const dupCount = group.items.filter(
+                                (x) => x.ruleId === subItem.ruleId,
+                              ).length;
+
+                              return (
+                                <button
+                                  key={subItem.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveGroupItemId((prev) => ({
+                                      ...prev,
+                                      [group.key]: subItem.id,
+                                    }))
+                                  }
+                                  className={cn(
+                                    'cursor-pointer pb-0.5 transition-colors whitespace-nowrap',
+                                    subActive
+                                      ? 'text-[#141413] dark:text-zinc-100 font-bold border-b-[1.5px] border-[#c94a22]'
+                                      : 'text-[#9a9a94] dark:text-zinc-500 hover:text-[#141413] dark:hover:text-zinc-200',
+                                  )}
+                                >
+                                  {platCode}
+                                  {dupCount > 1 ? `#${subIdx + 1}` : ''} · {topPct}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="font-mono text-[10px] tracking-[0.1em] text-[#8c8c87] dark:text-zinc-400 truncate max-w-[220px]">
+                            {targetPlatform ? getPlatformShortUpper(targetPlatform) : item.ruleName}
+                            {item.candidates.length > 0
+                              ? ` · ${Math.round((item.candidates[0]?.score ?? 0) * 100)}%`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Resolved Target Archival Print Row (Resolved bucket only) */}
+                      {item.selectedTargetTrack && isResolvedBucket && (
+                        <div className="mt-3 pb-3 border-b border-[#141413]/20 dark:border-zinc-700 flex items-baseline justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="font-mono text-[9.5px] tracking-[0.14em] text-[#c94a22] font-bold">
+                              {t('reviews.resolvedTargetLabel')}
+                            </div>
+                            <div className="text-[14px] font-semibold text-[#141413] dark:text-zinc-100 truncate mt-0.5">
+                              {item.selectedTargetTrack.title} ·{' '}
+                              {item.selectedTargetTrack.artists.join(' / ')}
+                            </div>
+                          </div>
+                          {item.selectedTargetTrack.externalUrl && (
+                            <a
+                              href={item.selectedTargetTrack.externalUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono text-[10.5px] text-[#73736e] hover:text-[#141413] dark:hover:text-zinc-100 border-b border-[#d4d4ce] shrink-0"
+                            >
+                              ↗
+                            </a>
+                          )}
+                        </div>
                       )}
 
-                      {/* Active Right Page Content */}
-                      <div
-                        key={`right-${group.key}-${revealNonce}`}
-                        className={cn(
-                          'relative z-10 h-full px-6 py-6 sm:px-9 sm:py-7 flex flex-col justify-between gap-3',
-                          isTearingCurrent && tearAnim?.phase === 'tear'
-                            ? 'animate-ts-book-tear-sideways pointer-events-none'
-                            : '',
-                        )}
-                      >
-                        {/* Rubber Stamp Overlay on Approve / Ignore */}
-                        {isTearingCurrent && tearAnim && (
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-white/35 dark:bg-black/25"
-                          >
-                            <div
-                              className={cn(
-                                'animate-ts-stamp-slam border-[2.5px] rounded px-5 py-2 font-mono text-base sm:text-lg font-extrabold tracking-[0.2em] uppercase bg-white/95 dark:bg-zinc-950/95 shadow-sm',
-                                tearAnim.kind === 'approved'
-                                  ? 'border-[#26664c] text-[#26664c] dark:border-emerald-400 dark:text-emerald-400'
-                                  : 'border-stone-700 text-stone-700 dark:border-zinc-300 dark:text-zinc-200',
-                              )}
-                            >
-                              {tearAnim.kind === 'approved'
-                                ? t('reviews.notepadStampApproved')
-                                : t('reviews.notepadStampIgnored')}
+                      {/* Scrollable LP Tracklist Area (Silent scroll preserves fixed gatefold height!) */}
+                      <div className="flex-1 min-h-0 overflow-y-auto ts-scrollbar-none">
+                        {/* Inline Archival Manual Search (pure print styling) */}
+                        {isSearchOpen && !isResolvedBucket ? (
+                          <div className="pt-4 space-y-3">
+                            <div className="font-mono text-[10px] tracking-[0.12em] text-[#8c8c87] dark:text-zinc-400">
+                              {t('reviews.searchTargetPlatformCatalog')}
                             </div>
-                          </div>
-                        )}
+                            <div className="flex items-baseline gap-3">
+                              <input
+                                type="text"
+                                value={manualQuery}
+                                onChange={(e) => {
+                                  setManualQuery(e.target.value);
+                                  if (manualSearchedFor === item.id) setManualSearchedFor(null);
+                                  if (manualError) setManualError(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleManualSearch(item);
+                                  }
+                                }}
+                                placeholder={t('reviews.searchByEnglishTitle')}
+                                className="flex-1 pb-1.5 bg-transparent border-b border-[#141413] dark:border-zinc-300 focus:border-[#c94a22] focus:outline-none text-[13px] text-[#141413] dark:text-zinc-100 placeholder:text-[#a3a39d]"
+                              />
+                              <button
+                                type="button"
+                                disabled={searching}
+                                onClick={() => void handleManualSearch(item)}
+                                className="text-[12px] font-semibold text-[#141413] dark:text-zinc-100 border-b-[1.5px] border-[#c94a22] pb-0.5 hover:text-[#c94a22] cursor-pointer disabled:opacity-40 shrink-0"
+                              >
+                                {searching ? t('reviews.searching') : t('reviews.search')}
+                              </button>
+                            </div>
 
-                        <div className="flex-1 min-h-0 flex flex-col">
-                          {/* Right Page Header + Merged Target Switcher */}
-                          <div className="pb-3 border-b border-stone-200 dark:border-zinc-800 flex items-baseline justify-between gap-3 flex-wrap shrink-0">
-                            <span className="text-[15px] font-bold tracking-tight text-stone-900 dark:text-zinc-100">
-                              {t('reviews.bookPickTarget')}
-                            </span>
-
-                            {isMerged ? (
-                              <div className="flex items-center gap-3.5 flex-wrap">
-                                {group.items.map((subItem, subIdx) => {
-                                  const subRule = ruleMap.get(subItem.ruleId);
-                                  const subTargetPlatform =
-                                    subItem.direction === 'REVERSE'
-                                      ? subRule?.sourcePlatform
-                                      : subRule?.targetPlatform;
-                                  const subActive = subItem.id === item.id;
-                                  const topPct =
-                                    subItem.candidates.length > 0
-                                      ? `${Math.round((subItem.candidates[0]?.score ?? 0) * 100)}%`
-                                      : t('reviews.noCandidatesShort');
-                                  return (
-                                    <button
-                                      key={subItem.id}
-                                      type="button"
-                                      onClick={() =>
-                                        setActiveGroupItemId((prev) => ({
-                                          ...prev,
-                                          [group.key]: subItem.id,
-                                        }))
-                                      }
-                                      className={cn(
-                                        'inline-flex items-center gap-1.5 text-xs pb-0.5 transition-colors cursor-pointer border-b-[1.5px]',
-                                        subActive
-                                          ? 'border-[#d85a2b] text-[#d85a2b] font-semibold'
-                                          : 'border-transparent text-stone-400 dark:text-zinc-500 hover:text-stone-800 dark:hover:text-zinc-200',
-                                      )}
-                                    >
-                                      {subTargetPlatform && (
-                                        <PlatformLogo platform={subTargetPlatform} className="size-3.5 shrink-0" />
-                                      )}
-                                      <span className="truncate max-w-[130px]">
-                                        {subRule?.name ?? subItem.ruleName}
-                                        {group.items.filter((x) => x.ruleId === subItem.ruleId).length > 1
-                                          ? ` #${subIdx + 1}`
-                                          : ''}
-                                      </span>
-                                      <span className="font-mono text-[10.5px] tabular-nums">{topPct}</span>
-                                    </button>
-                                  );
-                                })}
+                            {manualError && (
+                              <div className="text-xs text-[#c94a22]">
+                                {t('reviews.searchFailed')}
+                                {manualError}
                               </div>
-                            ) : (
-                              <span className="text-xs text-stone-400 dark:text-zinc-500 truncate max-w-[240px]">
-                                {item.ruleName}
-                                {targetPlaylistName ? ` · ${targetPlaylistName}` : ''}
-                              </span>
+                            )}
+
+                            {!searching &&
+                              !manualError &&
+                              manualSearchedFor === item.id &&
+                              manualResults.length === 0 && (
+                                <div className="py-8 text-center text-xs text-[#8c8c87]">
+                                  {t('reviews.noMatchingTracksFound')}
+                                </div>
+                              )}
+
+                            {manualResults.length > 0 && (
+                              <div className="divide-y divide-[#eaeae5] dark:divide-zinc-800 border-t border-[#eaeae5] dark:border-zinc-800">
+                                {manualResults.map((track, mIdx) => (
+                                  <div
+                                    key={`${track.trackId}-${mIdx}`}
+                                    className="py-3 grid grid-cols-[26px_minmax(0,1fr)_auto] gap-3 items-baseline"
+                                  >
+                                    <span className="font-mono text-[10.5px] text-[#a3a39d]">
+                                      M{mIdx + 1}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <div className="text-[14px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                                        {track.title}
+                                      </div>
+                                      <div className="text-[11px] text-[#787872] dark:text-zinc-400 truncate mt-0.5">
+                                        {track.artists.join(' / ')}
+                                        {track.album ? ` · ${track.album}` : ''}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-baseline gap-3 shrink-0">
+                                      <span className="font-mono text-[11px] text-[#9a9a94]">
+                                        {formatDuration(track.durationMs)}
+                                      </span>
+                                      {track.externalUrl && (
+                                        <a
+                                          href={track.externalUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-[10.5px] text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100"
+                                        >
+                                          ↗
+                                        </a>
+                                      )}
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleManualPick(group.key, item, track)}
+                                        className="text-[11.5px] font-semibold text-[#c94a22] border-b-[1.5px] border-[#c94a22] pb-0.5 cursor-pointer disabled:opacity-40"
+                                      >
+                                        {t('reviews.vinylPick')}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             )}
                           </div>
-
-                          {/* Resolved Target Banner (Resolved bucket only) */}
-                          {item.selectedTargetTrack && isResolvedBucket && (
-                            <div className="mt-4 py-3 px-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-900/60 flex items-center justify-between gap-3">
-                              <div className="min-w-0">
-                                <div className="text-[11px] font-medium text-[#26664c] dark:text-emerald-400">
-                                  {t('reviews.resolvedTargetLabel')}
-                                </div>
-                                <div className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate mt-0.5">
-                                  {item.selectedTargetTrack.title} ·{' '}
-                                  {item.selectedTargetTrack.artists.join(' / ')}
-                                </div>
-                              </div>
-                              <TrackOpenLinks track={item.selectedTargetTrack} />
+                        ) : item.candidates.length === 0 ? (
+                          <div className="py-20 text-center space-y-2.5">
+                            <div className="text-[13px] text-[#6b6b66] dark:text-zinc-400">
+                              {t('reviews.noAutomaticCandidatesFound')}
                             </div>
-                          )}
+                            {!isResolvedBucket && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSearchOpenFor(item.id);
+                                  setManualQuery(
+                                    `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
+                                  );
+                                  setManualResults([]);
+                                  setManualSearchedFor(null);
+                                  setManualError(null);
+                                }}
+                                className="text-[12px] font-semibold text-[#c94a22] border-b-[1.5px] border-[#c94a22] pb-0.5 cursor-pointer"
+                              >
+                                {t('reviews.searchTarget')}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="mt-1 divide-y divide-[#eaeae5] dark:divide-zinc-800/80">
+                            {item.candidates.map((cand, idx) => {
+                              const audioKey = `cand-${item.id}-${idx}`;
+                              const embedKey = `embed-${item.id}-${idx}`;
+                              const embedUrl = isVideoPlatform(cand.track.platform)
+                                ? getVideoEmbedUrl(cand.track)
+                                : null;
+                              const isEmbedOpen = openEmbedKey === embedKey;
+                              const isPlayingThis = playingAudioKey === audioKey;
+                              const artistState = compareArtists(
+                                item.sourceTrack.artists,
+                                cand.track,
+                                cand.reason,
+                              );
+                              const primaryArtist = cand.track.artists[0]?.trim() ?? '';
+                              const canBlockArtist =
+                                !isResolvedBucket &&
+                                artistState !== 'match' &&
+                                Boolean(primaryArtist);
+                              const isLead = idx === 0 && !isResolvedBucket;
+                              const scorePct = Math.round(cand.score * 100);
+                              const verCode = getShortVersionCode(cand.track.versionType);
+                              const note = renderInlinePrintNote(
+                                item.sourceTrack,
+                                cand,
+                                artistState,
+                              );
 
-                          {/* Spacious, Editorial Pure-White Candidate Tasting Notes (Scrolls silently inside fixed book height) */}
-                          <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                          {item.candidates.length === 0 ? (
-                            <div className="py-16 text-center space-y-2">
-                              <div className="text-sm font-medium text-stone-600 dark:text-zinc-300">
-                                {t('reviews.noAutomaticCandidatesFound')}
-                              </div>
-                              {!isResolvedBucket && !isSearchOpen && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSearchOpenFor(item.id);
-                                    setManualQuery(
-                                      `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
-                                    );
-                                    setManualResults([]);
-                                    setManualSearchedFor(null);
-                                    setManualError(null);
-                                  }}
-                                  className="text-xs font-semibold text-[#d85a2b] underline underline-offset-4 cursor-pointer"
+                              return (
+                                <div
+                                  key={`${cand.track.trackId}-${idx}`}
+                                  onMouseEnter={() => setHoveredCandidateIdx(idx)}
+                                  onMouseLeave={() =>
+                                    setHoveredCandidateIdx((prev) => (prev === idx ? null : prev))
+                                  }
+                                  className="py-3.5 space-y-2.5"
                                 >
-                                  {t('reviews.searchTarget')}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="mt-2 divide-y divide-stone-100/90 dark:divide-zinc-800/80">
-                              {item.candidates.map((cand, idx) => {
-                                const audioKey = `cand-${item.id}-${idx}`;
-                                const embedKey = `embed-${item.id}-${idx}`;
-                                const embedUrl = isVideoPlatform(cand.track.platform)
-                                  ? getVideoEmbedUrl(cand.track)
-                                  : null;
-                                const isEmbedOpen = openEmbedKey === embedKey;
-                                const artistState = compareArtists(
-                                  item.sourceTrack.artists,
-                                  cand.track,
-                                  cand.reason,
-                                );
-                                const primaryArtist = cand.track.artists[0]?.trim() ?? '';
-                                const canBlockArtist =
-                                  !isResolvedBucket &&
-                                  artistState !== 'match' &&
-                                  Boolean(primaryArtist);
-                                const isTopPick = idx === 0 && !isResolvedBucket && cand.score >= 0.72;
-                                const scorePct = Math.round(cand.score * 100);
-                                const localizedReason = cand.reason
-                                  ? localizeMatchReason(cand.reason, isEn)
-                                  : null;
+                                  <div className="grid grid-cols-[26px_minmax(0,1fr)_auto] gap-3 items-baseline">
+                                    {/* LP Track Code A1..A5 */}
+                                    <span
+                                      className={cn(
+                                        'font-mono text-[11px] tracking-[0.06em]',
+                                        isLead
+                                          ? 'text-[#c94a22] font-bold'
+                                          : 'text-[#a3a39d] dark:text-zinc-500',
+                                      )}
+                                    >
+                                      A{idx + 1}
+                                    </span>
 
-                                return (
-                                  <div
-                                    key={`${cand.track.trackId}-${idx}`}
-                                    className={cn(
-                                      'group/cand py-3.5 transition-colors space-y-2',
-                                      isTopPick
-                                        ? 'px-3.5 rounded-xl bg-stone-50 dark:bg-zinc-800/50 border-b-0 my-1'
-                                        : 'px-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 rounded-lg',
-                                    )}
-                                  >
-                                    <div className="flex items-center justify-between gap-3">
-                                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                    {/* Track Title + Subtitle + Print Note */}
+                                    <div className="min-w-0">
+                                      <div className="flex items-baseline gap-2 min-w-0">
                                         <span
+                                          title={cand.track.title}
                                           className={cn(
-                                            'font-mono text-[11.5px] w-5 shrink-0 mt-0.5 tabular-nums',
-                                            isTopPick
-                                              ? 'text-[#d85a2b] font-bold'
-                                              : 'text-stone-300 dark:text-zinc-600',
+                                            'text-[14.5px] tracking-[-0.01em] text-[#141413] dark:text-zinc-100 truncate',
+                                            isLead ? 'font-bold' : 'font-semibold',
                                           )}
                                         >
-                                          {String(idx + 1).padStart(2, '0')}
+                                          {cand.track.title}
                                         </span>
-
-                                        <div className="min-w-0 flex-1 space-y-1">
-                                          <div className="flex items-center gap-2 min-w-0">
-                                            <span
-                                              title={localizedReason ?? undefined}
-                                              className="text-[14.5px] font-semibold text-stone-900 dark:text-zinc-100 leading-snug truncate"
-                                            >
-                                              {cand.track.title}
-                                            </span>
-                                            {isTopPick && (
-                                              <span className="text-[11px] font-semibold text-[#d85a2b] shrink-0">
-                                                {t('reviews.bookBestMatch')}
-                                              </span>
-                                            )}
-                                            <GalleryVersionTag version={cand.versionType} />
-                                          </div>
-
-                                          {/* Single clean non-wrapping meta line (Duration never wraps to an orphan line!) */}
-                                          <div className="flex items-center gap-1.5 min-w-0 text-xs text-stone-500 dark:text-zinc-400">
-                                            <span className="truncate">
-                                              {cand.track.artists.join(' / ')}
-                                              {cand.track.album ? ` · ${cand.track.album}` : ''}
-                                            </span>
-                                            <span className="text-stone-300 dark:text-zinc-700 shrink-0">·</span>
-                                            <span className="font-mono tabular-nums shrink-0 text-stone-400 dark:text-zinc-500">
-                                              {formatDuration(cand.track.durationMs)}
-                                            </span>
-                                          </div>
-
-                                          {renderLedgerDiffText(
-                                            item.sourceTrack,
-                                            cand,
-                                            artistState,
-                                            canBlockArtist
-                                              ? {
-                                                  artist: primaryArtist,
-                                                  disabled: isBusy,
-                                                  onBlock: () =>
-                                                    void handleBlockCandidateArtist(item, idx),
-                                                }
-                                              : undefined,
-                                          )}
-                                        </div>
+                                        {verCode && (
+                                          <span className="font-mono text-[9px] tracking-[0.1em] text-[#8c8c87] dark:text-zinc-500 uppercase shrink-0">
+                                            {verCode}
+                                          </span>
+                                        )}
                                       </div>
 
-                                      {/* Right Controls: Clean Score + Hover Utility Links + Quiet Action */}
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <div className="hidden sm:flex items-center gap-1 opacity-0 group-hover/cand:opacity-100 focus-within:opacity-100 transition-opacity">
-                                          {cand.track.previewUrl && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                toggleAudioPreview(audioKey, cand.track.previewUrl!)
-                                              }
-                                              title={t('reviews.playPreview')}
-                                              className="size-7 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 cursor-pointer"
-                                            >
-                                              {playingAudioKey === audioKey ? (
-                                                <Pause className="size-3 text-[#d85a2b]" />
-                                              ) : (
-                                                <Play className="size-3 translate-x-[0.5px]" />
-                                              )}
-                                            </button>
-                                          )}
-                                          {embedUrl && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setOpenEmbedKey((prev) =>
-                                                  prev === embedKey ? null : embedKey,
-                                                )
-                                              }
-                                              title={t('reviews.previewVideo')}
-                                              className={cn(
-                                                'size-7 rounded-full border inline-flex items-center justify-center cursor-pointer transition-colors',
-                                                isEmbedOpen
-                                                  ? 'border-[#d85a2b] text-[#d85a2b]'
-                                                  : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-900',
-                                              )}
-                                            >
-                                              <Video className="size-3" />
-                                            </button>
-                                          )}
-                                          <TrackOpenLinks track={cand.track} />
-                                        </div>
-
+                                      <div className="mt-1 flex items-baseline gap-2 text-[11px] text-[#787872] dark:text-zinc-400 whitespace-nowrap overflow-hidden">
+                                        <span className="truncate min-w-0">
+                                          {cand.track.artists.join(' / ')}
+                                          {cand.track.album ? ` · ${cand.track.album}` : ''}
+                                        </span>
                                         <span
                                           className={cn(
-                                            'font-mono tabular-nums w-9 text-right',
-                                            scorePct >= 85
-                                              ? 'text-[13px] font-bold text-stone-900 dark:text-zinc-100'
-                                              : 'text-xs font-medium text-stone-400 dark:text-zinc-500',
+                                            'shrink-0',
+                                            note.strong
+                                              ? 'text-[#1f1f1d] dark:text-zinc-200 font-medium'
+                                              : 'text-[#9a9a94] dark:text-zinc-500',
                                           )}
                                         >
-                                          {scorePct}%
+                                          {note.text}
                                         </span>
+                                        {canBlockArtist && (
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() =>
+                                              void handleBlockCandidateArtist(item, idx)
+                                            }
+                                            title={t('reviews.blockArtistTooltip', {
+                                              artist: primaryArtist,
+                                            })}
+                                            className="shrink-0 text-[10.5px] text-[#9a9a94] hover:text-[#c94a22] border-b border-[#d8d8d2] dark:border-zinc-700 hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                                          >
+                                            {t('reviews.vinylBlockShort')}
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
 
-                                        {!isResolvedBucket && (
+                                    {/* Right-aligned Tabular Duration, Score, Listen, Pick */}
+                                    <div className="flex items-baseline gap-3 shrink-0">
+                                      <span className="font-mono text-[11px] text-[#9a9a94] dark:text-zinc-500 tabular-nums w-8 text-right">
+                                        {formatDuration(cand.track.durationMs)}
+                                      </span>
+                                      <span
+                                        className={cn(
+                                          'font-mono text-[11.5px] tabular-nums w-8 text-right',
+                                          isLead
+                                            ? 'text-[#141413] dark:text-zinc-100 font-bold'
+                                            : 'text-[#8c8c87] dark:text-zinc-400',
+                                        )}
+                                      >
+                                        {scorePct}%
+                                      </span>
+
+                                      {cand.track.previewUrl ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            toggleAudioPreview(audioKey, cand.track.previewUrl!)
+                                          }
+                                          className={cn(
+                                            'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
+                                            isPlayingThis
+                                              ? 'text-[#c94a22] font-semibold'
+                                              : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
+                                          )}
+                                        >
+                                          {isPlayingThis
+                                            ? t('reviews.vinylPause')
+                                            : t('reviews.vinylListen')}
+                                        </button>
+                                      ) : embedUrl ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setOpenEmbedKey(isEmbedOpen ? null : embedKey)
+                                          }
+                                          className={cn(
+                                            'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
+                                            isEmbedOpen
+                                              ? 'text-[#c94a22] font-semibold'
+                                              : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
+                                          )}
+                                        >
+                                          {t('reviews.vinylVideo')}
+                                        </button>
+                                      ) : cand.track.externalUrl ? (
+                                        <a
+                                          href={cand.track.externalUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-[10.5px] text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 whitespace-nowrap"
+                                        >
+                                          {t('reviews.vinylListen')}
+                                        </a>
+                                      ) : (
+                                        <span className="w-6" />
+                                      )}
+
+                                      {!isResolvedBucket && (
+                                        <span className="w-[54px] text-right">
                                           <button
                                             type="button"
                                             disabled={isBusy}
@@ -2426,184 +2580,390 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                               void handleSelectCandidate(group.key, item, idx)
                                             }
                                             className={cn(
-                                              'h-7 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap',
-                                              isTopPick
-                                                ? 'bg-stone-900 text-white hover:bg-[#d85a2b] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white font-semibold'
-                                                : 'bg-stone-100 text-stone-700 hover:bg-stone-900 hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                                              'inline-block text-[11.5px] font-semibold tracking-[0.03em] pb-0.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap',
+                                              isLead
+                                                ? 'text-[#c94a22] border-b-[1.5px] border-[#c94a22]'
+                                                : 'text-[#52524e] dark:text-zinc-300 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#c94a22] hover:border-[#c94a22]',
                                             )}
                                           >
-                                            {isTopPick
-                                              ? t('reviews.bookStampPick')
-                                              : t('reviews.bookPickThis')}
+                                            {isLead
+                                              ? t('reviews.vinylPickLead')
+                                              : t('reviews.vinylPick')}
                                           </button>
-                                        )}
-                                      </div>
+                                        </span>
+                                      )}
                                     </div>
-
-                                    {isEmbedOpen && embedUrl && (
-                                      <div className="rounded-lg overflow-hidden border border-stone-200 dark:border-zinc-800 bg-black aspect-video max-w-xl">
-                                        <iframe
-                                          src={embedUrl}
-                                          title={cand.track.title}
-                                          className="w-full h-full"
-                                          allowFullScreen
-                                          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-                                        />
-                                      </div>
-                                    )}
                                   </div>
-                                );
-                              })}
-                            </div>
-                          )}
 
-                          {/* Inline Manual Search on Right Page */}
-                          {isSearchOpen && !isResolvedBucket && (
-                            <div className="mt-4 pt-4 border-t border-dashed border-stone-200 dark:border-zinc-800 space-y-3">
-                              <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
-                                {t('reviews.searchTargetPlatformCatalog')}
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <Input
-                                  size="sm"
-                                  value={manualQuery}
-                                  onChange={(e) => {
-                                    setManualQuery(e.target.value);
-                                    if (manualSearchedFor === item.id) setManualSearchedFor(null);
-                                    if (manualError) setManualError(null);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      void handleManualSearch(item);
-                                    }
-                                  }}
-                                  placeholder={t('reviews.searchByEnglishTitle')}
-                                />
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  loading={searching}
-                                  onClick={() => void handleManualSearch(item)}
-                                >
-                                  {searching ? t('reviews.searching') : t('reviews.search')}
-                                </Button>
-                              </div>
-
-                              {manualError && (
-                                <div className="text-xs text-rose-600 dark:text-rose-400">
-                                  {t('reviews.searchFailed')}
-                                  {manualError}
-                                </div>
-                              )}
-
-                              {!searching &&
-                                !manualError &&
-                                manualSearchedFor === item.id &&
-                                manualResults.length === 0 && (
-                                  <div className="py-3 text-center text-xs text-stone-500 dark:text-zinc-400 border border-dashed border-stone-200 dark:border-zinc-700 rounded-lg">
-                                    {t('reviews.noMatchingTracksFound')}
-                                  </div>
-                                )}
-
-                              {manualResults.length > 0 && (
-                                <div className="divide-y divide-stone-100 dark:divide-zinc-800 max-h-52 overflow-y-auto border-t border-stone-200 dark:border-zinc-800">
-                                  {manualResults.map((track) => (
-                                    <div
-                                      key={track.trackId}
-                                      className="py-2.5 flex items-center justify-between gap-3"
-                                    >
-                                      <div className="min-w-0 flex-1">
-                                        <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
-                                          {track.title}
-                                        </div>
-                                        <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
-                                          {track.artists.join(' / ')} ·{' '}
-                                          {track.album ?? t('reviews.unknownAlbum')} ·{' '}
-                                          <span className="font-mono">
-                                            {formatDuration(track.durationMs)}
-                                          </span>
-                                        </div>
-                                      </div>
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        <TrackOpenLinks track={track} />
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          onClick={() => void handleManualPick(group.key, item, track)}
-                                          className="h-7 px-2.5 rounded-md border border-stone-900 dark:border-zinc-300 text-xs font-semibold text-stone-900 dark:text-zinc-100 hover:bg-stone-900 hover:text-white dark:hover:bg-zinc-100 dark:hover:text-zinc-900 transition-colors cursor-pointer disabled:opacity-50"
-                                        >
-                                          {t('reviews.add')}
-                                        </button>
-                                      </div>
+                                  {isEmbedOpen && embedUrl && (
+                                    <div className="overflow-hidden border border-[#deded8] dark:border-zinc-800 bg-black aspect-video max-w-md ml-9">
+                                      <iframe
+                                        src={embedUrl}
+                                        title={cand.track.title}
+                                        className="w-full h-full"
+                                        allowFullScreen
+                                        sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                                      />
                                     </div>
-                                  ))}
+                                  )}
                                 </div>
-                              )}
-                            </div>
-                          )}
+                              );
+                            })}
                           </div>
-                        </div>
-
-                        {/* Right Page Bottom Hint (leaves space for bottom-right curled corner!) */}
-                        <div className="pt-2 shrink-0 flex items-center justify-between gap-3 text-[11.5px] text-stone-400 dark:text-zinc-500 pr-20">
-                          <span>{t('reviews.bookCurlHint')}</span>
-                          <span className="font-mono hidden sm:inline">
-                            {t('reviews.bookShortcutShort')}
-                          </span>
-                        </div>
-
-                        {/* REAL INTERACTIVE CURLED BOTTOM-RIGHT BOOK CORNER (Click to turn sideways!) */}
-                        {hasNextSheet && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => turnBookTo(focusedIndex + 1)}
-                            title={t('reviews.bookNextPage')}
-                            aria-label={t('reviews.bookNextPage')}
-                            className="group/curl absolute right-0 bottom-0 size-[76px] hover:size-[96px] transition-all duration-300 ease-out cursor-pointer focus:outline-none z-20 overflow-hidden disabled:opacity-40"
-                          >
-                            {/* Peek of next pure-white page underneath */}
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-stone-100 dark:to-zinc-800"
-                              style={{
-                                background:
-                                  'linear-gradient(135deg, transparent 50%, rgba(231,229,228,0.85) 50%, #f5f5f4 100%)',
-                              }}
-                            />
-                            <span className="absolute right-2.5 bottom-2 font-mono text-[10px] font-semibold text-stone-500 group-hover/curl:text-[#d85a2b] transition-colors">
-                              {t('reviews.bookNextPage')}
-                            </span>
-                            {/* Curled paper back-flap folding diagonally toward top-left */}
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-tl-2xl transition-all duration-300"
-                              style={{
-                                background:
-                                  'linear-gradient(315deg, transparent 49.4%, rgba(28,25,23,0.12) 49.6%, #f5f5f4 53%, #ffffff 70%, #e7e5e4 94%, #d6d3d1 100%)',
-                                filter: 'drop-shadow(-4px -4px 7px rgba(28,25,23,0.14))',
-                              }}
-                            />
-                          </button>
                         )}
                       </div>
+                    </div>
+
+                    {/* Right Panel Pure Print Footer */}
+                    <div className="pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[10px] tracking-[0.06em] text-[#8c8c87] dark:text-zinc-500 shrink-0">
+                      <span className="truncate">{t('reviews.vinylFooterArchiveHint')}</span>
+                      <span className="hidden sm:inline shrink-0 text-[#52524e] dark:text-zinc-400">
+                        {t('reviews.vinylFooterShortcuts')}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Collapsible Book Index & Pagination Drawer (Opens cleanly when clicking "目录" or "批量") */}
-              {catalogOpen && (
-                <div className="mt-4 rounded-2xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between gap-3 border-b border-stone-100 dark:border-zinc-800 pb-3">
-                    <div className="flex items-baseline gap-3">
-                      <span className="text-sm font-bold text-stone-900 dark:text-zinc-100">
-                        {t('reviews.notepadIndexTitle')}
+              {/* =============================================================
+                  BOTTOM: SCATTERED 3D VINYL RECORD JACKETS ON GALLERY TABLE
+                 ============================================================= */}
+              <div className="max-w-[1220px] mx-auto pt-1">
+                <div className="px-1 sm:px-3 mb-3 flex items-baseline justify-between gap-3 flex-wrap">
+                  <span className="font-mono text-[10.5px] font-bold tracking-[0.15em] text-[#141413] dark:text-zinc-100">
+                    {t('reviews.vinylPileHeading')}
+                  </span>
+
+                  <div className="flex items-baseline gap-4 font-mono text-[11px] text-[#8c8c87] dark:text-zinc-400">
+                    {(hasPrevStackInPage || hasPrevServerPage) && (
+                      <button
+                        type="button"
+                        onClick={handlePrevStack}
+                        className="text-[#52524e] dark:text-zinc-300 hover:text-[#c94a22] border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 cursor-pointer transition-colors"
+                      >
+                        ← {t('reviews.vinylPilePrevStack')}
+                      </button>
+                    )}
+                    <span>
+                      {t('reviews.vinylPileProgress', {
+                        stack: currentGlobalStack,
+                        totalStacks: totalEstimatedStacks,
+                        total: Math.max(total, reviewGroups.length),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCatalogOpen((v) => !v)}
+                      className={cn(
+                        'pb-0.5 transition-colors cursor-pointer',
+                        catalogOpen
+                          ? 'text-[#c94a22] font-semibold border-b border-[#c94a22]'
+                          : 'text-[#52524e] dark:text-zinc-300 hover:text-[#141413] dark:hover:text-zinc-100 border-b border-[#d4d4ce] dark:border-zinc-700',
+                      )}
+                    >
+                      {t('reviews.vinylPileViewAll')}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Desktop 3D Perspective Scattered Tabletop (lg+) */}
+                <div
+                  className="hidden lg:block relative w-full h-[276px]"
+                  style={{ perspective: '1300px', perspectiveOrigin: '50% 28%' }}
+                >
+                  {visibleStackGroups.map((g, slotIdx) => {
+                    const globalIdxInPage = stackStart + slotIdx;
+                    const isOpened = globalIdxInPage === focusedIndex;
+                    const isHovered = hoveredJacketIdx === slotIdx;
+                    const slot = SCATTER_SLOTS[slotIdx] ?? SCATTER_SLOTS[0]!;
+                    const lead = g.items[0]!;
+                    const orderNo = String((page - 1) * pageSize + globalIdxInPage + 1).padStart(
+                      3,
+                      '0',
+                    );
+                    const topScore =
+                      lead.candidates.length > 0
+                        ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
+                        : null;
+                    const gAllSelected = g.items.every((it) => selectedSet.has(it.id));
+
+                    const discShift = isOpened ? slot.discPeekPx + 8 : isHovered ? slot.discPeekPx + 6 : slot.discPeekPx;
+
+                    return (
+                      <div
+                        key={g.key}
+                        role="button"
+                        tabIndex={0}
+                        onMouseEnter={() => setHoveredJacketIdx(slotIdx)}
+                        onMouseLeave={() =>
+                          setHoveredJacketIdx((prev) => (prev === slotIdx ? null : prev))
+                        }
+                        onClick={(e) => {
+                          if (batchMode && !isResolvedBucket) {
+                            toggleSelectGroup(globalIdxInPage, e.shiftKey);
+                            return;
+                          }
+                          openVinylRecord(globalIdxInPage);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openVinylRecord(globalIdxInPage);
+                          }
+                        }}
+                        style={{
+                          left: `${slot.leftPct}%`,
+                          top: `${slot.topPx}px`,
+                          zIndex: isHovered ? 30 : isOpened ? 24 : slot.zIndex,
+                          transform: isHovered
+                            ? 'rotateX(6deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) translateZ(32px)'
+                            : isOpened
+                              ? slot.activeTransform
+                              : slot.restTransform,
+                        }}
+                        className="ts-lp-jacket absolute w-[166px] h-[166px] xl:w-[180px] xl:h-[180px] bg-[#141413] cursor-pointer focus:outline-none"
+                      >
+                        {/* Tactile Vermilion Paper Index Tab on the Currently Opened Record */}
+                        {isOpened && (
+                          <div className="absolute -top-[9px] right-3.5 z-[8] bg-[#c94a22] text-white font-mono text-[8.5px] font-bold tracking-[0.14em] px-2 py-[2.5px] shadow-[0_3px_6px_rgba(18,18,16,0.22)]">
+                            {t('reviews.vinylPileOpenedTab')}
+                          </div>
+                        )}
+
+                        {/* Batch Selection Paper Mark */}
+                        {batchMode && !isResolvedBucket && (
+                          <div
+                            className={cn(
+                              'absolute top-2 left-2 z-[9] size-5 border flex items-center justify-center transition-colors',
+                              gAllSelected
+                                ? 'bg-[#c94a22] border-[#c94a22] text-white'
+                                : 'bg-white/95 border-[#141413]/40 text-transparent',
+                            )}
+                          >
+                            <Check className="size-3" />
+                          </div>
+                        )}
+
+                        {/* Peeking Grooved Matte-Black Mini Vinyl Disc */}
+                        <div
+                          aria-hidden="true"
+                          className="ts-lp-mini-disc absolute top-[8px] size-[150px] xl:size-[164px] z-[1]"
+                          style={{ right: `-${discShift}px` }}
+                        />
+
+                        {/* Square Cardboard Jacket Face */}
+                        <div className="ts-lp-jacket-face relative size-full overflow-hidden z-[2] bg-[#181817]">
+                          {g.sourceTrack.coverUrl ? (
+                            <img
+                              src={g.sourceTrack.coverUrl}
+                              alt={g.sourceTrack.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover block"
+                            />
+                          ) : (
+                            <ArchivalSleeveFallback
+                              seed={g.key}
+                              title={g.sourceTrack.title}
+                              orderCode={orderNo}
+                              compact
+                            />
+                          )}
+
+                          {/* Record-Shop Archival Corner Sticker */}
+                          <div
+                            className={cn(
+                              'absolute left-2.5 bottom-2.5 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 max-w-[calc(100%-20px)] shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
+                              isOpened ? 'border-l-[#c94a22]' : 'border-l-[#141413] dark:border-l-zinc-300',
+                            )}
+                          >
+                            <div className="flex items-baseline justify-between gap-2.5 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
+                              <span>NO.{orderNo}</span>
+                              <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
+                                {topScore ?? '33⅓'}
+                                {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 truncate mt-0.5 leading-tight">
+                              {g.sourceTrack.title}
+                            </div>
+                            <div className="text-[9.5px] text-[#6b6b66] dark:text-zinc-400 truncate leading-tight">
+                              {g.sourceTrack.artists[0] ?? ''}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Physical 3D Stacked Cardboard Pile for Remaining Records (Far Right) */}
+                  {(remainingBeyondStack > 0 || hasNextStackInPage || hasNextServerPage || stackStart > 0) && (
+                    <button
+                      type="button"
+                      onClick={handleAdvanceStack}
+                      style={{
+                        right: '1.2%',
+                        top: '32px',
+                        transform: 'rotateX(15deg) rotateY(-5deg) rotateZ(4deg)',
+                        transformStyle: 'preserve-3d',
+                      }}
+                      className="group/stack absolute w-[176px] h-[176px] xl:w-[188px] xl:h-[188px] z-[10] text-left cursor-pointer focus:outline-none transition-transform duration-300 hover:-translate-y-1.5"
+                    >
+                      {/* Peeking black discs inside remaining stack */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-[16px] top-[12px] size-[154px] xl:size-[162px] rounded-full bg-[#141413] -z-[1] shadow-[4px_10px_16px_rgba(18,18,16,0.25)] transition-transform duration-300 group-hover/stack:translate-x-1.5"
+                      />
+                      {/* Layered 3D Cardboard Sleeves Underneath */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-[#ecece7] dark:bg-zinc-800 border border-[#d4d4ce] dark:border-zinc-700 shadow-[0_20px_28px_-10px_rgba(18,18,16,0.22)]"
+                        style={{ transform: 'translate(-13px, 14px) rotate(-4.8deg)' }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-[#f3f3ef] dark:bg-zinc-800/80 border border-[#d4d4ce] dark:border-zinc-700"
+                        style={{ transform: 'translate(-8px, 9px) rotate(-2.4deg)' }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-[#fafaf7] dark:bg-zinc-900 border border-[#d4d4ce] dark:border-zinc-700"
+                        style={{ transform: 'translate(-4px, 4px) rotate(1.6deg)' }}
+                      />
+
+                      {/* Top Archival Stack Sleeve */}
+                      <div className="relative size-full bg-white dark:bg-zinc-900 border border-[#141413] dark:border-zinc-300 p-4 flex flex-col justify-between shadow-[0_14px_24px_-10px_rgba(18,18,16,0.22)]">
+                        <div>
+                          <div className="font-mono text-[8.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500">
+                            ARCHIVE STACK
+                          </div>
+                          <div className="font-mono text-[34px] font-bold tracking-[-0.04em] leading-none text-[#141413] dark:text-zinc-100 mt-1.5 tabular-nums">
+                            {remainingBeyondStack > 0 ? `+${remainingBeyondStack}` : `${total}`}
+                          </div>
+                          <div className="text-[11px] text-[#6b6b66] dark:text-zinc-400 mt-1.5">
+                            {t('reviews.vinylPileRestDesc')}
+                          </div>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 flex items-baseline justify-between font-mono text-[10px] font-semibold text-[#141413] dark:text-zinc-100">
+                          <span>
+                            {hasNextStackInPage || hasNextServerPage
+                              ? t('reviews.vinylPileNextRange', {
+                                  range: `${String(currentShownEndGlobal + 1).padStart(2, '0')}–${String(
+                                    Math.min(total, currentShownEndGlobal + STACK_SIZE),
+                                  ).padStart(2, '0')}`,
+                                })
+                              : t('reviews.vinylPileBackFirst')}
+                          </span>
+                          <span className="text-[#c94a22]">
+                            {hasNextStackInPage || hasNextServerPage
+                              ? t('reviews.vinylPileFlipNext')
+                              : '↺'}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  )}
+                </div>
+
+                {/* Responsive Tablet/Mobile Horizontal Vinyl Sleeve Row (< lg) */}
+                <div className="lg:hidden flex items-center gap-5 overflow-x-auto ts-scrollbar-none py-3 px-2">
+                  {visibleStackGroups.map((g, slotIdx) => {
+                    const globalIdxInPage = stackStart + slotIdx;
+                    const isOpened = globalIdxInPage === focusedIndex;
+                    const lead = g.items[0]!;
+                    const orderNo = String((page - 1) * pageSize + globalIdxInPage + 1).padStart(
+                      3,
+                      '0',
+                    );
+                    const topScore =
+                      lead.candidates.length > 0
+                        ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
+                        : null;
+                    return (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() => openVinylRecord(globalIdxInPage)}
+                        className={cn(
+                          'relative shrink-0 w-[148px] h-[148px] bg-[#141413] text-left cursor-pointer transition-transform',
+                          isOpened ? '-translate-y-1.5' : 'opacity-90',
+                        )}
+                      >
+                        {isOpened && (
+                          <span className="absolute -top-2 right-2 z-10 bg-[#c94a22] text-white font-mono text-[8px] font-bold px-1.5 py-0.5">
+                            {t('reviews.vinylPileOpenedTab')}
+                          </span>
+                        )}
+                        <div className="relative size-full overflow-hidden">
+                          {g.sourceTrack.coverUrl ? (
+                            <img
+                              src={g.sourceTrack.coverUrl}
+                              alt={g.sourceTrack.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover block"
+                            />
+                          ) : (
+                            <ArchivalSleeveFallback
+                              seed={g.key}
+                              title={g.sourceTrack.title}
+                              orderCode={orderNo}
+                              compact
+                            />
+                          )}
+                          <div
+                            className={cn(
+                              'absolute left-2 bottom-2 bg-white/95 dark:bg-zinc-900/95 px-2 py-1 max-w-[calc(100%-16px)] border-l-2',
+                              isOpened ? 'border-l-[#c94a22]' : 'border-l-[#141413]',
+                            )}
+                          >
+                            <div className="font-mono text-[8px] text-[#787872]">
+                              NO.{orderNo} {topScore ? `· ${topScore}` : ''}
+                            </div>
+                            <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 truncate">
+                              {g.sourceTrack.title}
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {(hasNextStackInPage || hasNextServerPage) && (
+                    <button
+                      type="button"
+                      onClick={handleAdvanceStack}
+                      className="shrink-0 w-[132px] h-[148px] bg-white dark:bg-zinc-900 border border-[#141413] dark:border-zinc-300 p-3.5 flex flex-col justify-between text-left cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-mono text-[8px] tracking-widest text-[#8c8c87]">
+                          STACK
+                        </div>
+                        <div className="font-mono text-2xl font-bold text-[#141413] dark:text-zinc-100 mt-1">
+                          +{remainingBeyondStack}
+                        </div>
+                      </div>
+                      <span className="font-mono text-[10px] font-semibold text-[#c94a22]">
+                        {t('reviews.vinylPileFlipNext')}
                       </span>
-                      <span className="font-mono text-xs text-stone-400 dark:text-zinc-500 tabular-nums">
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* =============================================================
+                  COLLAPSIBLE FULL CATALOG & PAGINATION DRAWER (On demand / Batch)
+                 ============================================================= */}
+              {catalogOpen && (
+                <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-3 border-b border-[#eaeae5] dark:border-zinc-800 pb-3">
+                    <div className="flex items-baseline gap-3">
+                      <span className="text-sm font-bold text-[#141413] dark:text-zinc-100">
+                        {t('reviews.vinylPileViewAll')}
+                      </span>
+                      <span className="font-mono text-xs text-[#8c8c87] dark:text-zinc-500 tabular-nums">
                         {t('reviews.notepadIndexProgress', {
-                          torn: sessionTorn.length,
+                          torn: sessionArchived.length,
                           remaining: reviewGroups.length,
                         })}
                       </span>
@@ -2611,29 +2971,25 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     <button
                       type="button"
                       onClick={() => setCatalogOpen(false)}
-                      className="text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 p-1 cursor-pointer"
+                      className="text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-200 p-1 cursor-pointer"
                     >
                       <X className="size-4" />
                     </button>
                   </div>
 
-                  {/* Compact multi-column index grid (Zero awkward scrollbars!) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     {!isResolvedBucket &&
-                      sessionTorn.map((torn) => (
+                      sessionArchived.map((entry) => (
                         <div
-                          key={torn.id}
-                          className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-800/40 flex items-center justify-between gap-2 opacity-60"
+                          key={entry.id}
+                          className="px-3 py-2 border border-[#eaeae5] dark:border-zinc-800 bg-[#fafaf8] dark:bg-zinc-950/40 flex items-center justify-between gap-2 opacity-60"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <HandwrittenCheck className="size-3.5 text-[#d85a2b] shrink-0" />
-                            <span className="text-xs text-stone-500 truncate line-through decoration-[#d85a2b]">
-                              {torn.title} · {torn.artists}
+                            <HandwrittenCheck className="size-3.5 text-[#c94a22] shrink-0" />
+                            <span className="text-xs text-[#787872] truncate line-through decoration-[#c94a22]">
+                              {entry.title} · {entry.artists}
                             </span>
                           </div>
-                          <span className="font-mono text-[10px] text-stone-400 shrink-0">
-                            {t('reviews.notepadTornTag')}
-                          </span>
                         </div>
                       ))}
 
@@ -2644,21 +3000,20 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         lead.candidates.length > 0
                           ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
                           : null;
-                      const gSelectedCount = g.items.filter((it) => selectedSet.has(it.id)).length;
-                      const gAllSelected = gSelectedCount === g.items.length;
+                      const gAllSelected = g.items.every((it) => selectedSet.has(it.id));
 
                       return (
                         <div
                           key={g.key}
                           onClick={() => {
-                            turnBookTo(gIdx);
+                            openVinylRecord(gIdx);
                             if (!batchMode) setCatalogOpen(false);
                           }}
                           className={cn(
-                            'px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition-colors border',
+                            'px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors border',
                             isCur
-                              ? 'bg-stone-100/90 dark:bg-zinc-800 border-stone-300 dark:border-zinc-700'
-                              : 'bg-white dark:bg-zinc-900 border-stone-100 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-800/50',
+                              ? 'bg-[#f7f7f4] dark:bg-zinc-800 border-[#141413] dark:border-zinc-400'
+                              : 'bg-white dark:bg-zinc-900 border-[#eaeae5] dark:border-zinc-800 hover:border-[#c9c9c2]',
                           )}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -2670,10 +3025,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   toggleSelectGroup(gIdx, e.shiftKey);
                                 }}
                                 className={cn(
-                                  'size-4 shrink-0 rounded border inline-flex items-center justify-center cursor-pointer',
+                                  'size-4 shrink-0 border inline-flex items-center justify-center cursor-pointer',
                                   gAllSelected
-                                    ? 'border-[#d85a2b] bg-[#d85a2b] text-white'
-                                    : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                                    ? 'border-[#c94a22] bg-[#c94a22] text-white'
+                                    : 'border-[#c9c9c2] dark:border-zinc-600 bg-white dark:bg-zinc-900',
                                 )}
                               >
                                 {gAllSelected && <Check className="size-3" />}
@@ -2682,25 +3037,25 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               <span
                                 className={cn(
                                   'font-mono text-[11px] tabular-nums shrink-0',
-                                  isCur ? 'text-[#d85a2b] font-bold' : 'text-stone-400',
+                                  isCur ? 'text-[#c94a22] font-bold' : 'text-[#a3a39d]',
                                 )}
                               >
                                 {String(gIdx + 1).padStart(2, '0')}
                               </span>
                             )}
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                              <div className="text-xs font-semibold text-[#141413] dark:text-zinc-100 truncate">
                                 {g.sourceTrack.title}
                               </div>
-                              <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
+                              <div className="text-[11px] text-[#8c8c87] dark:text-zinc-500 truncate">
                                 {g.sourceTrack.artists[0] ?? ''}
                                 {topScore ? ` · ${topScore}` : ''}
                               </div>
                             </div>
                           </div>
                           {isCur && (
-                            <span className="font-mono text-[10px] font-semibold text-[#d85a2b] shrink-0">
-                              {t('reviews.notepadCurrentTag')}
+                            <span className="font-mono text-[10px] font-semibold text-[#c94a22] shrink-0">
+                              {t('reviews.vinylPileOpenedTab')}
                             </span>
                           )}
                         </div>
@@ -2709,8 +3064,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   </div>
 
                   {totalPages > 1 && (
-                    <div className="pt-3 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
-                      <div className="flex items-center gap-2.5 text-xs text-stone-500 dark:text-zinc-400">
+                    <div className="pt-3 border-t border-[#eaeae5] dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2.5 text-xs text-[#787872] dark:text-zinc-400">
                         <span className="font-mono tabular-nums">
                           {t('reviews.paginationSummary', { page, totalPages, total })}
                         </span>
@@ -2749,10 +3104,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               disabled={loadingList}
                               onClick={() => setPage(entry)}
                               className={cn(
-                                'min-w-[26px] h-7 px-1.5 rounded text-xs font-mono tabular-nums cursor-pointer transition-colors',
+                                'min-w-[26px] h-7 px-1.5 text-xs font-mono tabular-nums cursor-pointer transition-colors',
                                 entry === page
-                                  ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
-                                  : 'text-stone-600 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800',
+                                  ? 'bg-[#141413] text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
+                                  : 'text-[#6b6b66] dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800',
                               )}
                             >
                               {entry}
@@ -2779,7 +3134,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               handleJumpPage();
                             }
                           }}
-                          className="w-12 h-7 px-1.5 ml-1 rounded border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-center text-stone-800 dark:text-zinc-200"
+                          className="w-12 h-7 px-1.5 ml-1 border border-[#d4d4ce] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-center text-[#141413] dark:text-zinc-200"
                         />
                         <Button variant="secondary" size="xs" onClick={handleJumpPage}>
                           {t('reviews.jumpGo')}
