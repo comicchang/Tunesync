@@ -943,7 +943,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       icon: Inbox,
       badgeTone:
         counts.actionable > 0
-          ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
+          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/70 dark:text-[#f09a75]'
           : 'bg-slate-200/80 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
     },
     {
@@ -1101,12 +1101,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
       {/* AI Triage Dry-Run Preview Card */}
       {triagePreview && (
-        <Card className="border-blue-200 dark:border-blue-800/80 bg-blue-50/40 dark:bg-blue-950/20 overflow-hidden">
+        <Card className="border-stone-200 dark:border-zinc-700/80 bg-stone-100/40 dark:bg-zinc-800/20 overflow-hidden">
           <div className="px-4 py-3.5 sm:px-5 space-y-3">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Sparkles className="size-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                   <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
                     {t('reviews.triagePreviewTitle', { scanned: triagePreview.scanned })}
                   </span>
@@ -1154,16 +1154,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 type="button"
                 onClick={() => selectTriageCategory('AUTO_RESOLVE_DEGRADED')}
                 className={cn(
-                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-blue-400',
+                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-stone-400',
                   triageShowItems && triageDecisionFilter === 'AUTO_RESOLVE_DEGRADED'
-                    ? 'border-blue-500 ring-2 ring-blue-500/20'
-                    : 'border-blue-200/80 dark:border-blue-900/60',
+                    ? 'border-[#c84d20] ring-2 ring-[#d85a2b]/20'
+                    : 'border-stone-200/80 dark:border-zinc-700/60',
                 )}
               >
                 <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                   {t('reviews.triageStatDegraded')}
                 </div>
-                <div className="text-lg font-semibold font-mono text-blue-600 dark:text-blue-400 tabular-nums">
+                <div className="text-lg font-semibold font-mono text-[#b9481d] dark:text-[#ee8358] tabular-nums">
                   {triagePreview.autoResolveDegradedCount}
                 </div>
               </button>
@@ -1208,7 +1208,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 <button
                   type="button"
                   onClick={() => setTriageShowItems((prev) => !prev)}
-                  className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                 >
                   {triageShowItems
                     ? t('reviews.triageHideDetails')
@@ -1255,8 +1255,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               className={cn(
                                 'px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
                                 active
-                                  ? 'bg-blue-600 text-white border-blue-600'
-                                  : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                                  ? 'bg-stone-900 text-white border-stone-900'
+                                  : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-stone-400',
                               )}
                             >
                               {opt.label} ({opt.count})
@@ -1452,7 +1452,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   checked={allPageSelected}
                   onChange={toggleSelectAllPage}
                   disabled={batchBusyAction !== null}
-                  className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer"
                 />
                 <span>
                   {t('reviews.selectAllPage', { count: items.length })}
@@ -1478,7 +1478,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   type="button"
                   disabled={batchBusyAction !== null}
                   onClick={() => setSelectedIds(withCandidatePageIds)}
-                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:opacity-50"
+                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-700 hover:text-[#b9481d] dark:hover:text-[#ee8358] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('reviews.withCandidates', { value: withCandidatePageIds.length })}
                 </button>
@@ -1489,7 +1489,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   type="button"
                   disabled={batchBusyAction !== null}
                   onClick={() => setSelectedIds(noCandidatePageIds)}
-                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-blue-300 dark:hover:border-blue-700 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:opacity-50"
+                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-700 hover:text-[#b9481d] dark:hover:text-[#ee8358] transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('reviews.noCandidates', {
                     noCandidateFilteredIdsLength: noCandidatePageIds.length,
@@ -1690,11 +1690,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 className={cn(
                   'transition-colors',
                   (isSelected || isIndeterminate) &&
-                    'border-blue-400/80 dark:border-blue-500/70 ring-1 ring-blue-500/15',
+                    'border-stone-400/80 dark:border-[#e26d3f]/70 ring-1 ring-[#d85a2b]/15',
                   isFocused &&
                     !isSelected &&
                     !isIndeterminate &&
-                    'border-blue-300/80 dark:border-blue-700/70 ring-2 ring-blue-500/10',
+                    'border-stone-400/80 dark:border-zinc-700/70 ring-2 ring-[#d85a2b]/10',
                 )}
               >
                 {/* Item / Merged Group Header */}
@@ -1716,7 +1716,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         aria-label={t('reviews.select2', {
                           sourceTrackTitle: item.sourceTrack.title,
                         })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer shrink-0"
                       />
                     )}
                     {isMerged ? (
@@ -1837,7 +1837,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 );
                               }}
                               title={t('reviews.playPreview')}
-                              className="inline-flex items-center justify-center size-7 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                              className="inline-flex items-center justify-center size-7 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-[#b9481d] dark:hover:text-[#ee8358] cursor-pointer"
                             >
                               {playingAudioKey === `src-${item.id}` ? (
                                 <Pause className="size-3.5" />
@@ -1872,7 +1872,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/50 text-rose-800 dark:text-rose-200'
                               : reasonMeta.tone === 'warning'
                                 ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-900/50 text-amber-900 dark:text-amber-200'
-                                : 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200/70 dark:border-blue-900/50 text-blue-900 dark:text-blue-200',
+                                : 'bg-stone-100/70 dark:bg-zinc-800/30 border-stone-200/70 dark:border-zinc-700/50 text-stone-900 dark:text-[#f09a75]',
                           )}
                         >
                           <span className="font-medium opacity-80">
@@ -1955,7 +1955,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               className={cn(
                                 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer max-w-full',
                                 subActive
-                                  ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-blue-500/35'
+                                  ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-[#d85a2b]/35'
                                   : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
                               )}
                             >
@@ -2153,7 +2153,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                       title={t('reviews.playPreview')}
                                     >
                                       {playingAudioKey === audioKey ? (
-                                        <Pause className="size-3.5 text-blue-600 dark:text-blue-400" />
+                                        <Pause className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                                       ) : (
                                         <Play className="size-3.5" />
                                       )}
@@ -2174,7 +2174,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                       <Video
                                         className={cn(
                                           'size-3.5',
-                                          isEmbedOpen && 'text-blue-600 dark:text-blue-400',
+                                          isEmbedOpen && 'text-[#b9481d] dark:text-[#ee8358]',
                                         )}
                                       />
                                     </Button>
@@ -2360,8 +2360,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   className={cn(
                     'min-w-[28px] h-7 px-2 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer',
                     entry === page
-                      ? 'bg-blue-600 text-white font-semibold'
-                      : 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-blue-400 dark:hover:border-blue-500',
+                      ? 'bg-stone-900 text-white font-semibold'
+                      : 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-[#e26d3f]',
                   )}
                 >
                   {entry}

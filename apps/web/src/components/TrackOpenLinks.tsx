@@ -137,7 +137,7 @@ export function TrackOpenLinks({ track, storefront, compact = false, className }
             href={appUrl}
             title={t('trackLinks.openInDesktopApp', { platformName })}
             aria-label={t('trackLinks.openInDesktopApp', { platformName })}
-            className="inline-grid place-items-center size-5 rounded text-slate-400 dark:text-zinc-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors"
+            className="inline-grid place-items-center size-5 rounded text-slate-400 dark:text-zinc-500 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:bg-stone-100 dark:hover:bg-zinc-800/50 transition-colors"
           >
             <Headphones className="size-3" aria-hidden="true" />
           </a>
@@ -149,7 +149,7 @@ export function TrackOpenLinks({ track, storefront, compact = false, className }
             rel="noopener noreferrer"
             title={t('trackLinks.openOnWeb', { platformName })}
             aria-label={t('trackLinks.openOnWeb', { platformName })}
-            className="inline-grid place-items-center size-5 rounded text-slate-400 dark:text-zinc-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors"
+            className="inline-grid place-items-center size-5 rounded text-slate-400 dark:text-zinc-500 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:bg-stone-100 dark:hover:bg-zinc-800/50 transition-colors"
           >
             <ExternalLink className="size-3" aria-hidden="true" />
           </a>
@@ -167,7 +167,7 @@ export function TrackOpenLinks({ track, storefront, compact = false, className }
         <a
           href={appUrl}
           title={t('trackLinks.openInAppTo', { platformName })}
-          className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11.5px] font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/50 dark:hover:bg-blue-950/40 transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11.5px] font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:border-stone-400 dark:hover:border-zinc-700 hover:bg-stone-100/50 dark:hover:bg-zinc-800/40 transition-colors whitespace-nowrap"
         >
           <Headphones className="size-3 shrink-0" aria-hidden="true" />
           {t('trackLinks.openInApp')}
@@ -180,7 +180,7 @@ export function TrackOpenLinks({ track, storefront, compact = false, className }
           rel="noopener noreferrer"
           title={t('trackLinks.openOnWeb', { platformName })}
           className={cn(
-            'inline-flex items-center justify-center gap-1 h-7 rounded-md text-[11.5px] font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/50 dark:hover:bg-blue-950/40 transition-colors whitespace-nowrap',
+            'inline-flex items-center justify-center gap-1 h-7 rounded-md text-[11.5px] font-medium border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:border-stone-400 dark:hover:border-zinc-700 hover:bg-stone-100/50 dark:hover:bg-zinc-800/40 transition-colors whitespace-nowrap',
             appUrl ? 'w-7 px-0' : 'px-2',
           )}
         >

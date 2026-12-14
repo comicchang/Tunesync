@@ -737,7 +737,7 @@ export function LibraryAuditPanel({
       {loading ? (
         <Card padded>
           <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-slate-500 dark:text-zinc-400">
-            <Loader2 className="size-6 animate-spin text-blue-500" />
+            <Loader2 className="size-6 animate-spin text-[#b9481d]" />
             <span className="text-xs">{t('library.audit.loading')}</span>
           </div>
         </Card>

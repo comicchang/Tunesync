@@ -136,7 +136,7 @@ export function LibraryTagModal({
               {draftTags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] border border-stone-200/80 dark:border-zinc-700/70"
                 >
                   <Tag className="size-3" aria-hidden="true" />
                   <span>{tag}</span>
@@ -173,8 +173,8 @@ export function LibraryTagModal({
                     className={cn(
                       'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs border transition-colors cursor-pointer',
                       selected
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-blue-400',
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-stone-400',
                     )}
                   >
                     <span>{item.tag}</span>

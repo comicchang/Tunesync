@@ -12,6 +12,7 @@
 @layer base {
   html {
     color-scheme: light;
+    accent-color: #1c1917;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
     background-color: #f4f4f3;
@@ -20,6 +21,7 @@
 
   html.dark {
     color-scheme: dark;
+    accent-color: #e26d3f;
     background-color: #0b0b0d;
     color: #d4d4d8;
   }
@@ -29,12 +31,17 @@
   }
 
   ::selection {
-    background-color: rgba(28, 25, 23, 0.12);
+    background-color: rgba(216, 90, 43, 0.16);
     color: inherit;
   }
 
   html.dark ::selection {
-    background-color: rgba(244, 244, 245, 0.18);
+    background-color: rgba(226, 109, 63, 0.28);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(216, 90, 43, 0.45);
+    outline-offset: 2px;
   }
 
   button:not(:disabled),

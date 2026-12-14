@@ -112,7 +112,7 @@ export function PageTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               className={cn(
-                'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
+                'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35',
                 active
                   ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xs ring-1 ring-stone-200/85 dark:ring-zinc-700'
                   : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
@@ -303,7 +303,7 @@ export function StatCard({ label, value, meta, icon, onClick, className }: StatC
         onClick={onClick}
         className={cn(
           baseClass,
-          'cursor-pointer hover:border-stone-300 dark:hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
+          'cursor-pointer hover:border-stone-300 dark:hover:border-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35',
           className,
         )}
       >
@@ -377,7 +377,7 @@ export function Button({
       className={cn(
         'inline-flex items-center justify-center font-medium whitespace-nowrap shrink-0',
         'transition-transform duration-100 ease-out active:scale-[0.98] disabled:active:scale-100',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         BUTTON_VARIANT_CLASSES[variant],
         iconOnly ? BUTTON_ICON_ONLY_CLASSES[size] : BUTTON_SIZE_CLASSES[size],
@@ -398,7 +398,7 @@ export function Button({
 export type ControlSize = 'sm' | 'md' | 'lg';
 
 const CONTROL_BASE =
-  'w-full bg-white dark:bg-zinc-950 border border-stone-200/90 dark:border-zinc-700 hover:border-stone-300 dark:hover:border-zinc-600 focus-visible:border-stone-500 dark:focus-visible:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/10 dark:focus-visible:ring-zinc-100/15 rounded-lg text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
+  'w-full bg-white dark:bg-zinc-950 border border-stone-200/90 dark:border-zinc-700 hover:border-stone-300 dark:hover:border-zinc-600 focus-visible:border-[#c84d20]/70 dark:focus-visible:border-[#e26d3f]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/20 dark:focus-visible:ring-[#e26d3f]/25 rounded-lg text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
 
 const CONTROL_SIZE_CLASSES: Record<ControlSize, string> = {
   sm: 'h-8 px-2.5 text-xs',
@@ -687,7 +687,7 @@ export function Select({
           CONTROL_BASE,
           CONTROL_SIZE_CLASSES[size],
           'flex items-center justify-between gap-2 text-left cursor-pointer',
-          open && 'border-stone-500 dark:border-zinc-400 ring-2 ring-stone-900/10 dark:ring-zinc-100/15',
+          open && 'border-[#c84d20]/70 dark:border-[#e26d3f]/70 ring-2 ring-[#d85a2b]/20 dark:ring-[#e26d3f]/25',
           mono && 'font-mono',
           className,
         )}
@@ -969,7 +969,7 @@ export function TimePicker({
           'w-full inline-flex items-center justify-between gap-2 rounded-lg border bg-white dark:bg-zinc-900 font-mono tabular-nums transition-colors cursor-pointer select-none',
           size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-[34px] px-3 text-[13px]',
           open
-            ? 'border-stone-500 dark:border-zinc-400 ring-2 ring-stone-900/10 dark:ring-zinc-100/15 text-stone-900 dark:text-zinc-100'
+            ? 'border-[#c84d20]/70 dark:border-[#e26d3f]/70 ring-2 ring-[#d85a2b]/20 dark:ring-[#e26d3f]/25 text-stone-900 dark:text-zinc-100'
             : 'border-stone-200/90 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 text-stone-900 dark:text-zinc-100',
           disabled && 'opacity-50 cursor-not-allowed',
         )}
@@ -1145,7 +1145,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cn(
         'group inline-flex items-center gap-2 rounded-full cursor-pointer shrink-0',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-900',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         className,
       )}

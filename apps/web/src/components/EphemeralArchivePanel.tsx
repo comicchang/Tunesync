@@ -425,7 +425,7 @@ export function EphemeralArchivePanel({
       {/* Discovery Card */}
       <Card>
         <CardHeader
-          icon={<Radar className="size-4 text-blue-600 dark:text-blue-400" />}
+          icon={<Radar className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
           title={t('ephemeral.title')}
           description={t('ephemeral.desc')}
           action={
@@ -630,7 +630,7 @@ export function EphemeralArchivePanel({
                         onClick={() => onSyncRule(arch.ruleId)}
                       >
                         {!isRunning && (
-                          <Play className="size-3.5 text-blue-600 dark:text-blue-400" />
+                          <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                         )}
                         {t('ephemeral.syncNow')}
                       </Button>
@@ -823,7 +823,7 @@ export function EphemeralArchivePanel({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[13px] font-medium text-slate-800 dark:text-zinc-200">
-                    <Moon className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <Moon className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('rules.idleSyncTitle')}
                   </div>
                   <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 mt-0.5">

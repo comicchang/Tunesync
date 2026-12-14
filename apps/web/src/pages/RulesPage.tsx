@@ -383,7 +383,7 @@ export function RulesPage({
             className={cn(
               'rounded-xl border p-3.5 text-left transition-all cursor-pointer flex flex-col gap-1.5',
               active
-                ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/25 ring-1 ring-blue-500/20'
+                ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
                 : 'border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
             )}
           >
@@ -393,7 +393,7 @@ export function RulesPage({
                   className={cn(
                     'size-6 rounded-lg grid place-items-center shrink-0',
                     active
-                      ? 'bg-blue-600 text-white dark:bg-blue-500'
+                      ? 'bg-stone-900 text-white dark:bg-[#d85a2b]'
                       : 'bg-slate-200/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300',
                   )}
                 >
@@ -407,7 +407,7 @@ export function RulesPage({
                 className={cn(
                   'text-[10.5px] px-1.5 py-0.5 rounded-md shrink-0 font-medium',
                   active
-                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300'
+                    ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/60 dark:text-[#f09a75]'
                     : 'bg-slate-200/70 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
                 )}
               >
@@ -1627,7 +1627,7 @@ export function RulesPage({
                   loading={syncingAll}
                   onClick={onSyncAllRules}
                 >
-                  {!syncingAll && <Play className="size-3.5 text-blue-600 dark:text-blue-400" />}
+                  {!syncingAll && <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />}
                   {syncingAll ? t('common.syncingAll') : t('rules.syncAll')}
                 </Button>
               )}
@@ -1880,7 +1880,7 @@ export function RulesPage({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="size-5 rounded-md bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 text-[11px] font-medium font-mono inline-grid place-items-center shrink-0">
+                            <span className="size-5 rounded-md bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#f09a75] text-[11px] font-medium font-mono inline-grid place-items-center shrink-0">
                               +{idx + 1}
                             </span>
                             <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
@@ -1986,8 +1986,8 @@ export function RulesPage({
                   })}
 
                 {syncMode !== 'BIDIRECTIONAL' && extraSourceSlots.length > 0 && (
-                  <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
-                    <Layers className="size-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <div className="rounded-lg bg-stone-100 dark:bg-zinc-800/40 border border-stone-200 dark:border-zinc-700/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-stone-900 dark:text-[#f09a75] leading-relaxed">
+                    <Layers className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0 mt-0.5" />
                     <span>
                       {t('rules.multiSourceAggregation1', { extraSourceSlotsLength: 1 + extraSourceSlots.length })}
                     </span>
@@ -2052,7 +2052,7 @@ export function RulesPage({
                               size="xs"
                               loading={isCreating}
                               onClick={() => handleQuickCreatePlaylist(slot)}
-                              className="text-blue-600 dark:text-blue-400"
+                              className="text-[#b9481d] dark:text-[#ee8358]"
                             >
                               {!isCreating && <FolderPlus className="size-3.5" />}
                               {t('rules.newPlaylist')}
@@ -2261,7 +2261,7 @@ export function RulesPage({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
                   <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100">
-                    <Moon className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <Moon className="size-3.5 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                     <span>{t('rules.idleSyncTitle')}</span>
                   </div>
                   <p className="text-[11.5px] text-slate-500 dark:text-zinc-400">
@@ -2316,7 +2316,7 @@ export function RulesPage({
                             className={cn(
                               'h-[34px] px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                               active
-                                ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-zinc-700 text-[#b9481d] dark:text-[#ee8358]'
                                 : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
                             )}
                           >
@@ -2361,12 +2361,12 @@ export function RulesPage({
                 });
               if (!hasMixedSource) return null;
               return (
-                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 cursor-pointer">
+                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-stone-100/60 dark:bg-zinc-800/20 border border-stone-200/80 dark:border-zinc-700/50 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={skipNonMusic}
                     onChange={(e) => setSkipNonMusic(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <div className="space-y-0.5">
                     <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
@@ -2464,7 +2464,7 @@ export function RulesPage({
                   className={cn(
                     'px-4 py-4 sm:px-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors',
                     isDragging && 'opacity-50',
-                    isDragOver && 'border-t-2 border-t-blue-500 bg-blue-50/40 dark:bg-blue-950/20',
+                    isDragOver && 'border-t-2 border-t-blue-500 bg-stone-100/40 dark:bg-zinc-800/20',
                   )}
                 >
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -2520,7 +2520,7 @@ export function RulesPage({
                       <span className="inline-flex items-center gap-1.5 shrink-0">
                         {rule.syncMode === 'BIDIRECTIONAL' ? (
                           <ArrowLeftRight
-                            className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0"
+                            className="size-3.5 text-[#b9481d] dark:text-[#ee8358] shrink-0"
                             aria-hidden="true"
                           />
                         ) : (
@@ -2739,7 +2739,7 @@ export function RulesPage({
                         size="sm"
                         onClick={() => onSyncRule(rule.id)}
                       >
-                        <Play className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                         {t('common.syncNow')}
                       </Button>
                     )}
@@ -2899,7 +2899,7 @@ export function RulesPage({
                       </Pill>
                     )}
                     {editSyncMode === 'BIDIRECTIONAL' ? (
-                      <ArrowLeftRight className="size-3.5 text-blue-600 dark:text-blue-400" />
+                      <ArrowLeftRight className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     ) : (
                       <ArrowRight className="size-3.5 text-slate-400 dark:text-zinc-500" />
                     )}
@@ -3033,7 +3033,7 @@ export function RulesPage({
                           className={cn(
                             'h-8 px-2.5 rounded-md text-xs font-medium border transition-colors',
                             editPollInterval === preset.value
-                              ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                              ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-zinc-700 text-[#b9481d] dark:text-[#ee8358]'
                               : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
                           )}
                         >
@@ -3047,7 +3047,7 @@ export function RulesPage({
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
                         <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-900 dark:text-zinc-100">
-                          <Moon className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <Moon className="size-3.5 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                           <span>{t('rules.idleSyncTitle')}</span>
                         </div>
                         <p className="text-[11.5px] text-slate-500 dark:text-zinc-400">
@@ -3103,7 +3103,7 @@ export function RulesPage({
                                   className={cn(
                                     'h-[34px] px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                                     active
-                                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                      ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-zinc-700 text-[#b9481d] dark:text-[#ee8358]'
                                       : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
                                   )}
                                 >
@@ -3383,8 +3383,8 @@ export function RulesPage({
                         })}
 
                       {editSyncMode !== 'BIDIRECTIONAL' && editExtraSourceSlots.length > 0 && (
-                        <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-blue-800 dark:text-blue-200 leading-relaxed">
-                          <Layers className="size-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                        <div className="rounded-lg bg-stone-100 dark:bg-zinc-800/40 border border-stone-200 dark:border-zinc-700/60 px-3.5 py-2.5 flex items-start gap-2 text-xs text-stone-900 dark:text-[#f09a75] leading-relaxed">
+                          <Layers className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0 mt-0.5" />
                           <span>
                             {t('rules.multiSourceAggregation12', { editExtraSourceSlotsLength: 1 + editExtraSourceSlots.length })}
                           </span>
@@ -3426,7 +3426,7 @@ export function RulesPage({
                             size="xs"
                             loading={editCreatingTargetPlaylist}
                             onClick={handleCreateEditTargetPlaylist}
-                            className="text-blue-600 dark:text-blue-400"
+                            className="text-[#b9481d] dark:text-[#ee8358]"
                           >
                             {!editCreatingTargetPlaylist && <FolderPlus className="size-3.5" />}
                             {t('rules.newPlaylist')}
@@ -3518,19 +3518,19 @@ export function RulesPage({
                   </div>
 
                   {editEndpointsChanged && (
-                    <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 p-3.5 space-y-2">
-                      <div className="text-xs font-medium text-blue-900 dark:text-blue-200">
+                    <div className="rounded-lg bg-stone-100 dark:bg-zinc-800/40 border border-stone-200 dark:border-zinc-700/60 p-3.5 space-y-2">
+                      <div className="text-xs font-medium text-stone-900 dark:text-[#f09a75]">
                         {t('rules.sourceOrTargetPlaylist')}
                       </div>
-                      <p className="text-xs text-blue-800/90 dark:text-blue-300/90 leading-relaxed">
+                      <p className="text-xs text-stone-900/90 dark:text-[#f09a75]/90 leading-relaxed">
                         {t('rules.oldPlaylistSnapshotsWill')}
                       </p>
-                      <label className="flex items-center gap-2 text-xs text-blue-900 dark:text-blue-200 cursor-pointer pt-0.5">
+                      <label className="flex items-center gap-2 text-xs text-stone-900 dark:text-[#f09a75] cursor-pointer pt-0.5">
                         <input
                           type="checkbox"
                           checked={editResetMappingsOnEndpointChange}
                           onChange={(e) => setEditResetMappingsOnEndpointChange(e.target.checked)}
-                          className="rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+                          className="rounded border-stone-400 text-[#b9481d] focus:ring-[#d85a2b]/30"
                         />
                         <span>
                           {t('rules.alsoClearOldTrack')}
@@ -3561,7 +3561,7 @@ export function RulesPage({
                           type="checkbox"
                           checked={editSkipInstrumental}
                           onChange={(e) => setEditSkipInstrumental(e.target.checked)}
-                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                         />
                         <div className="space-y-0.5">
                           <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
@@ -3578,7 +3578,7 @@ export function RulesPage({
                           type="checkbox"
                           checked={editSkipRemix}
                           onChange={(e) => setEditSkipRemix(e.target.checked)}
-                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                         />
                         <div className="space-y-0.5">
                           <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
@@ -3595,7 +3595,7 @@ export function RulesPage({
                           type="checkbox"
                           checked={editSkipNonMusic}
                           onChange={(e) => setEditSkipNonMusic(e.target.checked)}
-                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                         />
                         <div className="space-y-0.5">
                           <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
@@ -3654,7 +3654,7 @@ export function RulesPage({
                                 className={cn(
                                   'h-7 px-2 rounded text-[11px] font-mono border transition-colors',
                                   editDeleteCircuitRatio === pct
-                                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                    ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-zinc-700 text-[#b9481d] dark:text-[#ee8358]'
                                     : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
                                 )}
                               >
@@ -3693,7 +3693,7 @@ export function RulesPage({
                                 className={cn(
                                   'h-7 px-2 rounded text-[11px] font-mono border transition-colors',
                                   editNotFoundRetryDays === days
-                                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-400'
+                                    ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-zinc-700 text-[#b9481d] dark:text-[#ee8358]'
                                     : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800',
                                 )}
                               >
@@ -3899,7 +3899,7 @@ export function RulesPage({
           return (
             <div className="space-y-4">
               {isRefreshingDiff && (
-                <div className="rounded-lg border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/80 dark:bg-blue-950/30 px-3.5 py-2.5 flex items-center gap-2 text-xs text-blue-700 dark:text-blue-300">
+                <div className="rounded-lg border border-stone-200/80 dark:border-zinc-700/60 bg-stone-100/80 dark:bg-zinc-800/30 px-3.5 py-2.5 flex items-center gap-2 text-xs text-[#b9481d] dark:text-[#f09a75]">
                   <RefreshCw className="size-3.5 animate-spin shrink-0" />
                   <span>
                     {t('rules.fetchingBothPlaylistsAnd')}
@@ -3909,7 +3909,7 @@ export function RulesPage({
 
               {/* Multi-source merged header */}
               {isMultiSourceDiff && diffResult.sources && (
-                <div className="rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 px-3.5 py-2.5 space-y-2">
+                <div className="rounded-lg bg-stone-100/70 dark:bg-zinc-800/30 border border-stone-200/80 dark:border-zinc-700/60 px-3.5 py-2.5 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Pill tone="info" mono>
                       {t('rules.sourcesMerged', { sourcesLength: diffResult.sources.length })}
@@ -3931,7 +3931,7 @@ export function RulesPage({
                           {src.playlistName || src.playlistId}
                         </span>
                         {i === 0 && (
-                          <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium">
+                          <span className="text-[10px] text-[#b9481d] dark:text-[#ee8358] font-medium">
                             {t('rules.primary')}
                           </span>
                         )}
@@ -4041,12 +4041,12 @@ export function RulesPage({
                     <StatusDot
                       tone="neutral"
                       label={
-                        <span className="text-xs text-slate-500 dark:text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                        <span className="text-xs text-slate-500 dark:text-zinc-400 group-hover:text-[#b9481d] dark:group-hover:text-[#ee8358]">
                           {t('rules.duplicatesAlternates')}
                         </span>
                       }
                     />
-                    <div className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 tabular-nums">
+                    <div className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100 group-hover:text-[#b9481d] dark:group-hover:text-[#ee8358] tabular-nums">
                       {allDuplicates.length}
                     </div>
                   </button>
@@ -4088,8 +4088,8 @@ export function RulesPage({
 
               {/* Action Bar for Tab 1: Missing-on-target batch resync */}
               {diffTab === 'onlyInSource' && missingItems.length > 0 && (
-                <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+                <div className="rounded-lg bg-stone-100 dark:bg-zinc-800/40 border border-stone-200 dark:border-zinc-700/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-stone-900 dark:text-[#f09a75] leading-relaxed">
                     {t('rules.diffMissingBannerPrefix')}{' '}
                     <span className="font-mono font-semibold">{missingItems.length}</span>{' '}
                     {t('rules.diffMissingBannerSuffix')}
@@ -4127,8 +4127,8 @@ export function RulesPage({
 
               {/* Action Bar for Tab 2: Only-in-target batch copy to source / other playlist */}
               {diffTab === 'onlyInTarget' && diffResult.onlyInTarget.length > 0 && (
-                <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+                <div className="rounded-lg bg-stone-100 dark:bg-zinc-800/40 border border-stone-200 dark:border-zinc-700/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-stone-900 dark:text-[#f09a75] leading-relaxed">
                     {isDiffSourceReadOnly ? (
                       <>
                         {t('rules.diffSourceReadOnlyDesc', {
@@ -4417,7 +4417,7 @@ export function RulesPage({
                                   }
                                 }}
                                 aria-label={t('rules.selectAllMissingTarget')}
-                                className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                               />
                             )}
                           </th>
@@ -4469,7 +4469,7 @@ export function RulesPage({
                                         );
                                       }}
                                       aria-label={t('common.select', { trackTitle: item.track.title })}
-                                      className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                      className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                                     />
                                   )}
                                 </td>
@@ -4508,7 +4508,7 @@ export function RulesPage({
                                           ])
                                         }
                                       >
-                                        <Play className="size-3 text-blue-600 dark:text-blue-400" />
+                                        <Play className="size-3 text-[#b9481d] dark:text-[#ee8358]" />
                                         {t('rules.restore')}
                                       </Button>
                                     )}
@@ -4546,7 +4546,7 @@ export function RulesPage({
                                   }
                                 }}
                                 aria-label={t('rules.selectAllTargetOnly')}
-                                className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                               />
                             )}
                           </th>
@@ -4598,7 +4598,7 @@ export function RulesPage({
                                       );
                                     }}
                                     aria-label={t('common.select', { trackTitle: item.track.title })}
-                                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                                   />
                                 </td>
                                 <td className="px-3 py-3 min-w-[200px]">
@@ -4636,7 +4636,7 @@ export function RulesPage({
                                         title={t('rules.copyTo', { diffSourceLabel, diffResultSourcePlaylistName: diffResult.sourcePlaylistName })}
                                       >
                                         {copyingToSourceKey !== rowKey && (
-                                          <ArrowLeftRight className="size-3 text-blue-600 dark:text-blue-400" />
+                                          <ArrowLeftRight className="size-3 text-[#b9481d] dark:text-[#ee8358]" />
                                         )}
                                         {isMultiSourceDiff
                                           ? t('rules.toPrimary')
@@ -4704,7 +4704,7 @@ export function RulesPage({
                                   }
                                 }}
                                 aria-label={t('rules.selectAllVisibleDuplicates')}
-                                className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                               />
                             )}
                           </th>
@@ -4752,7 +4752,7 @@ export function RulesPage({
                                       );
                                     }}
                                     aria-label={t('rules.selectDuplicate', { trackTitle: item.track.title })}
-                                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                                   />
                                 </td>
                                 <td className="px-3 py-3 min-w-[210px]">
@@ -4819,7 +4819,7 @@ export function RulesPage({
                                       }
                                     >
                                       {removingDiffKey !== key && (
-                                        <RotateCcw className="size-3 text-blue-600 dark:text-blue-400" />
+                                        <RotateCcw className="size-3 text-[#b9481d] dark:text-[#ee8358]" />
                                       )}
                                       {item.sameTrackIdDuplicate
                                         ? t('rules.dedupKeep1')
@@ -4938,7 +4938,7 @@ export function RulesPage({
                         size="xs"
                         loading={copyCreatingPlaylist}
                         onClick={handleCreateCopyDestPlaylist}
-                        className="text-blue-600 dark:text-blue-400"
+                        className="text-[#b9481d] dark:text-[#ee8358]"
                       >
                         {!copyCreatingPlaylist && <FolderPlus className="size-3.5" />}
                         {t('rules.newPlaylist')}
@@ -4989,7 +4989,7 @@ export function RulesPage({
                     type="checkbox"
                     checked={copyRemoveAfter}
                     onChange={(e) => setCopyRemoveAfter(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <div className="space-y-0.5">
                     <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
@@ -5037,7 +5037,7 @@ export function RulesPage({
             {/* Multi-Source Breakdown & Cross-Source Dedup Summary */}
             {((dryRunResult.crossSourceDedupCount ?? 0) > 0 ||
               (dryRunResult.sourceBreakdown && dryRunResult.sourceBreakdown.length > 1)) && (
-              <div className="rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 px-3.5 py-2.5 space-y-2">
+              <div className="rounded-lg bg-stone-100/70 dark:bg-zinc-800/30 border border-stone-200/80 dark:border-zinc-700/60 px-3.5 py-2.5 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {dryRunResult.sourceBreakdown && dryRunResult.sourceBreakdown.length > 1 && (
                     <Pill tone="info" mono>
@@ -5223,7 +5223,7 @@ export function RulesPage({
                                     href={sourceVideoUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 hover:underline inline-flex items-center gap-1"
+                                    className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:underline inline-flex items-center gap-1"
                                   >
                                     <span>{item.sourceTrack.title}</span>
                                     <ExternalLink className="size-3 shrink-0 opacity-70" />
@@ -5264,7 +5264,7 @@ export function RulesPage({
                                         href={candVideoUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
+                                        className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 hover:text-[#b9481d] dark:hover:text-[#ee8358] hover:underline"
                                       >
                                         {candTrack.title}
                                       </a>
@@ -5282,7 +5282,7 @@ export function RulesPage({
                                         href={candVideoUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-zinc-300 hover:border-blue-400 hover:text-blue-600 dark:hover:border-blue-500 dark:hover:text-blue-400 transition-colors"
+                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-zinc-300 hover:border-stone-400 hover:text-[#b9481d] dark:hover:border-[#e26d3f] dark:hover:text-[#ee8358] transition-colors"
                                       >
                                         <ExternalLink className="size-3 shrink-0" />
                                         <span>{t('videoLibrary.watchVideo')}</span>

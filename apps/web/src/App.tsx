@@ -718,7 +718,7 @@ export function App() {
         <a
           href={TAB_PATHS.dashboard}
           onClick={(e) => handleLinkClick(e, 'dashboard')}
-          className="flex items-center gap-2.5 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded-lg"
+          className="flex items-center gap-2.5 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40 rounded-lg"
           title={t('app.tunesyncOverview')}
         >
           <img

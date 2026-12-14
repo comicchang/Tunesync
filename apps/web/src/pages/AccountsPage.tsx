@@ -1341,7 +1341,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               href="https://developer.spotify.com/dashboard"
               target="_blank"
               rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+              className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
             >
               {t('accounts.openSpotifyDashboard')}
             </a>
@@ -1357,7 +1357,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                 <button
                   type="button"
                   onClick={() => setSpRedirectUri(oauthDefaults.spotify)}
-                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                 >
                   {t('accounts.oauthCallbackReset')}
                 </button>
@@ -1415,7 +1415,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://open.spotify.com/search"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openOpenSpotifyCom')}
                   </a>
@@ -1558,7 +1558,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://y.qq.com"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openYQqCom')}
                   </a>
@@ -1709,7 +1709,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://music.163.com"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openMusic163Com')}
                   </a>
@@ -1818,7 +1818,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               href="https://music.apple.com"
               target="_blank"
               rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+              className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
             >
               {t('accounts.openMusicAppleCom')}
             </a>
@@ -1999,7 +1999,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             <button
                               type="button"
                               onClick={() => setYtRedirectUri(oauthDefaults.youtube)}
-                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                             >
                               {t('accounts.oauthCallbackReset')}
                             </button>
@@ -2146,7 +2146,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://music.youtube.com/library/playlists"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openMusicYoutubeCom')}
                   </a>
@@ -2320,7 +2320,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://www.bilibili.com"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openBilibiliCom')}
                   </a>
@@ -2459,7 +2459,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             <button
                               type="button"
                               onClick={() => setYtRedirectUri(oauthDefaults.youtube)}
-                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                             >
                               {t('accounts.oauthCallbackReset')}
                             </button>
@@ -2603,7 +2603,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://www.youtube.com/feed/playlists"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openYoutubeCom')}
                   </a>
@@ -2764,7 +2764,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://listen.tidal.com"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openListenTidalCom')}
                   </a>
@@ -2871,7 +2871,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     href="https://developer.tidal.com/dashboard"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                   >
                     {t('accounts.openTidalDeveloperDashboard')}
                   </a>
@@ -2887,7 +2887,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                       <button
                         type="button"
                         onClick={() => setTdRedirectUri(oauthDefaults.tidal)}
-                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                       >
                         {t('accounts.oauthCallbackReset')}
                       </button>
@@ -3044,7 +3044,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
             <button
               type="button"
               onClick={() => setDzMode(dzMode === 'token' ? 'arl' : 'token')}
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+              className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium cursor-pointer"
             >
               {dzMode === 'token'
                 ? t('accounts.backToArlCookie')
@@ -3094,7 +3094,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                       href="https://www.deezer.com"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                      className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
                     >
                       {t('accounts.openDeezerCom')}
                     </a>
@@ -3261,7 +3261,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               href="https://play.qobuz.com"
               target="_blank"
               rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+              className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
             >
               {t('accounts.openPlayQobuzCom')}
             </a>
@@ -3403,7 +3403,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               href="https://open.spotify.com/search"
               target="_blank"
               rel="noreferrer"
-              className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+              className="text-[#b9481d] dark:text-[#ee8358] hover:underline font-medium"
             >
               {t('accounts.openOpenSpotifyCom')}
             </a>
@@ -3478,7 +3478,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                         className={cn(
                           'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
                           selected
-                            ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/25 ring-1 ring-blue-500/20'
+                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
                             : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
                         )}
                       >
@@ -3507,7 +3507,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             </span>
                           ) : selected ? (
                             <span
-                              className="size-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0"
+                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
                               aria-hidden="true"
                             />
                           ) : null}
@@ -3553,7 +3553,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                         className={cn(
                           'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
                           selected
-                            ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/25 ring-1 ring-blue-500/20'
+                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
                             : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
                         )}
                       >
@@ -3582,7 +3582,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             </span>
                           ) : selected ? (
                             <span
-                              className="size-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0"
+                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
                               aria-hidden="true"
                             />
                           ) : null}
@@ -3605,7 +3605,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400">
-                    <HardDrive className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <HardDrive className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('accounts.localMediaLibrariesSelf')}
                   </span>
                   <Pill tone="info">{t('accounts.nasLosslessSelfHosted')}</Pill>
@@ -3626,7 +3626,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                         className={cn(
                           'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
                           selected
-                            ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/25 ring-1 ring-blue-500/20'
+                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
                             : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
                         )}
                       >
@@ -3655,7 +3655,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             </span>
                           ) : selected ? (
                             <span
-                              className="size-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0"
+                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
                               aria-hidden="true"
                             />
                           ) : null}
@@ -4322,7 +4322,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                     className={cn(
                       'px-4 py-4 sm:px-5 space-y-3 transition-colors',
                       isDragging && 'opacity-50 bg-slate-50 dark:bg-zinc-900',
-                      isDragOver && 'ring-2 ring-inset ring-blue-500/70 bg-blue-50/40 dark:bg-blue-950/20',
+                      isDragOver && 'ring-2 ring-inset ring-[#d85a2b]/70 bg-stone-100/40 dark:bg-zinc-800/20',
                     )}
                   >
                     {/* Top Row: Drag Handle + Real Platform Logo + Name/Subtitle + Reorder + Health */}
@@ -4419,7 +4419,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             setModalWebToken('');
                             setModalStep(0);
                           }}
-                          className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                          className="text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline shrink-0 cursor-pointer"
                         >
                           {acc.hasWebSearchToken
                             ? t('accounts.updateToken')
@@ -4467,7 +4467,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             size="xs"
                             loading={retryingAccountId === acc.id}
                             onClick={() => handleRetryAccountNotFound(acc)}
-                            className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+                            className="text-[#b9481d] dark:text-[#ee8358] hover:bg-stone-100 dark:hover:bg-zinc-800/50"
                             title={t('accounts.triggerALocalLibrary')}
                           >
                             {retryingAccountId !== acc.id && <RotateCcw className="size-3" />}
@@ -4647,7 +4647,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                       <button
                         type="button"
                         onClick={() => setEditRedirectUri(oauthDefaults.spotify)}
-                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                       >
                         {t('accounts.oauthCallbackReset')}
                       </button>
@@ -4786,7 +4786,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <button
                             type="button"
                             onClick={() => setEditRedirectUri(oauthDefaults.youtube)}
-                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                           >
                             {t('accounts.oauthCallbackReset')}
                           </button>
@@ -5133,7 +5133,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <button
                             type="button"
                             onClick={() => setEditRedirectUri(oauthDefaults.tidal)}
-                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                           >
                             {t('accounts.oauthCallbackReset')}
                           </button>
@@ -5393,7 +5393,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <button
                             type="button"
                             onClick={() => setEditRedirectUri(oauthDefaults.youtube)}
-                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
                           >
                             {t('accounts.oauthCallbackReset')}
                           </button>
@@ -5534,7 +5534,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                 href={manualOAuthModal.authUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline"
               >
                 <ExternalLink className="size-3.5" />
                 {t('accounts.oauthManualOpenAgain')}

@@ -98,7 +98,7 @@ export function VideoEmbedPlayer({
         <div className="flex items-center gap-2 min-w-0">
           <PlatformLogo platform={target.platform} className="size-4 shrink-0" />
           {target.badgeText && (
-            <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 shrink-0">
+            <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/70 dark:text-[#f09a75] shrink-0">
               {target.badgeText}
             </span>
           )}

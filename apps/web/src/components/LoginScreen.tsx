@@ -94,9 +94,9 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
         />
 
         {/* Animated Soft Cobalt & Sky Ambient Light Ribbons */}
-        <div className="animate-lockscreen-a absolute -top-[18%] left-[12%] h-[520px] w-[520px] rounded-full bg-blue-500/20 dark:bg-blue-600/24 blur-[110px]" />
-        <div className="animate-lockscreen-b absolute -bottom-[20%] right-[10%] h-[540px] w-[540px] rounded-full bg-sky-400/22 dark:bg-cyan-500/18 blur-[120px]" />
-        <div className="animate-lockscreen-c absolute top-[38%] left-1/2 -translate-x-1/2 h-[360px] w-[580px] rounded-full bg-blue-400/15 dark:bg-blue-500/14 blur-[100px]" />
+        <div className="animate-lockscreen-a absolute -top-[18%] left-[12%] h-[520px] w-[520px] rounded-full bg-[#d85a2b]/20 dark:bg-[#d85a2b]/24 blur-[110px]" />
+        <div className="animate-lockscreen-b absolute -bottom-[20%] right-[10%] h-[540px] w-[540px] rounded-full bg-amber-300/20 dark:bg-amber-500/12 blur-[120px]" />
+        <div className="animate-lockscreen-c absolute top-[38%] left-1/2 -translate-x-1/2 h-[360px] w-[580px] rounded-full bg-[#d85a2b]/15 dark:bg-[#e26d3f]/14 blur-[100px]" />
 
         {/* 2-Layer Balanced Calm Water Swell (crisp subtle contour + serene continuous flow) */}
         <div className="absolute inset-x-0 bottom-0 h-[52vh] min-h-[300px] max-h-[540px] overflow-hidden">
@@ -159,7 +159,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
           onClick={toggleLocale}
           aria-label={t('common.switchLanguageAria')}
           title={t('common.switchLanguageAria')}
-          className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white/65 dark:bg-zinc-900/65 hover:bg-white/90 dark:hover:bg-zinc-800/80 backdrop-blur-md border border-slate-200/80 dark:border-zinc-800 shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+          className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white/65 dark:bg-zinc-900/65 hover:bg-white/90 dark:hover:bg-zinc-800/80 backdrop-blur-md border border-slate-200/80 dark:border-zinc-800 shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40"
         >
           <Languages className="size-3.5 text-slate-500 dark:text-zinc-400" aria-hidden="true" />
           <span>{t('common.langBadge')}</span>
@@ -222,7 +222,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {isMultiUser && (
-                <div className="relative flex items-center overflow-hidden rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700/80 shadow-2xs transition-all focus-within:border-blue-500/80 dark:focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/15">
+                <div className="relative flex items-center overflow-hidden rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700/80 shadow-2xs transition-all focus-within:border-[#c84d20]/75 dark:focus-within:border-[#e26d3f]/75 focus-within:ring-2 focus-within:ring-[#d85a2b]/15">
                   <User className="size-3.5 text-slate-400 dark:text-zinc-500 ml-3.5 shrink-0" />
                   <input
                     id="login-username"
@@ -244,7 +244,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
               <div
                 key={shakeKey}
                 className={cn(
-                  'relative flex items-center overflow-hidden rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700/80 shadow-2xs transition-all focus-within:border-blue-500/80 dark:focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/15',
+                  'relative flex items-center overflow-hidden rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700/80 shadow-2xs transition-all focus-within:border-[#c84d20]/75 dark:focus-within:border-[#e26d3f]/75 focus-within:ring-2 focus-within:ring-[#d85a2b]/15',
                   shakeKey > 0 && error && 'animate-lockscreen-shake border-rose-400 dark:border-rose-500/80',
                 )}
               >
@@ -285,7 +285,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
                   className={cn(
                     'absolute right-1.5 size-7 rounded-lg grid place-items-center transition-all',
                     password && !submitting
-                      ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-2xs cursor-pointer'
+                      ? 'bg-stone-900 hover:bg-stone-800 text-white shadow-2xs cursor-pointer'
                       : 'bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-500 cursor-not-allowed',
                   )}
                 >
@@ -313,7 +313,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="size-3.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="size-3.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>{t('login.keepSignedInFor')}</span>
                 </label>

@@ -1136,7 +1136,7 @@ export function DashboardPage({
                         <button
                           type="button"
                           onClick={() => onNavigate('settings')}
-                          className="text-xs font-medium text-slate-700 dark:text-zinc-200 underline underline-offset-2 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer shrink-0"
+                          className="text-xs font-medium text-slate-700 dark:text-zinc-200 underline underline-offset-2 hover:text-[#b9481d] dark:hover:text-[#ee8358] cursor-pointer shrink-0"
                         >
                           {t('home.linerSetupAiLink')}
                         </button>
@@ -1600,7 +1600,7 @@ export function DashboardPage({
                   alt={playerTrack.title}
                   className={cn(
                     'size-11 rounded-lg shrink-0',
-                    isPlaying && 'ring-2 ring-blue-500/35',
+                    isPlaying && 'ring-2 ring-[#d85a2b]/35',
                   )}
                   iconClassName="size-5"
                 />
@@ -1685,12 +1685,12 @@ export function DashboardPage({
                   >
                     <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
                       <div
-                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                        className="h-full rounded-full bg-stone-900 dark:bg-[#d85a2b]"
                         style={{ width: `${progressPct}%` }}
                       />
                       <span
                         className={cn(
-                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-stone-900 dark:bg-[#e26d3f] ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
                           scrubTimeMs !== null
                             ? 'scale-115 opacity-100'
                             : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100',

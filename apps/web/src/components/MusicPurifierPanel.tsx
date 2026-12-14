@@ -490,7 +490,7 @@ export function MusicPurifierPanel({
       <Card>
         <CardBody className="space-y-4">
           <div className="flex items-start gap-3">
-            <div className="size-9 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0 mt-0.5">
+            <div className="size-9 rounded-xl bg-stone-100 dark:bg-[#e26d3f]/10 text-[#b9481d] dark:text-[#ee8358] grid place-items-center shrink-0 mt-0.5">
               <Sparkles className="size-4.5" aria-hidden="true" />
             </div>
             <div className="min-w-0 space-y-1">
@@ -755,7 +755,7 @@ export function MusicPurifierPanel({
                               return next;
                             });
                           }}
-                          className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 shrink-0"
+                          className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 shrink-0"
                         />
 
                         {track.coverUrl ? (
@@ -780,7 +780,7 @@ export function MusicPurifierPanel({
                                 target="_blank"
                                 rel="noreferrer"
                                 className={cn(
-                                  'text-xs font-semibold hover:text-blue-600 dark:hover:text-blue-400 truncate max-w-full inline-flex items-center gap-1',
+                                  'text-xs font-semibold hover:text-[#b9481d] dark:hover:text-[#ee8358] truncate max-w-full inline-flex items-center gap-1',
                                   isNonMusic
                                     ? 'text-slate-500 dark:text-zinc-400 line-through decoration-rose-400/70'
                                     : 'text-slate-900 dark:text-zinc-100',
@@ -934,7 +934,7 @@ export function MusicPurifierPanel({
                 'px-3 py-2 rounded-lg text-[11px] leading-relaxed border',
                 isSamePlatformExtract
                   ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-blue-50/70 dark:bg-blue-950/20 border-blue-200/80 dark:border-blue-900/50 text-blue-700 dark:text-blue-300',
+                  : 'bg-stone-100/70 dark:bg-zinc-800/20 border-stone-200/80 dark:border-zinc-700/50 text-[#b9481d] dark:text-[#f09a75]',
               )}
             >
               {isSamePlatformExtract

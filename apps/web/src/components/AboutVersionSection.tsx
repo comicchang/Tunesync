@@ -99,7 +99,7 @@ export function AboutVersionSection({
                   href={releaseUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium transition-colors"
                 >
                   <ArrowUpCircle className="size-3.5" aria-hidden="true" />
                   <span>{t('version.updateAvailable', { version: versionStatus.latestVersion })}</span>
@@ -149,7 +149,7 @@ export function AboutVersionSection({
               href={`${repoUrl}/blob/main/LICENSE`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline font-mono"
+              className="inline-flex items-center gap-1 text-[#b9481d] dark:text-[#ee8358] hover:underline font-mono"
             >
               <span>AGPL-3.0</span>
               <ExternalLink className="size-3" aria-hidden="true" />

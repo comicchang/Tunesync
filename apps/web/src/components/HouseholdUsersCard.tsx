@@ -166,7 +166,7 @@ export function HouseholdUsersCard({
     return (
       <Card>
         <CardHeader
-          icon={<KeyRound className="size-4 text-blue-600 dark:text-blue-400" />}
+          icon={<KeyRound className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
           title={t('household.changeOwnPasswordTitle')}
           description={t('household.signedInAs', {
             name: authStatus?.currentUser?.displayName ?? '',
@@ -213,7 +213,7 @@ export function HouseholdUsersCard({
   return (
     <Card>
       <CardHeader
-        icon={<Users className="size-4 text-blue-600 dark:text-blue-400" />}
+        icon={<Users className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
         title={t('household.title')}
         description={t('household.description')}
         action={
@@ -242,7 +242,7 @@ export function HouseholdUsersCard({
         <div className="space-y-2">
           <div className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Shield className="size-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <Shield className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
               <div className="min-w-0">
                 <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">Admin</div>
                 <div className="text-xs text-slate-500 dark:text-zinc-400 font-mono">@admin</div>
@@ -265,7 +265,7 @@ export function HouseholdUsersCard({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {u.role === 'admin' ? (
-                    <Shield className="size-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <Shield className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                   ) : (
                     <User className="size-4 text-slate-400 dark:text-zinc-500 shrink-0" />
                   )}

@@ -113,11 +113,11 @@ export function RadarScanEmblem({ className }: EmblemProps) {
       {/* Scan sweep arm */}
       <path
         d="M32 32L45.5 18.5"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.75"
         strokeLinecap="round"
       />
-      <circle cx="45.5" cy="18.5" r="2.75" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="45.5" cy="18.5" r="2.75" className="fill-[#c84d20] dark:fill-[#ee8358]" />
       <circle cx="32" cy="32" r="3" className="fill-slate-700 dark:fill-zinc-200" />
     </svg>
   );
@@ -365,7 +365,7 @@ export function LocalFolderEmblem({ className }: EmblemProps) {
         y1="39.5"
         x2="28"
         y2="31.5"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.75"
         strokeLinecap="round"
       />
@@ -476,13 +476,13 @@ export function SyncRulesEmblem({ className }: EmblemProps) {
       />
       <path
         d="M36 14.5C41.5 14.5 45.5 16.5 47 19.5"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
       <path
         d="M44.5 19.5L47.3 20.1L47.8 17.3"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -533,7 +533,7 @@ export function LibraryShelfEmblem({ className }: EmblemProps) {
         className="fill-white dark:fill-zinc-900 stroke-slate-300 dark:stroke-zinc-600"
         strokeWidth="1.5"
       />
-      <circle cx="17.5" cy="22.5" r="1.7" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="17.5" cy="22.5" r="1.7" className="fill-[#c84d20] dark:fill-[#ee8358]" />
       <line
         x1="22"
         y1="22.5"
@@ -633,7 +633,7 @@ export function CreatorBroadcastEmblem({ className }: EmblemProps) {
         strokeLinejoin="round"
       />
       <circle cx="47.5" cy="45.5" r="10.5" className="fill-white dark:fill-zinc-900" />
-      <circle cx="47.5" cy="45.5" r="8.5" className="fill-blue-600 dark:fill-blue-500" />
+      <circle cx="47.5" cy="45.5" r="8.5" className="fill-[#c84d20] dark:fill-[#ee8358]" />
       <line
         x1="44.2"
         y1="48"
@@ -712,8 +712,8 @@ export function ReleaseRadarEmblem({ className }: EmblemProps) {
         strokeWidth="1.75"
         strokeLinecap="round"
       />
-      <circle cx="48.5" cy="15.5" r="4.5" className="fill-blue-100 dark:fill-blue-500/20" />
-      <circle cx="48.5" cy="15.5" r="2.6" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="48.5" cy="15.5" r="4.5" className="fill-[#d85a2b]/15 dark:fill-[#ee8358]/20" />
+      <circle cx="48.5" cy="15.5" r="2.6" className="fill-[#c84d20] dark:fill-[#ee8358]" />
     </svg>
   );
 }
@@ -788,7 +788,7 @@ export function DiscoveryCompassEmblem({ className }: EmblemProps) {
       />
       <path
         d="M40.5 23.5L35 35L29 29L40.5 23.5Z"
-        className="fill-blue-600 dark:fill-blue-400"
+        className="fill-[#c84d20] dark:fill-[#ee8358]"
       />
       <circle cx="32" cy="32" r="2.2" className="fill-white dark:fill-zinc-900" />
     </svg>
@@ -981,7 +981,7 @@ export function SmartFilterEmblem({ className }: EmblemProps) {
         y1="25"
         x2="32"
         y2="43"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="2"
         strokeLinecap="round"
       />
@@ -1009,7 +1009,7 @@ export function SmartFilterEmblem({ className }: EmblemProps) {
         width="7"
         height="4.5"
         rx="1.5"
-        className="fill-blue-600 dark:fill-blue-400 stroke-blue-600 dark:stroke-blue-400"
+        className="fill-[#c84d20] dark:fill-[#ee8358] stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.2"
       />
       <rect
@@ -1045,7 +1045,7 @@ export function AccountsLinkEmblem({ className }: EmblemProps) {
       />
       <path
         d="M31 44.5C21 44.5 17.5 40.5 17.5 33"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="1.6"
         strokeLinecap="round"
       />
@@ -1085,7 +1085,7 @@ export function AccountsLinkEmblem({ className }: EmblemProps) {
       />
       <circle cx="42.5" cy="42.5" r="2" className="fill-slate-700 dark:fill-zinc-200" />
       <circle cx="32" cy="32" r="5" className="fill-white dark:fill-zinc-900" />
-      <circle cx="32" cy="32" r="3.2" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="32" cy="32" r="3.2" className="fill-[#c84d20] dark:fill-[#ee8358]" />
     </svg>
   );
 }
@@ -1118,7 +1118,7 @@ export function HistoryTimelineEmblem({ className }: EmblemProps) {
         className="stroke-slate-200 dark:stroke-zinc-700"
         strokeWidth="1.4"
       />
-      <circle cx="22.5" cy="22" r="2.6" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="22.5" cy="22" r="2.6" className="fill-[#c84d20] dark:fill-[#ee8358]" />
       <line
         x1="29"
         y1="22"
@@ -1213,7 +1213,7 @@ export function InsightsSpectrumEmblem({ className }: EmblemProps) {
       />
       <path
         d="M18 39C22.5 39 24.5 32 29 32C33.5 32 35.5 23 40 23C43 23 44.8 25.5 46 27V43H18V39Z"
-        className="fill-blue-100/80 dark:fill-blue-500/20"
+        className="fill-[#d85a2b]/15 dark:fill-[#ee8358]/20"
       />
       <path
         d="M18 39C22.5 39 24.5 32 29 32C33.5 32 35.5 23 40 23C43 23 44.8 25.5 46 27"
@@ -1239,7 +1239,7 @@ export function InsightsSpectrumEmblem({ className }: EmblemProps) {
         cx="40"
         cy="23"
         r="3"
-        className="fill-blue-600 dark:fill-blue-400 stroke-white dark:stroke-zinc-900"
+        className="fill-[#c84d20] dark:fill-[#ee8358] stroke-white dark:stroke-zinc-900"
         strokeWidth="1.4"
       />
     </svg>
@@ -1280,11 +1280,11 @@ export function ChapterTracklistEmblem({ className }: EmblemProps) {
         y1="22"
         x2="31"
         y2="22"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-[#c84d20] dark:stroke-[#ee8358]"
         strokeWidth="2"
         strokeLinecap="round"
       />
-      <circle cx="24" cy="22" r="2" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="24" cy="22" r="2" className="fill-[#c84d20] dark:fill-[#ee8358]" />
       <circle
         cx="37"
         cy="22"
@@ -1389,7 +1389,7 @@ export function MusicPurifierEmblem({ className }: EmblemProps) {
       />
       <circle cx="33.7" cy="42.5" r="2.4" className="fill-slate-700 dark:fill-zinc-200" />
       <circle cx="42.7" cy="40.5" r="2.4" className="fill-slate-700 dark:fill-zinc-200" />
-      <circle cx="49" cy="28" r="2.2" className="fill-blue-600 dark:fill-blue-400" />
+      <circle cx="49" cy="28" r="2.2" className="fill-[#c84d20] dark:fill-[#ee8358]" />
     </svg>
   );
 }

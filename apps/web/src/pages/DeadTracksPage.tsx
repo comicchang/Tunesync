@@ -1258,9 +1258,9 @@ export function DeadTracksPage({
 
         <StatCard
           label={t('deadTracks.autoRecovered')}
-          value={<span className="text-blue-600 dark:text-blue-400">{summary.recovered}</span>}
+          value={<span className="text-[#b9481d] dark:text-[#ee8358]">{summary.recovered}</span>}
           meta={t('deadTracks.rightsRestoredDuringScan')}
-          icon={<Sparkles className="size-4 text-blue-600 dark:text-blue-400" />}
+          icon={<Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
           onClick={() => {
             setActiveTab('findings');
             setStatusFilter('RECOVERED');
@@ -1369,7 +1369,7 @@ export function DeadTracksPage({
                       type="button"
                       onClick={() => setStatusFilter(sf.value)}
                       className={cn(
-                        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                         active
                           ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700',
@@ -1412,7 +1412,7 @@ export function DeadTracksPage({
                 className={cn(
                   'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors',
                   platformFilter === 'ALL'
-                    ? 'border-blue-500 dark:border-blue-400 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                    ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/40 text-[#b9481d] dark:text-[#f09a75]'
                     : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
                 )}
               >
@@ -1429,7 +1429,7 @@ export function DeadTracksPage({
                     className={cn(
                       'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors',
                       active
-                        ? 'border-blue-500 dark:border-blue-400 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                        ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/40 text-[#b9481d] dark:text-[#f09a75]'
                         : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
                     )}
                   >
@@ -1456,7 +1456,7 @@ export function DeadTracksPage({
                       checked={allFilteredSelected}
                       onChange={toggleSelectAllFiltered}
                       disabled={batchBusy}
-                      className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer"
                     />
                     <span>
                       {t('deadTracks.selectAllInList', { filteredFindingsLength: filteredFindings.length })}
@@ -1511,7 +1511,7 @@ export function DeadTracksPage({
           {loading ? (
             <Card padded className="flex items-center justify-center py-12">
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-                <Loader2 className="size-4 animate-spin text-blue-600 dark:text-blue-400" />
+                <Loader2 className="size-4 animate-spin text-[#b9481d] dark:text-[#ee8358]" />
                 <span>{t('deadTracks.loadingDeadTracks')}</span>
               </div>
             </Card>
@@ -1602,7 +1602,7 @@ export function DeadTracksPage({
                     className={cn(
                       'p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors',
                       isSelected
-                        ? 'bg-blue-50/40 dark:bg-blue-950/20'
+                        ? 'bg-stone-100/40 dark:bg-zinc-800/20'
                         : 'hover:bg-slate-50/70 dark:hover:bg-zinc-800/30',
                     )}
                   >
@@ -1614,7 +1614,7 @@ export function DeadTracksPage({
                         disabled={batchBusy}
                         onChange={() => toggleSelectOne(finding.id)}
                         aria-label={t('common.select', { trackTitle: finding.track.title })}
-                        className="mt-1.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                        className="mt-1.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer shrink-0"
                       />
 
                       <TrackCover
@@ -1709,7 +1709,7 @@ export function DeadTracksPage({
                         type="button"
                         disabled={isBusy}
                         onClick={() => openReplaceModal(finding)}
-                        className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70 hover:bg-blue-100 dark:hover:bg-blue-950 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-stone-100 dark:bg-zinc-800/50 text-[#b9481d] dark:text-[#f09a75] border border-stone-200/80 dark:border-zinc-700/70 hover:bg-stone-200/80 dark:hover:bg-zinc-800/75 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40 whitespace-nowrap"
                       >
                         <Search className="size-3.5" />
                         {t('deadTracks.findAlternatives')}
@@ -1802,7 +1802,7 @@ export function DeadTracksPage({
                 {/* Scheduled Audit Modules */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <ShieldAlert className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <ShieldAlert className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('deadTracks.auditModulesTitle')}
                   </div>
                   <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3.5">
@@ -1840,7 +1840,7 @@ export function DeadTracksPage({
                 {/* Frequency Selector Cards */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <CalendarClock className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <CalendarClock className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('deadTracks.frequencyExecutionTime')}
                   </div>
 
@@ -1870,9 +1870,9 @@ export function DeadTracksPage({
                           aria-pressed={active}
                           onClick={() => updateSettings({ frequency: opt.value })}
                           className={cn(
-                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                             active
-                              ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/25'
+                              ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/25'
                               : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
                           )}
                         >
@@ -1882,7 +1882,7 @@ export function DeadTracksPage({
                                 className={cn(
                                   'size-7 rounded-lg inline-grid place-items-center shrink-0',
                                   active
-                                    ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400'
+                                    ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#ee8358]'
                                     : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                                 )}
                               >
@@ -1894,7 +1894,7 @@ export function DeadTracksPage({
                               className={cn(
                                 'size-4 rounded-full border inline-grid place-items-center shrink-0',
                                 active
-                                  ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                                  ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
                                   : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                               )}
                               aria-hidden="true"
@@ -1956,7 +1956,7 @@ export function DeadTracksPage({
                 {/* Scan Scope Selector Cards */}
                 <section className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <Layers className="size-3.5 text-blue-600 dark:text-blue-400" />
+                    <Layers className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('deadTracks.defaultScanScope')}
                   </div>
 
@@ -1983,9 +1983,9 @@ export function DeadTracksPage({
                           aria-pressed={active}
                           onClick={() => updateSettings({ scanScope: opt.value })}
                           className={cn(
-                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                             active
-                              ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/25'
+                              ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/25'
                               : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
                           )}
                         >
@@ -1997,7 +1997,7 @@ export function DeadTracksPage({
                               className={cn(
                                 'size-4 rounded-full border inline-grid place-items-center shrink-0',
                                 active
-                                  ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                                  ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
                                   : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                               )}
                               aria-hidden="true"
@@ -2407,7 +2407,7 @@ export function DeadTracksPage({
 
               {altSearching ? (
                 <div className="rounded-xl border border-slate-200 dark:border-zinc-800 py-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-                  <Loader2 className="size-5 animate-spin text-blue-600 dark:text-blue-400" />
+                  <Loader2 className="size-5 animate-spin text-[#b9481d] dark:text-[#ee8358]" />
                   <span>
                     {t('deadTracks.searchingPlayableAlternativesAnd')}
                   </span>
@@ -2516,8 +2516,8 @@ export function DeadTracksPage({
                             >
                               {isPlaying ? (
                                 <>
-                                  <Pause className="size-3.5 text-blue-600 dark:text-blue-400" />
-                                  <Volume2 className="size-3.5 text-blue-600 dark:text-blue-400 animate-pulse" />
+                                  <Pause className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
+                                  <Volume2 className="size-3.5 text-[#b9481d] dark:text-[#ee8358] animate-pulse" />
                                 </>
                               ) : (
                                 <>

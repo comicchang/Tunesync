@@ -751,7 +751,7 @@ export function SettingsPage({
                 aria-selected={selected}
                 onClick={() => handleSelectTab(tab.id)}
                 className={cn(
-                  'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                  'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                   selected
                     ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
@@ -761,7 +761,7 @@ export function SettingsPage({
                   className={cn(
                     'size-4 shrink-0',
                     selected
-                      ? 'text-blue-600 dark:text-blue-400'
+                      ? 'text-[#b9481d] dark:text-[#ee8358]'
                       : 'text-slate-400 dark:text-zinc-500',
                   )}
                 />
@@ -772,7 +772,7 @@ export function SettingsPage({
                       'size-1.5 rounded-full shrink-0',
                       tab.dotTone === 'emerald'
                         ? 'bg-emerald-500 dark:bg-emerald-400'
-                        : 'bg-blue-500 dark:bg-blue-400',
+                        : 'bg-stone-900 dark:bg-[#e26d3f]',
                     )}
                     aria-hidden="true"
                   />
@@ -804,7 +804,7 @@ export function SettingsPage({
                       className={cn(
                         'rounded-xl border transition-colors',
                         settings.ollama?.enabled
-                          ? 'border-blue-300 dark:border-blue-500/60 bg-white dark:bg-zinc-900'
+                          ? 'border-stone-400 dark:border-[#e26d3f]/60 bg-white dark:bg-zinc-900'
                           : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40',
                       )}
                     >
@@ -814,7 +814,7 @@ export function SettingsPage({
                             className={cn(
                               'size-9 rounded-lg inline-grid place-items-center shrink-0',
                               settings.ollama?.enabled
-                                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                                ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#ee8358]'
                                 : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                             )}
                           >
@@ -878,7 +878,7 @@ export function SettingsPage({
                                   size="xs"
                                   loading={discovering}
                                   onClick={handleDiscoverOllama}
-                                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                                  className="text-[#b9481d] dark:text-[#ee8358] hover:text-[#b9481d] dark:hover:text-[#f09a75]"
                                 >
                                   {!discovering && <RefreshCw className="size-3" />}
                                   {t('settings.fetchLocalModels')}
@@ -954,7 +954,7 @@ export function SettingsPage({
                       className={cn(
                         'rounded-xl border transition-colors',
                         settings.cloud?.enabled
-                          ? 'border-blue-300 dark:border-blue-500/60 bg-white dark:bg-zinc-900'
+                          ? 'border-stone-400 dark:border-[#e26d3f]/60 bg-white dark:bg-zinc-900'
                           : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40',
                       )}
                     >
@@ -964,7 +964,7 @@ export function SettingsPage({
                             className={cn(
                               'size-9 rounded-lg inline-grid place-items-center shrink-0',
                               settings.cloud?.enabled
-                                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                                ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#ee8358]'
                                 : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                             )}
                           >
@@ -1376,9 +1376,9 @@ export function SettingsPage({
                         setNotif((prev) => ({ ...prev, provider: opt.provider }));
                       }}
                       className={cn(
-                        'p-4 rounded-xl border text-left flex flex-col gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                        'p-4 rounded-xl border text-left flex flex-col gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                         active
-                          ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/30'
+                          ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/30'
                           : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950/50 hover:bg-slate-50 dark:hover:bg-zinc-800/50 hover:border-slate-300 dark:hover:border-zinc-700',
                       )}
                     >
@@ -1387,7 +1387,7 @@ export function SettingsPage({
                           className={cn(
                             'size-8 rounded-lg inline-grid place-items-center shrink-0',
                             active
-                              ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400'
+                              ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#ee8358]'
                               : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400',
                           )}
                         >
@@ -1397,7 +1397,7 @@ export function SettingsPage({
                           className={cn(
                             'size-4 rounded-full border inline-grid place-items-center shrink-0',
                             active
-                              ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                              ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
                               : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                           )}
                         >
@@ -1511,7 +1511,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onSyncFinished: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.sendSummaryWhenSync')}
                   </label>
@@ -1523,7 +1523,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onlyNotifyWhenChanged: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.notifyOnlyWhenTracks')}
                   </label>
@@ -1535,7 +1535,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onAuthExpired: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.alertWhenAccountCookie')}
                   </label>
@@ -1547,7 +1547,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onSyncError: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.alertWhenASync')}
                   </label>
@@ -1621,17 +1621,17 @@ export function SettingsPage({
                   />
                 )}
 
-                <div className="rounded-xl border border-blue-200/70 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/25 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300 space-y-1.5">
+                <div className="rounded-xl border border-stone-200/70 dark:border-zinc-700/60 bg-stone-100/50 dark:bg-zinc-800/25 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300 space-y-1.5">
                   <div className="font-medium text-slate-800 dark:text-zinc-100">
                     {t('settings.losslessLibraryAutomationLoop')}
                   </div>
                   <p>
                     {t('settings.missingWebhookStep1Prefix')}
-                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-blue-700 dark:text-blue-300">
+                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
                       NOT_FOUND
                     </code>
                     {t('settings.missingWebhookStep1Mid')}{' '}
-                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-blue-700 dark:text-blue-300">
+                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
                       tunesync.tracks_missing
                     </code>{' '}
                     {t('settings.missingWebhookStep1Suffix')}
@@ -2093,7 +2093,7 @@ export function SettingsPage({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
-                    <Download className="size-4 text-blue-600 dark:text-blue-400" />
+                    <Download className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('settings.oneClickBackupExport')}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
@@ -2178,7 +2178,7 @@ export function SettingsPage({
                     type="checkbox"
                     checked={exportIncludeCreds}
                     onChange={(e) => setExportIncludeCreds(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
                     <span className="font-medium text-slate-800 dark:text-zinc-200">
@@ -2194,7 +2194,7 @@ export function SettingsPage({
                     type="checkbox"
                     checked={exportIncludeHistory}
                     onChange={(e) => setExportIncludeHistory(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
                     <span className="font-medium text-slate-800 dark:text-zinc-200">
@@ -2216,7 +2216,7 @@ export function SettingsPage({
                         setShowExportPassphrase(false);
                       }
                     }}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
                     <span className="font-medium text-slate-800 dark:text-zinc-200">
@@ -2288,7 +2288,7 @@ export function SettingsPage({
             <div className="space-y-4">
               <div className="space-y-1">
                 <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
-                  <Upload className="size-4 text-blue-600 dark:text-blue-400" />
+                  <Upload className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                   {t('settings.importFromBackupFile')}
                 </div>
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
@@ -2336,8 +2336,8 @@ export function SettingsPage({
                 className={cn(
                   'rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer',
                   draggingFile
-                    ? 'border-blue-500 bg-blue-50/60 dark:bg-blue-950/30'
-                    : 'border-slate-200 dark:border-zinc-800 hover:border-blue-400 dark:hover:border-blue-600 bg-slate-50/40 dark:bg-zinc-950/40',
+                    ? 'border-[#c84d20] bg-stone-100/60 dark:bg-zinc-800/30'
+                    : 'border-slate-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-[#d85a2b] bg-slate-50/40 dark:bg-zinc-950/40',
                 )}
               >
                 <FileJson className="size-6 mx-auto text-slate-400 dark:text-zinc-500 mb-2" />
@@ -2360,10 +2360,10 @@ export function SettingsPage({
               )}
 
               {pendingEncryptedBackup && (
-                <div className="rounded-xl border border-blue-200 dark:border-blue-900/70 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-4">
+                <div className="rounded-xl border border-stone-200 dark:border-zinc-700/70 bg-stone-100/40 dark:bg-zinc-800/20 p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <KeyRound className="size-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <KeyRound className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                       <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 truncate font-mono">
                         {pendingEncryptedBackup.fileName}
                       </span>
@@ -2506,10 +2506,10 @@ export function SettingsPage({
               )}
 
               {pendingBackup && (
-                <div className="rounded-xl border border-blue-200 dark:border-blue-900/70 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-4">
+                <div className="rounded-xl border border-stone-200 dark:border-zinc-700/70 bg-stone-100/40 dark:bg-zinc-800/20 p-4 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <FileJson className="size-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <FileJson className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                       <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 truncate font-mono">
                         {pendingBackup.fileName}
                       </span>
@@ -2584,7 +2584,7 @@ export function SettingsPage({
                       className={cn(
                         'rounded-xl border p-3 text-left transition-all cursor-pointer',
                         importMode === 'merge'
-                          ? 'border-blue-500 bg-white dark:bg-zinc-900 ring-1 ring-blue-500/20'
+                          ? 'border-[#c84d20] bg-white dark:bg-zinc-900 ring-1 ring-[#d85a2b]/20'
                           : 'border-slate-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/50 hover:border-slate-300 dark:hover:border-zinc-700',
                       )}
                     >

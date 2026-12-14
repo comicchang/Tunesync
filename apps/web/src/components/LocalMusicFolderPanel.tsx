@@ -292,7 +292,7 @@ export function LocalMusicFolderPanel({
     <div className="space-y-5">
       <Card>
         <CardHeader
-          icon={<HardDrive className="size-4 text-blue-600 dark:text-blue-400" />}
+          icon={<HardDrive className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
           title={t('localFolders.title')}
           description={t('localFolders.desc')}
           action={
@@ -659,7 +659,7 @@ export function LocalMusicFolderPanel({
                             href={item.purchaseLinks.bandcamp}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline"
+                            className="inline-flex items-center gap-0.5 text-[#b9481d] dark:text-[#ee8358] hover:underline"
                           >
                             Bandcamp <ExternalLink className="size-2.5" />
                           </a>
@@ -667,7 +667,7 @@ export function LocalMusicFolderPanel({
                             href={item.purchaseLinks.qobuzStore}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline"
+                            className="inline-flex items-center gap-0.5 text-[#b9481d] dark:text-[#ee8358] hover:underline"
                           >
                             Qobuz <ExternalLink className="size-2.5" />
                           </a>
@@ -675,7 +675,7 @@ export function LocalMusicFolderPanel({
                             href={item.purchaseLinks.discogs}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline"
+                            className="inline-flex items-center gap-0.5 text-[#b9481d] dark:text-[#ee8358] hover:underline"
                           >
                             Discogs <ExternalLink className="size-2.5" />
                           </a>

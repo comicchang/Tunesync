@@ -178,7 +178,7 @@ export function VersionPriorityPicker({ value, onChange }: Props) {
     <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60 p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-zinc-200">
-          <Layers className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+          <Layers className="size-3.5 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
           <span>{t('rules.versionPriority.title')}</span>
         </div>
         <span className="text-[11px] text-slate-400 dark:text-zinc-500">
@@ -204,8 +204,8 @@ export function VersionPriorityPicker({ value, onChange }: Props) {
               className={cn(
                 'inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer',
                 active
-                  ? 'border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium'
-                  : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-blue-400 dark:hover:border-blue-500',
+                  ? 'border-stone-400 dark:border-zinc-700 bg-stone-100 dark:bg-zinc-800/50 text-[#b9481d] dark:text-[#f09a75] font-medium'
+                  : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-[#e26d3f]',
               )}
             >
               {preset.label}
@@ -257,7 +257,7 @@ export function VersionPriorityPicker({ value, onChange }: Props) {
                 'flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors',
                 activePriorities.length > 1 && 'cursor-grab active:cursor-grabbing',
                 isDragging && 'opacity-40 bg-slate-50 dark:bg-zinc-800/50',
-                isDropTarget && 'bg-blue-50/70 dark:bg-blue-950/40 ring-1 ring-inset ring-blue-400/60',
+                isDropTarget && 'bg-stone-100/70 dark:bg-zinc-800/40 ring-1 ring-inset ring-[#d85a2b]/60',
               )}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -275,8 +275,8 @@ export function VersionPriorityPicker({ value, onChange }: Props) {
                   className={cn(
                     'size-4 rounded border grid place-items-center shrink-0 transition-colors',
                     activePriorities.length <= 1
-                      ? 'border-blue-300 bg-blue-400 text-white cursor-not-allowed'
-                      : 'border-blue-500 bg-blue-500 text-white hover:bg-blue-600 cursor-pointer',
+                      ? 'border-stone-400 bg-[#d85a2b] text-white cursor-not-allowed'
+                      : 'border-[#c84d20] bg-stone-900 text-white hover:bg-stone-900 cursor-pointer',
                   )}
                 >
                   <Check className="size-3 stroke-[2.5]" />
@@ -285,7 +285,7 @@ export function VersionPriorityPicker({ value, onChange }: Props) {
                   className={cn(
                     'inline-flex items-center justify-center min-w-[24px] h-5 px-1.5 rounded font-mono text-[10.5px] font-semibold tabular-nums shrink-0 border',
                     isFirst
-                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/70'
+                      ? 'bg-stone-100 text-[#b9481d] border-stone-200 dark:bg-zinc-800/60 dark:text-[#f09a75] dark:border-zinc-700/70'
                       : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-zinc-800/70 dark:text-zinc-400 dark:border-zinc-700',
                   )}
                 >

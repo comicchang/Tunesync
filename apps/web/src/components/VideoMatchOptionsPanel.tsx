@@ -396,7 +396,7 @@ export function VideoMatchOptionsPanel({
                   'flex items-center justify-between gap-2 px-2.5 py-2 text-xs transition-colors',
                   activePriorities.length > 1 && 'cursor-grab active:cursor-grabbing',
                   isDragging && 'opacity-40 bg-slate-50 dark:bg-zinc-800/50',
-                  isDropTarget && 'bg-sky-50/70 dark:bg-sky-950/40 ring-1 ring-inset ring-sky-400/60',
+                  isDropTarget && 'bg-stone-100/80 dark:bg-zinc-800/60 ring-1 ring-inset ring-[#d85a2b]/50 dark:ring-[#e26d3f]/55',
                 )}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -599,7 +599,7 @@ export function VideoMatchOptionsPanel({
                     'flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs transition-colors',
                     creators.length > 1 && 'cursor-grab active:cursor-grabbing',
                     isDragging && 'opacity-40 bg-slate-50 dark:bg-zinc-800/50',
-                    isDropTarget && 'bg-sky-50/70 dark:bg-sky-950/40 ring-1 ring-inset ring-sky-400/60',
+                    isDropTarget && 'bg-stone-100/80 dark:bg-zinc-800/60 ring-1 ring-inset ring-[#d85a2b]/50 dark:ring-[#e26d3f]/55',
                   )}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -789,7 +789,7 @@ export function VideoMatchOptionsPanel({
                       </div>
                     </div>
                   </div>
-                  <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 shrink-0">
+                  <span className="text-[11px] font-medium text-[#b9481d] dark:text-[#ee8358] shrink-0">
                     {alreadyAdded
                       ? t('rules.videoOptions.addedCreator')
                       : t('rules.videoOptions.addCreatorBtn')}
@@ -818,7 +818,7 @@ export function VideoMatchOptionsPanel({
                   'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors',
                   added
                     ? 'border-slate-200/70 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 cursor-default'
-                    : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-blue-400 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer',
+                    : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-[#e26d3f] hover:text-[#b9481d] dark:hover:text-[#ee8358] cursor-pointer',
                 )}
               >
                 {preset.isOfficial && (

@@ -169,7 +169,7 @@ function PaginationBar({
                 onClick={() => onPageChange(item)}
                 className={`min-w-7 h-7 px-2 rounded-md text-xs font-mono transition-colors cursor-pointer disabled:opacity-50 ${
                   item === page
-                    ? 'bg-blue-600 text-white font-medium shadow-2xs'
+                    ? 'bg-stone-900 text-white font-medium shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-200/70 dark:hover:bg-zinc-800'
                 }`}
               >
@@ -473,7 +473,7 @@ export function HistoryPage({
                     [{new Date(ev.timestamp).toLocaleTimeString(locale)}]
                   </span>{' '}
                   {ev.processed !== undefined && ev.total !== undefined && (
-                    <span className="text-blue-400">
+                    <span className="text-[#c84d20]">
                       ({ev.processed}/{ev.total}){' '}
                     </span>
                   )}
@@ -815,7 +815,7 @@ export function HistoryPage({
                                   )}
                                   <span className="inline-flex items-center gap-1.5 shrink-0">
                                     {rule.syncMode === 'BIDIRECTIONAL' ? (
-                                      <ArrowLeftRight className="size-3 text-blue-600 dark:text-blue-400 shrink-0" />
+                                      <ArrowLeftRight className="size-3 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                                     ) : (
                                       <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
                                     )}

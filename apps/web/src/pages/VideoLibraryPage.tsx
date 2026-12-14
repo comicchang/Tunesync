@@ -1077,7 +1077,7 @@ export function VideoLibraryPage({
                       target="_blank"
                       rel="noreferrer"
                       className={cn(
-                        'block text-[13.5px] font-semibold leading-5 h-10 line-clamp-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors',
+                        'block text-[13.5px] font-semibold leading-5 h-10 line-clamp-2 hover:text-[#b9481d] dark:hover:text-[#ee8358] transition-colors',
                         isDead
                           ? 'text-slate-400 dark:text-zinc-500 line-through'
                           : 'text-slate-900 dark:text-zinc-100',
@@ -1276,7 +1276,7 @@ export function VideoLibraryPage({
                         className={cn(
                           'min-w-8 h-8 px-2 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer',
                           entry === safePage
-                            ? 'bg-blue-600 text-white font-semibold shadow-2xs'
+                            ? 'bg-stone-900 text-white font-semibold shadow-2xs'
                             : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800',
                         )}
                       >
@@ -1316,7 +1316,7 @@ export function VideoLibraryPage({
                     onChange={(e) => setJumpPageInput(e.target.value)}
                     placeholder={String(safePage)}
                     aria-label={t('library.jumpToPage')}
-                    className="w-14 h-8 px-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono tabular-nums text-center text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
+                    className="w-14 h-8 px-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono tabular-nums text-center text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#c84d20]/75 focus:ring-2 focus:ring-[#d85a2b]/15"
                   />
                   <span className="text-xs text-slate-400 dark:text-zinc-500 font-mono tabular-nums">
                     / {totalPages}
@@ -1539,7 +1539,7 @@ export function VideoLibraryPage({
               </div>
               {replacingItem.linkedTracks[0] && (
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
-                  <Music2 className="size-3.5 shrink-0 text-blue-500" />
+                  <Music2 className="size-3.5 shrink-0 text-[#b9481d]" />
                   <span>{t('videoLibrary.replaceLinkedSongHint')}</span>
                   <span className="font-medium text-slate-700 dark:text-zinc-200">
                     {replacingItem.linkedTracks[0].title} -{' '}
@@ -1651,7 +1651,7 @@ export function VideoLibraryPage({
                         className={cn(
                           'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer',
                           active
-                            ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-500/70'
+                            ? 'border-[#c84d20] bg-stone-100 text-[#b9481d] dark:bg-zinc-800/50 dark:text-[#f09a75] dark:border-[#e26d3f]/70'
                             : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-600',
                         )}
                       >
@@ -1715,7 +1715,7 @@ export function VideoLibraryPage({
                           href={candUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-semibold text-slate-900 dark:text-zinc-100 hover:text-blue-600 dark:hover:text-blue-400 line-clamp-2"
+                          className="text-xs font-semibold text-slate-900 dark:text-zinc-100 hover:text-[#b9481d] dark:hover:text-[#ee8358] line-clamp-2"
                         >
                           {cand.title}
                         </a>

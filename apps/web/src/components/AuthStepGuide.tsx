@@ -75,7 +75,7 @@ export function StepWizard({
                 className={cn(
                   'inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer',
                   current
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                    ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75]'
                     : done
                       ? 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
                       : 'text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 hover:bg-slate-100/60 dark:hover:bg-zinc-800/60',
@@ -85,7 +85,7 @@ export function StepWizard({
                   className={cn(
                     'size-5 rounded-full inline-grid place-items-center text-[11px] font-mono shrink-0',
                     current
-                      ? 'bg-blue-600 dark:bg-blue-500 text-white'
+                      ? 'bg-stone-900 dark:bg-[#d85a2b] text-white'
                       : done
                         ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400'
                         : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700',
@@ -197,11 +197,11 @@ export function DevToolsMockup({
         <div className="flex items-center gap-3 text-[11px] shrink-0">
           <span className="text-slate-400 dark:text-zinc-500">Elements</span>
           <span className="text-slate-400 dark:text-zinc-500">Console</span>
-          <span className="font-semibold text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400 pb-0.5">
+          <span className="font-semibold text-[#b9481d] dark:text-[#ee8358] border-b-2 border-stone-900 dark:border-zinc-600 pb-0.5">
             Network
           </span>
         </div>
-        <div className="px-2 py-0.5 rounded bg-slate-50 dark:bg-zinc-950 border border-blue-300 dark:border-blue-700 text-[11px] font-mono text-slate-900 dark:text-zinc-100">
+        <div className="px-2 py-0.5 rounded bg-slate-50 dark:bg-zinc-950 border border-stone-400 dark:border-zinc-700 text-[11px] font-mono text-slate-900 dark:text-zinc-100">
           Filter: {filterKeyword}
         </div>
         <span className="text-[11px] text-slate-400 dark:text-zinc-500">Fetch/XHR</span>
@@ -210,7 +210,7 @@ export function DevToolsMockup({
       <div className="grid grid-cols-1 sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800">
         <div className="sm:col-span-4 p-2.5 space-y-1.5">
           <div className="text-[10.5px] text-slate-400 dark:text-zinc-500 px-1.5">Name</div>
-          <div className="px-2 py-1.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-medium text-[11px] font-mono truncate">
+          <div className="px-2 py-1.5 rounded-md bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-medium text-[11px] font-mono truncate">
             {requestName}
           </div>
           <div className="px-2 py-1 text-[11px] text-slate-400/70 dark:text-zinc-500/70 font-mono truncate">
@@ -229,10 +229,10 @@ export function DevToolsMockup({
             {headers.map((h) => (
               <div
                 key={h.name}
-                className="rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/50 dark:bg-blue-950/30 px-2.5 py-2 flex items-center justify-between gap-2"
+                className="rounded-lg border border-stone-200 dark:border-zinc-700/70 bg-stone-100/50 dark:bg-zinc-800/30 px-2.5 py-2 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold font-mono text-blue-700 dark:text-blue-300">
+                  <div className="text-[11px] font-semibold font-mono text-[#b9481d] dark:text-[#f09a75]">
                     {h.name}
                   </div>
                   <div className="text-[10.5px] font-mono text-slate-400 dark:text-zinc-500 italic truncate">
@@ -240,7 +240,7 @@ export function DevToolsMockup({
                     {h.preview}
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px] font-medium shrink-0">
+                <span className="px-2 py-0.5 rounded border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[#b9481d] dark:text-[#ee8358] text-[10px] font-medium shrink-0">
                   {t('authGuide.copyThis')}
                 </span>
               </div>
@@ -273,10 +273,10 @@ export function SpotifyCurlMockup() {
       </div>
 
       <div className="px-3 py-2 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3 flex-wrap">
-        <span className="font-semibold text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400 pb-0.5 text-[11px]">
+        <span className="font-semibold text-[#b9481d] dark:text-[#ee8358] border-b-2 border-stone-900 dark:border-zinc-600 pb-0.5 text-[11px]">
           Network
         </span>
-        <div className="px-2 py-0.5 rounded bg-slate-50 dark:bg-zinc-950 border border-blue-300 dark:border-blue-700 text-[11px] font-mono text-slate-900 dark:text-zinc-100">
+        <div className="px-2 py-0.5 rounded bg-slate-50 dark:bg-zinc-950 border border-stone-400 dark:border-zinc-700 text-[11px] font-mono text-slate-900 dark:text-zinc-100">
           Filter: pathfinder
         </div>
         <span className="text-[11px] text-slate-400 dark:text-zinc-500">Fetch/XHR</span>
@@ -287,7 +287,7 @@ export function SpotifyCurlMockup() {
           <div className="text-[10.5px] text-slate-400 dark:text-zinc-500 px-1.5">
             {t('authGuide.nameAnyQueryRequest')}
           </div>
-          <div className="px-2 py-1.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-medium text-[11px] font-mono flex items-center justify-between gap-2">
+          <div className="px-2 py-1.5 rounded-md bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-medium text-[11px] font-mono flex items-center justify-between gap-2">
             <span className="truncate">query</span>
             <span className="text-[10px] opacity-80 shrink-0">{t('authGuide.postAnyRequest')}</span>
           </div>
@@ -302,9 +302,9 @@ export function SpotifyCurlMockup() {
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 p-2 space-y-1 text-[11.5px]">
             <div className="px-2 py-1 text-slate-400 dark:text-zinc-500">Open in new tab</div>
-            <div className="px-2 py-1 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-medium flex items-center justify-between">
+            <div className="px-2 py-1 rounded bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-medium flex items-center justify-between">
               <span>Copy → Copy as cURL (bash)</span>
-              <span className="px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px]">
+              <span className="px-1.5 py-0.5 rounded border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[#b9481d] dark:text-[#ee8358] text-[10px]">
                 {t('authGuide.clickHere')}
               </span>
             </div>
@@ -353,7 +353,7 @@ export function SpotifyDashboardMockup({ redirectUri }: { redirectUri: string })
             {t('authGuide.n2AddToRedirect')}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/40 dark:bg-blue-950/25 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
+            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700/70 bg-stone-100/40 dark:bg-zinc-800/25 text-[11px] font-mono text-[#b9481d] dark:text-[#f09a75] truncate">
               {redirectUri}
             </div>
             <span className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 text-[11px] font-medium shrink-0 select-none">
@@ -380,7 +380,7 @@ export function QQPlaylistMockup() {
         <span className="text-slate-500 dark:text-zinc-400">
           https://y.qq.com/n/ryqq/playlist/
         </span>
-        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold">
+        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-semibold">
           7823412345
         </span>
       </div>
@@ -402,7 +402,7 @@ export function NetEasePlaylistMockup() {
         <span className="text-slate-500 dark:text-zinc-400">
           https://music.163.com/#/playlist?id=
         </span>
-        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold">
+        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-semibold">
           2829883282
         </span>
       </div>
@@ -424,7 +424,7 @@ export function YouTubeMusicPlaylistMockup() {
         <span className="text-slate-500 dark:text-zinc-400">
           https://music.youtube.com/playlist?list=
         </span>
-        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold">
+        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-semibold">
           PLxxxxxxxxxxxx
         </span>
       </div>
@@ -462,7 +462,7 @@ export function TidalDashboardMockup({ redirectUri }: { redirectUri: string }) {
             {t('authGuide.n2AddTheExact')}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/40 dark:bg-blue-950/25 text-[11px] font-mono text-blue-700 dark:text-blue-300 truncate">
+            <div className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700/70 bg-stone-100/40 dark:bg-zinc-800/25 text-[11px] font-mono text-[#b9481d] dark:text-[#f09a75] truncate">
               {redirectUri}
             </div>
             <span className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 text-[11px] font-medium shrink-0 select-none">
@@ -512,7 +512,7 @@ export function DeezerPlaylistMockup() {
         <span className="text-slate-500 dark:text-zinc-400">
           https://www.deezer.com/playlist/
         </span>
-        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold">
+        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-semibold">
           1234567890
         </span>
       </div>
@@ -543,7 +543,7 @@ export function DeezerArlCookieMockup() {
       <div className="px-3 py-2 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3 flex-wrap text-[11px]">
         <span className="text-slate-400 dark:text-zinc-500">Elements</span>
         <span className="text-slate-400 dark:text-zinc-500">Network</span>
-        <span className="font-semibold text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400 pb-0.5">
+        <span className="font-semibold text-[#b9481d] dark:text-[#ee8358] border-b-2 border-stone-900 dark:border-zinc-600 pb-0.5">
           Application (Firefox: Storage)
         </span>
       </div>
@@ -551,7 +551,7 @@ export function DeezerArlCookieMockup() {
       <div className="grid grid-cols-1 sm:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800">
         <div className="sm:col-span-4 p-2.5 space-y-1 text-[11px]">
           <div className="text-slate-500 dark:text-zinc-400 font-medium">▼ Cookies</div>
-          <div className="pl-3 px-2 py-1.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-mono truncate">
+          <div className="pl-3 px-2 py-1.5 rounded-md bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75] font-mono truncate">
             https://www.deezer.com
           </div>
           <div className="pl-3 px-2 py-1 text-slate-400/70 dark:text-zinc-500/70 font-mono truncate">
@@ -564,16 +564,16 @@ export function DeezerArlCookieMockup() {
             <span>Name</span>
             <span>Value</span>
           </div>
-          <div className="rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/50 dark:bg-blue-950/30 px-2.5 py-2 flex items-center justify-between gap-2">
+          <div className="rounded-lg border border-stone-200 dark:border-zinc-700/70 bg-stone-100/50 dark:bg-zinc-800/30 px-2.5 py-2 flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-3">
-              <span className="text-[11px] font-semibold font-mono text-blue-700 dark:text-blue-300 shrink-0">
+              <span className="text-[11px] font-semibold font-mono text-[#b9481d] dark:text-[#f09a75] shrink-0">
                 arl
               </span>
               <span className="text-[10.5px] text-slate-400 dark:text-zinc-500 italic truncate">
                 {t('authGuide.a1b2c3d4e5f6192CharHex')}
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 text-[10px] font-medium shrink-0">
+            <span className="px-2 py-0.5 rounded border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[#b9481d] dark:text-[#ee8358] text-[10px] font-medium shrink-0">
               {t('authGuide.doubleClickValue')}
             </span>
           </div>
@@ -616,7 +616,7 @@ export function DeezerTokenGuideMockup() {
             {['basic_access', 'manage_library', 'delete_library', 'offline_access'].map((perm) => (
               <span
                 key={perm}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800/70 bg-blue-50/60 dark:bg-blue-950/30 text-[11px] font-mono text-blue-700 dark:text-blue-300"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-stone-200 dark:border-zinc-700/70 bg-stone-100/60 dark:bg-zinc-800/30 text-[11px] font-mono text-[#b9481d] dark:text-[#f09a75]"
               >
                 {perm}
               </span>
@@ -658,7 +658,7 @@ export function ModeCard({
         'text-left rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col justify-start gap-2.5 w-full border transition-colors',
         onClick && 'cursor-pointer',
         selected
-          ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-500 dark:border-blue-400 ring-1 ring-blue-500/30'
+          ? 'bg-stone-100/50 dark:bg-zinc-800/30 border-[#c84d20] dark:border-zinc-600 ring-1 ring-[#d85a2b]/30'
           : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700',
       )}
     >
@@ -670,7 +670,7 @@ export function ModeCard({
               className={cn(
                 'size-4 rounded-full inline-grid place-items-center shrink-0',
                 selected
-                  ? 'bg-blue-600 dark:bg-blue-500 text-white'
+                  ? 'bg-stone-900 dark:bg-[#d85a2b] text-white'
                   : 'border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
               )}
             >
@@ -685,7 +685,7 @@ export function ModeCard({
           className={cn(
             'text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 font-medium',
             selected
-              ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300'
+              ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#f09a75]'
               : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400',
           )}
         >

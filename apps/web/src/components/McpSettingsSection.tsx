@@ -229,7 +229,7 @@ export function McpSettingsSection({
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2.5 flex-wrap">
-              <Plug className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+              <Plug className="size-4 text-[#b9481d] dark:text-[#ee8358]" aria-hidden="true" />
               <span>{t('mcp.title')}</span>
               {settings && (
                 <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-zinc-400">

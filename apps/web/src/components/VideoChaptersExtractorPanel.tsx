@@ -443,7 +443,7 @@ export function VideoChaptersExtractorPanel({
                           className={cn(
                             'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border cursor-pointer disabled:opacity-50',
                             active
-                              ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 dark:border-blue-600 text-blue-700 dark:text-blue-300 font-medium'
+                              ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-[#d85a2b] text-[#b9481d] dark:text-[#f09a75] font-medium'
                               : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700',
                           )}
                         >
@@ -483,7 +483,7 @@ export function VideoChaptersExtractorPanel({
                     className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
                   >
                     {allSelected ? (
-                      <CheckSquare className="size-4 text-blue-600 dark:text-blue-400" />
+                      <CheckSquare className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                     ) : (
                       <Square className="size-4 text-slate-400" />
                     )}
@@ -526,10 +526,10 @@ export function VideoChaptersExtractorPanel({
                               ),
                             )
                           }
-                          className="text-slate-400 hover:text-blue-600 cursor-pointer"
+                          className="text-slate-400 hover:text-[#b9481d] cursor-pointer"
                         >
                           {entry.selected ? (
-                            <CheckSquare className="size-4 text-blue-600 dark:text-blue-400" />
+                            <CheckSquare className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                           ) : (
                             <Square className="size-4" />
                           )}
@@ -613,7 +613,7 @@ export function VideoChaptersExtractorPanel({
                             href={entry.externalUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
+                            className="p-1 text-slate-400 hover:text-[#b9481d] dark:hover:text-[#ee8358]"
                             title={t('videoLibrary.openVideo')}
                           >
                             <ExternalLink className="size-3.5" />

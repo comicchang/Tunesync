@@ -1106,7 +1106,7 @@ export function MusicPassportCard({
                       className={cn(
                         'group/tile relative aspect-square rounded-xl overflow-hidden ring-1 transition-transform duration-200 hover:scale-[1.03]',
                         active
-                          ? 'ring-2 ring-blue-500 shadow-md'
+                          ? 'ring-2 ring-[#d85a2b]/25 shadow-md'
                           : 'ring-stone-200/90 dark:ring-zinc-800 bg-stone-100 dark:bg-zinc-800',
                       )}
                     >
@@ -1463,7 +1463,7 @@ export function MusicPassportCard({
                     className={cn(
                       'group/tile relative aspect-square rounded-xl overflow-hidden ring-1 transition-transform duration-200 hover:scale-[1.03]',
                       active
-                        ? 'ring-2 ring-blue-500 shadow-md'
+                        ? 'ring-2 ring-[#d85a2b]/25 shadow-md'
                         : isVinyl
                           ? 'ring-white/10 bg-zinc-900'
                           : 'ring-stone-200/90 dark:ring-zinc-800 bg-stone-100 dark:bg-zinc-800',
@@ -1473,7 +1473,7 @@ export function MusicPassportCard({
                       type="button"
                       onClick={() => handleMosaicCoverClick(cover)}
                       title={tileTitle}
-                      className="size-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="size-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30"
                     >
                       <img
                         src={cover.coverUrl}

@@ -431,7 +431,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
       {/* Header + Quick Presets */}
       <Card>
         <CardHeader
-          icon={<Sparkles className="size-4 text-blue-600 dark:text-blue-400" />}
+          icon={<Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
           title={t('smartPlaylists.title')}
           description={t('smartPlaylists.desc')}
           action={
@@ -495,7 +495,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                   },
                 })
               }
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/60 border border-blue-200/70 dark:border-blue-800/50 cursor-pointer disabled:opacity-40"
+              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-stone-100 text-[#b9481d] hover:bg-stone-200/80 dark:bg-zinc-800/40 dark:text-[#f09a75] dark:hover:bg-zinc-800/60 border border-stone-200/70 dark:border-zinc-700/50 cursor-pointer disabled:opacity-40"
             >
               {t('smartPlaylists.presetStarred')}
             </button>
@@ -612,7 +612,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       {(rule.filters.tags ?? []).map((tag) => (
                         <span
                           key={tag}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-100 text-[#b9481d] dark:bg-zinc-800/40 dark:text-[#f09a75]"
                         >
                           <Tag className="size-2.5" />
                           {tag}
@@ -689,7 +689,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       onClick={() => void handleRunRule(rule.id, false)}
                     >
                       {!busy && (
-                        <Play className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                       )}
                       {t('smartPlaylists.runNowBtn')}
                     </Button>
@@ -752,7 +752,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
           <div className="rounded-xl border border-slate-200 dark:border-zinc-800 p-4 space-y-4 bg-slate-50/50 dark:bg-zinc-900/40">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-zinc-200">
-                <Filter className="size-3.5 text-blue-600 dark:text-blue-400" />
+                <Filter className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                 {t('smartPlaylists.filterSection')}
               </div>
               <Button
@@ -788,7 +788,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       className={cn(
                         'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
                         active
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-stone-900 text-white border-stone-900'
                           : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
                       )}
                     >
@@ -821,7 +821,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                         className={cn(
                           'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
                           active
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-stone-900 text-white border-stone-900'
                             : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
                         )}
                       >
@@ -852,7 +852,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                         className={cn(
                           'px-2.5 py-1 rounded-lg text-[12px] font-medium font-mono border cursor-pointer',
                           active
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-stone-900 text-white border-stone-900'
                             : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
                         )}
                       >
@@ -886,7 +886,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                         className={cn(
                           'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
                           active
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-stone-900 text-white border-stone-900'
                             : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
                         )}
                       >
@@ -918,7 +918,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                           className={cn(
                             'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11.5px] font-medium border cursor-pointer',
                             active
-                              ? 'bg-blue-600 text-white border-blue-600'
+                              ? 'bg-stone-900 text-white border-stone-900'
                               : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
                           )}
                         >
@@ -946,7 +946,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       className={cn(
                         'px-2 py-0.5 rounded cursor-pointer',
                         (filters.tagMatchMode ?? 'any') === 'any'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-medium'
+                          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/60 dark:text-[#f09a75] font-medium'
                           : 'text-slate-500 dark:text-zinc-400',
                       )}
                     >
@@ -958,7 +958,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       className={cn(
                         'px-2 py-0.5 rounded cursor-pointer',
                         filters.tagMatchMode === 'all'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-medium'
+                          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/60 dark:text-[#f09a75] font-medium'
                           : 'text-slate-500 dark:text-zinc-400',
                       )}
                     >
@@ -993,7 +993,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                   {(filters.tags ?? []).map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-stone-200/80 text-stone-900 dark:bg-zinc-800/60 dark:text-[#f09a75]"
                     >
                       {tag}
                       <button
@@ -1019,7 +1019,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                       key={tItem.tag}
                       type="button"
                       onClick={() => handleAddTag(tItem.tag)}
-                      className="px-2 py-0.5 rounded text-[11.5px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-blue-400 cursor-pointer"
+                      className="px-2 py-0.5 rounded text-[11.5px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-stone-400 cursor-pointer"
                     >
                       +{tItem.tag} ({tItem.count})
                     </button>

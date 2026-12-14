@@ -397,8 +397,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       className={cn(
                         'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                         active
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                          ? 'bg-stone-900 text-white border-stone-900'
+                          : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-stone-400',
                       )}
                     >
                       {t(opt.labelKey)}
@@ -429,7 +429,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
           {/* Sort preview card */}
           <Card>
             <CardHeader
-              icon={<ArrowUpDown className="size-4 text-blue-600 dark:text-blue-400" />}
+              icon={<ArrowUpDown className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
               title={t('playlistPolish.sortTitle')}
               action={
                 <div className="flex items-center gap-2 flex-wrap">
@@ -511,7 +511,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                 className={cn(
                   'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors shrink-0 cursor-pointer',
                   active
-                    ? 'bg-blue-600 text-white border-blue-600'
+                    ? 'bg-stone-900 text-white border-stone-900'
                     : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800',
                 )}
               >
@@ -533,7 +533,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
       {mode === 'upgrade' && upgradeResult && (
         <Card>
           <CardHeader
-            icon={<Sparkles className="size-4 text-blue-600 dark:text-blue-400" />}
+            icon={<Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
             title={
               <span className="inline-flex items-center gap-2 flex-wrap">
                 <span>{upgradeResult.playlistName}</span>
@@ -585,7 +585,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
           />
           {upgradeResult.status === 'RUNNING' ? (
             <CardBody className="py-12 text-center space-y-2">
-              <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400 mx-auto" />
+              <Loader2 className="size-6 animate-spin text-[#b9481d] dark:text-[#ee8358] mx-auto" />
               <div className="text-sm font-medium text-slate-800 dark:text-zinc-100">
                 {upgradeResult.progressMessage || t('playlistPolish.scanningBtn')}
               </div>
@@ -622,7 +622,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                           return next;
                         });
                       }}
-                      className="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="mt-1 rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">

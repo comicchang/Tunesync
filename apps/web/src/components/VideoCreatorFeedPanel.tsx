@@ -442,7 +442,7 @@ export function VideoCreatorFeedPanel({
                         className={cn(
                           'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border cursor-pointer',
                           selected
-                            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 dark:border-blue-600 text-blue-700 dark:text-blue-300 font-medium'
+                            ? 'bg-stone-100 dark:bg-zinc-800/60 border-stone-400 dark:border-[#d85a2b] text-[#b9481d] dark:text-[#f09a75] font-medium'
                             : 'bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700',
                         )}
                       >
@@ -673,7 +673,7 @@ export function VideoCreatorFeedPanel({
                               {item.video.title}
                             </div>
                             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                              <span className="px-1.5 py-0.2 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium shrink-0">
+                              <span className="px-1.5 py-0.2 rounded bg-stone-100 dark:bg-zinc-800/50 text-[#b9481d] dark:text-[#f09a75] font-medium shrink-0">
                                 {t('videoLibrary.feedCleanedTag')}
                               </span>
                               <span className="truncate font-medium text-slate-700 dark:text-zinc-200">
@@ -712,7 +712,7 @@ export function VideoCreatorFeedPanel({
                                 href={item.video.externalUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="p-1.5 rounded-md text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"
+                                className="p-1.5 rounded-md text-slate-400 hover:text-[#b9481d] dark:hover:text-[#ee8358]"
                                 title={t('videoLibrary.openVideo')}
                               >
                                 <ExternalLink className="size-3.5" />
