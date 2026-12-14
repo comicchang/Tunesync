@@ -1579,7 +1579,7 @@ export function VideoLibraryPage({
                             className={cn(
                               'pointer-events-none absolute right-0 top-[9%] bottom-[9%] aspect-square rounded-full z-[1] transition-transform duration-300 ease-out shadow-[0_6px_16px_rgba(20,20,19,0.14)] ring-1 ring-black/[0.08] dark:ring-white/15 grid place-items-center',
                               isActive
-                                ? 'translate-x-[5px]'
+                                ? 'translate-x-[7px] shadow-[0_8px_18px_rgba(20,20,19,0.2)]'
                                 : 'translate-x-[-4px] group-hover/disc:translate-x-[4px]',
                             )}
                             style={{ background: VIDEO_OPTICAL_DISC_BG }}
@@ -1593,9 +1593,9 @@ export function VideoLibraryPage({
                           <div
                             className={cn(
                               'relative z-[2] aspect-video w-full rounded-[10px] overflow-hidden bg-zinc-950 transition-shadow duration-300',
-                              'group-focus-visible/disc:ring-2 group-focus-visible/disc:ring-[#c94a22]/60',
+                              'group-focus-visible/disc:ring-2 group-focus-visible/disc:ring-stone-900/35',
                               isActive
-                                ? 'ring-[1.5px] ring-[#c94a22] shadow-[0_12px_26px_-10px_rgba(201,74,34,0.28)]'
+                                ? 'ring-1 ring-black/15 dark:ring-white/20 shadow-[0_14px_28px_-10px_rgba(20,20,19,0.3)]'
                                 : 'ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_8px_20px_-8px_rgba(20,20,19,0.18)] group-hover/disc:shadow-[0_12px_24px_-8px_rgba(20,20,19,0.24)]',
                             )}
                           >
@@ -1625,11 +1625,11 @@ export function VideoLibraryPage({
                             {/* Minimal Top-Left Tag */}
                             <span
                               className={cn(
-                                'absolute top-2.5 left-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1 backdrop-blur-xs',
+                                'absolute top-2.5 left-2.5 text-[10px] font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5 backdrop-blur-md',
                                 isDead
                                   ? 'bg-[#c94a22]/90 text-white'
                                   : isActive
-                                    ? 'bg-[#c94a22] text-white'
+                                    ? 'bg-[#141413]/85 text-white ring-1 ring-white/15'
                                     : 'bg-black/55 text-white/95 font-mono tabular-nums',
                               )}
                             >
@@ -1639,7 +1639,15 @@ export function VideoLibraryPage({
                                   {t('videoLibrary.deadBadge')}
                                 </>
                               ) : isActive ? (
-                                t('videoLibrary.vhsLoadedInDeck')
+                                <>
+                                  <span
+                                    className={cn(
+                                      'size-1.5 rounded-full bg-[#c94a22] shrink-0',
+                                      isDeckPlaying && 'animate-pulse',
+                                    )}
+                                  />
+                                  <span>{t('videoLibrary.vhsLoadedInDeck')}</span>
+                                </>
                               ) : (
                                 tapeNum
                               )}
@@ -1666,12 +1674,12 @@ export function VideoLibraryPage({
                           <div
                             title={video.title}
                             className={cn(
-                              'text-[13.5px] font-semibold leading-snug truncate transition-colors',
+                              'text-[13.5px] leading-snug truncate transition-colors',
                               isDead
-                                ? 'text-stone-400 dark:text-zinc-500 line-through'
+                                ? 'font-medium text-stone-400 dark:text-zinc-500 line-through'
                                 : isActive
-                                  ? 'text-[#c94a22]'
-                                  : 'text-[#141413] dark:text-zinc-100 group-hover/disc:text-stone-950 dark:group-hover/disc:text-white',
+                                  ? 'font-bold text-[#141413] dark:text-white'
+                                  : 'font-semibold text-[#141413] dark:text-zinc-100 group-hover/disc:text-stone-950 dark:group-hover/disc:text-white',
                             )}
                           >
                             {video.title}
