@@ -86,9 +86,9 @@ function formatDateTagIfNotToday(ts: number): string | null {
 }
 
 const VINYL_LABEL_ACCENTS = [
-  'bg-[#d85a2b] text-[#faf8f4]',
-  'bg-[#26664c] text-[#faf8f4]',
-  'bg-[#c2842a] text-[#faf8f4]',
+  'bg-[#c94a22] text-white',
+  'bg-[#26664c] text-white',
+  'bg-[#3f3f46] text-white',
 ] as const;
 
 function ArtistMonogramDisc({
@@ -106,7 +106,7 @@ function ArtistMonogramDisc({
     return (
       <span
         aria-hidden="true"
-        className="size-7 rounded-full bg-[#faf8f4] dark:bg-zinc-800/90 border border-[#e7e2d8] dark:border-zinc-700 text-[#1c1917] dark:text-zinc-200 grid place-items-center shrink-0 text-[11px] font-mono font-bold select-none"
+        className="size-7 rounded-full bg-stone-50 dark:bg-zinc-800/90 border border-stone-200/80 dark:border-zinc-700 text-[#141413] dark:text-zinc-200 grid place-items-center shrink-0 text-[11px] font-mono font-bold select-none"
       >
         {initial}
       </span>
@@ -151,15 +151,15 @@ function ArtistMonogramDisc({
 function ScrobbleSkeleton() {
   return (
     <div className="space-y-5 animate-pulse">
-      <div className="h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
-      <div className="h-24 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
+      <div className="h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
+      <div className="h-24 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
       <div className="grid grid-cols-1 lg:grid-cols-[1.22fr_1fr] gap-5">
-        <div className="h-96 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
-        <div className="h-96 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
+        <div className="h-96 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
+        <div className="h-96 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[1.22fr_1fr] gap-5">
-        <div className="h-80 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
-        <div className="h-80 rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800" />
+        <div className="h-80 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
+        <div className="h-80 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800" />
       </div>
     </div>
   );
@@ -386,15 +386,15 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
     const { series, peak, avg } = activityStats;
     if (series.length === 0) return null;
 
-    const gridLineColor = isDark ? 'rgba(63, 63, 70, 0.45)' : '#efede9';
-    const axisLabelColor = isDark ? '#71717a' : '#a8a29e';
+    const gridLineColor = isDark ? 'rgba(63, 63, 70, 0.45)' : '#f0f0ee';
+    const axisLabelColor = isDark ? '#71717a' : '#a1a1aa';
     const tooltipBg = isDark ? 'rgba(24, 24, 27, 0.96)' : 'rgba(255, 255, 255, 0.98)';
-    const tooltipBorder = isDark ? '#27272a' : '#e7e2d8';
-    const tooltipText = isDark ? '#f4f4f5' : '#1c1917';
-    const mutedColor = isDark ? '#a1a1aa' : '#78716c';
+    const tooltipBorder = isDark ? '#27272a' : '#e4e4e7';
+    const tooltipText = isDark ? '#f4f4f5' : '#141413';
+    const mutedColor = isDark ? '#a1a1aa' : '#71717a';
     const barDefault = isDark ? '#3d8f73' : '#26664c';
-    const barPeak = isDark ? '#e86b3c' : '#d85a2b';
-    const avgStroke = isDark ? '#dda044' : '#c2842a';
+    const barPeak = isDark ? '#e86b3c' : '#c94a22';
+    const avgStroke = isDark ? '#a1a1aa' : '#71717a';
     const peakCount = peak?.count ?? 0;
 
     return {
@@ -643,16 +643,16 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
   return (
     <div className="space-y-5 animate-ts-page">
-      {/* Unconfigured State: Restrained Warm Gallery Onboarding Console */}
+      {/* Unconfigured State: Pure Gallery-White Onboarding Console */}
       {settings && !settings.configured && (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
-          <div className="px-6 py-5 border-b border-[#ece7de] dark:border-zinc-800 bg-[#faf8f4]/75 dark:bg-zinc-950/45 flex flex-wrap items-start justify-between gap-4">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] overflow-hidden">
+          <div className="px-6 py-5 border-b border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1 max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#c2842a] dark:text-[#dda044]">
-                <span className="size-1.5 rounded-full bg-[#c2842a] dark:bg-[#dda044]" />
+              <div className="inline-flex items-center gap-2 text-[10.5px] font-mono uppercase tracking-[0.14em] text-stone-400 dark:text-zinc-500">
+                <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
                 <span>SCROBBLE · TUNER</span>
               </div>
-              <h2 className="text-[17px] font-bold tracking-tight text-[#1c1917] dark:text-zinc-100">
+              <h2 className="text-[17px] font-bold tracking-tight text-[#141413] dark:text-zinc-100">
                 {t('scrobble.connectTitle')}
               </h2>
               <p className="text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
@@ -669,23 +669,23 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
         </section>
       )}
 
-      {/* Configured State: Compact Single-Row Analog Tuner & Control Strip */}
+      {/* Configured State: Compact Single-Row Control Strip */}
       {settings?.configured && (
         <div className="space-y-3">
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               {/* Account Tuner Badge */}
-              <div className="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-[#faf8f4] dark:bg-zinc-950/75 border border-[#e7e2d8] dark:border-zinc-800 text-xs max-w-full">
+              <div className="inline-flex items-center gap-2 h-8 px-3 rounded-full bg-stone-50 dark:bg-zinc-950/75 border border-stone-200/80 dark:border-zinc-800 text-xs max-w-full">
                 <span
                   className={cn(
                     'size-2 rounded-full shrink-0',
                     nowPlayingTrack
-                      ? 'bg-[#d85a2b] dark:bg-[#e86b3c] animate-pulse'
+                      ? 'bg-[#c94a22] dark:bg-[#e86b3c] animate-pulse'
                       : 'bg-[#26664c] dark:bg-[#4aa37d]',
                   )}
                   aria-hidden="true"
                 />
-                <span className="font-semibold text-[#1c1917] dark:text-zinc-100 whitespace-nowrap">
+                <span className="font-semibold text-[#141413] dark:text-zinc-100 whitespace-nowrap">
                   {activeProviderLabel}
                 </span>
                 {activeUsername && (
@@ -696,7 +696,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                         href={overview.profileUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-[11.5px] text-stone-600 dark:text-zinc-300 hover:text-[#d85a2b] dark:hover:text-[#e86b3c] transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 rounded"
+                        className="inline-flex items-center gap-1 font-mono text-[11.5px] text-stone-600 dark:text-zinc-300 hover:text-[#c94a22] dark:hover:text-[#e86b3c] transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c94a22]/30 rounded"
                       >
                         <span className="truncate">{activeUsername}</span>
                         <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
@@ -711,7 +711,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
               </div>
 
               <span
-                className="hidden md:inline-block h-4 w-px bg-[#e7e2d8] dark:bg-zinc-800"
+                className="hidden md:inline-block h-4 w-px bg-stone-200/80 dark:bg-zinc-800"
                 aria-hidden="true"
               />
 
@@ -737,7 +737,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   openSyncModal('1month', 30, t('scrobble.monthlyDefaultName'))
                 }
               >
-                <Disc3 className="size-3.5 text-[#c2842a] dark:text-[#dda044]" aria-hidden="true" />
+                <Disc3 className="size-3.5 text-[#c94a22] dark:text-[#e86b3c]" aria-hidden="true" />
                 {t('scrobble.presetMonthly')}
               </Button>
               <Button
@@ -758,7 +758,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 onClick={() => setConfigExpanded((v) => !v)}
                 className={cn(
                   configExpanded &&
-                    'bg-stone-100 dark:bg-zinc-800 text-[#1c1917] dark:text-zinc-100',
+                    'bg-stone-100 dark:bg-zinc-800 text-[#141413] dark:text-zinc-100',
                 )}
               >
                 <Settings2 className="size-3.5" aria-hidden="true" />
@@ -776,10 +776,10 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
           {/* Collapsible Connection Drawer */}
           {configExpanded && (
-            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden animate-ts-panel">
-              <div className="px-5 py-3.5 border-b border-[#ece7de] dark:border-zinc-800 bg-[#faf8f4]/70 dark:bg-zinc-950/40 flex items-center justify-between gap-3">
+            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] overflow-hidden animate-ts-panel">
+              <div className="px-5 py-3.5 border-b border-stone-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-[13.5px] font-bold text-[#1c1917] dark:text-zinc-100">
+                  <h3 className="text-[13.5px] font-bold text-[#141413] dark:text-zinc-100">
                     {t('scrobble.connectTitle')}
                   </h3>
                   <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
@@ -819,13 +819,13 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
       {settings?.configured && overview && (
         <>
           {/* 1. Architectural 4-Metric Studio Telemetry Strip (Strict 3-Row Baseline) */}
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden">
             {/* Metric 1: Total Scrobbles */}
-            <div className="p-5 border-b sm:border-r xl:border-b-0 border-[#ece7de] dark:border-zinc-800 flex flex-col justify-between gap-2">
+            <div className="p-5 border-b sm:border-r xl:border-b-0 border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
               <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                 {t('scrobble.totalScrobbles')}
               </div>
-              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#1c1917] dark:text-zinc-100 leading-none">
+              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#141413] dark:text-zinc-100 leading-none">
                 {overview.totalScrobbles.toLocaleString()}
               </div>
               <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
@@ -834,11 +834,11 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
             </div>
 
             {/* Metric 2: Covered Artists / Tracks */}
-            <div className="p-5 border-b xl:border-b-0 xl:border-r border-[#ece7de] dark:border-zinc-800 flex flex-col justify-between gap-2">
+            <div className="p-5 border-b xl:border-b-0 xl:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
               <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                 {t('scrobble.coveredArtistsTracks')}
               </div>
-              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#1c1917] dark:text-zinc-100 leading-none">
+              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#141413] dark:text-zinc-100 leading-none">
                 <span>{overview.topArtists.length}</span>
                 <span className="text-stone-300 dark:text-zinc-600 mx-1.5 font-normal">/</span>
                 <span>{overview.topTracks.length}</span>
@@ -853,11 +853,11 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
             </div>
 
             {/* Metric 3: Library Overlap Rate with Bottom 2px Hairline Bar */}
-            <div className="relative p-5 border-b sm:border-b-0 sm:border-r border-[#ece7de] dark:border-zinc-800 flex flex-col justify-between gap-2">
+            <div className="relative p-5 border-b sm:border-b-0 sm:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
               <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                 {t('scrobble.libraryOverlap')}
               </div>
-              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#1c1917] dark:text-zinc-100 leading-none">
+              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#141413] dark:text-zinc-100 leading-none">
                 {overlapPct.toFixed(1)}%
               </div>
               <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
@@ -878,19 +878,19 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
               <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                 {t('scrobble.lastSyncStatus')}
               </div>
-              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#1c1917] dark:text-zinc-100 leading-none">
+              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-[#141413] dark:text-zinc-100 leading-none">
                 {formatClock(overview.fetchedAt)}
               </div>
               <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate flex items-center gap-1.5">
                 {nowPlayingTrack ? (
                   <>
-                    <span className="size-1.5 rounded-full bg-[#d85a2b] dark:bg-[#e86b3c] shrink-0 animate-pulse" />
-                    <span className="truncate text-[#d85a2b] dark:text-[#e86b3c] font-medium">
+                    <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c] shrink-0 animate-pulse" />
+                    <span className="truncate text-[#c94a22] dark:text-[#e86b3c] font-medium">
                       {t('scrobble.nowPlaying')} · {nowPlayingTrack.title}
                     </span>
                   </>
                 ) : missingCount > 0 ? (
-                  <span className="font-mono truncate text-[#9a6518] dark:text-[#dda044]">
+                  <span className="font-mono truncate text-[#c94a22] dark:text-[#e86b3c]">
                     {t('scrobble.missingInLibrary')} {missingCount.toLocaleString()}
                   </span>
                 ) : (
@@ -905,7 +905,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 <div
                   className={cn(
                     'h-full transition-all duration-500',
-                    missingCount > 0 ? 'bg-[#c2842a]' : 'bg-[#1c1917] dark:bg-zinc-200',
+                    missingCount > 0 ? 'bg-[#c94a22]' : 'bg-[#141413] dark:bg-zinc-200',
                   )}
                   style={{ width: '100%' }}
                 />
@@ -915,7 +915,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
           {/* 2. Empty State when No Top Tracks / Artists in Range */}
           {overview.topTracks.length === 0 && overview.topArtists.length === 0 ? (
-            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] p-8">
+            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] p-8">
               <EmptyState
                 illustration={<InsightsSpectrumEmblem />}
                 title={t('scrobble.emptyStatsTitle')}
@@ -932,10 +932,10 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 )}
               >
                 {/* Left: Studio Numbered Top Artists (Monogram Vinyl Discs, NEVER Album Covers) */}
-                <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] flex flex-col overflow-hidden">
-                  <div className="px-5 py-4 border-b border-[#ece7de] dark:border-zinc-800 flex items-baseline justify-between gap-3">
+                <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] flex flex-col overflow-hidden">
+                  <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex items-baseline justify-between gap-3">
                     <div>
-                      <h3 className="text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
+                      <h3 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100">
                         {t('scrobble.topArtistsTitle')}
                       </h3>
                       <p className="text-xs text-stone-400 dark:text-zinc-500 mt-0.5">
@@ -959,14 +959,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                           {topArtistsList.slice(0, 3).map((art, idx) => (
                             <div
                               key={`top3-${art.rank}-${art.name}`}
-                              className="group/vinyl relative rounded-2xl bg-[#faf8f4]/90 dark:bg-zinc-950/60 border border-[#e7e2d8]/90 dark:border-zinc-800 pt-5 pb-4 px-4 flex flex-col items-center text-center gap-3 hover:border-stone-300 dark:hover:border-zinc-700 transition-colors"
+                              className="group/vinyl relative rounded-2xl bg-stone-50/75 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 pt-5 pb-4 px-4 flex flex-col items-center text-center gap-3 hover:border-stone-300 dark:hover:border-zinc-700 transition-colors"
                             >
                               <span
                                 className={cn(
                                   'absolute top-2.5 left-2.5 z-10 h-5 min-w-6 px-1.5 rounded-md text-[10px] font-mono font-bold grid place-items-center tabular-nums',
                                   idx === 0
-                                    ? 'bg-[#d85a2b] text-white'
-                                    : 'bg-[#1c1917]/90 text-white dark:bg-zinc-100 dark:text-zinc-900',
+                                    ? 'bg-[#c94a22] text-white'
+                                    : 'bg-[#141413]/90 text-white dark:bg-zinc-100 dark:text-zinc-900',
                                 )}
                               >
                                 {String(art.rank).padStart(2, '0')}
@@ -981,13 +981,13 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                     target="_blank"
                                     rel="noreferrer"
                                     title={art.name}
-                                    className="block text-[13.5px] font-bold text-[#1c1917] dark:text-zinc-100 hover:text-[#d85a2b] dark:hover:text-[#e86b3c] transition-colors truncate"
+                                    className="block text-[13.5px] font-bold text-[#141413] dark:text-zinc-100 hover:text-[#c94a22] dark:hover:text-[#e86b3c] transition-colors truncate"
                                   >
                                     {art.name}
                                   </a>
                                 ) : (
                                   <div
-                                    className="text-[13.5px] font-bold text-[#1c1917] dark:text-zinc-100 truncate"
+                                    className="text-[13.5px] font-bold text-[#141413] dark:text-zinc-100 truncate"
                                     title={art.name}
                                   >
                                     {art.name}
@@ -1016,14 +1016,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
                         {/* Ranks #04 - #10 Compact Studio Numbered Rows */}
                         {topArtistsList.length > 3 && (
-                          <div className="border-t border-[#ece7de] dark:border-zinc-800 pt-3">
+                          <div className="border-t border-stone-100 dark:border-zinc-800 pt-3">
                             {topArtistsList.slice(3).map((art, offsetIdx) => {
                               const idx = offsetIdx + 3;
                               const pct = Math.max(8, (art.playcount / maxArtistPlays) * 100);
                               return (
                                 <div
                                   key={`${art.rank}-${art.name}`}
-                                  className="py-2 flex items-center gap-3 border-b border-[#ece7de]/75 dark:border-zinc-800/70 last:border-b-0"
+                                  className="py-2 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/70 last:border-b-0"
                                 >
                                   <span className="w-5 text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
                                     {String(art.rank).padStart(2, '0')}
@@ -1035,13 +1035,13 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                       target="_blank"
                                       rel="noreferrer"
                                       title={art.name}
-                                      className="text-[13px] font-medium text-[#1c1917] dark:text-zinc-100 hover:text-[#d85a2b] dark:hover:text-[#e86b3c] transition-colors truncate w-28 sm:w-32 shrink-0"
+                                      className="text-[13px] font-medium text-[#141413] dark:text-zinc-100 hover:text-[#c94a22] dark:hover:text-[#e86b3c] transition-colors truncate w-28 sm:w-32 shrink-0"
                                     >
                                       {art.name}
                                     </a>
                                   ) : (
                                     <span
-                                      className="text-[13px] font-medium text-[#1c1917] dark:text-zinc-100 truncate w-28 sm:w-32 shrink-0"
+                                      className="text-[13px] font-medium text-[#141413] dark:text-zinc-100 truncate w-28 sm:w-32 shrink-0"
                                       title={art.name}
                                     >
                                       {art.name}
@@ -1049,12 +1049,12 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                   )}
                                   <div className="flex-1 h-1.5 rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
                                     <div
-                                      className="h-full rounded-full bg-[#1c1917] dark:bg-zinc-200 transition-all duration-500"
+                                      className="h-full rounded-full bg-[#141413] dark:bg-zinc-200 transition-all duration-500"
                                       style={{ width: `${pct}%` }}
                                     />
                                   </div>
                                   {art.inLibraryTrackCount > 0 && (
-                                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-[#faf8f4] dark:bg-zinc-800/90 border border-[#e7e2d8] dark:border-zinc-700/80 text-stone-600 dark:text-zinc-300 shrink-0">
+                                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-mono bg-stone-50 dark:bg-zinc-800/90 border border-stone-200/80 dark:border-zinc-700/80 text-stone-600 dark:text-zinc-300 shrink-0">
                                       {t('scrobble.libraryTracksCount', {
                                         count: art.inLibraryTrackCount,
                                       })}
@@ -1073,12 +1073,12 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   </div>
                 </section>
 
-                {/* Right: Listening Activity Trend (Warm Studio ECharts) */}
+                {/* Right: Listening Activity Trend */}
                 {activityChartOption && (
-                  <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] flex flex-col overflow-hidden">
-                    <div className="px-5 py-4 border-b border-[#ece7de] dark:border-zinc-800 flex flex-wrap items-start justify-between gap-2">
+                  <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] flex flex-col overflow-hidden">
+                    <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <h3 className="text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
+                        <h3 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100">
                           {t('scrobble.activityTitle')}
                         </h3>
                         <p className="text-xs text-stone-400 dark:text-zinc-500 mt-0.5">
@@ -1091,7 +1091,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                           {t('scrobble.activityWindowTotal')}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-full bg-[#d85a2b] dark:bg-[#e86b3c]" />
+                          <span className="size-2 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
                           {t('scrobble.activityPeak')}
                         </span>
                       </div>
@@ -1104,7 +1104,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                           <div className="text-[11px] text-stone-400 dark:text-zinc-500">
                             {t('scrobble.activityWindowTotal')}
                           </div>
-                          <div className="text-sm font-bold font-mono tabular-nums text-[#1c1917] dark:text-zinc-100 mt-0.5">
+                          <div className="text-sm font-bold font-mono tabular-nums text-[#141413] dark:text-zinc-100 mt-0.5">
                             {activityStats.total.toLocaleString()}
                           </div>
                         </div>
@@ -1112,7 +1112,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                           <div className="text-[11px] text-stone-400 dark:text-zinc-500">
                             {t('scrobble.activityAvg')}
                           </div>
-                          <div className="text-sm font-bold font-mono tabular-nums text-[#c2842a] dark:text-[#dda044] mt-0.5">
+                          <div className="text-sm font-bold font-mono tabular-nums text-stone-700 dark:text-zinc-300 mt-0.5">
                             {activityStats.avg.toLocaleString()}
                           </div>
                         </div>
@@ -1121,7 +1121,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                             <div className="text-[11px] text-stone-400 dark:text-zinc-500">
                               {t('scrobble.activityPeak')}
                             </div>
-                            <div className="text-sm font-bold font-mono tabular-nums text-[#d85a2b] dark:text-[#e86b3c] mt-0.5">
+                            <div className="text-sm font-bold font-mono tabular-nums text-[#c94a22] dark:text-[#e86b3c] mt-0.5">
                               {activityStats.peak.label} ({activityStats.peak.count.toLocaleString()})
                             </div>
                           </div>
@@ -1134,7 +1134,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                         ariaLabel={t('scrobble.activityTitle')}
                       />
 
-                      <div className="pt-2.5 border-t border-[#ece7de] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                      <div className="pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-400 dark:text-zinc-500">
                         <span>
                           {activeProviderLabel} · {overview.username}
                         </span>
@@ -1150,7 +1150,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 )}
               </div>
 
-              {/* 4. Bottom Row: Top Played Tracks Ledger + Analog Studio Play Log */}
+              {/* 4. Bottom Row: Top Played Tracks Ledger + Studio Play Log */}
               <div
                 className={cn(
                   'grid grid-cols-1 gap-5 items-start',
@@ -1158,10 +1158,10 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 )}
               >
                 {/* Left: Top Played Tracks */}
-                <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
-                  <div className="px-5 py-4 border-b border-[#ece7de] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
+                      <h3 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100">
                         {t('scrobble.topTracksTitle')}
                       </h3>
                       <p className="text-xs text-stone-400 dark:text-zinc-500 mt-0.5">
@@ -1187,14 +1187,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                     </Button>
                   </div>
 
-                  <div className="divide-y divide-[#ece7de]/80 dark:divide-zinc-800/80">
+                  <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
                     {visibleTopTracks.map((tr) => {
                       const pct = Math.max(6, Math.round((tr.playcount / maxTrackPlays) * 100));
                       const isFirst = tr.rank === 1;
                       return (
                         <div
                           key={`${tr.rank}-${tr.title}-${tr.artist}`}
-                          className="px-5 py-3 hover:bg-[#faf8f4]/70 dark:hover:bg-zinc-800/30 transition-colors space-y-1.5"
+                          className="px-5 py-3 hover:bg-stone-50/75 dark:hover:bg-zinc-800/30 transition-colors space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3 min-w-0">
@@ -1202,9 +1202,9 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                 className={cn(
                                   'w-6 text-right font-mono text-[11.5px] tabular-nums shrink-0',
                                   isFirst
-                                    ? 'font-bold text-[#d85a2b] dark:text-[#e86b3c]'
+                                    ? 'font-bold text-[#c94a22] dark:text-[#e86b3c]'
                                     : tr.rank <= 3
-                                      ? 'font-semibold text-[#1c1917] dark:text-zinc-200'
+                                      ? 'font-semibold text-[#141413] dark:text-zinc-200'
                                       : 'text-stone-400 dark:text-zinc-500',
                                 )}
                               >
@@ -1216,12 +1216,12 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                     href={tr.externalUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="block text-[13.5px] font-semibold text-[#1c1917] dark:text-zinc-100 hover:text-[#d85a2b] dark:hover:text-[#e86b3c] transition-colors truncate"
+                                    className="block text-[13.5px] font-semibold text-[#141413] dark:text-zinc-100 hover:text-[#c94a22] dark:hover:text-[#e86b3c] transition-colors truncate"
                                   >
                                     {tr.title}
                                   </a>
                                 ) : (
-                                  <div className="text-[13.5px] font-semibold text-[#1c1917] dark:text-zinc-100 truncate">
+                                  <div className="text-[13.5px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
                                     {tr.title}
                                   </div>
                                 )}
@@ -1241,7 +1241,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                         <span
                                           key={p}
                                           title={getPlatformLabel(p, isEn)}
-                                          className="inline-grid place-items-center size-4.5 rounded-full bg-white dark:bg-zinc-900 ring-1 ring-[#e7e2d8] dark:ring-zinc-700"
+                                          className="inline-grid place-items-center size-4.5 rounded-full bg-white dark:bg-zinc-900 ring-1 ring-stone-200/80 dark:ring-zinc-700"
                                         >
                                           <PlatformLogo platform={p} className="size-3" />
                                         </span>
@@ -1254,8 +1254,8 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                   </span>
                                 </div>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#c2842a]/12 text-[#9a6518] dark:bg-[#c2842a]/20 dark:text-[#e6b05c] whitespace-nowrap">
-                                  <span className="size-1.5 rounded-full bg-[#c2842a] dark:bg-[#e6b05c]" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#c94a22]/10 text-[#b9481d] dark:bg-[#c94a22]/20 dark:text-[#e86b3c] whitespace-nowrap">
+                                  <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
                                   {t('scrobble.missingBadge')}
                                 </span>
                               )}
@@ -1271,8 +1271,8 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                 className={cn(
                                   'h-full rounded-full transition-all duration-500',
                                   isFirst
-                                    ? 'bg-[#d85a2b] dark:bg-[#e86b3c]'
-                                    : 'bg-[#1c1917] dark:bg-zinc-200',
+                                    ? 'bg-[#c94a22] dark:bg-[#e86b3c]'
+                                    : 'bg-[#141413] dark:bg-zinc-200',
                                 )}
                                 style={{ width: `${pct}%` }}
                               />
@@ -1284,11 +1284,11 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   </div>
 
                   {allTopTracks.length > 10 && (
-                    <div className="px-5 py-2.5 border-t border-[#ece7de] dark:border-zinc-800 bg-[#faf8f4]/60 dark:bg-zinc-950/35 flex justify-center">
+                    <div className="px-5 py-2.5 border-t border-stone-100 dark:border-zinc-800 bg-stone-50/50 dark:bg-zinc-950/35 flex justify-center">
                       <button
                         type="button"
                         onClick={() => setShowAllTracks((v) => !v)}
-                        className="text-xs font-medium text-stone-600 dark:text-zinc-400 hover:text-[#1c1917] dark:hover:text-zinc-100 transition-colors py-0.5 px-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30"
+                        className="text-xs font-medium text-stone-600 dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors py-0.5 px-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c94a22]/30"
                       >
                         {showAllTracks
                           ? t('scrobble.collapseTracks')
@@ -1298,12 +1298,12 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   )}
                 </section>
 
-                {/* Right: Analog Broadcast Studio Play Log */}
+                {/* Right: Studio Play Log */}
                 {overview.recentTracks.length > 0 && (
-                  <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
-                    <div className="px-5 py-4 border-b border-[#ece7de] dark:border-zinc-800 flex items-start justify-between gap-3">
+                  <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] overflow-hidden">
+                    <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
+                        <h3 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100">
                           {t('scrobble.recentPlaysTitle')}
                         </h3>
                         <p className="text-xs text-stone-400 dark:text-zinc-500 mt-0.5">
@@ -1311,7 +1311,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                         </p>
                       </div>
                       {nowPlayingTrack ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#d85a2b]/10 dark:bg-[#d85a2b]/20 text-[#d85a2b] dark:text-[#e86b3c] text-[11px] font-mono font-semibold shrink-0">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#c94a22]/10 dark:bg-[#c94a22]/20 text-[#c94a22] dark:text-[#e86b3c] text-[11px] font-mono font-semibold shrink-0">
                           <AudioEqualizer className="size-3" />
                           <span>{t('scrobble.nowPlaying')}</span>
                         </span>
@@ -1323,14 +1323,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                     </div>
 
                     {/* Studio Ledger Column Header */}
-                    <div className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2 text-[10.5px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500 bg-[#faf8f4]/80 dark:bg-zinc-950/50 border-b border-[#ece7de] dark:border-zinc-800">
+                    <div className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2 text-[10.5px] font-mono uppercase tracking-wider text-stone-400 dark:text-zinc-500 bg-stone-50/75 dark:bg-zinc-950/50 border-b border-stone-100 dark:border-zinc-800">
                       <span>{t('scrobble.logColTime')}</span>
                       <span>{t('scrobble.logColTrack')}</span>
                       <span className="text-right">{t('scrobble.logColLibrary')}</span>
                     </div>
 
                     {/* Play Log Entries */}
-                    <div className="divide-y divide-[#ece7de]/75 dark:divide-zinc-800/75 max-h-[540px] overflow-y-auto">
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/75 max-h-[540px] overflow-y-auto">
                       {overview.recentTracks.slice(0, 15).map((rt, idx) => {
                         const match = trackLibraryLookup.get(
                           normalizeTrackKey(rt.title, rt.artist),
@@ -1346,14 +1346,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                             className={cn(
                               'grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 transition-colors',
                               rt.nowPlaying
-                                ? 'border-l-2 border-l-[#d85a2b] bg-[#d85a2b]/[0.035] dark:bg-[#d85a2b]/[0.07] pl-[18px]'
-                                : 'hover:bg-[#faf8f4]/70 dark:hover:bg-zinc-800/30',
+                                ? 'border-l-2 border-l-[#c94a22] bg-[#c94a22]/[0.035] dark:bg-[#c94a22]/[0.07] pl-[18px]'
+                                : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/30',
                             )}
                           >
                             {/* Time Column */}
                             <div className="font-mono tabular-nums shrink-0 leading-tight">
                               {rt.nowPlaying ? (
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#d85a2b] dark:text-[#e86b3c]">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#c94a22] dark:text-[#e86b3c]">
                                   <AudioEqualizer className="size-3" />
                                   <span>ON</span>
                                 </span>
@@ -1377,7 +1377,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
 
                             {/* Track & Artist Column */}
                             <div className="min-w-0">
-                              <div className="text-[13px] font-medium text-[#1c1917] dark:text-zinc-100 truncate">
+                              <div className="text-[13px] font-medium text-[#141413] dark:text-zinc-100 truncate">
                                 {rt.title}
                               </div>
                               <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
@@ -1394,7 +1394,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                     <span
                                       key={p}
                                       title={getPlatformLabel(p, isEn)}
-                                      className="hidden sm:inline-grid place-items-center size-4 rounded-full bg-white dark:bg-zinc-900 ring-1 ring-[#e7e2d8] dark:ring-zinc-700"
+                                      className="hidden sm:inline-grid place-items-center size-4 rounded-full bg-white dark:bg-zinc-900 ring-1 ring-stone-200/80 dark:ring-zinc-700"
                                     >
                                       <PlatformLogo platform={p} className="size-2.5" />
                                     </span>
@@ -1405,8 +1405,8 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                                   </span>
                                 </>
                               ) : match && !match.inLibrary ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#c2842a]/12 text-[#9a6518] dark:bg-[#c2842a]/20 dark:text-[#e6b05c] whitespace-nowrap">
-                                  <span className="size-1.5 rounded-full bg-[#c2842a] dark:bg-[#e6b05c]" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#c94a22]/10 text-[#b9481d] dark:bg-[#c94a22]/20 dark:text-[#e86b3c] whitespace-nowrap">
+                                  <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
                                   {t('scrobble.missingBadge')}
                                 </span>
                               ) : (
@@ -1496,14 +1496,14 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                 title={syncResult.targetPlaylistName}
                 description={syncResult.message}
               />
-              <div className="max-h-56 overflow-y-auto divide-y divide-[#ece7de] dark:divide-zinc-800 text-[12px] border border-[#e7e2d8] dark:border-zinc-800 bg-[#faf8f4]/50 dark:bg-zinc-950/40 rounded-xl px-3">
+              <div className="max-h-56 overflow-y-auto divide-y divide-stone-100 dark:divide-zinc-800 text-[12px] border border-stone-200/80 dark:border-zinc-800 bg-stone-50/50 dark:bg-zinc-950/40 rounded-xl px-3">
                 {syncResult.items.map((it) => (
                   <div key={it.rank} className="py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0 truncate">
                       <span className="font-mono text-stone-400 dark:text-zinc-500 mr-1.5 tabular-nums">
                         {String(it.rank).padStart(2, '0')}
                       </span>
-                      <span className="font-medium text-[#1c1917] dark:text-zinc-100">
+                      <span className="font-medium text-[#141413] dark:text-zinc-100">
                         {it.title}
                       </span>
                       <span className="text-stone-500 dark:text-zinc-400 ml-1.5">{it.artist}</span>
@@ -1515,7 +1515,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                           ? 'bg-[#26664c]/10 text-[#26664c] dark:bg-[#26664c]/25 dark:text-[#5cc296]'
                           : it.status === 'ALREADY_EXISTS'
                             ? 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-300'
-                            : 'bg-[#d85a2b]/12 text-[#b8461c] dark:bg-[#d85a2b]/20 dark:text-[#e86b3c]',
+                            : 'bg-[#c94a22]/10 text-[#b9481d] dark:bg-[#c94a22]/20 dark:text-[#e86b3c]',
                       )}
                     >
                       {it.status === 'MATCHED'
@@ -1530,7 +1530,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#ece7de] dark:border-zinc-800">
+          <div className="flex justify-end gap-2 pt-3 border-t border-stone-100 dark:border-zinc-800">
             <Button variant="secondary" onClick={() => setSyncModalOpen(false)}>
               {t('common.close')}
             </Button>
