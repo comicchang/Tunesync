@@ -1664,17 +1664,36 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                     </div>
                   </div>
 
-                  <div className="hidden md:flex items-center gap-2 shrink-0">
-                    {renderRankBadges(grp)}
+                  <div className="hidden md:flex items-center justify-end gap-1.5 w-[176px] shrink-0">
+                    {grp.occurrences.map((occ) => (
+                      <span
+                        key={`${occ.platform}:${occ.track.trackId}:list-rank`}
+                        className={cn(
+                          'inline-flex items-center justify-center gap-1 min-w-[82px] px-2 py-0.5 rounded-md text-[11px] font-medium tabular-nums border',
+                          occ.platform === 'netease'
+                            ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/60 text-rose-700 dark:text-rose-300'
+                            : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300',
+                        )}
+                      >
+                        <PlatformLogo platform={occ.platform} className="size-3 shrink-0" />
+                        <span>
+                          {occ.platform === 'netease'
+                            ? t('dailyMix.rankBadgeNetease', { rank: occ.rank })
+                            : t('dailyMix.rankBadgeQqmusic', { rank: occ.rank })}
+                        </span>
+                      </span>
+                    ))}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="hidden sm:flex items-center justify-center w-11 shrink-0">
                     {renderSavedPlatformsStack(grp.savedPlatforms)}
-                    {grp.durationMs && (
-                      <span className="text-xs font-mono text-stone-400 dark:text-zinc-500 tabular-nums hidden sm:inline">
-                        {formatDuration(grp.durationMs)}
-                      </span>
-                    )}
+                  </div>
+
+                  <span className="hidden sm:inline-block w-11 text-right text-xs font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                    {grp.durationMs ? formatDuration(grp.durationMs) : ''}
+                  </span>
+
+                  <div className="flex items-center justify-end gap-2 shrink-0">
                     {grp.occurrences.length > 1 && (
                       <Button
                         variant="ghost"
