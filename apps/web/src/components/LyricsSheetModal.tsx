@@ -155,7 +155,7 @@ export function LyricsSheetModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-[900px] max-h-[86vh] rounded-3xl overflow-hidden bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_32px_90px_rgba(0,0,0,0.42)] grid grid-cols-1 md:grid-cols-12 animate-ts-modal">
+      <div className="relative w-full max-w-[900px] h-[86vh] md:h-[min(680px,84vh)] rounded-3xl overflow-hidden bg-[#171615] ring-1 ring-black/25 dark:ring-white/10 shadow-[0_32px_90px_rgba(0,0,0,0.45)] grid grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-12 md:grid-rows-1 animate-ts-modal">
         {/* LEFT STAGE: Atmospheric Vinyl Gatefold Cover & Playback */}
         <div className="relative md:col-span-5 bg-[#171615] text-white flex flex-col justify-between p-6 overflow-hidden">
           {/* Soft Atmospheric Cover Glow */}
@@ -331,7 +331,7 @@ export function LyricsSheetModal({
         </div>
 
         {/* RIGHT SHEET: Clean Editorial Liner-Notes Lyrics Booklet */}
-        <div className="md:col-span-7 flex flex-col min-h-0 max-h-[54vh] md:max-h-[86vh] bg-white dark:bg-zinc-900">
+        <div className="md:col-span-7 flex flex-col min-h-0 h-full bg-white dark:bg-zinc-900">
           {/* Clean Booklet Toolbar */}
           <div className="px-6 py-3.5 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-400 dark:text-zinc-500 select-none">
