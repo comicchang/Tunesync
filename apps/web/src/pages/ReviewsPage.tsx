@@ -3176,16 +3176,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   />
                                 )}
 
-                                {/* Record-Shop Archival Corner Sticker */}
+                                {/* Record-Shop Archival Corner Sticker (hugs text width tightly, never blocks full cover) */}
                                 <div
                                   className={cn(
-                                    'absolute left-2 right-2 bottom-2 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
+                                    'absolute left-2.5 bottom-2.5 z-[6] max-w-[calc(100%-20px)] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
                                     isOpened
                                       ? 'border-l-[#c94a22]'
                                       : 'border-l-[#141413] dark:border-l-zinc-300',
                                   )}
                                 >
-                                  <div className="flex items-baseline justify-between gap-2 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
+                                  <div className="flex items-baseline justify-between gap-2.5 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
                                     <span>NO.{orderNo}</span>
                                     <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
                                       {topScore ?? 'LP'}
