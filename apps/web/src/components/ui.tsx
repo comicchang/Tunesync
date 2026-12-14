@@ -441,6 +441,7 @@ export function Textarea({ mono = false, className, ...rest }: TextareaProps) {
 export interface SelectOption {
   value: string;
   label: string;
+  group?: string;
   icon?: ReactNode;
   badge?: string;
   disabled?: boolean;
@@ -470,14 +471,31 @@ function extractText(node: ReactNode): string {
   return '';
 }
 
-function parseOptionChildren(children: ReactNode): SelectOption[] {
+function parseOptionChildren(
+  children: ReactNode,
+  group?: string,
+  groupDisabled = false,
+): SelectOption[] {
   const result: SelectOption[] = [];
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return;
     if (child.type === Fragment) {
       result.push(
-        ...parseOptionChildren((child as ReactElement<{ children?: ReactNode }>).props.children),
+        ...parseOptionChildren(
+          (child as ReactElement<{ children?: ReactNode }>).props.children,
+          group,
+          groupDisabled,
+        ),
       );
+      return;
+    }
+    if (child.type === 'optgroup') {
+      const props = (
+        child as ReactElement<{ label?: string; disabled?: boolean; children?: ReactNode }>
+      ).props;
+      const nextGroup = props.label?.trim() || group;
+      const nextDisabled = groupDisabled || Boolean(props.disabled);
+      result.push(...parseOptionChildren(props.children, nextGroup, nextDisabled));
       return;
     }
     if (child.type === 'option') {
@@ -486,7 +504,12 @@ function parseOptionChildren(children: ReactNode): SelectOption[] {
       ).props;
       const label = extractText(props.children).trim();
       const value = props.value !== undefined ? String(props.value) : label;
-      result.push({ value, label, disabled: Boolean(props.disabled) });
+      result.push({
+        value,
+        label,
+        ...(group ? { group } : {}),
+        disabled: groupDisabled || Boolean(props.disabled),
+      });
     }
   });
   return result;
@@ -728,49 +751,70 @@ export function Select({
               parsedOptions.map((opt, idx) => {
                 const selected = opt.value === currentValue;
                 const highlighted = idx === highlightedIndex;
+                const prevGroup = idx > 0 ? parsedOptions[idx - 1]?.group : undefined;
+                const showGroupHeader = Boolean(opt.group && opt.group !== prevGroup);
+                const showTrailingDivider = Boolean(!opt.group && prevGroup);
                 return (
-                  <button
-                    key={`${opt.value}-${idx}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    disabled={opt.disabled}
-                    onMouseEnter={() => setHighlightedIndex(idx)}
-                    onClick={() => !opt.disabled && commitValue(opt.value)}
-                    className={cn(
-                      'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left cursor-pointer',
-                      mono && 'font-mono text-xs',
-                      opt.disabled && 'opacity-45 cursor-not-allowed',
-                      highlighted &&
-                        !opt.disabled &&
-                        'bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100',
-                      !highlighted &&
-                        (selected
-                          ? 'text-slate-900 dark:text-zinc-100'
-                          : 'text-slate-700 dark:text-zinc-300'),
-                      selected && 'font-medium',
+                  <Fragment key={`${opt.value}-${idx}`}>
+                    {showGroupHeader && (
+                      <div
+                        role="presentation"
+                        className={cn(
+                          'px-2.5 pb-1 text-[11px] font-medium text-slate-400 dark:text-zinc-500 select-none',
+                          idx === 0 ? 'pt-1' : 'pt-2 mt-1 border-t border-slate-100 dark:border-zinc-800',
+                        )}
+                      >
+                        {opt.group}
+                      </div>
                     )}
-                  >
-                    <span className="flex items-center gap-2 min-w-0 flex-1">
-                      {opt.icon && (
-                        <span className="shrink-0 flex items-center" aria-hidden="true">
-                          {opt.icon}
-                        </span>
-                      )}
-                      <span className="truncate">{opt.label}</span>
-                      {opt.badge && (
-                        <span className="text-[10.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 shrink-0 leading-none">
-                          {opt.badge}
-                        </span>
-                      )}
-                    </span>
-                    {selected && (
-                      <Check
-                        className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0"
-                        aria-hidden="true"
+                    {showTrailingDivider && (
+                      <div
+                        role="separator"
+                        className="my-1 border-t border-slate-100 dark:border-zinc-800"
                       />
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => setHighlightedIndex(idx)}
+                      onClick={() => !opt.disabled && commitValue(opt.value)}
+                      className={cn(
+                        'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left cursor-pointer',
+                        mono && 'font-mono text-xs',
+                        opt.disabled && 'opacity-45 cursor-not-allowed',
+                        highlighted &&
+                          !opt.disabled &&
+                          'bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100',
+                        !highlighted &&
+                          (selected
+                            ? 'text-slate-900 dark:text-zinc-100'
+                            : 'text-slate-700 dark:text-zinc-300'),
+                        selected && 'font-medium',
+                      )}
+                    >
+                      <span className="flex items-center gap-2 min-w-0 flex-1">
+                        {opt.icon && (
+                          <span className="shrink-0 flex items-center" aria-hidden="true">
+                            {opt.icon}
+                          </span>
+                        )}
+                        <span className="truncate">{opt.label}</span>
+                        {opt.badge && (
+                          <span className="text-[10.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 shrink-0 leading-none">
+                            {opt.badge}
+                          </span>
+                        )}
+                      </span>
+                      {selected && (
+                        <Check
+                          className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  </Fragment>
                 );
               })
             )}
