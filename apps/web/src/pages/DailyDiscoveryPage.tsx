@@ -1217,24 +1217,23 @@ export function DailyDiscoveryPage({
                           onClick={() => setShowTuningDrawer((prev) => !prev)}
                           aria-expanded={showTuningDrawer}
                           className={cn(
-                            'h-10 inline-flex items-center gap-2.5 pl-2.5 pr-3.5 rounded-xl border text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/60 dark:focus-visible:ring-zinc-500/60',
+                            'h-10 inline-flex items-center gap-2.5 pl-2.5 pr-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/60 dark:focus-visible:ring-zinc-500/60',
                             showTuningDrawer
-                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-sm'
-                              : 'bg-white/80 dark:bg-zinc-900/80 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(28,25,23,0.05)] dark:shadow-none',
+                              ? 'bg-[#e7e4de] dark:bg-zinc-800 border-stone-400/80 dark:border-zinc-600 text-stone-900 dark:text-zinc-100 shadow-[inset_0_1.5px_3px_rgba(28,25,23,0.12)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)]'
+                              : 'bg-white/85 dark:bg-zinc-900/85 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(28,25,23,0.05)] dark:shadow-none',
                           )}
                         >
-                          <span className="ts-metal-knob w-6 h-6 shrink-0" aria-hidden="true" />
+                          <span
+                            className={cn(
+                              'ts-metal-knob w-6 h-6 shrink-0 transition-transform duration-200 ease-out',
+                              showTuningDrawer && 'rotate-45',
+                            )}
+                            aria-hidden="true"
+                          />
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
                             {t('recordRoom.tuningDeck')}
                             {activeTuningCount > 0 && (
-                              <span
-                                className={cn(
-                                  'px-1.5 py-0.5 rounded text-[10px] font-mono leading-none',
-                                  showTuningDrawer
-                                    ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                                    : 'ts-kraft-tag',
-                                )}
-                              >
+                              <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-mono leading-none">
                                 {activeTuningCount}
                               </span>
                             )}
