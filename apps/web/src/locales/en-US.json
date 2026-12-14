@@ -1769,7 +1769,7 @@
   "reviews.notepadIgnoreTear": "Ignore & tear",
   "reviews.notepadSkipNext": "Skip →",
   "reviews.notepadIndexTitle": "Pad Checklist",
-  "reviews.notepadIndexProgress": "{{torn}} torn · {{remaining}} left",
+  "reviews.notepadIndexProgress": "{{torn}} archived · {{remaining}} remaining",
   "reviews.notepadCurrentTag": "NOW",
   "reviews.notepadTornTag": "TORN",
   "reviews.notepadTornApproved": "Matched & torn off",

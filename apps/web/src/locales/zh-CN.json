@@ -1769,7 +1769,7 @@
   "reviews.notepadIgnoreTear": "标记忽略并撕页",
   "reviews.notepadSkipNext": "暂跳过 →",
   "reviews.notepadIndexTitle": "本叠便签清单",
-  "reviews.notepadIndexProgress": "已撕 {{torn}} · 剩余 {{remaining}}",
+  "reviews.notepadIndexProgress": "已归档 {{torn}} · 待核对 {{remaining}}",
   "reviews.notepadCurrentTag": "当前",
   "reviews.notepadTornTag": "已撕",
   "reviews.notepadTornApproved": "已确认匹配 · 已撕页",

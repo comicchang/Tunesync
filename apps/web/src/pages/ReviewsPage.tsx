@@ -31,6 +31,7 @@ import { api } from '../api';
 import { localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
 import { formatDuration, getPlatformLabel } from '../components/Badges';
 import { QueueClearEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
+import { VinylCheckButton, getVinylLabelBackground } from '../components/TactileRecordPrimitives';
 import { Button, EmptyState, Input, Select, cn } from '../components/ui';
 
 interface Props {
@@ -3494,16 +3495,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               </div>
 
               {/* =============================================================
-                  COLLAPSIBLE FULL CATALOG & PAGINATION DRAWER (On demand / Batch)
+                  COLLAPSIBLE FULL VINYL RECORD CATALOG WALL (Orderly Grid)
                  ============================================================= */}
               {catalogOpen && (
-                <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#eaeae5] dark:border-zinc-800 pb-3">
+                <div className="rounded-2xl border border-stone-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_2px_14px_rgba(20,20,19,0.03)] p-5 sm:p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-3 border-b border-stone-100 dark:border-zinc-800 pb-3.5">
                     <div className="flex items-baseline gap-3">
                       <span className="text-sm font-bold text-[#141413] dark:text-zinc-100">
                         {t('reviews.vinylPileViewAll')}
                       </span>
-                      <span className="font-mono text-xs text-[#8c8c87] dark:text-zinc-500 tabular-nums">
+                      <span className="font-mono text-xs text-stone-400 dark:text-zinc-500 tabular-nums">
                         {t('reviews.notepadIndexProgress', {
                           torn: sessionArchived.length,
                           remaining: reviewGroups.length,
@@ -3513,101 +3514,205 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     <button
                       type="button"
                       onClick={() => setCatalogOpen(false)}
-                      className="text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-200 p-1 cursor-pointer"
+                      aria-label={t('common.close')}
+                      className="size-7 rounded-full inline-grid place-items-center text-stone-400 hover:text-[#141413] hover:bg-stone-100 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                     >
                       <X className="size-4" />
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                    {!isResolvedBucket &&
-                      sessionArchived.map((entry) => (
+                  {!isResolvedBucket && sessionArchived.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {sessionArchived.map((entry) => (
                         <div
                           key={entry.id}
-                          className="px-3 py-2 border border-[#eaeae5] dark:border-zinc-800 bg-[#fafaf8] dark:bg-zinc-950/40 flex items-center justify-between gap-2 opacity-60"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-50 dark:bg-zinc-800/70 border border-stone-200/70 dark:border-zinc-700/70 opacity-75 max-w-[220px]"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <HandwrittenCheck className="size-3.5 text-[#c94a22] shrink-0" />
-                            <span className="text-xs text-[#787872] truncate line-through decoration-[#c94a22]">
-                              {entry.title} · {entry.artists}
-                            </span>
-                          </div>
+                          <HandwrittenCheck className="size-3 text-[#c94a22] shrink-0" />
+                          <span className="text-[11px] text-stone-500 dark:text-zinc-400 truncate line-through decoration-[#c94a22]/70">
+                            {entry.title}
+                          </span>
                         </div>
                       ))}
+                    </div>
+                  )}
 
+                  {/* Neat, Perfectly Aligned Archival Vinyl Record Wall */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-6 gap-y-7">
                     {reviewGroups.map((g, gIdx) => {
                       const isCur = gIdx === focusedIndex;
                       const lead = g.items[0]!;
+                      const orderNo = String((page - 1) * pageSize + gIdx + 1).padStart(2, '0');
                       const topScore =
                         lead.candidates.length > 0
                           ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
                           : null;
                       const gAllSelected = g.items.every((it) => selectedSet.has(it.id));
+                      const labelBg = getVinylLabelBackground(
+                        `${g.sourceTrack.title}:${g.sourceTrack.artists[0] ?? ''}`,
+                      );
 
                       return (
                         <div
                           key={g.key}
-                          onClick={() => {
-                            openVinylRecord(gIdx);
-                            if (!batchMode) setCatalogOpen(false);
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            if (batchMode && !isResolvedBucket) {
+                              toggleSelectGroup(gIdx, e.shiftKey);
+                            } else {
+                              openVinylRecord(gIdx);
+                              setCatalogOpen(false);
+                            }
                           }}
-                          className={cn(
-                            'px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors border',
-                            isCur
-                              ? 'bg-[#f7f7f4] dark:bg-zinc-800 border-[#141413] dark:border-zinc-400'
-                              : 'bg-white dark:bg-zinc-900 border-[#eaeae5] dark:border-zinc-800 hover:border-[#c9c9c2]',
-                          )}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              if (batchMode && !isResolvedBucket) {
+                                toggleSelectGroup(gIdx, e.shiftKey);
+                              } else {
+                                openVinylRecord(gIdx);
+                                setCatalogOpen(false);
+                              }
+                            }
+                          }}
+                          className="group/cat flex flex-col min-w-0 text-left cursor-pointer select-none focus:outline-none"
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {batchMode && !isResolvedBucket ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSelectGroup(gIdx, e.shiftKey);
-                                }}
-                                className={cn(
-                                  'size-4 shrink-0 border inline-flex items-center justify-center cursor-pointer',
-                                  gAllSelected
-                                    ? 'border-[#c94a22] bg-[#c94a22] text-white'
-                                    : 'border-[#c9c9c2] dark:border-zinc-600 bg-white dark:bg-zinc-900',
-                                )}
-                              >
-                                {gAllSelected && <Check className="size-3" />}
-                              </button>
-                            ) : (
-                              <span
-                                className={cn(
-                                  'font-mono text-[11px] tabular-nums shrink-0',
-                                  isCur ? 'text-[#c94a22] font-bold' : 'text-[#a3a39d]',
-                                )}
-                              >
-                                {String(gIdx + 1).padStart(2, '0')}
-                              </span>
+                          {/* Orderly Vinyl Jacket + Subtly Peeking Grooved Black Disc */}
+                          <div
+                            className={cn(
+                              'relative w-full pr-[20px] sm:pr-[22px] transition-transform duration-300 ease-out',
+                              isCur || gAllSelected
+                                ? '-translate-y-1'
+                                : 'group-hover/cat:-translate-y-1',
                             )}
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-[#141413] dark:text-zinc-100 truncate">
-                                {g.sourceTrack.title}
+                          >
+                            {/* Pure 2D Grooved Vinyl Disc Tucked Behind Right Edge */}
+                            <div
+                              aria-hidden="true"
+                              className={cn(
+                                'pointer-events-none absolute right-0 top-[7%] bottom-[7%] aspect-square z-[1] transition-transform duration-300 ease-out',
+                                isCur
+                                  ? 'translate-x-[4px]'
+                                  : 'translate-x-[-4px] group-hover/cat:translate-x-[3px]',
+                              )}
+                            >
+                              <div className="ts-vinyl-disc w-full h-full grid place-items-center shadow-[0_6px_14px_rgba(0,0,0,0.22)]">
+                                <div
+                                  className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]"
+                                  style={{ background: labelBg }}
+                                >
+                                  <span className="w-[16%] h-[16%] rounded-full bg-stone-200" />
+                                </div>
                               </div>
-                              <div className="text-[11px] text-[#8c8c87] dark:text-zinc-500 truncate">
-                                {g.sourceTrack.artists[0] ?? ''}
-                                {topScore ? ` · ${topScore}` : ''}
+                            </div>
+
+                            {/* Crisp Square Record Sleeve */}
+                            <div
+                              className={cn(
+                                'relative z-[2] aspect-square w-full rounded-[5px] overflow-hidden bg-[#141413] transition-shadow duration-300',
+                                isCur
+                                  ? 'shadow-[0_12px_24px_-8px_rgba(20,20,19,0.34)] ring-[1.5px] ring-[#c94a22]/85'
+                                  : gAllSelected
+                                    ? 'shadow-[0_10px_22px_-8px_rgba(20,20,19,0.28)] ring-[1.5px] ring-stone-900 dark:ring-zinc-100'
+                                    : 'shadow-[0_6px_16px_-6px_rgba(20,20,19,0.22)] ring-1 ring-black/[0.06] dark:ring-white/[0.08] group-hover/cat:shadow-[0_12px_22px_-8px_rgba(20,20,19,0.28)]',
+                              )}
+                            >
+                              {g.sourceTrack.coverUrl ? (
+                                <img
+                                  src={g.sourceTrack.coverUrl}
+                                  alt={g.sourceTrack.title}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="size-full object-cover block"
+                                />
+                              ) : (
+                                <ArchivalSleeveFallback
+                                  seed={g.key}
+                                  title={g.sourceTrack.title}
+                                  orderCode={orderNo}
+                                  compact
+                                />
+                              )}
+
+                              {/* Subtle left cardboard spine crease */}
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-y-0 left-0 w-[5px] bg-gradient-to-r from-white/25 via-black/15 to-transparent"
+                              />
+
+                              {/* Minimal Top Corner Markers (zero clutter over artwork) */}
+                              <div className="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-1">
+                                <div className="flex items-center gap-1">
+                                  {batchMode && !isResolvedBucket ? (
+                                    <VinylCheckButton
+                                      checked={gAllSelected}
+                                      selectionActive
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleSelectGroup(gIdx, e.shiftKey);
+                                      }}
+                                      ariaLabel={g.sourceTrack.title}
+                                      className="pointer-events-auto"
+                                    />
+                                  ) : (
+                                    <span
+                                      className={cn(
+                                        'px-1.5 py-0.5 rounded font-mono text-[9.5px] leading-none backdrop-blur-xs tabular-nums',
+                                        isCur
+                                          ? 'bg-[#c94a22] text-white font-semibold'
+                                          : 'bg-black/55 text-white/95',
+                                      )}
+                                    >
+                                      {orderNo}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {isCur && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#c94a22] text-white font-mono text-[9px] font-semibold leading-none shadow-xs">
+                                    {t('reviews.vinylPileOpenedTab')}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
-                          {isCur && (
-                            <span className="font-mono text-[10px] font-semibold text-[#c94a22] shrink-0">
-                              {t('reviews.vinylPileOpenedTab')}
-                            </span>
-                          )}
+
+                          {/* Clean Gallery Placard Below Sleeve */}
+                          <div className="pt-2.5 pr-[20px] sm:pr-[22px] space-y-0.5 min-w-0">
+                            <div
+                              title={g.sourceTrack.title}
+                              className={cn(
+                                'text-[13px] font-semibold leading-snug truncate transition-colors',
+                                isCur
+                                  ? 'text-[#c94a22]'
+                                  : 'text-[#141413] dark:text-zinc-100 group-hover/cat:text-stone-950 dark:group-hover/cat:text-white',
+                              )}
+                            >
+                              {g.sourceTrack.title}
+                            </div>
+                            <div className="flex items-baseline justify-between gap-2 min-w-0">
+                              <span className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate min-w-0">
+                                {g.sourceTrack.artists[0] ?? ''}
+                              </span>
+                              {(topScore || g.items.length > 1) && (
+                                <span className="font-mono text-[10.5px] tabular-nums text-stone-400 dark:text-zinc-500 whitespace-nowrap shrink-0">
+                                  {topScore ?? ''}
+                                  {g.items.length > 1
+                                    ? `${topScore ? ' · ' : ''}${g.items.length}×`
+                                    : ''}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
 
                   {totalPages > 1 && (
-                    <div className="pt-3 border-t border-[#eaeae5] dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
-                      <div className="flex items-center gap-2.5 text-xs text-[#787872] dark:text-zinc-400">
+                    <div className="pt-3.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-2.5 text-xs text-stone-500 dark:text-zinc-400">
                         <span className="font-mono tabular-nums">
                           {t('reviews.paginationSummary', { page, totalPages, total })}
                         </span>
@@ -3646,10 +3751,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               disabled={loadingList}
                               onClick={() => setPage(entry)}
                               className={cn(
-                                'min-w-[26px] h-7 px-1.5 text-xs font-mono tabular-nums cursor-pointer transition-colors',
+                                'min-w-[26px] h-7 px-1.5 rounded-lg text-xs font-mono tabular-nums cursor-pointer transition-colors',
                                 entry === page
                                   ? 'bg-[#141413] text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
-                                  : 'text-[#6b6b66] dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800',
+                                  : 'text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800',
                               )}
                             >
                               {entry}
@@ -3676,7 +3781,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               handleJumpPage();
                             }
                           }}
-                          className="w-12 h-7 px-1.5 ml-1 border border-[#d4d4ce] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-center text-[#141413] dark:text-zinc-200"
+                          className="w-12 h-7 px-1.5 ml-1 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-center text-[#141413] dark:text-zinc-200 focus:outline-none focus:border-stone-400"
                         />
                         <Button variant="secondary" size="xs" onClick={handleJumpPage}>
                           {t('reviews.jumpGo')}
