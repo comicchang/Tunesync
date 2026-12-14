@@ -1,28 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Archive,
   ArrowRight,
-  BadgeCheck,
   Ban,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Disc3,
   Eye,
-  Inbox,
-  Keyboard,
-  Layers,
   Loader2,
   Pause,
   Play,
   RefreshCw,
   Search,
-  Sparkles,
   Trash2,
   Video,
   X,
-  XCircle,
 } from 'lucide-react';
 import {
   isVideoPlatform,
@@ -37,20 +28,17 @@ import {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
-import { formatDuration, PlatformBadge, VersionBadge } from '../components/Badges';
+import { formatDuration, getPlatformLabel, VersionBadge } from '../components/Badges';
 import { QueueClearEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
   Button,
-  Card,
   EmptyState,
   Input,
   PageHeader,
-  Pill,
   Select,
   cn,
-  type SemanticTone,
 } from '../components/ui';
 
 interface Props {
@@ -71,15 +59,23 @@ const REASON_CONFIG = {
     tone: 'warning',
   },
   NOT_FOUND: { key: 'reviews.reason.NOT_FOUND' as TranslationKey, tone: 'error' },
-} as const satisfies Record<string, { key: TranslationKey; tone: SemanticTone }>;
+} as const;
 
 type KnownReason = keyof typeof REASON_CONFIG;
 type ReviewSort = 'score_desc' | 'score_asc' | 'newest' | 'oldest';
 
-function getScoreTone(score: number): SemanticTone {
-  if (score >= 0.8) return 'success';
-  if (score >= 0.6) return 'info';
-  return 'warning';
+interface TearAnimationState {
+  groupKey: string;
+  reviewId: string;
+  kind: 'approved' | 'ignored';
+  phase: 'stamp' | 'tear';
+}
+
+interface TornLedgerEntry {
+  id: string;
+  title: string;
+  artists: string;
+  kind: 'approved' | 'ignored';
 }
 
 function normCompareText(s: string): string {
@@ -108,14 +104,12 @@ function compareArtists(
       }
     }
   }
-  // On video platforms (Bilibili / YouTube), the uploader is often a music channel while the artist is in the video title
   if (isVideoPlatform(candidate.platform)) {
     const normTitle = normCompareText(candidate.title);
     if (srcNorms.some((s) => s.length >= 2 && normTitle.includes(s))) {
       return 'match';
     }
   }
-  // Also respect high backend artist similarity (e.g. cross-script alias match like 陈势安 <-> Andrew Tan)
   const backendArtistPct = reason?.match(/(?:歌手|Artist)\s*(\d+)%/i);
   if (backendArtistPct?.[1] && Number(backendArtistPct[1]) >= 85) {
     return 'match';
@@ -179,18 +173,32 @@ function buildPageRange(current: number, total: number): Array<number | 'ellipsi
   return pages;
 }
 
-function getTriageDecisionTone(decision: ReviewTriageDecision): SemanticTone {
-  switch (decision) {
-    case 'AUTO_APPROVE':
-      return 'success';
-    case 'AUTO_RESOLVE_DEGRADED':
-      return 'info';
-    case 'AUTO_ARCHIVE_UNMATCHED':
-      return 'warning';
-    case 'KEEP_FOR_HUMAN':
-    default:
-      return 'neutral';
-  }
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function getInitialChar(text: string): string {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() : '♪';
+}
+
+function HandwrittenCheck({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className={cn('size-3.5', className)}
+      aria-hidden="true"
+    >
+      <path
+        d="M2.5 8.8c1.5 1.4 2.8 2.9 3.6 4.1 1.7-3.4 4.3-6.7 7.4-9.6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNotify }: Props) {
@@ -215,6 +223,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   // Selection & mutations
   const [busyId, setBusyId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [minApprovePct, setMinApprovePct] = useState<number>(80);
   const [batchBusyAction, setBatchBusyAction] = useState<
@@ -222,6 +231,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   >(null);
   const lastClickedIndexRef = useRef<number | null>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  // Stamp & Tear-off Animation + Session Torn Ledger
+  const [tearAnim, setTearAnim] = useState<TearAnimationState | null>(null);
+  const [revealNonce, setRevealNonce] = useState(0);
+  const [sessionTorn, setSessionTorn] = useState<TornLedgerEntry[]>([]);
 
   // AI Triage state
   const [triageLoading, setTriageLoading] = useState(false);
@@ -241,16 +255,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [manualError, setManualError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
-  // In-card audio / video preview state
+  // In-sheet audio / video preview state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
   const [openEmbedKey, setOpenEmbedKey] = useState<string | null>(null);
 
-  // Keyboard focus mode & active target tab per merged source-track group
+  // Active sheet index & active target tab per merged group
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [activeGroupItemId, setActiveGroupItemId] = useState<Record<string, string>>({});
 
-  const ruleMap = new Map(rules.map((r) => [r.id, r]));
+  const ruleMap = useMemo(() => new Map(rules.map((r) => [r.id, r])), [rules]);
 
   // Debounce search query
   useEffect(() => {
@@ -260,12 +274,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Reset to page 1 when filters/bucket/sort/pageSize change
+  // Reset on filter/bucket change
   useEffect(() => {
     setPage(1);
     setSelectedIds([]);
     setFocusedIndex(0);
     setOpenEmbedKey(null);
+    setSearchOpenFor(null);
   }, [activeBucket, ruleFilter, reasonFilter, debouncedSearch, sort, pageSize]);
 
   const stopAudio = useCallback(() => {
@@ -318,7 +333,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     void loadList();
   }, [loadList]);
 
-  // Silently re-fetch when parent live reviews signal changes (e.g. SSE progress updates)
   const initialSignalRef = useRef(true);
   useEffect(() => {
     if (initialSignalRef.current) {
@@ -339,8 +353,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const totalUnresolved = counts.actionable + counts.unmatched;
   const isResolvedBucket = activeBucket === 'resolved';
 
-  // Group items sharing the same source track (across multiple target rules/platforms or duplicate source IDs)
-  // into a single visual card so users never confuse multi-target reviews with duplicate rows.
   const reviewGroups = useMemo(() => {
     const normGroupToken = (raw: string) =>
       raw
@@ -373,7 +385,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     return groups;
   }, [items]);
 
-  // Clamp focus index and prune selection when current page items change
   useEffect(() => {
     const validIds = new Set(items.map((r) => r.id));
     setSelectedIds((prev) => {
@@ -466,6 +477,45 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
+  const performStampedTear = useCallback(
+    async (
+      groupKey: string,
+      item: ReviewItemDto,
+      kind: 'approved' | 'ignored',
+      mutation: () => Promise<void>,
+      successMsg: string,
+    ) => {
+      stopAudio();
+      setOpenEmbedKey(null);
+      setBusyId(item.id);
+      setTearAnim({ groupKey, reviewId: item.id, kind, phase: 'stamp' });
+      try {
+        await Promise.all([mutation(), sleep(220)]);
+        setTearAnim({ groupKey, reviewId: item.id, kind, phase: 'tear' });
+        setSessionTorn((prev) => [
+          {
+            id: `${item.id}-${Date.now()}`,
+            title: item.sourceTrack.title,
+            artists: item.sourceTrack.artists.join(' / '),
+            kind,
+          },
+          ...prev.slice(0, 5),
+        ]);
+        await sleep(420);
+        setTearAnim(null);
+        setRevealNonce((n) => n + 1);
+        await refreshBoth();
+        onNotify(successMsg);
+      } catch (err) {
+        setTearAnim(null);
+        onNotify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [stopAudio, refreshBoth, onNotify],
+  );
+
   const runBatchResolve = async (
     targetIds: string[],
     action: 'select_top_candidate' | 'ignore',
@@ -497,6 +547,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         }
         return remaining;
       });
+      setRevealNonce((n) => n + 1);
       await refreshBoth();
       if (totalFailed === 0) {
         onNotify(messages.success(totalSucceeded));
@@ -617,6 +668,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         archiveUnmatched: true,
       });
       setTriagePreview(null);
+      setRevealNonce((n) => n + 1);
       await refreshBoth();
       onNotify(
         t('reviews.triageAppliedToast', {
@@ -635,19 +687,18 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   };
 
   const handleSelectCandidate = useCallback(
-    async (reviewId: string, candidateIndex: number) => {
-      setBusyId(reviewId);
-      try {
-        await api.resolveReview(reviewId, { action: 'select_candidate', candidateIndex });
-        await refreshBoth();
-        onNotify(t('reviews.addedToTargetPlaylist'));
-      } catch (err) {
-        onNotify(err instanceof Error ? err.message : String(err), true);
-      } finally {
-        setBusyId(null);
-      }
+    async (groupKey: string, item: ReviewItemDto, candidateIndex: number) => {
+      await performStampedTear(
+        groupKey,
+        item,
+        'approved',
+        async () => {
+          await api.resolveReview(item.id, { action: 'select_candidate', candidateIndex });
+        },
+        t('reviews.addedToTargetPlaylist'),
+      );
     },
-    [refreshBoth, onNotify, t],
+    [performStampedTear, t],
   );
 
   const handleBlockCandidateArtist = useCallback(
@@ -674,51 +725,57 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     [refreshBoth, onNotify, t],
   );
 
-  const handleManualPick = async (reviewId: string, track: CanonicalTrack) => {
-    setBusyId(reviewId);
-    try {
-      await api.resolveReview(reviewId, { action: 'manual_track', customTrack: track });
-      setSearchOpenFor(null);
-      setManualResults([]);
-      setManualSearchedFor(null);
-      setManualError(null);
-      await refreshBoth();
-      onNotify(t('reviews.manuallySelectedAndAdded', { trackTitle: track.title }));
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleIgnoreGroup = async (groupItems: ReviewItemDto[]) => {
-    const ids = groupItems.map((it) => it.id);
-    if (ids.length === 0) return;
-    if (ids.length === 1) {
-      await handleIgnore(ids[0]!);
-      return;
-    }
-    await runBatchResolve(ids, 'ignore', 'ignore', {
-      success: (count) => t('reviews.batchIgnoreSuccess', { count }),
-      partial: (ok, fail, errPart) => t('reviews.batchIgnorePartial', { ok, fail, errPart }),
-    });
+  const handleManualPick = async (groupKey: string, item: ReviewItemDto, track: CanonicalTrack) => {
+    await performStampedTear(
+      groupKey,
+      item,
+      'approved',
+      async () => {
+        await api.resolveReview(item.id, { action: 'manual_track', customTrack: track });
+        setSearchOpenFor(null);
+        setManualResults([]);
+        setManualSearchedFor(null);
+        setManualError(null);
+      },
+      t('reviews.manuallySelectedAndAdded', { trackTitle: track.title }),
+    );
   };
 
   const handleIgnore = useCallback(
-    async (reviewId: string) => {
-      setBusyId(reviewId);
-      try {
-        await api.resolveReview(reviewId, { action: 'ignore' });
-        await refreshBoth();
-        onNotify(t('reviews.markedAsIgnoredFuture'));
-      } catch (err) {
-        onNotify(err instanceof Error ? err.message : String(err), true);
-      } finally {
-        setBusyId(null);
-      }
+    async (groupKey: string, item: ReviewItemDto) => {
+      await performStampedTear(
+        groupKey,
+        item,
+        'ignored',
+        async () => {
+          await api.resolveReview(item.id, { action: 'ignore' });
+        },
+        t('reviews.markedAsIgnoredFuture'),
+      );
     },
-    [refreshBoth, onNotify, t],
+    [performStampedTear, t],
   );
+
+  const handleIgnoreGroup = async (groupKey: string, groupItems: ReviewItemDto[]) => {
+    if (groupItems.length === 0) return;
+    if (groupItems.length === 1) {
+      await handleIgnore(groupKey, groupItems[0]!);
+      return;
+    }
+    const lead = groupItems[0]!;
+    await performStampedTear(
+      groupKey,
+      lead,
+      'ignored',
+      async () => {
+        await api.batchResolveReviews({
+          reviewIds: groupItems.map((it) => it.id),
+          action: 'ignore',
+        });
+      },
+      t('reviews.batchIgnoreSuccess', { count: groupItems.length }),
+    );
+  };
 
   const handleClearAll = async () => {
     const activeRuleName = ruleFilter ? ruleMap.get(ruleFilter)?.name : null;
@@ -732,6 +789,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     try {
       const res = await api.clearReviews('reset_for_resync', ruleFilter || undefined);
       setTriagePreview(null);
+      setSessionTorn([]);
       await refreshBoth();
       onNotify(
         t('reviews.clearedQueueToast', {
@@ -772,15 +830,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
-  // Keyboard shortcuts for rapid triage in unresolved buckets
+  // Keyboard shortcuts for rapid sheet-by-sheet triage
   useEffect(() => {
     if (isResolvedBucket || reviewGroups.length === 0) return;
-    const getActiveItemForGroup = (groupIdx: number): ReviewItemDto | undefined => {
-      const group = reviewGroups[groupIdx];
-      if (!group) return undefined;
-      const selectedId = activeGroupItemId[group.key];
-      return group.items.find((it) => it.id === selectedId) ?? group.items[0];
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -793,7 +845,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       ) {
         return;
       }
-      if (busyId !== null || batchBusyAction !== null || triageApplying) return;
+      if (busyId !== null || batchBusyAction !== null || triageApplying || tearAnim !== null) return;
+
+      const group = reviewGroups[focusedIndex];
+      if (!group) return;
+      const selectedId = activeGroupItemId[group.key];
+      const current = group.items.find((it) => it.id === selectedId) ?? group.items[0];
+      if (!current) return;
 
       const key = e.key.toLowerCase();
       if (key === 'j') {
@@ -803,29 +861,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         e.preventDefault();
         setFocusedIndex((prev) => Math.max(0, prev - 1));
       } else if (key === 'a') {
-        const current = getActiveItemForGroup(focusedIndex);
-        if (current && current.candidates.length > 0) {
+        if (current.candidates.length > 0) {
           e.preventDefault();
-          void handleSelectCandidate(current.id, 0);
+          void handleSelectCandidate(group.key, current, 0);
         }
       } else if (key === '1' || key === '2' || key === '3') {
         const idx = Number(key) - 1;
-        const current = getActiveItemForGroup(focusedIndex);
-        if (current && current.candidates[idx]) {
+        if (current.candidates[idx]) {
           e.preventDefault();
-          void handleSelectCandidate(current.id, idx);
+          void handleSelectCandidate(group.key, current, idx);
         }
       } else if (key === 'x') {
-        const current = getActiveItemForGroup(focusedIndex);
-        if (current) {
-          e.preventDefault();
-          void handleIgnore(current.id);
-        }
+        e.preventDefault();
+        void handleIgnore(group.key, current);
       } else if (key === 'b') {
-        const current = getActiveItemForGroup(focusedIndex);
-        const topCand = current?.candidates[0];
+        const topCand = current.candidates[0];
         if (
-          current &&
           topCand?.track.artists[0]?.trim() &&
           compareArtists(current.sourceTrack.artists, topCand.track, topCand.reason) !== 'match'
         ) {
@@ -844,6 +895,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     busyId,
     batchBusyAction,
     triageApplying,
+    tearAnim,
     handleSelectCandidate,
     handleIgnore,
     handleBlockCandidateArtist,
@@ -860,109 +912,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setJumpInput(String(clamped));
   };
 
-  const renderCandidateDiffBadges = (
-    source: CanonicalTrack,
-    cand: MatchCandidate,
-    artistStateOverride?: 'match' | 'knockoff' | 'diff',
-    blockAction?: { artist: string; disabled: boolean; onBlock: () => void },
-  ) => {
-    const artistState =
-      artistStateOverride ?? compareArtists(source.artists, cand.track, cand.reason);
-    const albumMatched = compareAlbums(source.album, cand.track.album);
-    const deltaSec =
-      source.durationMs && cand.track.durationMs
-        ? Math.round((cand.track.durationMs - source.durationMs) / 1000)
-        : null;
-    const absDelta = deltaSec !== null ? Math.abs(deltaSec) : null;
-    const viewsText = formatCompactViews(cand.track.videoViewCount, isEn);
-
-    return (
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {artistState === 'match' && (
-          <Pill tone="success">{t('reviews.diff.artistMatch')}</Pill>
-        )}
-        {artistState === 'knockoff' && (
-          <Pill tone="error">{t('reviews.diff.artistKnockoff')}</Pill>
-        )}
-        {artistState === 'diff' && (
-          <Pill tone="warning">{t('reviews.diff.artistDiff')}</Pill>
-        )}
-        {albumMatched && (
-          <Pill tone="success">
-            <Disc3 className="size-3" />
-            {t('reviews.diff.albumMatch')}
-          </Pill>
-        )}
-        {absDelta !== null && (
-          <Pill tone={absDelta <= 12 ? 'success' : absDelta <= 35 ? 'warning' : 'error'} mono>
-            {deltaSec! >= 0 ? `+${deltaSec}s` : `${deltaSec}s`}
-          </Pill>
-        )}
-        {cand.track.isOfficialChannel && (
-          <Pill tone="info">
-            <BadgeCheck className="size-3" />
-            {t('reviews.diff.officialChannel')}
-          </Pill>
-        )}
-        {viewsText && (
-          <Pill tone="neutral" mono>
-            <Eye className="size-3" />
-            {viewsText}
-          </Pill>
-        )}
-        {blockAction && (
-          <button
-            type="button"
-            disabled={blockAction.disabled}
-            onClick={(e) => {
-              e.stopPropagation();
-              blockAction.onBlock();
-            }}
-            title={t('reviews.blockArtistTooltip', { artist: blockAction.artist })}
-            className="inline-flex items-center gap-1 rounded-md border border-rose-200 dark:border-rose-900/70 bg-white dark:bg-zinc-900 px-2 py-0.5 text-[11.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-300 dark:hover:border-rose-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-          >
-            <Ban className="size-3 shrink-0" />
-            {t('reviews.blockArtistButton')}
-          </button>
-        )}
-      </div>
-    );
-  };
-
   const bucketTabs: Array<{
     id: ReviewBucket;
     label: string;
     count: number;
-    icon: typeof Inbox;
-    badgeTone: string;
   }> = [
-    {
-      id: 'actionable',
-      label: t('reviews.bucket.actionable'),
-      count: counts.actionable,
-      icon: Inbox,
-      badgeTone:
-        counts.actionable > 0
-          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/70 dark:text-[#f09a75]'
-          : 'bg-slate-200/80 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
-    },
-    {
-      id: 'unmatched',
-      label: t('reviews.bucket.unmatched'),
-      count: counts.unmatched,
-      icon: Archive,
-      badgeTone:
-        counts.unmatched > 0
-          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-          : 'bg-slate-200/80 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400',
-    },
-    {
-      id: 'resolved',
-      label: t('reviews.bucket.resolved'),
-      count: counts.resolved,
-      icon: CheckCircle2,
-      badgeTone: 'bg-slate-200/80 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400',
-    },
+    { id: 'actionable', label: t('reviews.bucket.actionable'), count: counts.actionable },
+    { id: 'unmatched', label: t('reviews.bucket.unmatched'), count: counts.unmatched },
+    { id: 'resolved', label: t('reviews.bucket.resolved'), count: counts.resolved },
   ];
 
   const triageTotalActionable = triagePreview
@@ -1006,6 +963,94 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setTriagePage(1);
   };
 
+  const activeGroup = reviewGroups[focusedIndex] ?? reviewGroups[0] ?? null;
+  const activeItem = activeGroup
+    ? activeGroup.items.find((it) => it.id === activeGroupItemId[activeGroup.key]) ??
+      activeGroup.items[0]!
+    : null;
+  const isTearingCurrent =
+    Boolean(tearAnim && activeGroup && tearAnim.groupKey === activeGroup.key);
+
+  const renderLedgerDiffText = (
+    source: CanonicalTrack,
+    cand: MatchCandidate,
+    artistState: 'match' | 'knockoff' | 'diff',
+    blockAction?: { artist: string; disabled: boolean; onBlock: () => void },
+  ) => {
+    const albumMatched = compareAlbums(source.album, cand.track.album);
+    const deltaSec =
+      source.durationMs && cand.track.durationMs
+        ? Math.round((cand.track.durationMs - source.durationMs) / 1000)
+        : null;
+    const absDelta = deltaSec !== null ? Math.abs(deltaSec) : null;
+    const viewsText = formatCompactViews(cand.track.videoViewCount, isEn);
+
+    return (
+      <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[11.5px] leading-snug">
+        {artistState === 'match' && (
+          <span className="text-[#26664c] dark:text-emerald-400 font-medium">
+            {t('reviews.diff.artistMatch')}
+          </span>
+        )}
+        {artistState === 'knockoff' && (
+          <span className="text-[#b91c1c] dark:text-rose-400 font-medium">
+            {t('reviews.diff.artistKnockoff')}
+          </span>
+        )}
+        {artistState === 'diff' && (
+          <span className="text-[#a16207] dark:text-amber-400 font-medium">
+            {t('reviews.diff.artistDiff')}
+          </span>
+        )}
+        {albumMatched && (
+          <span className="text-[#26664c] dark:text-emerald-400">
+            {t('reviews.diff.albumMatch')}
+          </span>
+        )}
+        {absDelta !== null && (
+          <span
+            className={cn(
+              'font-mono tabular-nums',
+              absDelta <= 12
+                ? 'text-stone-500 dark:text-zinc-400'
+                : absDelta <= 35
+                  ? 'text-[#a16207] dark:text-amber-400'
+                  : 'text-[#b91c1c] dark:text-rose-400',
+            )}
+          >
+            {deltaSec! === 0 ? '±0s' : deltaSec! > 0 ? `+${deltaSec}s` : `${deltaSec}s`}
+          </span>
+        )}
+        {cand.track.isOfficialChannel && (
+          <span className="text-stone-700 dark:text-zinc-300 font-medium">
+            {t('reviews.diff.officialChannel')}
+          </span>
+        )}
+        {viewsText && (
+          <span className="inline-flex items-center gap-1 font-mono text-stone-500 dark:text-zinc-400">
+            <Eye className="size-3" />
+            {viewsText}
+          </span>
+        )}
+        {blockAction && (
+          <button
+            type="button"
+            disabled={blockAction.disabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              blockAction.onBlock();
+            }}
+            title={t('reviews.blockArtistTooltip', { artist: blockAction.artist })}
+            className="inline-flex items-center gap-1 text-[#b91c1c] dark:text-rose-400 underline underline-offset-2 decoration-[#b91c1c]/40 hover:decoration-[#b91c1c] cursor-pointer disabled:opacity-50"
+          >
+            <Ban className="size-3 shrink-0" />
+            {t('reviews.blockArtistButton')}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -1022,17 +1067,16 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   disabled={triageApplying || clearing}
                   onClick={handleTriagePreview}
                 >
-                  {!triageLoading && <Sparkles className="size-3.5" />}
                   {triageLoading ? t('reviews.triageScanning') : t('reviews.triageButton')}
                 </Button>
                 <Button
-                  variant="danger-soft"
+                  variant="secondary"
                   size="sm"
                   loading={clearing}
                   disabled={triageLoading || triageApplying}
                   onClick={handleClearAll}
                 >
-                  {!clearing && <Trash2 className="size-3.5" />}
+                  {!clearing && <Trash2 className="size-3.5 text-stone-500 dark:text-zinc-400" />}
                   {clearing
                     ? t('reviews.clearing')
                     : ruleFilter
@@ -1041,20 +1085,18 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 </Button>
               </>
             ) : (
-              <Pill tone="success">{t('reviews.queueClear')}</Pill>
+              <span className="text-xs font-mono text-[#26664c] dark:text-emerald-400 border border-[#26664c]/30 dark:border-emerald-500/30 px-2.5 py-1 rounded">
+                {t('reviews.queueClear')}
+              </span>
             )}
           </div>
         }
       />
 
-      {/* 3-Bucket Tabs */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div
-          role="tablist"
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-1 flex-wrap"
-        >
+      {/* Editorial Flat Hairline Filter Bar (Zero bubbly pills) */}
+      <div className="border-y border-[#e2dcd0] dark:border-zinc-800 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div role="tablist" className="flex items-center gap-6 overflow-x-auto pb-0.5 lg:pb-0">
           {bucketTabs.map((tab) => {
-            const Icon = tab.icon;
             const active = activeBucket === tab.id;
             return (
               <button
@@ -1064,61 +1106,259 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 aria-selected={active}
                 onClick={() => setActiveBucket(tab.id)}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer',
+                  'relative inline-flex items-baseline gap-1.5 text-[13px] pb-1 transition-colors cursor-pointer whitespace-nowrap',
                   active
-                    ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200',
+                    ? 'font-semibold text-stone-900 dark:text-zinc-100'
+                    : 'font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
                 )}
               >
-                <Icon className="size-3.5 shrink-0" />
                 <span>{tab.label}</span>
                 <span
                   className={cn(
-                    'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono tabular-nums',
-                    tab.badgeTone,
+                    'font-mono text-[11.5px] tabular-nums',
+                    active
+                      ? 'text-[#d85a2b] font-semibold'
+                      : 'text-stone-400 dark:text-zinc-500',
                   )}
                 >
                   {tab.count}
                 </span>
+                {active && (
+                  <span className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-stone-900 dark:bg-zinc-100" />
+                )}
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-          <Button
-            variant="ghost"
-            size="xs"
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="w-[155px]">
+            <Select
+              size="sm"
+              value={ruleFilter}
+              onChange={(e) => setRuleFilter(e.target.value)}
+            >
+              <option value="">{t('reviews.allSyncRulesShort')}</option>
+              {rules.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="w-[130px]">
+            <Select
+              size="sm"
+              value={reasonFilter}
+              onChange={(e) => setReasonFilter(e.target.value)}
+            >
+              <option value="">{t('reviews.allReasons')}</option>
+              <option value="LOW_CONFIDENCE">{t(REASON_CONFIG.LOW_CONFIDENCE.key)}</option>
+              <option value="VERSION_DEGRADED">{t(REASON_CONFIG.VERSION_DEGRADED.key)}</option>
+              <option value="STRICT_MISMATCH">{t(REASON_CONFIG.STRICT_MISMATCH.key)}</option>
+              <option value="NOT_FOUND">{t(REASON_CONFIG.NOT_FOUND.key)}</option>
+            </Select>
+          </div>
+          <div className="w-[132px]">
+            <Select
+              size="sm"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ReviewSort)}
+            >
+              <option value="score_desc">{t('reviews.sort.scoreDesc')}</option>
+              <option value="score_asc">{t('reviews.sort.scoreAsc')}</option>
+              <option value="newest">{t('reviews.sort.createdDesc')}</option>
+              <option value="oldest">{t('reviews.sort.createdAsc')}</option>
+            </Select>
+          </div>
+          <div className="relative w-full sm:w-[205px]">
+            <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              size="sm"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={t('reviews.searchTitleArtistOr')}
+              className="pl-8"
+            />
+          </div>
+          {!isResolvedBucket && items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setBatchMode((prev) => {
+                  if (prev) setSelectedIds([]);
+                  return !prev;
+                });
+              }}
+              className={cn(
+                'h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                batchMode || selectedInPage.length > 0
+                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-[#dcd6ca] dark:border-zinc-700 hover:border-stone-400',
+              )}
+            >
+              {t('reviews.notepadBatchToggle')}
+            </button>
+          )}
+          <button
+            type="button"
             disabled={loadingList}
             onClick={() => void loadList()}
             title={t('common.refresh')}
+            className="h-8 px-2.5 rounded-lg border border-[#dcd6ca] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5 text-xs"
           >
             <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
-            {t('common.refresh')}
-          </Button>
+          </button>
         </div>
       </div>
 
-      {/* AI Triage Dry-Run Preview Card */}
+      {/* Optional Batch Actions Ribbon (Only visible when batchMode or selection active) */}
+      {!isResolvedBucket && items.length > 0 && (batchMode || selectedInPage.length > 0) && (
+        <div className="rounded-xl border border-[#e2dcd0] dark:border-zinc-800 bg-[#faf8f4] dark:bg-zinc-900/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-wrap text-xs">
+            <label className="inline-flex items-center gap-2 font-medium text-stone-700 dark:text-zinc-300 cursor-pointer select-none">
+              <input
+                ref={selectAllCheckboxRef}
+                type="checkbox"
+                checked={allPageSelected}
+                onChange={toggleSelectAllPage}
+                disabled={batchBusyAction !== null}
+                className="rounded border-stone-400 dark:border-zinc-600 accent-[#d85a2b] cursor-pointer"
+              />
+              <span>{t('reviews.selectAllPage', { count: items.length })}</span>
+            </label>
+            {highScorePageIds.length > 0 && (
+              <button
+                type="button"
+                disabled={batchBusyAction !== null}
+                onClick={() => setSelectedIds(highScorePageIds)}
+                className="text-stone-600 dark:text-zinc-300 underline underline-offset-2 decoration-stone-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                {t('reviews.select', {
+                  minApprovePct,
+                  highScoreFilteredIdsLength: highScorePageIds.length,
+                })}
+              </button>
+            )}
+            {withCandidatePageIds.length > 0 && (
+              <button
+                type="button"
+                disabled={batchBusyAction !== null}
+                onClick={() => setSelectedIds(withCandidatePageIds)}
+                className="text-stone-600 dark:text-zinc-300 underline underline-offset-2 decoration-stone-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                {t('reviews.withCandidates', { value: withCandidatePageIds.length })}
+              </button>
+            )}
+            {noCandidatePageIds.length > 0 && (
+              <button
+                type="button"
+                disabled={batchBusyAction !== null}
+                onClick={() => setSelectedIds(noCandidatePageIds)}
+                className="text-stone-600 dark:text-zinc-300 underline underline-offset-2 decoration-stone-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
+              >
+                {t('reviews.noCandidates', {
+                  noCandidateFilteredIdsLength: noCandidatePageIds.length,
+                })}
+              </button>
+            )}
+            {selectedInPage.length > 0 && (
+              <button
+                type="button"
+                disabled={batchBusyAction !== null}
+                onClick={() => setSelectedIds([])}
+                className="text-stone-400 dark:text-zinc-500 hover:text-stone-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                {t('common.clearSelection')}
+              </button>
+            )}
+          </div>
+
+          {selectedInPage.length > 0 ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-xs text-stone-500 dark:text-zinc-400">
+                {t('common.selected', { selectedInFilteredLength: selectedInPage.length })}
+              </span>
+              {selectedWithCandidateIds.length > 0 && (
+                <Button
+                  variant="primary"
+                  size="xs"
+                  loading={batchBusyAction === 'select_top_candidate'}
+                  disabled={batchBusyAction !== null && batchBusyAction !== 'select_top_candidate'}
+                  onClick={() => handleBatchResolve('select_top_candidate')}
+                >
+                  {batchBusyAction === 'select_top_candidate'
+                    ? t('reviews.approving')
+                    : t('reviews.approveTop', { value: selectedWithCandidateIds.length })}
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="xs"
+                loading={batchBusyAction === 'ignore'}
+                disabled={batchBusyAction !== null && batchBusyAction !== 'ignore'}
+                onClick={() => handleBatchResolve('ignore')}
+              >
+                {batchBusyAction === 'ignore'
+                  ? t('reviews.ignoring')
+                  : t('reviews.ignore', { selectedInFilteredLength: selectedInPage.length })}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="w-[116px]">
+                <Select
+                  size="sm"
+                  value={String(minApprovePct)}
+                  onChange={(e) => setMinApprovePct(Number(e.target.value) || 80)}
+                  disabled={batchBusyAction !== null}
+                  aria-label={t('reviews.autoApproveMatchScore')}
+                >
+                  <option value="90">{t('reviews.score90')}</option>
+                  <option value="85">{t('reviews.score85')}</option>
+                  <option value="80">{t('reviews.score80')}</option>
+                  <option value="75">{t('reviews.score75')}</option>
+                </Select>
+              </div>
+              <Button
+                variant="primary"
+                size="xs"
+                loading={batchBusyAction === 'approve_threshold'}
+                disabled={
+                  highScorePageIds.length === 0 ||
+                  (batchBusyAction !== null && batchBusyAction !== 'approve_threshold')
+                }
+                onClick={handleApproveByThreshold}
+              >
+                {batchBusyAction === 'approve_threshold'
+                  ? t('reviews.approving2')
+                  : t('reviews.approve', {
+                      minApprovePct,
+                      highScoreFilteredIdsLength: highScorePageIds.length,
+                    })}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Triage Dry-Run Ledger Panel (Clean warm editorial, zero AI stars) */}
       {triagePreview && (
-        <Card className="border-stone-200 dark:border-zinc-700/80 bg-stone-100/40 dark:bg-zinc-800/20 overflow-hidden">
-          <div className="px-4 py-3.5 sm:px-5 space-y-3">
-            <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="rounded-xl border border-[#dfd8ca] dark:border-zinc-800 bg-[#fffdf8] dark:bg-zinc-900 overflow-hidden shadow-2xs">
+          <div className="px-5 py-4 space-y-4">
+            <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
-                  <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                     {t('reviews.triagePreviewTitle', { scanned: triagePreview.scanned })}
                   </span>
-                  {triagePreview.aiUsed && triagePreview.aiModel ? (
-                    <Pill tone="info" mono>
-                      AI · {triagePreview.aiModel}
-                    </Pill>
-                  ) : (
-                    <Pill tone="neutral">{t('reviews.triageRuleOnlyBadge')}</Pill>
-                  )}
+                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 border border-[#e2dcd0] dark:border-zinc-700 px-2 py-0.5 rounded">
+                    {triagePreview.aiUsed && triagePreview.aiModel
+                      ? triagePreview.aiModel
+                      : t('reviews.triageRuleOnlyBadge')}
+                  </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                <p className="text-xs text-stone-500 dark:text-zinc-400">
                   {t('reviews.triagePreviewDesc')}
                 </p>
               </div>
@@ -1126,98 +1366,78 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 type="button"
                 onClick={() => setTriagePreview(null)}
                 aria-label={t('common.close')}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300 p-1 rounded-md cursor-pointer"
+                className="text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 p-1 cursor-pointer"
               >
                 <X className="size-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <button
-                type="button"
-                onClick={() => selectTriageCategory('AUTO_APPROVE')}
-                className={cn(
-                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-emerald-400',
-                  triageShowItems && triageDecisionFilter === 'AUTO_APPROVE'
-                    ? 'border-emerald-500 ring-2 ring-emerald-500/20'
-                    : 'border-emerald-200/80 dark:border-emerald-900/60',
-                )}
-              >
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                  {t('reviews.triageStatApprove')}
-                </div>
-                <div className="text-lg font-semibold font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  {triagePreview.autoApproveCount}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => selectTriageCategory('AUTO_RESOLVE_DEGRADED')}
-                className={cn(
-                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-stone-400',
-                  triageShowItems && triageDecisionFilter === 'AUTO_RESOLVE_DEGRADED'
-                    ? 'border-[#c84d20] ring-2 ring-[#d85a2b]/20'
-                    : 'border-stone-200/80 dark:border-zinc-700/60',
-                )}
-              >
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                  {t('reviews.triageStatDegraded')}
-                </div>
-                <div className="text-lg font-semibold font-mono text-[#b9481d] dark:text-[#ee8358] tabular-nums">
-                  {triagePreview.autoResolveDegradedCount}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => selectTriageCategory('AUTO_ARCHIVE_UNMATCHED')}
-                className={cn(
-                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-amber-400',
-                  triageShowItems && triageDecisionFilter === 'AUTO_ARCHIVE_UNMATCHED'
-                    ? 'border-amber-500 ring-2 ring-amber-500/20'
-                    : 'border-amber-200/80 dark:border-amber-900/60',
-                )}
-              >
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                  {t('reviews.triageStatArchive')}
-                </div>
-                <div className="text-lg font-semibold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
-                  {triagePreview.autoArchiveUnmatchedCount}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => selectTriageCategory('KEEP_FOR_HUMAN')}
-                className={cn(
-                  'rounded-lg bg-white dark:bg-zinc-900 border px-3 py-2 text-left transition-all cursor-pointer hover:border-slate-400',
-                  triageShowItems && triageDecisionFilter === 'KEEP_FOR_HUMAN'
-                    ? 'border-slate-500 ring-2 ring-slate-500/20'
-                    : 'border-slate-200 dark:border-zinc-800',
-                )}
-              >
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                  {t('reviews.triageStatHuman')}
-                </div>
-                <div className="text-lg font-semibold font-mono text-slate-800 dark:text-zinc-200 tabular-nums">
-                  {triagePreview.keepForHumanCount}
-                </div>
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-4 border border-[#e5dfd3] dark:border-zinc-800 rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-[#e5dfd3] dark:divide-zinc-800 overflow-hidden bg-white dark:bg-zinc-950/40">
+              {(
+                [
+                  {
+                    key: 'AUTO_APPROVE' as const,
+                    label: t('reviews.triageStatApprove'),
+                    val: triagePreview.autoApproveCount,
+                    color: 'text-[#26664c] dark:text-emerald-400',
+                  },
+                  {
+                    key: 'AUTO_RESOLVE_DEGRADED' as const,
+                    label: t('reviews.triageStatDegraded'),
+                    val: triagePreview.autoResolveDegradedCount,
+                    color: 'text-[#d85a2b]',
+                  },
+                  {
+                    key: 'AUTO_ARCHIVE_UNMATCHED' as const,
+                    label: t('reviews.triageStatArchive'),
+                    val: triagePreview.autoArchiveUnmatchedCount,
+                    color: 'text-[#c2842a]',
+                  },
+                  {
+                    key: 'KEEP_FOR_HUMAN' as const,
+                    label: t('reviews.triageStatHuman'),
+                    val: triagePreview.keepForHumanCount,
+                    color: 'text-stone-900 dark:text-zinc-100',
+                  },
+                ]
+              ).map((stat) => {
+                const selected = triageShowItems && triageDecisionFilter === stat.key;
+                return (
+                  <button
+                    key={stat.key}
+                    type="button"
+                    onClick={() => selectTriageCategory(stat.key)}
+                    className={cn(
+                      'px-4 py-3 text-left transition-colors cursor-pointer',
+                      selected
+                        ? 'bg-[#faf6ee] dark:bg-zinc-800/80'
+                        : 'hover:bg-[#faf8f4] dark:hover:bg-zinc-900/60',
+                    )}
+                  >
+                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">{stat.label}</div>
+                    <div className={cn('text-xl font-semibold font-mono tabular-nums mt-0.5', stat.color)}>
+                      {stat.val}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {triagePreview.items.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => setTriageShowItems((prev) => !prev)}
-                  className="text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline cursor-pointer"
+                  className="text-xs font-medium text-stone-700 dark:text-zinc-300 underline underline-offset-2 decoration-stone-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
                 >
                   {triageShowItems
                     ? t('reviews.triageHideDetails')
                     : t('reviews.triageShowDetails', { count: triagePreview.items.length })}
                 </button>
                 {triageShowItems && (
-                  <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
-                    <div className="px-3 py-2 border-b border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="rounded-lg border border-[#e5dfd3] dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
+                    <div className="px-3.5 py-2 border-b border-[#ece7dc] dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 flex-wrap text-xs">
                         {(
                           [
                             { key: 'ALL', label: t('reviews.triageFilterAll'), count: triagePreview.items.length },
@@ -1242,30 +1462,27 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               count: triagePreview.keepForHumanCount,
                             },
                           ] as Array<{ key: 'ALL' | ReviewTriageDecision; label: string; count: number }>
-                        ).map((opt) => {
-                          const active = triageDecisionFilter === opt.key;
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              onClick={() => {
-                                setTriageDecisionFilter(opt.key);
-                                setTriagePage(1);
-                              }}
-                              className={cn(
-                                'px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
-                                active
-                                  ? 'bg-stone-900 text-white border-stone-900'
-                                  : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-stone-400',
-                              )}
-                            >
-                              {opt.label} ({opt.count})
-                            </button>
-                          );
-                        })}
+                        ).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => {
+                              setTriageDecisionFilter(opt.key);
+                              setTriagePage(1);
+                            }}
+                            className={cn(
+                              'cursor-pointer transition-colors',
+                              triageDecisionFilter === opt.key
+                                ? 'font-semibold text-stone-900 dark:text-zinc-100 underline underline-offset-4 decoration-[#d85a2b]'
+                                : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                            )}
+                          >
+                            {opt.label} ({opt.count})
+                          </button>
+                        ))}
                       </div>
-                      <div className="relative w-full sm:w-56 shrink-0">
-                        <Search className="size-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <div className="relative w-full sm:w-52 shrink-0">
+                        <Search className="size-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <Input
                           size="sm"
                           value={triageSearch}
@@ -1280,44 +1497,52 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     </div>
 
                     {triagePagedItems.length === 0 ? (
-                      <div className="px-3 py-6 text-center text-xs text-slate-400 dark:text-zinc-500">
+                      <div className="px-3 py-6 text-center text-xs text-stone-400 dark:text-zinc-500">
                         {t('reviews.triageNoMatches')}
                       </div>
                     ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-zinc-800 max-h-96 overflow-y-auto">
+                      <div className="divide-y divide-dotted divide-[#e5dfd3] dark:divide-zinc-800 max-h-80 overflow-y-auto">
                         {triagePagedItems.map((row) => (
                           <div
                             key={row.reviewId}
-                            className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                            className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
                           >
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <Pill tone={getTriageDecisionTone(row.decision)}>
-                                  {t(`reviews.triageDecision.${row.decision}` as TranslationKey)}
-                                </Pill>
-                                <span className="font-medium text-slate-900 dark:text-zinc-100 truncate">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span
+                                  className={cn(
+                                    'font-medium shrink-0',
+                                    row.decision === 'AUTO_APPROVE'
+                                      ? 'text-[#26664c] dark:text-emerald-400'
+                                      : row.decision === 'AUTO_RESOLVE_DEGRADED'
+                                        ? 'text-[#d85a2b]'
+                                        : row.decision === 'AUTO_ARCHIVE_UNMATCHED'
+                                          ? 'text-[#c2842a]'
+                                          : 'text-stone-500 dark:text-zinc-400',
+                                  )}
+                                >
+                                  [{t(`reviews.triageDecision.${row.decision}` as TranslationKey)}]
+                                </span>
+                                <span className="font-medium text-stone-900 dark:text-zinc-100 truncate">
                                   {row.sourceTitle}
                                 </span>
-                                <span className="text-slate-400 dark:text-zinc-500 truncate">
+                                <span className="text-stone-400 dark:text-zinc-500 truncate">
                                   {row.sourceArtists.join(' / ')}
                                 </span>
                                 {row.candidateTitle && (
                                   <>
-                                    <ArrowRight className="size-3 text-slate-400 shrink-0" />
-                                    <span className="text-slate-700 dark:text-zinc-300 truncate">
+                                    <ArrowRight className="size-3 text-stone-400 shrink-0" />
+                                    <span className="text-stone-700 dark:text-zinc-300 truncate">
                                       {row.candidateTitle}
-                                      {row.candidateArtists?.length
-                                        ? ` · ${row.candidateArtists.join(' / ')}`
-                                        : ''}
                                     </span>
                                   </>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate">
+                              <div className="text-[11px] text-stone-400 dark:text-zinc-500 mt-0.5 truncate">
                                 {localizeMatchReason(row.reason, isEn)}
                               </div>
                             </div>
-                            <span className="font-mono text-[11px] text-slate-400 dark:text-zinc-500 shrink-0">
+                            <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 shrink-0 tabular-nums">
                               {Math.round(row.confidence * 100)}%
                             </span>
                           </div>
@@ -1326,7 +1551,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     )}
 
                     {triageTotalPages > 1 && (
-                      <div className="px-3 py-2 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/30 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400">
+                      <div className="px-3.5 py-2 border-t border-[#ece7dc] dark:border-zinc-800 flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
                         <span>
                           {t('reviews.triagePageSummary', {
                             total: triageFilteredItems.length,
@@ -1361,7 +1586,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex items-center justify-end gap-2 pt-1 border-t border-dashed border-[#e2dcd0] dark:border-zinc-800">
               <Button
                 variant="secondary"
                 size="sm"
@@ -1377,231 +1602,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 disabled={triageTotalActionable === 0}
                 onClick={handleTriageApply}
               >
-                {!triageApplying && <Check className="size-3.5" />}
                 {triageApplying
                   ? t('reviews.triageApplying')
                   : t('reviews.triageApplyButton', { count: triageTotalActionable })}
               </Button>
             </div>
           </div>
-        </Card>
+        </div>
       )}
 
-      {/* Filter + Sort + Batch Actions Bar */}
-      <Card className="px-4 py-3 sm:px-5">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="sm:col-span-3">
-            <Select
-              size="sm"
-              value={ruleFilter}
-              onChange={(e) => setRuleFilter(e.target.value)}
-            >
-              <option value="">{t('reviews.allSyncRulesShort')}</option>
-              {rules.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="sm:col-span-2">
-            <Select
-              size="sm"
-              value={reasonFilter}
-              onChange={(e) => setReasonFilter(e.target.value)}
-            >
-              <option value="">{t('reviews.allReasons')}</option>
-              <option value="LOW_CONFIDENCE">{t(REASON_CONFIG.LOW_CONFIDENCE.key)}</option>
-              <option value="VERSION_DEGRADED">{t(REASON_CONFIG.VERSION_DEGRADED.key)}</option>
-              <option value="STRICT_MISMATCH">{t(REASON_CONFIG.STRICT_MISMATCH.key)}</option>
-              <option value="NOT_FOUND">{t(REASON_CONFIG.NOT_FOUND.key)}</option>
-            </Select>
-          </div>
-          <div className="sm:col-span-2">
-            <Select
-              size="sm"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as ReviewSort)}
-            >
-              <option value="score_desc">{t('reviews.sort.scoreDesc')}</option>
-              <option value="score_asc">{t('reviews.sort.scoreAsc')}</option>
-              <option value="newest">{t('reviews.sort.createdDesc')}</option>
-              <option value="oldest">{t('reviews.sort.createdAsc')}</option>
-            </Select>
-          </div>
-          <div className="sm:col-span-5 relative">
-            <Search className="size-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              size="sm"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={t('reviews.searchTitleArtistOr')}
-              className="pl-8"
-            />
-          </div>
-        </div>
-
-        {/* Batch Selection & Quick Actions (Unresolved buckets only) */}
-        {!isResolvedBucket && items.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-slate-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-300 cursor-pointer select-none">
-                <input
-                  ref={selectAllCheckboxRef}
-                  type="checkbox"
-                  checked={allPageSelected}
-                  onChange={toggleSelectAllPage}
-                  disabled={batchBusyAction !== null}
-                  className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer"
-                />
-                <span>
-                  {t('reviews.selectAllPage', { count: items.length })}
-                </span>
-              </label>
-
-              {highScorePageIds.length > 0 && (
-                <button
-                  type="button"
-                  disabled={batchBusyAction !== null}
-                  onClick={() => setSelectedIds(highScorePageIds)}
-                  className="text-[11.5px] px-2 py-1 rounded-md border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {t('reviews.select', {
-                    minApprovePct,
-                    highScoreFilteredIdsLength: highScorePageIds.length,
-                  })}
-                </button>
-              )}
-
-              {withCandidatePageIds.length > 0 && (
-                <button
-                  type="button"
-                  disabled={batchBusyAction !== null}
-                  onClick={() => setSelectedIds(withCandidatePageIds)}
-                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-700 hover:text-[#b9481d] dark:hover:text-[#ee8358] transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {t('reviews.withCandidates', { value: withCandidatePageIds.length })}
-                </button>
-              )}
-
-              {noCandidatePageIds.length > 0 && (
-                <button
-                  type="button"
-                  disabled={batchBusyAction !== null}
-                  onClick={() => setSelectedIds(noCandidatePageIds)}
-                  className="text-[11.5px] px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-700 hover:text-[#b9481d] dark:hover:text-[#ee8358] transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {t('reviews.noCandidates', {
-                    noCandidateFilteredIdsLength: noCandidatePageIds.length,
-                  })}
-                </button>
-              )}
-
-              {selectedInPage.length > 0 && (
-                <button
-                  type="button"
-                  disabled={batchBusyAction !== null}
-                  onClick={() => setSelectedIds([])}
-                  className="text-[11.5px] text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300 cursor-pointer disabled:opacity-50"
-                >
-                  {t('common.clearSelection')}
-                </button>
-              )}
-            </div>
-
-            {selectedInPage.length > 0 ? (
-              <div className="flex items-center gap-2 flex-wrap">
-                <Pill tone="info" mono>
-                  {t('common.selected', { selectedInFilteredLength: selectedInPage.length })}
-                </Pill>
-                {selectedWithCandidateIds.length > 0 && (
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    loading={batchBusyAction === 'select_top_candidate'}
-                    disabled={batchBusyAction !== null && batchBusyAction !== 'select_top_candidate'}
-                    onClick={() => handleBatchResolve('select_top_candidate')}
-                  >
-                    {batchBusyAction !== 'select_top_candidate' && <Check className="size-3.5" />}
-                    {batchBusyAction === 'select_top_candidate'
-                      ? t('reviews.approving')
-                      : t('reviews.approveTop', { value: selectedWithCandidateIds.length })}
-                  </Button>
-                )}
-                <Button
-                  variant="danger-soft"
-                  size="xs"
-                  loading={batchBusyAction === 'ignore'}
-                  disabled={batchBusyAction !== null && batchBusyAction !== 'ignore'}
-                  onClick={() => handleBatchResolve('ignore')}
-                >
-                  {batchBusyAction !== 'ignore' && <XCircle className="size-3.5" />}
-                  {batchBusyAction === 'ignore'
-                    ? t('reviews.ignoring')
-                    : t('reviews.ignore', { selectedInFilteredLength: selectedInPage.length })}
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="w-[120px]">
-                  <Select
-                    size="sm"
-                    value={String(minApprovePct)}
-                    onChange={(e) => setMinApprovePct(Number(e.target.value) || 80)}
-                    disabled={batchBusyAction !== null}
-                    aria-label={t('reviews.autoApproveMatchScore')}
-                  >
-                    <option value="90">{t('reviews.score90')}</option>
-                    <option value="85">{t('reviews.score85')}</option>
-                    <option value="80">{t('reviews.score80')}</option>
-                    <option value="75">{t('reviews.score75')}</option>
-                  </Select>
-                </div>
-                <Button
-                  variant="primary"
-                  size="xs"
-                  loading={batchBusyAction === 'approve_threshold'}
-                  disabled={
-                    highScorePageIds.length === 0 ||
-                    (batchBusyAction !== null && batchBusyAction !== 'approve_threshold')
-                  }
-                  onClick={handleApproveByThreshold}
-                  title={t('reviews.approveAllItemsIn', { minApprovePct })}
-                >
-                  {batchBusyAction !== 'approve_threshold' && <Check className="size-3.5" />}
-                  {batchBusyAction === 'approve_threshold'
-                    ? t('reviews.approving2')
-                    : t('reviews.approve', {
-                        minApprovePct,
-                        highScoreFilteredIdsLength: highScorePageIds.length,
-                      })}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Compact keyboard hint bar */}
-        {!isResolvedBucket && items.length > 0 && (
-          <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800/70 hidden md:flex items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-zinc-500">
-            <div className="flex items-center gap-1.5">
-              <Keyboard className="size-3.5 shrink-0" />
-              <span>{t('reviews.keyboardHint')}</span>
-            </div>
-            <span className="font-mono tabular-nums">
-              {t('reviews.paginationSummary', { page, totalPages, total })}
-            </span>
-          </div>
-        )}
-      </Card>
-
-      {/* Main List */}
+      {/* Main Content: Loading / Empty / Physical Tear-Off Notepad + Flat Ledger */}
       {loadingList && !listData ? (
-        <Card className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+        <div className="py-16 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
           <Loader2 className="size-4 animate-spin" />
           <span>{t('common.loading')}</span>
-        </Card>
-      ) : items.length === 0 ? (
+        </div>
+      ) : !activeGroup || !activeItem ? (
         ruleFilter || reasonFilter || debouncedSearch ? (
           <EmptyState
             compact
@@ -1642,300 +1658,139 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           />
         )
       ) : (
-        <div className={cn('space-y-4 transition-opacity', loadingList && 'opacity-65')}>
-          {reviewGroups.map((group, groupIdx) => {
-            const isMerged = group.items.length > 1;
-            const preferredId = activeGroupItemId[group.key];
-            const item = group.items.find((it) => it.id === preferredId) ?? group.items[0]!;
-            const reasonCfg =
-              item.reason in REASON_CONFIG ? REASON_CONFIG[item.reason as KnownReason] : undefined;
-            const reasonMeta = reasonCfg
-              ? { label: t(reasonCfg.key), tone: reasonCfg.tone }
-              : { label: item.reason, tone: 'warning' as SemanticTone };
-            const rule = ruleMap.get(item.ruleId);
-            const targetPlatform =
-              item.direction === 'REVERSE' ? rule?.sourcePlatform : rule?.targetPlatform;
-            const targetPlaylistName =
-              item.direction === 'REVERSE' ? rule?.sourcePlaylistName : rule?.targetPlaylistName;
-            const isSearchOpen = searchOpenFor === item.id;
-            const isBusy =
-              group.items.some((it) => busyId === it.id) ||
-              batchBusyAction !== null ||
-              triageApplying;
-            const selectedInGroupCount = group.items.filter((it) => selectedSet.has(it.id)).length;
-            const isSelected = selectedInGroupCount === group.items.length;
-            const isIndeterminate =
-              selectedInGroupCount > 0 && selectedInGroupCount < group.items.length;
-            const isFocused = !isResolvedBucket && focusedIndex === groupIdx;
+        (() => {
+          const group = activeGroup;
+          const item = activeItem;
+          const isMerged = group.items.length > 1;
+          const reasonCfg =
+            item.reason in REASON_CONFIG ? REASON_CONFIG[item.reason as KnownReason] : undefined;
+          const reasonMeta = reasonCfg
+            ? { label: t(reasonCfg.key), tone: reasonCfg.tone }
+            : { label: item.reason, tone: 'warning' as const };
+          const rule = ruleMap.get(item.ruleId);
+          const targetPlatform =
+            item.direction === 'REVERSE' ? rule?.sourcePlatform : rule?.targetPlatform;
+          const targetPlaylistName =
+            item.direction === 'REVERSE' ? rule?.sourcePlaylistName : rule?.targetPlaylistName;
+          const isSearchOpen = searchOpenFor === item.id;
+          const isBusy =
+            group.items.some((it) => busyId === it.id) ||
+            batchBusyAction !== null ||
+            triageApplying ||
+            isTearingCurrent;
+          const sheetOrderNum = String((page - 1) * pageSize + focusedIndex + 1).padStart(3, '0');
+          const remainingCount = isResolvedBucket ? total : Math.max(reviewGroups.length, total);
 
-            const uniqueTargetPlatforms = Array.from(
-              new Set(
-                group.items
-                  .map((it) => {
-                    const r = ruleMap.get(it.ruleId);
-                    return it.direction === 'REVERSE' ? r?.sourcePlatform : r?.targetPlatform;
-                  })
-                  .filter((p): p is NonNullable<typeof p> => Boolean(p)),
-              ),
-            );
-
-            return (
-              <div
-                key={group.key}
-                onClick={() => {
-                  if (!isResolvedBucket) setFocusedIndex(groupIdx);
-                }}
-              >
-              <Card
-                className={cn(
-                  'transition-colors',
-                  (isSelected || isIndeterminate) &&
-                    'border-stone-400/80 dark:border-[#e26d3f]/70 ring-1 ring-[#d85a2b]/15',
-                  isFocused &&
-                    !isSelected &&
-                    !isIndeterminate &&
-                    'border-stone-400/80 dark:border-zinc-700/70 ring-2 ring-[#d85a2b]/10',
-                )}
-              >
-                {/* Item / Merged Group Header */}
-                <div className="px-4 py-3 sm:px-5 border-b border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 flex-wrap min-w-0">
-                    {!isResolvedBucket && (
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        ref={(el) => {
-                          if (el) el.indeterminate = isIndeterminate;
-                        }}
-                        disabled={batchBusyAction !== null}
-                        onChange={() => {}}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSelectGroup(groupIdx, e.shiftKey);
-                        }}
-                        aria-label={t('reviews.select2', {
-                          sourceTrackTitle: item.sourceTrack.title,
-                        })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer shrink-0"
-                      />
-                    )}
-                    {isMerged ? (
-                      <>
-                        <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate max-w-[260px]">
-                          {group.sourceTrack.title}
-                        </span>
-                        <PlatformBadge platform={group.sourceTrack.platform} />
-                        {uniqueTargetPlatforms.length > 0 && (
-                          <>
-                            <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
-                            <div className="inline-flex items-center gap-1.5 flex-wrap">
-                              {uniqueTargetPlatforms.map((plat) => (
-                                <PlatformBadge key={plat} platform={plat} />
-                              ))}
-                            </div>
-                          </>
-                        )}
-                        <Pill tone="info">
-                          <Layers className="size-3" />
-                          {t('reviews.mergedTargetsBadge', { count: group.items.length })}
-                        </Pill>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                          {item.ruleName}
-                        </span>
-                        <PlatformBadge platform={item.sourceTrack.platform} />
-                        {targetPlatform && (
-                          <>
-                            <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
-                            <PlatformBadge platform={targetPlatform} />
-                          </>
-                        )}
-                        {item.direction === 'REVERSE' && (
-                          <Pill tone="info">{t('reviews.reverseBA')}</Pill>
-                        )}
-                        <Pill tone={reasonMeta.tone}>{reasonMeta.label}</Pill>
-                      </>
-                    )}
-                    {isResolvedBucket && <Pill tone="success">{t('reviews.bucket.resolved')}</Pill>}
-                  </div>
-
-                  {!isResolvedBucket && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!isMerged && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isSearchOpen) {
-                              setSearchOpenFor(null);
-                              setManualSearchedFor(null);
-                              setManualError(null);
-                            } else {
-                              setSearchOpenFor(item.id);
-                              setManualQuery(
-                                `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
-                              );
-                              setManualResults([]);
-                              setManualSearchedFor(null);
-                              setManualError(null);
-                            }
-                          }}
-                        >
-                          <Search className="size-3.5" />
-                          {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
-                        </Button>
-                      )}
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={isBusy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isMerged) {
-                            void handleIgnoreGroup(group.items);
-                          } else {
-                            void handleIgnore(item.id);
-                          }
-                        }}
-                        className="text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                      >
-                        <XCircle className="size-3.5" />
-                        {isMerged
-                          ? t('reviews.ignoreAllTargets', { count: group.items.length })
-                          : t('reviews.ignore2')}
-                      </Button>
-                    </div>
-                  )}
+          return (
+            <div
+              className={cn(
+                'grid grid-cols-1 lg:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)] gap-7 items-start transition-opacity',
+                loadingList && 'opacity-70',
+              )}
+            >
+              {/* LEFT: Warm Linen Desk Surface & Brass-Rivet Cotton-Paper Notepad */}
+              <div className="rounded-2xl bg-[#ece6db] dark:bg-zinc-900/75 border border-[#dfd8ca] dark:border-zinc-800 px-4 py-6 sm:px-9 sm:py-8 shadow-[inset_0_2px_12px_rgba(28,25,23,0.05)] overflow-x-clip">
+                {/* Desk meta caption */}
+                <div className="max-w-[700px] mx-auto mb-4 flex items-center justify-between gap-3 flex-wrap text-[11.5px] text-stone-500 dark:text-zinc-400">
+                  <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300 font-medium">
+                    {t('reviews.notepadPageCounter', {
+                      current: String(focusedIndex + 1).padStart(2, '0'),
+                      total: String(reviewGroups.length).padStart(2, '0'),
+                    })}
+                  </span>
+                  <span>{t('reviews.notepadTearHint')}</span>
                 </div>
 
-                {/* Item Body */}
-                <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  {/* Source Track Panel */}
-                  <div className="lg:col-span-4 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-4 flex flex-col gap-3">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
-                            {t('common.sourceTrack')}
-                          </span>
-                          <PlatformBadge platform={item.sourceTrack.platform} />
-                          <VersionBadge version={item.sourceTrack.versionType} />
-                        </div>
-                        <div className="flex items-center gap-1">
-                          {item.sourceTrack.previewUrl && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleAudioPreview(
-                                  `src-${item.id}`,
-                                  item.sourceTrack.previewUrl!,
-                                );
-                              }}
-                              title={t('reviews.playPreview')}
-                              className="inline-flex items-center justify-center size-7 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:text-[#b9481d] dark:hover:text-[#ee8358] cursor-pointer"
-                            >
-                              {playingAudioKey === `src-${item.id}` ? (
-                                <Pause className="size-3.5" />
-                              ) : (
-                                <Play className="size-3.5" />
-                              )}
-                            </button>
-                          )}
-                          <TrackOpenLinks track={item.sourceTrack} />
-                        </div>
-                      </div>
+                {/* Physical Stacked Paper Pad */}
+                <div className="relative max-w-[700px] mx-auto pb-4">
+                  {/* Dynamic stacked sheets underneath reflecting remaining queue thickness */}
+                  {reviewGroups.length > 2 && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-2.5 right-2.5 top-5 -bottom-0 rounded-b border border-[#d6cec0] dark:border-zinc-700/80 bg-[#efeae0] dark:bg-zinc-900"
+                    />
+                  )}
+                  {reviewGroups.length > 1 && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-1.5 right-1.5 top-3 bottom-1.5 rounded-b border border-[#dbd4c6] dark:border-zinc-700 bg-[#f6f2e9] dark:bg-zinc-900/95 shadow-sm"
+                    />
+                  )}
 
-                      <div className="space-y-1">
-                        <div className="text-sm font-medium text-slate-900 dark:text-zinc-100 break-words">
-                          {item.sourceTrack.title}
-                        </div>
-                        {item.sourceTrack.subtitle && (
-                          <div className="text-xs text-amber-600 dark:text-amber-400">
-                            {item.sourceTrack.subtitle}
-                          </div>
-                        )}
-                        <div className="text-[13px] text-slate-600 dark:text-zinc-300">
-                          {item.sourceTrack.artists.join(' / ')}
-                        </div>
-                      </div>
-
-                      {item.matchReason && (
-                        <div
-                          className={cn(
-                            'rounded-md border px-2.5 py-2 text-xs leading-relaxed break-words',
-                            reasonMeta.tone === 'error'
-                              ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/50 text-rose-800 dark:text-rose-200'
-                              : reasonMeta.tone === 'warning'
-                                ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-900/50 text-amber-900 dark:text-amber-200'
-                                : 'bg-stone-100/70 dark:bg-zinc-800/30 border-stone-200/70 dark:border-zinc-700/50 text-stone-900 dark:text-[#f09a75]',
-                          )}
-                        >
-                          <span className="font-medium opacity-80">
-                            {t('reviews.matchNote')}
-                          </span>
-                          {localizeMatchReason(item.matchReason, isEn)}
-                        </div>
-                      )}
-
-                      <dl className="pt-2.5 border-t border-slate-200 dark:border-zinc-800 space-y-1.5 text-xs">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <dt className="text-slate-400 dark:text-zinc-500 shrink-0">
-                            {t('common.album')}
-                          </dt>
-                          <dd className="text-slate-700 dark:text-zinc-300 text-right truncate">
-                            {item.sourceTrack.album ?? t('reviews.unknown')}
-                          </dd>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-3">
-                          <dt className="text-slate-400 dark:text-zinc-500 shrink-0">
-                            {t('common.duration')}
-                          </dt>
-                          <dd className="font-mono text-slate-700 dark:text-zinc-300">
-                            {formatDuration(item.sourceTrack.durationMs)}
-                          </dd>
-                        </div>
-                        {item.sourceTrack.releaseDate && (
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-slate-400 dark:text-zinc-500 shrink-0">
-                              {t('reviews.releaseYear')}
-                            </dt>
-                            <dd className="font-mono text-slate-700 dark:text-zinc-300">
-                              {item.sourceTrack.releaseDate.slice(0, 4)}
-                            </dd>
-                          </div>
-                        )}
-                        {item.sourceTrack.isrc && (
-                          <div className="flex items-baseline justify-between gap-3">
-                            <dt className="text-slate-400 dark:text-zinc-500 shrink-0">ISRC</dt>
-                            <dd className="font-mono text-slate-700 dark:text-zinc-300">
-                              {item.sourceTrack.isrc}
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                    </div>
+                  {/* Top Matte-Charcoal Binding Spine with Brass Rivets */}
+                  <div className="relative z-20 h-8 rounded-t-md bg-gradient-to-b from-[#2c2825] to-[#1c1917] dark:from-zinc-800 dark:to-zinc-900 px-5 flex items-center justify-between shadow-[0_3px_8px_rgba(28,25,23,0.22)]">
+                    <span
+                      aria-hidden="true"
+                      className="size-2.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 35% 35%, #f3d79b, #b68232 72%, #785016)',
+                      }}
+                    />
+                    <span className="font-mono text-[10.5px] font-semibold tracking-[0.18em] text-[#cbc4b6] dark:text-zinc-300 uppercase truncate px-2">
+                      {isResolvedBucket
+                        ? t('reviews.notepadSpineDone')
+                        : t('reviews.notepadSpine', { count: remainingCount })}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="size-2.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 35% 35%, #f3d79b, #b68232 72%, #785016)',
+                      }}
+                    />
                   </div>
 
-                  {/* Candidates & Manual Search */}
-                  <div className="lg:col-span-8 min-w-0 space-y-3">
-                    {/* Merged Multi-Target Switcher (shown only when same source song appears in 2+ rules) */}
+                  {/* Active Cotton-Paper Sheet (animates tear-off along top perforation!) */}
+                  <div
+                    key={`${group.key}-${revealNonce}`}
+                    className={cn(
+                      'relative z-10 bg-[#fffdf8] dark:bg-[#191816] border-x border-b border-[#dcd5c7] dark:border-zinc-800 rounded-b-[3px] shadow-[0_16px_30px_-14px_rgba(28,25,23,0.22)] dark:shadow-[0_18px_34px_-14px_rgba(0,0,0,0.55)]',
+                      isTearingCurrent && tearAnim?.phase === 'tear'
+                        ? 'animate-ts-page-tear-off pointer-events-none'
+                        : 'animate-ts-sheet-reveal',
+                    )}
+                  >
+                    {/* Slammed Rubber Stamp Overlay on Complete/Ignore */}
+                    {isTearingCurrent && tearAnim && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#fffdf8]/25 dark:bg-black/20"
+                      >
+                        <div
+                          className={cn(
+                            'animate-ts-stamp-slam border-[2.5px] rounded px-5 py-2 font-mono text-base sm:text-lg font-extrabold tracking-[0.2em] uppercase bg-[#fffdf8]/90 dark:bg-zinc-950/90 shadow-sm',
+                            tearAnim.kind === 'approved'
+                              ? 'border-[#26664c] text-[#26664c] dark:border-emerald-400 dark:text-emerald-400'
+                              : 'border-stone-700 text-stone-700 dark:border-zinc-300 dark:text-zinc-200',
+                          )}
+                        >
+                          {tearAnim.kind === 'approved'
+                            ? t('reviews.notepadStampApproved')
+                            : t('reviews.notepadStampIgnored')}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Top Perforation Tear Line */}
+                    <div className="px-6 py-2 border-b-[1.5px] border-dashed border-[#d3cab9] dark:border-zinc-700/90 flex items-center justify-between gap-2 font-mono text-[10px] tracking-[0.08em] text-stone-400 dark:text-zinc-500">
+                      <span>{t('reviews.notepadTearLine', { num: sheetOrderNum })}</span>
+                      <span className="truncate max-w-[60%] text-right">
+                        {item.ruleName}
+                        {targetPlaylistName ? ` · ${targetPlaylistName}` : ''}
+                      </span>
+                    </div>
+
+                    {/* Multi-Target Flat Paper Tab Strip (if same song has 2+ rules) */}
                     {isMerged && (
-                      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800">
+                      <div className="px-6 pt-2.5 flex items-center gap-4 flex-wrap border-b border-[#ece6da] dark:border-zinc-800">
                         {group.items.map((subItem, subIdx) => {
                           const subRule = ruleMap.get(subItem.ruleId);
                           const subTargetPlatform =
                             subItem.direction === 'REVERSE'
                               ? subRule?.sourcePlatform
                               : subRule?.targetPlatform;
-                          const subPlaylistName =
-                            subItem.direction === 'REVERSE'
-                              ? subRule?.sourcePlaylistName
-                              : subRule?.targetPlaylistName;
                           const subActive = subItem.id === item.id;
                           const topPct =
                             subItem.candidates.length > 0
@@ -1945,18 +1800,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             <button
                               key={subItem.id}
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
+                              onClick={() =>
                                 setActiveGroupItemId((prev) => ({
                                   ...prev,
                                   [group.key]: subItem.id,
-                                }));
-                              }}
+                                }))
+                              }
                               className={cn(
-                                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer max-w-full',
+                                'inline-flex items-center gap-1.5 pb-2 text-xs transition-colors cursor-pointer border-b-2 -mb-px',
                                 subActive
-                                  ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-[#d85a2b]/35'
-                                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                                  ? 'border-[#d85a2b] text-stone-900 dark:text-zinc-100 font-semibold'
+                                  : 'border-transparent text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
                               )}
                             >
                               {subTargetPlatform && (
@@ -1968,19 +1822,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   ? ` #${subIdx + 1}`
                                   : ''}
                               </span>
-                              {subPlaylistName && (
-                                <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-zinc-500 truncate max-w-[110px]">
-                                  · {subPlaylistName}
-                                </span>
-                              )}
-                              <span
-                                className={cn(
-                                  'px-1.5 py-0.5 rounded-full text-[10.5px] font-mono tabular-nums shrink-0',
-                                  subItem.candidates.length > 0
-                                    ? 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300'
-                                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300',
-                                )}
-                              >
+                              <span className="font-mono text-[10.5px] text-stone-400 dark:text-zinc-500 tabular-nums">
                                 {topPct}
                               </span>
                             </button>
@@ -1989,422 +1831,737 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
-                          {t('reviews.target')}
-                        </span>
-                        {targetPlatform && <PlatformBadge platform={targetPlatform} />}
-                        {targetPlaylistName && (
-                          <span className="text-xs text-slate-400 dark:text-zinc-500 truncate">
-                            {targetPlaylistName}
-                          </span>
-                        )}
-                        {isMerged && <Pill tone={reasonMeta.tone}>{reasonMeta.label}</Pill>}
-                        <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
-                          {t('reviews.topCandidates', {
-                            candidatesLength: item.candidates.length,
-                          })}
-                        </span>
+                    {/* Main Cotton Paper Body */}
+                    <div className="px-6 sm:px-7 py-5 sm:py-6">
+                      {/* Source Track Block printed directly on paper + Ink Rubber Stamp */}
+                      <div className="pb-5 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 min-w-0 flex-1">
+                          {/* Printed Square Cover Photo */}
+                          <div className="size-[62px] shrink-0 p-[3px] bg-white dark:bg-zinc-900 border border-[#d8d1c4] dark:border-zinc-700 shadow-[0_3px_8px_rgba(28,25,23,0.10)]">
+                            {item.sourceTrack.coverUrl ? (
+                              <img
+                                src={item.sourceTrack.coverUrl}
+                                alt={item.sourceTrack.title}
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover block"
+                              />
+                            ) : (
+                              <div className="size-full bg-[#2c2724] text-[#f5efe6] flex items-center justify-center font-semibold text-lg">
+                                {getInitialChar(item.sourceTrack.title)}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap text-[11px] text-stone-500 dark:text-zinc-400">
+                              <span>{t('reviews.notepadSourcePrefix')}</span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1 text-stone-700 dark:text-zinc-300 font-medium">
+                                <PlatformLogo platform={item.sourceTrack.platform} className="size-3.5" />
+                                {getPlatformLabel(item.sourceTrack.platform, isEn)}
+                              </span>
+                              {targetPlatform && (
+                                <>
+                                  <ArrowRight className="size-3 text-stone-400" />
+                                  <span className="inline-flex items-center gap-1 text-stone-700 dark:text-zinc-300 font-medium">
+                                    <PlatformLogo platform={targetPlatform} className="size-3.5" />
+                                    {getPlatformLabel(targetPlatform, isEn)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+
+                            <h3 className="text-[19px] sm:text-[20px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug break-words">
+                              {item.sourceTrack.title}
+                            </h3>
+                            {item.sourceTrack.subtitle && (
+                              <div className="text-xs text-[#a16207] dark:text-amber-400">
+                                {item.sourceTrack.subtitle}
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-[12.5px] text-stone-600 dark:text-zinc-400">
+                              <span>{item.sourceTrack.artists.join(' / ')}</span>
+                              {item.sourceTrack.album && (
+                                <>
+                                  <span className="text-stone-300 dark:text-zinc-700">·</span>
+                                  <span className="truncate max-w-[220px]">{item.sourceTrack.album}</span>
+                                </>
+                              )}
+                              <span className="text-stone-300 dark:text-zinc-700">·</span>
+                              <span className="font-mono tabular-nums">
+                                {formatDuration(item.sourceTrack.durationMs)}
+                              </span>
+                              <VersionBadge version={item.sourceTrack.versionType} />
+                              {item.sourceTrack.releaseDate && (
+                                <span className="font-mono text-[11.5px] text-stone-400 dark:text-zinc-500">
+                                  {item.sourceTrack.releaseDate.slice(0, 4)}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-1">
+                              {item.sourceTrack.previewUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggleAudioPreview(`src-${item.id}`, item.sourceTrack.previewUrl!)
+                                  }
+                                  title={t('reviews.playPreview')}
+                                  className="inline-flex items-center justify-center size-6 rounded-full border border-[#d5cdc0] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:border-stone-900 dark:hover:border-zinc-300 cursor-pointer"
+                                >
+                                  {playingAudioKey === `src-${item.id}` ? (
+                                    <Pause className="size-3 text-[#d85a2b]" />
+                                  ) : (
+                                    <Play className="size-3 translate-x-[0.5px]" />
+                                  )}
+                                </button>
+                              )}
+                              <TrackOpenLinks track={item.sourceTrack} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Authentic Tilted Ink Rubber Stamp */}
+                        <div
+                          className={cn(
+                            'shrink-0 border-[1.5px] rounded-[3px] px-2.5 py-1 font-mono text-[11px] font-bold tracking-[0.1em] -rotate-2 opacity-90 whitespace-nowrap mt-1',
+                            isResolvedBucket
+                              ? 'border-[#26664c] text-[#26664c] dark:border-emerald-400 dark:text-emerald-400'
+                              : reasonMeta.tone === 'error'
+                                ? 'border-[#b91c1c] text-[#b91c1c] dark:border-rose-400 dark:text-rose-400'
+                                : 'border-[#b84a20] text-[#b84a20] dark:border-[#e8794d] dark:text-[#e8794d]',
+                          )}
+                        >
+                          {isResolvedBucket ? t('reviews.bucket.resolved') : reasonMeta.label}
+                        </div>
                       </div>
 
-                      {isMerged && !isResolvedBucket && (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isSearchOpen) {
-                                setSearchOpenFor(null);
-                                setManualSearchedFor(null);
-                                setManualError(null);
-                              } else {
-                                setSearchOpenFor(item.id);
-                                setManualQuery(
-                                  `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
-                                );
-                                setManualResults([]);
-                                setManualSearchedFor(null);
-                                setManualError(null);
-                              }
-                            }}
-                          >
-                            <Search className="size-3" />
-                            {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            disabled={isBusy}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleIgnore(item.id);
-                            }}
-                            className="text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                          >
-                            <XCircle className="size-3" />
-                            {t('reviews.ignoreThisTarget')}
-                          </Button>
+                      {/* Subtle Match Reason Note (Flat printed annotation, no colored box) */}
+                      {item.matchReason && (
+                        <div className="py-2.5 border-b border-[#ece6da] dark:border-zinc-800/90 text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
+                          <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 mr-1.5">
+                            {t('reviews.matchNote')}
+                          </span>
+                          {localizeMatchReason(item.matchReason, isEn)}
                         </div>
                       )}
-                    </div>
 
-                    {item.selectedTargetTrack && isResolvedBucket && (
-                      <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-3.5 py-2.5 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                            {t('reviews.resolvedTargetLabel')}
+                      {/* Resolved Target Summary (Resolved bucket only) */}
+                      {item.selectedTargetTrack && isResolvedBucket && (
+                        <div className="mt-3 py-3 px-3.5 border-l-2 border-[#26664c] bg-[#26664c]/[0.05] dark:bg-emerald-950/20 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-medium text-[#26664c] dark:text-emerald-400">
+                              {t('reviews.resolvedTargetLabel')}
+                            </div>
+                            <div className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate mt-0.5">
+                              {item.selectedTargetTrack.title} ·{' '}
+                              {item.selectedTargetTrack.artists.join(' / ')}
+                            </div>
                           </div>
-                          <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {item.selectedTargetTrack.title} ·{' '}
-                            {item.selectedTargetTrack.artists.join(' / ')}
-                          </div>
+                          <TrackOpenLinks track={item.selectedTargetTrack} />
                         </div>
-                        <TrackOpenLinks track={item.selectedTargetTrack} />
+                      )}
+
+                      {/* Ruled Ledger Column Header */}
+                      <div className="pt-3.5 pb-2 border-b border-[#e5dfd3] dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px] text-stone-400 dark:text-zinc-500">
+                        <span>
+                          {targetPlatform ? getPlatformLabel(targetPlatform, isEn) : t('reviews.target')}{' '}
+                          {t('reviews.topCandidates', { candidatesLength: item.candidates.length })}
+                        </span>
+                        <span className="font-mono">{t('reviews.notepadScoreCol')}</span>
                       </div>
-                    )}
 
-                    {item.candidates.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-950/60 px-4 py-6 text-center text-xs text-slate-500 dark:text-zinc-400">
-                        {t('reviews.noAutomaticCandidatesFound')}
-                      </div>
-                    ) : (
-                      <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-200 dark:divide-zinc-800 overflow-hidden">
-                        {item.candidates.map((cand, idx) => {
-                          const audioKey = `cand-${item.id}-${idx}`;
-                          const embedKey = `embed-${item.id}-${idx}`;
-                          const embedUrl = isVideoPlatform(cand.track.platform)
-                            ? getVideoEmbedUrl(cand.track)
-                            : null;
-                          const isEmbedOpen = openEmbedKey === embedKey;
-                          const artistState = compareArtists(
-                            item.sourceTrack.artists,
-                            cand.track,
-                            cand.reason,
-                          );
-                          const primaryArtist = cand.track.artists[0]?.trim() ?? '';
-                          const canBlockArtist =
-                            !isResolvedBucket &&
-                            artistState !== 'match' &&
-                            Boolean(primaryArtist);
+                      {/* Candidate Ruled Paper Rows (FLAT ON PAPER — ZERO nested cards!) */}
+                      {item.candidates.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-stone-500 dark:text-zinc-400 border-b border-dotted border-[#d8d1c4] dark:border-zinc-800">
+                          {t('reviews.noAutomaticCandidatesFound')}
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-dotted divide-[#d8d1c4] dark:divide-zinc-800">
+                          {item.candidates.map((cand, idx) => {
+                            const audioKey = `cand-${item.id}-${idx}`;
+                            const embedKey = `embed-${item.id}-${idx}`;
+                            const embedUrl = isVideoPlatform(cand.track.platform)
+                              ? getVideoEmbedUrl(cand.track)
+                              : null;
+                            const isEmbedOpen = openEmbedKey === embedKey;
+                            const artistState = compareArtists(
+                              item.sourceTrack.artists,
+                              cand.track,
+                              cand.reason,
+                            );
+                            const primaryArtist = cand.track.artists[0]?.trim() ?? '';
+                            const canBlockArtist =
+                              !isResolvedBucket &&
+                              artistState !== 'match' &&
+                              Boolean(primaryArtist);
+                            const isTopPick = idx === 0 && !isResolvedBucket && cand.score >= 0.72;
+                            const scorePct = Math.round(cand.score * 100);
 
-                          return (
-                            <div
-                              key={`${cand.track.trackId}-${idx}`}
-                              className="px-3.5 py-3 space-y-2.5 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40"
-                            >
-                              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded bg-slate-100 dark:bg-zinc-800 text-[10.5px] font-mono font-medium text-slate-500 dark:text-zinc-400 shrink-0 mt-0.5 tabular-nums">
-                                    {idx + 1}
-                                  </span>
-                                  <div className="min-w-0 flex-1 space-y-1.5">
-                                    <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
-                                      <span className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 break-words leading-snug">
-                                        {cand.track.title}
-                                      </span>
-                                      <VersionBadge version={cand.versionType} />
-                                      <Pill tone={getScoreTone(cand.score)} mono>
-                                        {t('reviews.match', {
-                                          value: (cand.score * 100).toFixed(0),
-                                        })}
-                                      </Pill>
-                                      <span className="text-[11.5px] text-slate-400 dark:text-zinc-500 font-mono">
-                                        {formatDuration(cand.track.durationMs)}
-                                      </span>
+                            return (
+                              <div
+                                key={`${cand.track.trackId}-${idx}`}
+                                className={cn(
+                                  'py-3.5 transition-colors space-y-2.5',
+                                  isTopPick
+                                    ? '-mx-3 px-3.5 border-l-2 border-[#d85a2b] bg-gradient-to-r from-[#d85a2b]/[0.055] via-[#d85a2b]/[0.015] to-transparent'
+                                    : 'px-0.5 hover:bg-stone-100/50 dark:hover:bg-zinc-800/30',
+                                )}
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                                    {/* Printed Paper Checkbox */}
+                                    <button
+                                      type="button"
+                                      disabled={isResolvedBucket || isBusy}
+                                      onClick={() => void handleSelectCandidate(group.key, item, idx)}
+                                      aria-label={t('reviews.notepadApproveTear')}
+                                      className={cn(
+                                        'mt-0.5 size-4 rounded-[2px] border-[1.5px] shrink-0 transition-colors cursor-pointer disabled:cursor-default flex items-center justify-center',
+                                        isTopPick
+                                          ? 'border-[#d85a2b] hover:bg-[#d85a2b]/10'
+                                          : 'border-stone-400 dark:border-zinc-600 hover:border-stone-900 dark:hover:border-zinc-200',
+                                      )}
+                                    />
+                                    <span className="font-mono text-[11.5px] text-stone-400 dark:text-zinc-500 w-5 shrink-0 mt-0.5 tabular-nums">
+                                      {String(idx + 1).padStart(2, '0')}
+                                    </span>
+
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+                                        <span className="text-[14px] font-semibold text-stone-900 dark:text-zinc-100 break-words leading-snug">
+                                          {cand.track.title}
+                                        </span>
+                                        {isTopPick && (
+                                          <span className="text-[11px] font-semibold text-[#d85a2b] border-b border-[#d85a2b]/45 leading-none pb-0.5">
+                                            {t('reviews.notepadTopPick')}
+                                          </span>
+                                        )}
+                                        <VersionBadge version={cand.versionType} />
+                                      </div>
+
+                                      <div className="text-xs text-stone-600 dark:text-zinc-400 flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+                                        <span className="truncate max-w-[240px]">
+                                          {cand.track.artists.join(' / ')}
+                                        </span>
+                                        {cand.track.album && (
+                                          <>
+                                            <span className="text-stone-300 dark:text-zinc-700">·</span>
+                                            <span className="truncate max-w-[180px]">
+                                              {cand.track.album}
+                                            </span>
+                                          </>
+                                        )}
+                                        <span className="text-stone-300 dark:text-zinc-700">·</span>
+                                        <span className="font-mono tabular-nums">
+                                          {formatDuration(cand.track.durationMs)}
+                                        </span>
+                                      </div>
+
+                                      {renderLedgerDiffText(
+                                        item.sourceTrack,
+                                        cand,
+                                        artistState,
+                                        canBlockArtist
+                                          ? {
+                                              artist: primaryArtist,
+                                              disabled: isBusy,
+                                              onBlock: () =>
+                                                void handleBlockCandidateArtist(item, idx),
+                                            }
+                                          : undefined,
+                                      )}
+
+                                      {cand.reason && (
+                                        <div className="text-[11px] text-stone-400 dark:text-zinc-500 leading-relaxed">
+                                          {localizeMatchReason(cand.reason, isEn)}
+                                        </div>
+                                      )}
                                     </div>
+                                  </div>
 
-                                    <div className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                                      {cand.track.artists.join(' / ')}
-                                      {cand.track.album ? ` · ${cand.track.album}` : ''}
-                                    </div>
+                                  {/* Right Side: Plain Mono Score + Preview + Ink Approve Button */}
+                                  <div className="flex items-center gap-2.5 shrink-0 pl-8 sm:pl-0">
+                                    <span
+                                      className={cn(
+                                        'font-mono text-[13px] tabular-nums w-9 text-right',
+                                        scorePct >= 85
+                                          ? 'font-bold text-stone-900 dark:text-zinc-100'
+                                          : 'font-medium text-stone-500 dark:text-zinc-400',
+                                      )}
+                                    >
+                                      {scorePct}%
+                                    </span>
 
-                                    {renderCandidateDiffBadges(
-                                      item.sourceTrack,
-                                      cand,
-                                      artistState,
-                                      canBlockArtist
-                                        ? {
-                                            artist: primaryArtist,
-                                            disabled: isBusy,
-                                            onBlock: () => void handleBlockCandidateArtist(item, idx),
-                                          }
-                                        : undefined,
+                                    {cand.track.previewUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          toggleAudioPreview(audioKey, cand.track.previewUrl!)
+                                        }
+                                        title={t('reviews.playPreview')}
+                                        className="size-7 rounded-full border border-[#d5cdc0] dark:border-zinc-700 bg-[#fffdf8] dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 dark:hover:border-zinc-300 cursor-pointer"
+                                      >
+                                        {playingAudioKey === audioKey ? (
+                                          <Pause className="size-3 text-[#d85a2b]" />
+                                        ) : (
+                                          <Play className="size-3 translate-x-[0.5px]" />
+                                        )}
+                                      </button>
                                     )}
 
-                                    {cand.reason && (
-                                      <div className="text-[11.5px] text-slate-400 dark:text-zinc-500 leading-relaxed">
-                                        {localizeMatchReason(cand.reason, isEn)}
-                                      </div>
+                                    {embedUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setOpenEmbedKey((prev) =>
+                                            prev === embedKey ? null : embedKey,
+                                          )
+                                        }
+                                        title={t('reviews.previewVideo')}
+                                        className={cn(
+                                          'size-7 rounded-full border inline-flex items-center justify-center cursor-pointer transition-colors',
+                                          isEmbedOpen
+                                            ? 'border-[#d85a2b] text-[#d85a2b]'
+                                            : 'border-[#d5cdc0] dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-900',
+                                        )}
+                                      >
+                                        <Video className="size-3.5" />
+                                      </button>
+                                    )}
+
+                                    <TrackOpenLinks track={cand.track} />
+
+                                    {!isResolvedBucket && (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handleSelectCandidate(group.key, item, idx)
+                                        }
+                                        className={cn(
+                                          'h-8 px-3 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap',
+                                          isTopPick
+                                            ? 'bg-stone-900 text-[#fffdf8] hover:bg-[#d85a2b] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white'
+                                            : 'border border-stone-900 dark:border-zinc-400 text-stone-900 dark:text-zinc-100 hover:bg-stone-900 hover:text-[#fffdf8] dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                                        )}
+                                      >
+                                        {isTopPick
+                                          ? t('reviews.notepadApproveTear')
+                                          : t('reviews.notepadPickShort')}
+                                      </button>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                                  {cand.track.previewUrl && (
-                                    <Button
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleAudioPreview(audioKey, cand.track.previewUrl!);
-                                      }}
-                                      title={t('reviews.playPreview')}
-                                    >
-                                      {playingAudioKey === audioKey ? (
-                                        <Pause className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                                      ) : (
-                                        <Play className="size-3.5" />
-                                      )}
-                                    </Button>
-                                  )}
-                                  {embedUrl && (
-                                    <Button
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenEmbedKey((prev) =>
-                                          prev === embedKey ? null : embedKey,
-                                        );
-                                      }}
-                                      title={t('reviews.previewVideo')}
-                                    >
-                                      <Video
-                                        className={cn(
-                                          'size-3.5',
-                                          isEmbedOpen && 'text-[#b9481d] dark:text-[#ee8358]',
-                                        )}
-                                      />
-                                    </Button>
-                                  )}
-                                  <TrackOpenLinks track={cand.track} />
-                                  {!isResolvedBucket && (
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      disabled={isBusy}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handleSelectCandidate(item.id, idx);
-                                      }}
-                                    >
-                                      <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                                      {t('reviews.selectAdd')}
-                                    </Button>
-                                  )}
-                                </div>
+                                {isEmbedOpen && embedUrl && (
+                                  <div className="rounded overflow-hidden border border-[#d8d1c4] dark:border-zinc-800 bg-black aspect-video max-w-xl">
+                                    <iframe
+                                      src={embedUrl}
+                                      title={cand.track.title}
+                                      className="w-full h-full"
+                                      allowFullScreen
+                                      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                                    />
+                                  </div>
+                                )}
                               </div>
-
-                              {isEmbedOpen && embedUrl && (
-                                <div className="rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-800 bg-black aspect-video max-w-xl">
-                                  <iframe
-                                    src={embedUrl}
-                                    title={cand.track.title}
-                                    className="w-full h-full"
-                                    allowFullScreen
-                                    sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Inline Manual Search Panel */}
-                    {isSearchOpen && !isResolvedBucket && (
-                      <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 p-3.5 space-y-3">
-                        <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                          {t('reviews.searchTargetPlatformCatalog')}
+                            );
+                          })}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            size="sm"
-                            value={manualQuery}
-                            onChange={(e) => {
-                              setManualQuery(e.target.value);
-                              if (manualSearchedFor === item.id) setManualSearchedFor(null);
-                              if (manualError) setManualError(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleManualSearch(item);
-                              }
-                            }}
-                            placeholder={t('reviews.searchByEnglishTitle')}
-                          />
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            loading={searching}
-                            onClick={() => void handleManualSearch(item)}
-                          >
-                            {!searching && <Search className="size-3.5" />}
-                            {searching ? t('reviews.searching') : t('reviews.search')}
-                          </Button>
-                        </div>
+                      )}
 
-                        {manualError && (
-                          <div className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
-                            {t('reviews.searchFailed')}
-                            {manualError}
+                      {/* Inline Manual Search Printed Panel */}
+                      {isSearchOpen && !isResolvedBucket && (
+                        <div className="mt-4 pt-4 border-t border-dashed border-[#d8d1c4] dark:border-zinc-800 space-y-3">
+                          <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
+                            {t('reviews.searchTargetPlatformCatalog')}
                           </div>
-                        )}
+                          <div className="flex items-center gap-2">
+                            <Input
+                              size="sm"
+                              value={manualQuery}
+                              onChange={(e) => {
+                                setManualQuery(e.target.value);
+                                if (manualSearchedFor === item.id) setManualSearchedFor(null);
+                                if (manualError) setManualError(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleManualSearch(item);
+                                }
+                              }}
+                              placeholder={t('reviews.searchByEnglishTitle')}
+                            />
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              loading={searching}
+                              onClick={() => void handleManualSearch(item)}
+                            >
+                              {searching ? t('reviews.searching') : t('reviews.search')}
+                            </Button>
+                          </div>
 
-                        {!searching &&
-                          !manualError &&
-                          manualSearchedFor === item.id &&
-                          manualResults.length === 0 && (
-                            <div className="rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-3 text-center text-xs text-slate-500 dark:text-zinc-400">
-                              {t('reviews.noMatchingTracksFound')}
+                          {manualError && (
+                            <div className="text-xs text-[#b91c1c] dark:text-rose-400">
+                              {t('reviews.searchFailed')}
+                              {manualError}
                             </div>
                           )}
 
-                        {manualResults.length > 0 && (
-                          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-200 dark:divide-zinc-800 max-h-60 overflow-y-auto">
-                            {manualResults.map((track) => (
-                              <div
-                                key={track.trackId}
-                                className="px-3 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50"
-                              >
-                                <div className="min-w-0 flex-1 space-y-0.5">
-                                  <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                                    {track.title}
-                                  </div>
-                                  <div className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                                    {track.artists.join(' / ')} ·{' '}
-                                    {track.album ?? t('reviews.unknownAlbum')} ·{' '}
-                                    <span className="font-mono">
-                                      {formatDuration(track.durationMs)}
-                                    </span>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <TrackOpenLinks track={track} />
-                                  <Button
-                                    variant="secondary"
-                                    size="xs"
-                                    disabled={isBusy}
-                                    onClick={() => void handleManualPick(item.id, track)}
-                                  >
-                                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
-                                    {t('reviews.add')}
-                                  </Button>
-                                </div>
+                          {!searching &&
+                            !manualError &&
+                            manualSearchedFor === item.id &&
+                            manualResults.length === 0 && (
+                              <div className="py-3 text-center text-xs text-stone-500 dark:text-zinc-400 border border-dashed border-[#d8d1c4] dark:border-zinc-700 rounded">
+                                {t('reviews.noMatchingTracksFound')}
                               </div>
-                            ))}
+                            )}
+
+                          {manualResults.length > 0 && (
+                            <div className="divide-y divide-dotted divide-[#d8d1c4] dark:divide-zinc-800 max-h-56 overflow-y-auto border-t border-[#e5dfd3] dark:border-zinc-800">
+                              {manualResults.map((track) => (
+                                <div
+                                  key={track.trackId}
+                                  className="py-2.5 flex items-center justify-between gap-3"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                                      {track.title}
+                                    </div>
+                                    <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                                      {track.artists.join(' / ')} ·{' '}
+                                      {track.album ?? t('reviews.unknownAlbum')} ·{' '}
+                                      <span className="font-mono">
+                                        {formatDuration(track.durationMs)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <TrackOpenLinks track={track} />
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => void handleManualPick(group.key, item, track)}
+                                      className="h-7 px-2.5 rounded border border-stone-900 dark:border-zinc-300 text-xs font-semibold text-stone-900 dark:text-zinc-100 hover:bg-stone-900 hover:text-white dark:hover:bg-zinc-100 dark:hover:text-zinc-900 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      {t('reviews.add')}
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Bottom Paper Editorial Action Line */}
+                      {!isResolvedBucket && (
+                        <div className="mt-5 pt-3.5 border-t border-dashed border-[#d8d1c4] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-4 flex-wrap text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isSearchOpen) {
+                                  setSearchOpenFor(null);
+                                  setManualSearchedFor(null);
+                                  setManualError(null);
+                                } else {
+                                  setSearchOpenFor(item.id);
+                                  setManualQuery(
+                                    `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
+                                  );
+                                  setManualResults([]);
+                                  setManualSearchedFor(null);
+                                  setManualError(null);
+                                }
+                              }}
+                              className="font-medium text-stone-900 dark:text-zinc-100 underline underline-offset-4 decoration-[#cbc4b6] dark:decoration-zinc-600 hover:decoration-stone-900 dark:hover:decoration-zinc-200 cursor-pointer"
+                            >
+                              {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                if (isMerged) {
+                                  void handleIgnoreGroup(group.key, group.items);
+                                } else {
+                                  void handleIgnore(group.key, item);
+                                }
+                              }}
+                              className="text-stone-500 dark:text-zinc-400 hover:text-[#b91c1c] dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isMerged
+                                ? t('reviews.ignoreAllTargets', { count: group.items.length })
+                                : t('reviews.notepadIgnoreTear')}
+                            </button>
+
+                            {reviewGroups.length > 1 && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  setFocusedIndex((prev) => (prev + 1) % reviewGroups.length)
+                                }
+                                className="text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+                              >
+                                {t('reviews.notepadSkipNext')}
+                              </button>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    )}
+
+                          <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 hidden sm:inline">
+                            {t('reviews.keyboardHint')}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </Card>
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* Server-Side Pagination Controls */}
-      {total > 0 && (
-        <Card className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-zinc-400">
-            <span className="font-mono tabular-nums">
-              {t('reviews.paginationSummary', { page, totalPages, total })}
-            </span>
-            <div className="w-[104px]">
-              <Select
-                size="sm"
-                value={String(pageSize)}
-                onChange={(e) => setPageSize(Number(e.target.value) || 20)}
-                aria-label={t('reviews.pageSizeLabel')}
-              >
-                <option value="20">{t('reviews.perPageOption', { size: 20 })}</option>
-                <option value="30">{t('reviews.perPageOption', { size: 30 })}</option>
-                <option value="50">{t('reviews.perPageOption', { size: 50 })}</option>
-                <option value="100">{t('reviews.perPageOption', { size: 100 })}</option>
-              </Select>
+              {/* RIGHT: Flat Editorial Queue Ledger (ZERO nested white card boxes!) */}
+              <aside className="pt-1 min-w-0">
+                <div className="pb-2.5 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-bold tracking-wide text-stone-900 dark:text-zinc-100">
+                    {t('reviews.notepadIndexTitle')}
+                  </span>
+                  <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 tabular-nums">
+                    {t('reviews.notepadIndexProgress', {
+                      torn: sessionTorn.length,
+                      remaining: reviewGroups.length,
+                    })}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#e4ded2] dark:divide-zinc-800 max-h-[600px] overflow-y-auto">
+                  {/* Recently Torn Entries (Red-ink strikethrough + handwritten check) */}
+                  {!isResolvedBucket &&
+                    sessionTorn.map((torn) => (
+                      <div
+                        key={torn.id}
+                        className="py-3 px-2.5 flex items-center justify-between gap-2.5 opacity-60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="size-4 shrink-0 rounded-[2px] border-[1.5px] border-[#d85a2b] text-[#d85a2b] inline-flex items-center justify-center">
+                            <HandwrittenCheck className="size-3" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-medium text-stone-500 dark:text-zinc-400 truncate line-through decoration-[#d85a2b] decoration-[1.5px]">
+                              {torn.title} · {torn.artists}
+                            </div>
+                            <div className="text-[11px] text-stone-400 dark:text-zinc-500">
+                              {torn.kind === 'approved'
+                                ? t('reviews.notepadTornApproved')
+                                : t('reviews.notepadTornIgnored')}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10.5px] text-stone-400 dark:text-zinc-500 shrink-0">
+                          {t('reviews.notepadTornTag')}
+                        </span>
+                      </div>
+                    ))}
+
+                  {/* Current Page Sheets */}
+                  {reviewGroups.map((g, gIdx) => {
+                    const isCurrent = gIdx === focusedIndex;
+                    const lead = g.items[0]!;
+                    const gReasonCfg =
+                      lead.reason in REASON_CONFIG
+                        ? REASON_CONFIG[lead.reason as KnownReason]
+                        : undefined;
+                    const gReasonLabel = gReasonCfg ? t(gReasonCfg.key) : lead.reason;
+                    const topScore =
+                      lead.candidates.length > 0
+                        ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
+                        : null;
+                    const gSelectedCount = g.items.filter((it) => selectedSet.has(it.id)).length;
+                    const gAllSelected = gSelectedCount === g.items.length;
+
+                    return (
+                      <div
+                        key={g.key}
+                        onClick={() => {
+                          setFocusedIndex(gIdx);
+                          setOpenEmbedKey(null);
+                          setSearchOpenFor(null);
+                        }}
+                        className={cn(
+                          'py-3 px-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
+                          isCurrent
+                            ? 'bg-[#fffdf8] dark:bg-zinc-900 border-l-2 border-[#d85a2b] pl-3 -ml-[2px]'
+                            : 'hover:bg-[#faf8f4] dark:hover:bg-zinc-900/50',
+                        )}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {batchMode && !isResolvedBucket ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelectGroup(gIdx, e.shiftKey);
+                              }}
+                              aria-label={t('reviews.select2', {
+                                sourceTrackTitle: g.sourceTrack.title,
+                              })}
+                              className={cn(
+                                'size-4 shrink-0 rounded-[2px] border-[1.5px] inline-flex items-center justify-center cursor-pointer',
+                                gAllSelected
+                                  ? 'border-[#d85a2b] bg-[#d85a2b] text-white'
+                                  : 'border-stone-400 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                              )}
+                            >
+                              {gAllSelected && <Check className="size-3" />}
+                            </button>
+                          ) : (
+                            <span
+                              className={cn(
+                                'size-4 shrink-0 rounded-[2px] border-[1.5px] inline-flex items-center justify-center',
+                                isResolvedBucket
+                                  ? 'border-[#26664c] text-[#26664c]'
+                                  : isCurrent
+                                    ? 'border-stone-900 dark:border-zinc-200'
+                                    : 'border-[#b5ada0] dark:border-zinc-600',
+                              )}
+                            >
+                              {isResolvedBucket && <HandwrittenCheck className="size-3" />}
+                            </span>
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                              {g.sourceTrack.title}
+                              <span className="font-normal text-stone-500 dark:text-zinc-400">
+                                {' '}
+                                · {g.sourceTrack.artists[0] ?? ''}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                              {gReasonLabel}
+                              {topScore ? ` · ${topScore}` : ''}
+                              {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={cn(
+                            'font-mono text-[11px] tabular-nums shrink-0',
+                            isCurrent
+                              ? 'text-[#d85a2b] font-bold'
+                              : 'text-stone-400 dark:text-zinc-500',
+                          )}
+                        >
+                          {isCurrent
+                            ? t('reviews.notepadCurrentTag')
+                            : `#${String(gIdx + 1).padStart(2, '0')}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Pagination Bar (Only shown when totalPages > 1) */}
+                {totalPages > 1 && (
+                  <div className="mt-4 pt-3 border-t border-[#e2dcd0] dark:border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                      <span className="font-mono tabular-nums">
+                        {t('reviews.paginationSummary', { page, totalPages, total })}
+                      </span>
+                      <div className="w-[96px]">
+                        <Select
+                          size="sm"
+                          value={String(pageSize)}
+                          onChange={(e) => setPageSize(Number(e.target.value) || 20)}
+                          aria-label={t('reviews.pageSizeLabel')}
+                        >
+                          <option value="20">{t('reviews.perPageOption', { size: 20 })}</option>
+                          <option value="30">{t('reviews.perPageOption', { size: 30 })}</option>
+                          <option value="50">{t('reviews.perPageOption', { size: 50 })}</option>
+                          <option value="100">{t('reviews.perPageOption', { size: 100 })}</option>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={page <= 1 || loadingList}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                          <ChevronLeft className="size-3.5" />
+                        </Button>
+                        {buildPageRange(page, totalPages).map((entry, idx) =>
+                          entry === 'ellipsis' ? (
+                            <span
+                              key={`ellipsis-${idx}`}
+                              className="px-1 text-xs text-stone-400 dark:text-zinc-500"
+                            >
+                              …
+                            </span>
+                          ) : (
+                            <button
+                              key={entry}
+                              type="button"
+                              disabled={loadingList}
+                              onClick={() => setPage(entry)}
+                              className={cn(
+                                'min-w-[26px] h-7 px-1.5 rounded text-xs font-mono tabular-nums transition-colors cursor-pointer',
+                                entry === page
+                                  ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
+                                  : 'text-stone-600 dark:text-zinc-400 hover:bg-stone-200/70 dark:hover:bg-zinc-800',
+                              )}
+                            >
+                              {entry}
+                            </button>
+                          ),
+                        )}
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={page >= totalPages || loadingList}
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        >
+                          <ChevronRight className="size-3.5" />
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={1}
+                          max={totalPages}
+                          value={jumpInput}
+                          onChange={(e) => setJumpInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleJumpPage();
+                            }
+                          }}
+                          className="w-12 h-7 px-1.5 rounded border border-[#dcd6ca] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-center text-stone-800 dark:text-zinc-200"
+                        />
+                        <Button variant="secondary" size="xs" onClick={handleJumpPage}>
+                          {t('reviews.jumpGo')}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <p className="mt-4 text-[11.5px] leading-relaxed text-stone-400 dark:text-zinc-500">
+                  {t('reviews.notepadIndexHint')}
+                </p>
+              </aside>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              variant="secondary"
-              size="xs"
-              disabled={page <= 1 || loadingList}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              <ChevronLeft className="size-3.5" />
-              {t('common.prevPage')}
-            </Button>
-
-            {buildPageRange(page, totalPages).map((entry, idx) =>
-              entry === 'ellipsis' ? (
-                <span
-                  key={`ellipsis-${idx}`}
-                  className="px-1.5 text-xs text-slate-400 dark:text-zinc-500"
-                >
-                  …
-                </span>
-              ) : (
-                <button
-                  key={entry}
-                  type="button"
-                  disabled={loadingList}
-                  onClick={() => setPage(entry)}
-                  className={cn(
-                    'min-w-[28px] h-7 px-2 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer',
-                    entry === page
-                      ? 'bg-stone-900 text-white font-semibold'
-                      : 'border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-[#e26d3f]',
-                  )}
-                >
-                  {entry}
-                </button>
-              ),
-            )}
-
-            <Button
-              variant="secondary"
-              size="xs"
-              disabled={page >= totalPages || loadingList}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              {t('common.nextPage')}
-              <ChevronRight className="size-3.5" />
-            </Button>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1.5 ml-1 pl-2 border-l border-slate-200 dark:border-zinc-800">
-                <span className="text-xs text-slate-400 dark:text-zinc-500">
-                  {t('reviews.jumpTo')}
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={totalPages}
-                  value={jumpInput}
-                  onChange={(e) => setJumpInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleJumpPage();
-                    }
-                  }}
-                  className="w-14 h-7 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono text-slate-800 dark:text-zinc-200 text-center"
-                />
-                <Button variant="secondary" size="xs" onClick={handleJumpPage}>
-                  {t('reviews.jumpGo')}
-                </Button>
-              </div>
-            )}
-          </div>
-        </Card>
+          );
+        })()
       )}
     </div>
   );
