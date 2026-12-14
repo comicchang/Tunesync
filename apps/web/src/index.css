@@ -698,3 +698,36 @@ html.dark .ts-sleeve {
     animation: none !important;
   }
 }
+
+/* Site-wide V2 Editorial Vinyl & Studio Emblems (Light / Dark crisp tokens) */
+.ts-emblem {
+  --e-canvas: #ffffff;
+  --e-card: #ffffff;
+  --e-surface: #f4f3f1;
+  --e-track: #e7e5e4;
+  --e-stroke: #d6d3d1;
+  --e-stroke-strong: #78716c;
+  --e-ink: #1c1917;
+  --e-vinyl-fill: #1c1917;
+  --e-vinyl-rim: #1c1917;
+  --e-vinyl-groove: rgba(255, 255, 255, 0.16);
+  --e-label-light: #ffffff;
+  --e-accent: #d85a2b;
+  --e-success: #16a34a;
+}
+
+html.dark .ts-emblem {
+  --e-canvas: #18181b;
+  --e-card: #232326;
+  --e-surface: #2c2c30;
+  --e-track: #35353a;
+  --e-stroke: #52525b;
+  --e-stroke-strong: #a1a1aa;
+  --e-ink: #e4e4e7;
+  --e-vinyl-fill: #0d0d0f;
+  --e-vinyl-rim: #52525b;
+  --e-vinyl-groove: rgba(255, 255, 255, 0.18);
+  --e-label-light: #e4e4e7;
+  --e-accent: #e86b3c;
+  --e-success: #22c55e;
+}
