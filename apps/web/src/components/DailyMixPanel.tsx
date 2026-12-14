@@ -39,7 +39,6 @@ import { VersionBadge, formatDuration, getPlatformLabel } from './Badges';
 import { SearchEmptyEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
-  HiFiLedBars,
   VinylCheckButton,
   VinylSleeveThumb,
   getVinylLabelBackground,
@@ -1847,8 +1846,8 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                 {/* Spinning Mini Vinyl Disc */}
                 <div
                   className={cn(
-                    'ts-vinyl-disc w-11 h-11 shrink-0 grid place-items-center border border-white/10',
-                    isPlaying && 'animate-ts-vinyl-spin',
+                    'ts-vinyl-disc ts-vinyl-rotor w-11 h-11 shrink-0 grid place-items-center border border-white/10',
+                    isPlaying && 'ts-vinyl-playing',
                   )}
                 >
                   <div
@@ -1970,10 +1969,6 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                <div className="hidden md:flex items-center">
-                  <HiFiLedBars active={isPlaying} />
-                </div>
-
                 <div className="flex items-center gap-1.5 pr-1 sm:border-r sm:border-white/10 sm:pr-2.5">
                   <button
                     type="button"

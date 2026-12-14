@@ -48,7 +48,6 @@ import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
 import { InboxSleeveEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
-  HiFiLedBars,
   VinylCheckButton,
   VinylSleeveThumb,
   getVinylLabelBackground,
@@ -2186,8 +2185,8 @@ export function MusicInboxPanel({
               >
                 <div
                   className={cn(
-                    'ts-vinyl-disc w-11 h-11 shrink-0 grid place-items-center border border-white/10',
-                    isPlaying && 'animate-ts-vinyl-spin',
+                    'ts-vinyl-disc ts-vinyl-rotor w-11 h-11 shrink-0 grid place-items-center border border-white/10',
+                    isPlaying && 'ts-vinyl-playing',
                   )}
                 >
                   <div
@@ -2214,10 +2213,7 @@ export function MusicInboxPanel({
                     <span className="text-[13px] font-semibold text-white truncate">
                       {playerTrack.track.title}
                     </span>
-                    {isPlaying && (
-                      <span className="text-[10px] font-mono text-amber-400 shrink-0">● 33⅓</span>
-                    )}
-                    {playerSource && !isPlaying && (
+                    {playerSource && (
                       <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/10 text-stone-300 shrink-0">
                         {playerSource === 'CACHE' ? t('library.cache') : playerSource}
                       </span>
@@ -2312,11 +2308,8 @@ export function MusicInboxPanel({
                 </div>
               </div>
 
-              {/* Right controls: VU LED Bars + Volume + Quick Add + Close */}
+              {/* Right controls: Volume + Quick Add + Close */}
               <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                <div className="hidden md:flex items-center">
-                  <HiFiLedBars active={isPlaying} />
-                </div>
                 <div className="flex items-center gap-1.5 pr-1 sm:border-r sm:border-white/10 sm:pr-2.5">
                   <button
                     type="button"

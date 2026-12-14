@@ -71,7 +71,6 @@ import { VideoLibraryPage } from './VideoLibraryPage';
 import { InsightsPage } from './InsightsPage';
 import { PlatformLogo } from '../components/PlatformLogos';
 import {
-  HiFiLedBars,
   VinylCheckButton,
   VinylSleeveThumb,
   getVinylLabelBackground,
@@ -3114,8 +3113,8 @@ export function LibraryPage({
               {/* Spinning Mini Vinyl Disc */}
               <div
                 className={cn(
-                  'ts-vinyl-disc w-11 h-11 shrink-0 grid place-items-center border border-white/10',
-                  isPlaying && 'animate-ts-vinyl-spin',
+                  'ts-vinyl-disc ts-vinyl-rotor w-11 h-11 shrink-0 grid place-items-center border border-white/10',
+                  isPlaying && 'ts-vinyl-playing',
                 )}
               >
                 <div
@@ -3142,12 +3141,7 @@ export function LibraryPage({
                   <span className="text-[13px] font-semibold text-white truncate">
                     {playerTrack.title}
                   </span>
-                  {isPlaying && (
-                    <span className="text-[10px] font-mono text-amber-400 shrink-0">
-                      ● 33⅓
-                    </span>
-                  )}
-                  {playerSource && !isPlaying && (
+                  {playerSource && (
                     <span className="text-[9.5px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/10 text-stone-300 shrink-0">
                       {playerSource === 'CACHE' ? t('library.cache') : playerSource}
                     </span>
@@ -3251,12 +3245,8 @@ export function LibraryPage({
               </div>
             </div>
 
-            {/* Right controls: Mini VU LED Bars + Volume + Paper Lyrics + Close */}
+            {/* Right controls: Volume + Lyrics + Close */}
             <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-              <div className="hidden md:flex items-center">
-                <HiFiLedBars active={isPlaying} />
-              </div>
-
               {/* Volume Control */}
               <div className="flex items-center gap-1.5 pr-1 sm:border-r sm:border-white/10 sm:pr-2.5">
                 <button
