@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Calendar,
-  Check,
   ChevronDown,
   Clock,
   ExternalLink,
@@ -41,6 +40,7 @@ import { SearchEmptyEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   HiFiLedBars,
+  VinylCheckButton,
   VinylSleeveThumb,
   getVinylLabelBackground,
 } from './TactileRecordPrimitives';
@@ -1395,24 +1395,15 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                       {/* Top Strip: Select + Resonance / Rank + Duration */}
                       <div className="flex items-start justify-between gap-1">
                         <div className="flex items-center gap-1 flex-wrap">
-                          <button
-                            type="button"
+                          <VinylCheckButton
+                            checked={checked}
+                            selectionActive={selectedKeys.size > 0}
                             onClick={(e) => {
                               e.stopPropagation();
                               toggleSelectGroup(grp.groupKey);
                             }}
-                            aria-label={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
-                            className={cn(
-                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none',
-                              checked
-                                ? 'w-5 bg-stone-900/95 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 shadow-xs'
-                                : selectedKeys.size > 0
-                                  ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
-                                  : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 hover:bg-stone-900',
-                            )}
-                          >
-                            <Check className={cn('size-3 shrink-0', !checked && 'opacity-45')} />
-                          </button>
+                            ariaLabel={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
+                          />
                           {showOverlap ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e85d26] text-white text-[10px] font-semibold shadow-xs leading-none">
                               <Flame className="size-2.5" />
@@ -1611,11 +1602,11 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                 )}
               >
                 <div className="px-4 py-2.5 flex items-center gap-3 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40">
-                  <input
-                    type="checkbox"
+                  <VinylCheckButton
+                    variant="inline"
                     checked={checked}
-                    onChange={() => toggleSelectGroup(grp.groupKey)}
-                    className="size-4 rounded accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
+                    onClick={() => toggleSelectGroup(grp.groupKey)}
+                    ariaLabel={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
                   />
 
                   <VinylSleeveThumb

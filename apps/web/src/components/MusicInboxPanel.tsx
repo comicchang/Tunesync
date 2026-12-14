@@ -47,7 +47,12 @@ import { api } from '../api';
 import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
 import { InboxSleeveEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
-import { HiFiLedBars, VinylSleeveThumb, getVinylLabelBackground } from './TactileRecordPrimitives';
+import {
+  HiFiLedBars,
+  VinylCheckButton,
+  VinylSleeveThumb,
+  getVinylLabelBackground,
+} from './TactileRecordPrimitives';
 import {
   AlertBanner,
   AudioEqualizer,
@@ -1210,21 +1215,14 @@ export function MusicInboxPanel({
                                   </div>
                                 </div>
                                 {!isProcessed && (
-                                  <button
-                                    type="button"
+                                  <VinylCheckButton
+                                    variant="inline"
+                                    checked={singleRow.selected}
                                     onClick={() =>
                                       void toggleTrackSelected(item, singleRow, !singleRow.selected)
                                     }
-                                    aria-label={t('library.selectPageAll')}
-                                    className={cn(
-                                      'size-5 rounded-md grid place-items-center shrink-0 transition-colors cursor-pointer',
-                                      singleRow.selected
-                                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                                        : 'border border-stone-300 dark:border-zinc-600 text-transparent hover:border-stone-600',
-                                    )}
-                                  >
-                                    <Check className="size-3" />
-                                  </button>
+                                    ariaLabel={t('library.selectPageAll')}
+                                  />
                                 )}
                               </div>
 
@@ -1293,13 +1291,13 @@ export function MusicInboxPanel({
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
                               {!isProcessed && (
-                                <input
-                                  type="checkbox"
+                                <VinylCheckButton
+                                  variant="inline"
                                   checked={singleRow.selected}
-                                  onChange={(e) =>
-                                    void toggleTrackSelected(item, singleRow, e.target.checked)
+                                  onClick={() =>
+                                    void toggleTrackSelected(item, singleRow, !singleRow.selected)
                                   }
-                                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
+                                  ariaLabel={t('library.selectPageAll')}
                                 />
                               )}
                               <VinylSleeveThumb
@@ -1433,13 +1431,13 @@ export function MusicInboxPanel({
                             {isSingle && singleRow ? (
                               <>
                                 {!isProcessed && (
-                                  <input
-                                    type="checkbox"
+                                  <VinylCheckButton
+                                    variant="inline"
                                     checked={singleRow.selected}
-                                    onChange={(e) =>
-                                      void toggleTrackSelected(item, singleRow, e.target.checked)
+                                    onClick={() =>
+                                      void toggleTrackSelected(item, singleRow, !singleRow.selected)
                                     }
-                                    className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
+                                    ariaLabel={t('library.selectPageAll')}
                                   />
                                 )}
                                 <button
@@ -1842,26 +1840,14 @@ export function MusicInboxPanel({
                                         <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5 pointer-events-none">
                                           <div className="flex items-center gap-1 flex-wrap pointer-events-auto">
                                             {!rowProcessed && (
-                                              <button
-                                                type="button"
+                                              <VinylCheckButton
+                                                checked={tr.selected}
+                                                selectionActive={counts.selectedTracks > 0}
                                                 onClick={() =>
                                                   void toggleTrackSelected(item, tr, !tr.selected)
                                                 }
-                                                className={cn(
-                                                  'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
-                                                  tr.selected
-                                                    ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
-                                                    : counts.selectedTracks > 0
-                                                      ? 'w-5 bg-stone-950/60 text-white/90 opacity-100 hover:bg-stone-900'
-                                                      : 'w-0 -mr-1 opacity-0 bg-stone-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-stone-900',
-                                                )}
-                                              >
-                                                {tr.selected ? (
-                                                  <CheckSquare className="size-3.5 shrink-0" aria-hidden="true" />
-                                                ) : (
-                                                  <Square className="size-3.5 shrink-0" aria-hidden="true" />
-                                                )}
-                                              </button>
+                                                ariaLabel={t('library.selectPageAll')}
+                                              />
                                             )}
                                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs">
                                               #{tr.sourceIndex + 1}
@@ -1978,14 +1964,16 @@ export function MusicInboxPanel({
                                       )}
                                     >
                                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                        <input
-                                          type="checkbox"
-                                          disabled={rowProcessed}
+                                        <VinylCheckButton
+                                          variant="inline"
                                           checked={tr.selected}
-                                          onChange={(e) =>
-                                            void toggleTrackSelected(item, tr, e.target.checked)
-                                          }
-                                          className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
+                                          onClick={() => {
+                                            if (!rowProcessed) {
+                                              void toggleTrackSelected(item, tr, !tr.selected);
+                                            }
+                                          }}
+                                          ariaLabel={t('library.selectPageAll')}
+                                          className={rowProcessed ? 'opacity-40 pointer-events-none' : undefined}
                                         />
                                         <span className="w-6 font-mono text-[11px] text-slate-400 dark:text-zinc-500 text-right shrink-0">
                                           {tr.sourceIndex + 1}

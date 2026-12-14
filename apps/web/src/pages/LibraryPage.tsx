@@ -71,6 +71,7 @@ import { InsightsPage } from './InsightsPage';
 import { PlatformLogo } from '../components/PlatformLogos';
 import {
   HiFiLedBars,
+  VinylCheckButton,
   VinylSleeveThumb,
   getVinylLabelBackground,
 } from '../components/TactileRecordPrimitives';
@@ -2388,25 +2389,12 @@ export function LibraryPage({
                               {/* Top sleeve strip: select + year/dead/version + star */}
                               <div className="flex items-start justify-between gap-1">
                                 <div className="flex items-center gap-1 flex-wrap">
-                                  <button
-                                    type="button"
+                                  <VinylCheckButton
+                                    checked={isSelected}
+                                    selectionActive={selectedKeys.size > 0}
                                     onClick={(e) => toggleTrackSelection(track.cacheKey, trackIdx, e)}
-                                    aria-label={t('library.selectPageAll')}
-                                    className={cn(
-                                      'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none',
-                                      isSelected
-                                        ? 'w-5 bg-stone-900/95 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 shadow-xs'
-                                        : selectedKeys.size > 0
-                                          ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
-                                          : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-stone-900',
-                                    )}
-                                  >
-                                    {isSelected ? (
-                                      <CheckSquare className="size-3.5 shrink-0" aria-hidden="true" />
-                                    ) : (
-                                      <Square className="size-3.5 shrink-0" aria-hidden="true" />
-                                    )}
-                                  </button>
+                                    ariaLabel={t('library.selectPageAll')}
+                                  />
                                   {releaseYear && /^\d{4}$/.test(releaseYear) && (
                                     <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-black/55 text-white/90 backdrop-blur-xs leading-none">
                                       {releaseYear}
@@ -2606,18 +2594,12 @@ export function LibraryPage({
                 >
                   {/* Col 1: Select + Cover + Track Info */}
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <button
-                      type="button"
+                    <VinylCheckButton
+                      variant="inline"
+                      checked={isSelected}
                       onClick={(e) => toggleTrackSelection(track.cacheKey, trackIdx, e)}
-                      aria-label={t('library.selectPageAll')}
-                      className="shrink-0 text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
-                    >
-                      {isSelected ? (
-                        <CheckSquare className="size-4 text-stone-900 dark:text-zinc-100" />
-                      ) : (
-                        <Square className="size-4" />
-                      )}
-                    </button>
+                      ariaLabel={t('library.selectPageAll')}
+                    />
                     <button
                       type="button"
                       onClick={() => void handlePreviewTrack(track)}

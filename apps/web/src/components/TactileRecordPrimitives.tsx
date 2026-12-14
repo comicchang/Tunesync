@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Music2 } from 'lucide-react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Check, Music2 } from 'lucide-react';
 import { cn } from './ui';
 
 /**
@@ -546,6 +546,64 @@ export function AnalogVuMeter({
         )}
       </div>
     </div>
+  );
+}
+
+export function VinylCheckButton({
+  checked,
+  selectionActive = false,
+  variant = 'overlay',
+  onClick,
+  ariaLabel,
+  className,
+}: {
+  checked: boolean;
+  selectionActive?: boolean;
+  variant?: 'overlay' | 'inline';
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  if (variant === 'inline') {
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        aria-label={ariaLabel}
+        onClick={onClick}
+        className={cn(
+          'size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-colors duration-150 cursor-pointer focus:outline-none',
+          checked
+            ? 'bg-stone-900 border-stone-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+            : 'bg-white/85 dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 text-transparent hover:border-stone-600 dark:hover:border-zinc-400',
+          className,
+        )}
+      >
+        <Check className="size-3 stroke-[2.75]" aria-hidden="true" />
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      className={cn(
+        'h-5 rounded-[6px] border flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity,background-color,border-color] duration-150 cursor-pointer shrink-0 focus:outline-none',
+        checked
+          ? 'w-5 bg-stone-900/95 border-white/25 text-white dark:bg-zinc-100 dark:border-black/15 dark:text-zinc-900 opacity-100 shadow-xs'
+          : selectionActive
+            ? 'w-5 bg-black/45 border-white/65 text-transparent opacity-100 hover:bg-black/65 hover:border-white'
+            : 'w-0 -mr-1 opacity-0 bg-black/45 border-white/65 text-transparent group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 hover:bg-black/65 hover:border-white',
+        className,
+      )}
+    >
+      <Check className="size-3 stroke-[2.75] shrink-0" aria-hidden="true" />
+    </button>
   );
 }
 
