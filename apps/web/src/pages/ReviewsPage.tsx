@@ -2954,10 +2954,19 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       className="hidden lg:block relative w-full h-[276px]"
                       style={{ perspective: '1300px', perspectiveOrigin: '50% 28%' }}
                     >
-                      {/* Stationary, non-overlapping interactive hit-zones (0% hover jitter mathematically guaranteed!) */}
-                      <div className="absolute inset-0 z-[45] flex">
+                      {/* Stationary, non-overlapping hit-zones aligned 1:1 to each visual jacket's exact leftPct slot! */}
+                      <div className="pointer-events-none absolute inset-0 z-[45]">
                         {visibleStackGroups.map((g, slotIdx) => {
                           const globalIdxInPage = stackStart + slotIdx;
+                          const slot = SCATTER_SLOTS[slotIdx] ?? SCATTER_SLOTS[0]!;
+                          const nextSlot =
+                            slotIdx < visibleStackGroups.length - 1
+                              ? SCATTER_SLOTS[slotIdx + 1]
+                              : null;
+                          const hitWidthPct = nextSlot
+                            ? nextSlot.leftPct - slot.leftPct
+                            : 17.2;
+
                           return (
                             <button
                               key={`hit-${g.key}`}
@@ -2975,10 +2984,25 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 }
                                 openVinylRecord(globalIdxInPage);
                               }}
-                              className="h-full flex-1 bg-transparent cursor-pointer focus:outline-none"
+                              style={{
+                                left: `${slot.leftPct}%`,
+                                width: `${hitWidthPct}%`,
+                              }}
+                              className="pointer-events-auto absolute inset-y-0 bg-transparent cursor-pointer focus:outline-none"
                             />
                           );
                         })}
+                        {!showArchiveStack && visibleStackGroups.length > 0 && (
+                          <div
+                            aria-hidden="true"
+                            onMouseEnter={() => setHoveredJacketIdx(null)}
+                            style={{
+                              left: `${(SCATTER_SLOTS[visibleStackGroups.length - 1]?.leftPct ?? 0) + 17.2}%`,
+                              right: 0,
+                            }}
+                            className="pointer-events-auto absolute inset-y-0"
+                          />
+                        )}
                         {showArchiveStack && (
                           <button
                             type="button"
@@ -2989,7 +3013,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               setHoveredJacketIdx((prev) => (prev === archiveSlotIdx ? null : prev))
                             }
                             onClick={handleAdvanceStack}
-                            className="h-full w-[21%] shrink-0 bg-transparent cursor-pointer focus:outline-none"
+                            style={{ right: '1.8%', width: '18%' }}
+                            className="pointer-events-auto absolute inset-y-0 bg-transparent cursor-pointer focus:outline-none"
                           />
                         )}
                       </div>
