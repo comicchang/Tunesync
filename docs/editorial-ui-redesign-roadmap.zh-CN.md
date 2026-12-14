@@ -7,9 +7,9 @@
 ## 一、统一设计原则（Design System Tokens）
 
 ### 1. 色彩与材质
-- **浅色模式（暖纸 / Archival Paper）**
-  - 外壳与侧栏底色：`#F3F1EB`（替代原冷蓝灰 `#f1f5f9` / `slate-100`）
-  - 主画布工作区底色：`#FAF9F5`（替代原 `slate-50`）
+- **浅色模式（中性画廊白 / Gallery Neutral）**
+  - 外壳与侧栏底色：`#F4F4F3`（去除了原 `#f1f5f9` 的冷蓝感，也避免米黄色偏黄）
+  - 主画布工作区底色：`#FAFAFA`（干净通透，仅在音乐护照纸感主题与歌词书签中局部保留微暖纸色 `#FAF9F5`）
   - 卡片表层：纯白 `#FFFFFF` + 细腻暖灰描边 `border-stone-200/85` + 轻量 `shadow-2xs`，圆角统一升级为 `rounded-2xl`
   - 主文本 / 次文本 / 辅助文本：`stone-900` / `stone-600` / `stone-400`
 - **深色模式（黑胶唱片棚 / Warm Vinyl Studio）**
@@ -41,7 +41,7 @@
 - `apps/web/src/components/ui.tsx`
 
 **改造清单**：
-- [x] 全局底色与自动填充色由冷蓝灰切换为暖纸 `#F3F1EB` / `#FAF9F5`，深色保持暖炭黑胶底
+- [x] 全局底色与自动填充色由冷蓝灰切换为中性画廊白 `#F4F4F3` / `#FAFAFA`，深色保持暖炭黑胶底
 - [x] 侧边栏、移动抽屉、顶部栏、面包屑、侧栏折叠状态卡片全面切换至 `stone` 暖中性体系
 - [x] `Card` / `StatCard` / `EmptyState` / `Modal` 统一为 `rounded-2xl` + `stone-200/85` 细腻描边与暖灰层次
 - [x] `Button (primary)`、`Switch (checked)`、`TimePicker (selected)`、`Select` 选中态由高饱和 `blue-600` 切换为黑墨主色

@@ -99,7 +99,7 @@ export function PageTabs<T extends string>({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F3F1EB] dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 max-w-full"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 max-w-full"
       >
         {options.map((opt) => {
           const Icon = opt.icon;
@@ -1244,7 +1244,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       className={cn(
-        'inline-flex items-center gap-0.5 h-8 p-0.5 rounded-full bg-[#F3F1EB] dark:bg-zinc-800/90 border border-stone-200/75 dark:border-zinc-700/60',
+        'inline-flex items-center gap-0.5 h-8 p-0.5 rounded-full bg-stone-100 dark:bg-zinc-800/90 border border-stone-200/75 dark:border-zinc-700/60',
         className,
       )}
     >
@@ -1294,7 +1294,7 @@ const ALERT_STYLES: Record<
   { wrap: string; icon: string; divider: string }
 > = {
   info: {
-    wrap: 'bg-[#FAF9F5] dark:bg-zinc-900/90 border border-stone-200/90 dark:border-zinc-800',
+    wrap: 'bg-stone-50/90 dark:bg-zinc-900/90 border border-stone-200/90 dark:border-zinc-800',
     icon: 'text-stone-600 dark:text-zinc-400',
     divider: 'border-t border-stone-200/75 dark:border-zinc-800',
   },
@@ -1402,7 +1402,7 @@ export function EmptyState({
       {illustration ? (
         <div className="shrink-0 mb-0.5">{illustration}</div>
       ) : icon ? (
-        <div className="size-12 rounded-2xl bg-[#FAF9F5] dark:bg-zinc-800/90 border border-stone-200/90 dark:border-zinc-700/80 text-stone-600 dark:text-zinc-300 grid place-items-center shrink-0">
+        <div className="size-12 rounded-2xl bg-stone-50 dark:bg-zinc-800/90 border border-stone-200/90 dark:border-zinc-700/80 text-stone-600 dark:text-zinc-300 grid place-items-center shrink-0">
           {icon}
         </div>
       ) : null}

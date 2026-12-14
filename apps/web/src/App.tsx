@@ -1061,7 +1061,7 @@ export function App() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-[#FAF9F5] dark:bg-zinc-950 grid place-items-center">
+      <div className="min-h-screen bg-[#FAFAFA] dark:bg-zinc-950 grid place-items-center">
         <div className="flex items-center gap-2.5 text-xs text-stone-500 dark:text-zinc-400">
           <RefreshCw className="size-4 animate-spin text-stone-700 dark:text-zinc-300" />
           <span>{t('app.connectingToTunesync')}</span>
@@ -1085,11 +1085,11 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F3F1EB] dark:bg-[#0B0B0D] text-stone-700 dark:text-zinc-300">
+    <div className="min-h-screen flex bg-[#F4F4F3] dark:bg-[#0B0B0D] text-stone-700 dark:text-zinc-300">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex lg:flex-col shrink-0 bg-[#F3F1EB] dark:bg-[#0B0B0D] sticky top-0 h-screen transition-[width] duration-200 ease-out overflow-x-hidden',
+          'hidden lg:flex lg:flex-col shrink-0 bg-[#F4F4F3] dark:bg-[#0B0B0D] sticky top-0 h-screen transition-[width] duration-200 ease-out overflow-x-hidden',
           sidebarCollapsed ? 'w-[68px]' : 'w-60 xl:w-64',
         )}
       >
@@ -1106,7 +1106,7 @@ export function App() {
           />
           <aside
             aria-label={t('app.mobileNavigation')}
-            className="fixed inset-y-0 left-0 z-40 w-[264px] max-w-[82%] bg-[#F3F1EB] dark:bg-[#0B0B0D] shadow-2xl flex flex-col lg:hidden animate-ts-drawer"
+            className="fixed inset-y-0 left-0 z-40 w-[264px] max-w-[82%] bg-[#F4F4F3] dark:bg-[#0B0B0D] shadow-2xl flex flex-col lg:hidden animate-ts-drawer"
           >
             {renderNavContent(false)}
           </aside>
@@ -1114,9 +1114,9 @@ export function App() {
       )}
 
       {/* Inset Workspace Canvas */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#FAF9F5] dark:bg-[#111113] lg:my-2 lg:mr-2 lg:rounded-2xl lg:ring-1 lg:ring-stone-200/75 dark:lg:ring-zinc-800/70">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#FAFAFA] dark:bg-[#111113] lg:my-2 lg:mr-2 lg:rounded-2xl lg:ring-1 lg:ring-stone-200/75 dark:lg:ring-zinc-800/70">
         {/* Sticky Translucent Topbar */}
-        <header className="sticky top-0 z-30 min-h-[52px] lg:min-h-14 bg-[#FAF9F5]/90 dark:bg-[#111113]/90 backdrop-blur-md flex items-center justify-between gap-2 px-4 py-2.5 lg:px-8 lg:rounded-t-2xl shrink-0 border-b border-stone-200/70 dark:border-zinc-800/70 lg:border-b-0">
+        <header className="sticky top-0 z-30 min-h-[52px] lg:min-h-14 bg-[#FAFAFA]/90 dark:bg-[#111113]/90 backdrop-blur-md flex items-center justify-between gap-2 px-4 py-2.5 lg:px-8 lg:rounded-t-2xl shrink-0 border-b border-stone-200/70 dark:border-zinc-800/70 lg:border-b-0">
           <div className="flex items-center gap-2 min-w-0">
             <Button
               variant="ghost"
