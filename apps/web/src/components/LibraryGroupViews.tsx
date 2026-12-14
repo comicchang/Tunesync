@@ -1138,16 +1138,7 @@ export function LibraryAlbumsGrid({
                       key={panelSnapshot.album.album}
                       className="relative rounded-2xl bg-stone-50/90 dark:bg-zinc-950/75 border border-stone-200/90 dark:border-zinc-800 p-5 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none"
                     >
-                      <button
-                        type="button"
-                        onClick={() => onToggleExpandAlbum(null)}
-                        aria-label={t('common.close')}
-                        className="absolute top-4 right-4 inline-grid place-items-center size-7 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-200/70 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      >
-                        <X className="size-4" />
-                      </button>
-
-                      <div className="flex flex-col md:flex-row gap-6 items-start">
+                      <div className="flex flex-col md:flex-row gap-5 sm:gap-6 items-start">
                         {/* Left Fold: Large Gatefold Vinyl & Album Credits */}
                         <div className="w-full md:w-[216px] shrink-0 flex flex-row md:flex-col items-center md:items-start gap-4 animate-ts-gatefold-sleeve">
                           <div
@@ -1173,16 +1164,26 @@ export function LibraryAlbumsGrid({
                             />
                           </div>
 
-                          <div className="min-w-0 flex-1 md:w-full space-y-2 pr-6 md:pr-0">
-                            <div>
-                              <h3 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 leading-snug line-clamp-2">
-                                {panelSnapshot.album.album}
-                              </h3>
-                              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5 truncate">
-                                {panelSnapshot.album.artists.length > 0
-                                  ? panelSnapshot.album.artists.join(' / ')
-                                  : t('common.unknownArtist')}
-                              </p>
+                          <div className="min-w-0 flex-1 md:w-full space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h3 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 leading-snug line-clamp-2">
+                                  {panelSnapshot.album.album}
+                                </h3>
+                                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5 truncate">
+                                  {panelSnapshot.album.artists.length > 0
+                                    ? panelSnapshot.album.artists.join(' / ')
+                                    : t('common.unknownArtist')}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onToggleExpandAlbum(null)}
+                                aria-label={t('common.close')}
+                                className="md:hidden shrink-0 inline-grid place-items-center size-7 rounded-full text-stone-400 hover:text-stone-900 hover:bg-stone-200/70 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <X className="size-4" />
+                              </button>
                             </div>
 
                             <div className="flex items-center gap-1.5 text-[11px] font-mono text-stone-400 dark:text-zinc-500 flex-wrap">
@@ -1230,143 +1231,162 @@ export function LibraryAlbumsGrid({
                           </div>
                         </div>
 
-                        {/* Right Fold: Unfolded Album Tracklist (natural height, zero nested scrollbar) */}
-                        <div className="flex-1 min-w-0 w-full md:pr-6 animate-ts-gatefold-body">
-                          {loadingExpandedAlbum && isRowOpen && expandedAlbumTracks.length === 0 ? (
-                            <div className="min-h-[180px] flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
-                              <Loader2 className="size-4 animate-spin" />
-                              <span>{t('common.loading')}</span>
+                        {/* Right Fold: Full-Width Unfolded Album Tracklist (zero wasted right strip) */}
+                        <div className="flex-1 min-w-0 w-full animate-ts-gatefold-body">
+                          <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800 overflow-hidden">
+                            <div className="px-3.5 py-2 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums">
+                                {t('library.trackCountShort', {
+                                  count: expandedAlbumTracks.length || panelSnapshot.album.trackCount,
+                                })}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onToggleExpandAlbum(null)}
+                                aria-label={t('common.close')}
+                                title={t('common.close')}
+                                className="inline-grid place-items-center size-6 rounded-md text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                              >
+                                <X className="size-3.5" />
+                              </button>
                             </div>
-                          ) : (
-                            <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800">
-                              {expandedAlbumTracks.map((tr, idx) => {
-                                const isCur = playerTrackKey === tr.cacheKey;
-                                const isTrPlaying = isCur && isPlaying;
-                                const isTrLoading = previewLoadingKey === tr.cacheKey;
-                                const trPlatforms = [
-                                  tr.platform,
-                                  ...tr.mappedPlatforms.filter((p) => p !== tr.platform),
-                                ];
-                                return (
-                                  <div
-                                    key={tr.cacheKey}
-                                    className={cn(
-                                      'group/tr px-3.5 py-2.5 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0 transition-[background-color] duration-150',
-                                      isCur
-                                        ? 'bg-stone-50 dark:bg-zinc-800/45'
-                                        : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/30',
-                                    )}
-                                  >
-                                    <button
-                                      type="button"
-                                      disabled={!onPreviewTrack || isTrLoading}
-                                      onClick={() => onPreviewTrack?.(tr)}
-                                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                                    >
-                                      <span className="w-6 shrink-0 flex items-center justify-end">
-                                        {isTrLoading ? (
-                                          <Loader2 className="size-3.5 animate-spin text-stone-400" />
-                                        ) : isTrPlaying ? (
-                                          <AudioEqualizer playing />
-                                        ) : (
-                                          <>
-                                            <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums group-hover/tr:hidden">
-                                              {String(idx + 1).padStart(2, '0')}
-                                            </span>
-                                            <Play className="size-3.5 text-stone-800 dark:text-zinc-100 hidden group-hover/tr:block translate-x-[0.5px]" />
-                                          </>
-                                        )}
-                                      </span>
 
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                          <span
-                                            className={cn(
-                                              'text-[13px] font-medium truncate',
-                                              isCur
-                                                ? 'text-[#b9481d] dark:text-amber-300 font-semibold'
-                                                : 'text-stone-900 dark:text-zinc-100',
-                                            )}
-                                          >
-                                            {tr.title}
-                                          </span>
-                                          {getVersionLabel &&
-                                            tr.versionType &&
-                                            tr.versionType !== 'UNKNOWN' &&
-                                            tr.versionType !== 'STUDIO' && (
-                                              <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[9.5px] font-medium leading-none shrink-0">
-                                                {getVersionLabel(tr.versionType)}
+                            {loadingExpandedAlbum && isRowOpen && expandedAlbumTracks.length === 0 ? (
+                              <div className="min-h-[160px] flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                                <Loader2 className="size-4 animate-spin" />
+                                <span>{t('common.loading')}</span>
+                              </div>
+                            ) : (
+                              <div>
+                                {expandedAlbumTracks.map((tr, idx) => {
+                                  const isCur = playerTrackKey === tr.cacheKey;
+                                  const isTrPlaying = isCur && isPlaying;
+                                  const isTrLoading = previewLoadingKey === tr.cacheKey;
+                                  const trPlatforms = [
+                                    tr.platform,
+                                    ...tr.mappedPlatforms.filter((p) => p !== tr.platform),
+                                  ];
+                                  return (
+                                    <div
+                                      key={tr.cacheKey}
+                                      className={cn(
+                                        'group/tr px-3.5 py-2.5 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0 transition-[background-color] duration-150',
+                                        isCur
+                                          ? 'bg-stone-50 dark:bg-zinc-800/45'
+                                          : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/30',
+                                      )}
+                                    >
+                                      <button
+                                        type="button"
+                                        disabled={!onPreviewTrack || isTrLoading}
+                                        onClick={() => onPreviewTrack?.(tr)}
+                                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                                      >
+                                        <span className="w-6 shrink-0 flex items-center justify-end">
+                                          {isTrLoading ? (
+                                            <Loader2 className="size-3.5 animate-spin text-stone-400" />
+                                          ) : isTrPlaying ? (
+                                            <AudioEqualizer playing />
+                                          ) : (
+                                            <>
+                                              <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums group-hover/tr:hidden">
+                                                {String(idx + 1).padStart(2, '0')}
                                               </span>
+                                              <Play className="size-3.5 text-stone-800 dark:text-zinc-100 hidden group-hover/tr:block translate-x-[0.5px]" />
+                                            </>
+                                          )}
+                                        </span>
+
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            <span
+                                              className={cn(
+                                                'text-[13px] font-medium truncate',
+                                                isCur
+                                                  ? 'text-[#b9481d] dark:text-amber-300 font-semibold'
+                                                  : 'text-stone-900 dark:text-zinc-100',
+                                              )}
+                                            >
+                                              {tr.title}
+                                            </span>
+                                            {getVersionLabel &&
+                                              tr.versionType &&
+                                              tr.versionType !== 'UNKNOWN' &&
+                                              tr.versionType !== 'STUDIO' && (
+                                                <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[9.5px] font-medium leading-none shrink-0">
+                                                  {getVersionLabel(tr.versionType)}
+                                                </span>
+                                              )}
+                                            {tr.isDead && (
+                                              <AlertTriangle
+                                                className="size-3 text-rose-500 shrink-0"
+                                                aria-hidden="true"
+                                              />
                                             )}
-                                          {tr.isDead && (
-                                            <AlertTriangle
-                                              className="size-3 text-rose-500 shrink-0"
-                                              aria-hidden="true"
-                                            />
+                                          </div>
+                                          {tr.artists.length > 0 && (
+                                            <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
+                                              {tr.artists.join(' / ')}
+                                            </div>
                                           )}
                                         </div>
-                                        {tr.artists.length > 0 && (
-                                          <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
-                                            {tr.artists.join(' / ')}
-                                          </div>
+                                      </button>
+
+                                      <div className="hidden sm:flex items-center shrink-0">
+                                        <PlatformIconRow
+                                          platforms={trPlatforms}
+                                          getPlatformName={getPlatformName}
+                                        />
+                                      </div>
+
+                                      <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums w-10 text-right shrink-0">
+                                        {formatDuration(tr.durationMs)}
+                                      </span>
+
+                                      <div className="flex items-center gap-0.5 shrink-0">
+                                        {onToggleStarTrack && (
+                                          <button
+                                            type="button"
+                                            disabled={organizing}
+                                            onClick={() => onToggleStarTrack(tr)}
+                                            title={
+                                              tr.starred
+                                                ? t('library.unstarAction')
+                                                : t('library.starAction')
+                                            }
+                                            className={cn(
+                                              'inline-grid place-items-center size-7 rounded-lg transition-colors cursor-pointer',
+                                              tr.starred
+                                                ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                                : 'text-stone-400 hover:text-amber-500 hover:bg-stone-100 dark:text-zinc-500 dark:hover:bg-zinc-800',
+                                            )}
+                                          >
+                                            <Star
+                                              className={cn('size-3.5', tr.starred && 'fill-current')}
+                                              aria-hidden="true"
+                                            />
+                                          </button>
+                                        )}
+                                        {onOpenLyrics && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onOpenLyrics(tr)}
+                                            title={t('library.lyrics')}
+                                            className="inline-grid place-items-center size-7 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                          >
+                                            <FileText className="size-3.5" aria-hidden="true" />
+                                          </button>
+                                        )}
+                                        {toCanonicalTrack && (
+                                          <TrackOpenLinks track={toCanonicalTrack(tr)} compact />
                                         )}
                                       </div>
-                                    </button>
-
-                                    <div className="hidden sm:flex items-center shrink-0">
-                                      <PlatformIconRow
-                                        platforms={trPlatforms}
-                                        getPlatformName={getPlatformName}
-                                      />
                                     </div>
-
-                                    <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums w-10 text-right shrink-0">
-                                      {formatDuration(tr.durationMs)}
-                                    </span>
-
-                                    <div className="flex items-center gap-0.5 shrink-0">
-                                      {onToggleStarTrack && (
-                                        <button
-                                          type="button"
-                                          disabled={organizing}
-                                          onClick={() => onToggleStarTrack(tr)}
-                                          title={
-                                            tr.starred
-                                              ? t('library.unstarAction')
-                                              : t('library.starAction')
-                                          }
-                                          className={cn(
-                                            'inline-grid place-items-center size-7 rounded-lg transition-colors cursor-pointer',
-                                            tr.starred
-                                              ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-                                              : 'text-stone-400 hover:text-amber-500 hover:bg-stone-100 dark:text-zinc-500 dark:hover:bg-zinc-800',
-                                          )}
-                                        >
-                                          <Star
-                                            className={cn('size-3.5', tr.starred && 'fill-current')}
-                                            aria-hidden="true"
-                                          />
-                                        </button>
-                                      )}
-                                      {onOpenLyrics && (
-                                        <button
-                                          type="button"
-                                          onClick={() => onOpenLyrics(tr)}
-                                          title={t('library.lyrics')}
-                                          className="inline-grid place-items-center size-7 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                        >
-                                          <FileText className="size-3.5" aria-hidden="true" />
-                                        </button>
-                                      )}
-                                      {toCanonicalTrack && (
-                                        <TrackOpenLinks track={toCanonicalTrack(tr)} compact />
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
