@@ -31,6 +31,7 @@ import {
   EmptyState,
   Input,
   Select,
+  Switch,
   TimePicker,
   cn,
 } from './ui';
@@ -73,49 +74,6 @@ export interface DiscoveryPreferencesTabProps {
   onUnblockTrack: (key: string) => void | Promise<void>;
   manualBlockArtist: string;
   onChangeManualBlockArtist: (val: string) => void;
-}
-
-/** Tactile hardware rocker switch used across the studio console. */
-function StudioToggleSwitch({
-  checked,
-  onChange,
-  ariaLabel,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  ariaLabel: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400',
-        checked
-          ? 'bg-stone-900 border-stone-900 dark:bg-zinc-100 dark:border-zinc-100'
-          : 'bg-stone-200/90 border-stone-300/80 dark:bg-zinc-800 dark:border-zinc-700',
-      )}
-    >
-      <span
-        className={cn(
-          'pointer-events-none relative flex size-4.5 items-center justify-center rounded-full shadow-xs transition-transform duration-150',
-          checked
-            ? 'translate-x-[21px] bg-white dark:bg-zinc-900'
-            : 'translate-x-[2px] bg-white dark:bg-zinc-300',
-        )}
-      >
-        <span
-          className={cn(
-            'size-1.5 rounded-full transition-colors',
-            checked ? 'bg-[#d85a2b]' : 'bg-stone-300 dark:bg-zinc-500',
-          )}
-        />
-      </span>
-    </button>
-  );
 }
 
 /** Compact grooved mini-vinyl disc badge for each artist row. */
@@ -372,7 +330,8 @@ export function DiscoveryPreferencesTab({
               {/* Auto-Pressing Timer Strip */}
               <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <StudioToggleSwitch
+                  <Switch
+                    size="md"
                     checked={config.enabled}
                     onChange={(enabled) => onChangeConfig({ ...config, enabled })}
                     ariaLabel={t('dailyDiscovery.enableSchedule')}
@@ -735,7 +694,8 @@ export function DiscoveryPreferencesTab({
                           {t('dailyDiscovery.prefsToggleAiDesc')}
                         </p>
                       </div>
-                      <StudioToggleSwitch
+                      <Switch
+                        size="md"
                         checked={config.useAiExplore}
                         onChange={(useAiExplore) => onChangeConfig({ ...config, useAiExplore })}
                         ariaLabel={t('dailyDiscovery.prefsToggleAiTitle')}
@@ -767,7 +727,8 @@ export function DiscoveryPreferencesTab({
                         {t('dailyDiscovery.prefsToggleStudioDesc')}
                       </p>
                     </div>
-                    <StudioToggleSwitch
+                    <Switch
+                      size="md"
                       checked={config.preferStudioOnly}
                       onChange={(preferStudioOnly) =>
                         onChangeConfig({ ...config, preferStudioOnly })
@@ -786,7 +747,8 @@ export function DiscoveryPreferencesTab({
                         {t('dailyDiscovery.prefsToggleRotationDesc')}
                       </p>
                     </div>
-                    <StudioToggleSwitch
+                    <Switch
+                      size="md"
                       checked={config.weeklyRotation}
                       onChange={(weeklyRotation) =>
                         onChangeConfig({ ...config, weeklyRotation })

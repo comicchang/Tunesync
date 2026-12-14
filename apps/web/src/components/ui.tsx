@@ -1056,6 +1056,7 @@ export function TimePicker({
    ========================================================================== */
 
 export interface SwitchProps {
+  id?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode;
@@ -1067,6 +1068,7 @@ export interface SwitchProps {
 }
 
 export function Switch({
+  id,
   checked,
   onChange,
   label,
@@ -1077,35 +1079,44 @@ export function Switch({
   className,
 }: SwitchProps) {
   const trackSize = size === 'md' ? 'h-6 w-11' : 'h-5 w-9';
-  const thumbSize = size === 'md' ? 'size-4' : 'size-3.5';
+  const thumbSize = size === 'md' ? 'size-4.5' : 'size-3.5';
+  const dotSize = size === 'md' ? 'size-1.5' : 'size-1';
   const thumbTranslate =
     size === 'md'
       ? checked
-        ? 'translate-x-[24px]'
-        : 'translate-x-[4px]'
+        ? 'translate-x-[22px]'
+        : 'translate-x-[2px]'
       : checked
         ? 'translate-x-[18px]'
-        : 'translate-x-[3px]';
+        : 'translate-x-[2px]';
 
   const track = (
     <span
       aria-hidden="true"
       className={cn(
-        'relative inline-flex shrink-0 items-center rounded-full transition-colors',
+        'relative inline-flex shrink-0 items-center rounded-full border transition-colors duration-150',
         trackSize,
         checked
-          ? 'bg-stone-900 dark:bg-zinc-100 group-hover:bg-stone-800 dark:group-hover:bg-white'
-          : 'bg-stone-300/90 dark:bg-zinc-700 group-hover:bg-stone-400 dark:group-hover:bg-zinc-600',
+          ? 'bg-stone-900 border-stone-900 dark:bg-zinc-100 dark:border-zinc-100 group-hover:bg-stone-800 dark:group-hover:bg-white'
+          : 'bg-stone-200/90 border-stone-300/80 dark:bg-zinc-800 dark:border-zinc-700 group-hover:bg-stone-300/80 dark:group-hover:bg-zinc-700',
       )}
     >
       <span
         className={cn(
-          'inline-block rounded-full shadow-xs transition-transform duration-180 ease-out',
-          checked ? 'bg-white dark:bg-zinc-900' : 'bg-white dark:bg-zinc-200',
+          'pointer-events-none relative flex items-center justify-center rounded-full shadow-xs transition-transform duration-150 ease-out',
+          checked ? 'bg-white dark:bg-zinc-900' : 'bg-white dark:bg-zinc-300',
           thumbSize,
           thumbTranslate,
         )}
-      />
+      >
+        <span
+          className={cn(
+            'rounded-full transition-colors',
+            dotSize,
+            checked ? 'bg-[#d85a2b]' : 'bg-stone-300 dark:bg-zinc-500',
+          )}
+        />
+      </span>
     </span>
   );
 
@@ -1125,6 +1136,7 @@ export function Switch({
 
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}

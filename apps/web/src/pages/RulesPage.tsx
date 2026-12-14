@@ -2933,32 +2933,27 @@ export function RulesPage({
                     </div>
 
                     <FormField label={t('rules.scheduledPolling')} htmlFor="edit-rule-enabled">
-                      <button
-                        id="edit-rule-enabled"
-                        type="button"
-                        role="switch"
-                        aria-checked={editEnabled}
-                        onClick={() => setEditEnabled((v) => !v)}
-                        className={cn(
-                          'w-full h-9 px-3 rounded-lg border text-xs font-medium flex items-center justify-between transition-colors',
-                          editEnabled
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400'
-                            : 'bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400',
-                        )}
-                      >
-                        <span className="flex items-center gap-2">
-                          <span
-                            className={cn(
-                              'size-2 rounded-full',
-                              editEnabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-zinc-500',
-                            )}
-                          />
+                      <div className="w-full h-9 px-3 rounded-lg border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-xs font-medium flex items-center justify-between gap-2">
+                        <span
+                          className={cn(
+                            'truncate',
+                            editEnabled
+                              ? 'text-stone-900 dark:text-zinc-100'
+                              : 'text-stone-500 dark:text-zinc-400',
+                          )}
+                        >
                           {editEnabled
                             ? t('rules.scheduledSyncEnabled')
                             : t('rules.scheduledSyncPaused')}
                         </span>
-                        <span className="text-[11px] opacity-75">{t('rules.toggle')}</span>
-                      </button>
+                        <Switch
+                          id="edit-rule-enabled"
+                          size="sm"
+                          checked={editEnabled}
+                          onChange={setEditEnabled}
+                          ariaLabel={t('rules.scheduledPolling')}
+                        />
+                      </div>
                     </FormField>
                   </div>
 

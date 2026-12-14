@@ -837,26 +837,12 @@ export function SettingsPage({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={Boolean(settings.ollama?.enabled)}
-                          aria-label={t('settings.aiOllamaEnable')}
-                          onClick={() => toggleOllamaEnabled(!settings.ollama?.enabled)}
-                          className={cn(
-                            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-                            settings.ollama?.enabled
-                              ? 'bg-blue-600 dark:bg-blue-500'
-                              : 'bg-slate-200 dark:bg-zinc-700',
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              'inline-block size-4.5 rounded-full bg-white shadow-xs transition-transform',
-                              settings.ollama?.enabled ? 'translate-x-5.5' : 'translate-x-1',
-                            )}
-                          />
-                        </button>
+                        <Switch
+                          size="md"
+                          checked={Boolean(settings.ollama?.enabled)}
+                          onChange={(next) => toggleOllamaEnabled(next)}
+                          ariaLabel={t('settings.aiOllamaEnable')}
+                        />
                       </div>
 
                       {settings.ollama?.enabled && (
@@ -1001,26 +987,12 @@ export function SettingsPage({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={Boolean(settings.cloud?.enabled)}
-                          aria-label={t('settings.aiCloudEnable')}
-                          onClick={() => toggleCloudEnabled(!settings.cloud?.enabled)}
-                          className={cn(
-                            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-                            settings.cloud?.enabled
-                              ? 'bg-blue-600 dark:bg-blue-500'
-                              : 'bg-slate-200 dark:bg-zinc-700',
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              'inline-block size-4.5 rounded-full bg-white shadow-xs transition-transform',
-                              settings.cloud?.enabled ? 'translate-x-5.5' : 'translate-x-1',
-                            )}
-                          />
-                        </button>
+                        <Switch
+                          size="md"
+                          checked={Boolean(settings.cloud?.enabled)}
+                          onChange={(next) => toggleCloudEnabled(next)}
+                          ariaLabel={t('settings.aiCloudEnable')}
+                        />
                       </div>
 
                       {settings.cloud?.enabled && (
