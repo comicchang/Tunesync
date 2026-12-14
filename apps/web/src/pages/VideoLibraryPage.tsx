@@ -163,11 +163,8 @@ function isEditableElement(target: EventTarget | null): boolean {
   );
 }
 
-const VHS_SPINE_BORDER_CLASSES = [
-  'border-r-[#d85a2b]',
-  'border-r-[#c2842a]',
-  'border-r-[#26664c]',
-] as const;
+const VIDEO_OPTICAL_DISC_BG =
+  'conic-gradient(from 25deg, #e5e5e8 0deg, #f8f8fa 42deg, #d7dfe8 82deg, #ece8f0 120deg, #f7f7f9 165deg, #dcdce2 210deg, #e6efe9 255deg, #f3e9e4 300deg, #e5e5e8 360deg)';
 
 export function VideoLibraryPage({
   accounts,
@@ -910,18 +907,6 @@ export function VideoLibraryPage({
       ((activeVideo.videoPartsCount && activeVideo.videoPartsCount > 1) ||
         (activeVideo.durationMs && activeVideo.durationMs >= 8 * 60_000)),
   );
-  const activePlatformUpper =
-    activeVideo?.platform === 'bilibili'
-      ? 'BILIBILI'
-      : activeVideo?.platform === 'youtube'
-        ? 'YOUTUBE'
-        : (activeVideo?.platform ?? '').toUpperCase();
-  const activePlatformShort =
-    activeVideo?.platform === 'bilibili'
-      ? 'BILI'
-      : activeVideo?.platform === 'youtube'
-        ? 'YT'
-        : activePlatformUpper;
   const activeNumLabel = padTapeNumber(activeIndex + 1);
   const totalNumLabel = padTapeNumber(filteredItems.length);
 
@@ -946,7 +931,7 @@ export function VideoLibraryPage({
       )}
 
       {videoAccounts.length === 0 ? (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e5e0d5] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(20,20,19,0.03)]">
           <EmptyState
             illustration={<CreatorBroadcastEmblem />}
             title={t('videoLibrary.noAccountTitle')}
@@ -960,15 +945,15 @@ export function VideoLibraryPage({
         </section>
       ) : (
         <div className="space-y-5">
-          {/* Compact Single-Line Warm Source Console */}
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e5e0d5] dark:border-zinc-800 shadow-[0_1px_2px_rgba(28,25,23,0.03)] px-3.5 py-2.5">
+          {/* Compact Single-Line Gallery Source Bar */}
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_1px_3px_rgba(20,20,19,0.03)] px-3.5 py-2.5">
             <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 {/* Platform Account Segmented Switcher */}
                 <div
                   role="tablist"
                   aria-label={t('videoLibrary.selectAccount')}
-                  className="inline-flex flex-wrap items-center gap-0.5 p-[3px] rounded-[10px] bg-[#f3f0e8] dark:bg-zinc-800/80 border border-[#e7e2d8] dark:border-zinc-700/70 shrink-0"
+                  className="inline-flex flex-wrap items-center gap-0.5 p-[3px] rounded-[10px] bg-stone-100/85 dark:bg-zinc-800/80 shrink-0"
                 >
                   {videoAccounts.map((acc) => {
                     const active = acc.id === selectedAccountId;
@@ -1004,8 +989,8 @@ export function VideoLibraryPage({
                         className={cn(
                           'inline-flex items-center gap-1.5 h-[28px] px-2.5 rounded-[8px] text-[12.5px] transition-all cursor-pointer select-none',
                           active
-                            ? 'bg-white dark:bg-zinc-900 text-[#1c1917] dark:text-zinc-50 font-semibold shadow-[0_1px_2px_rgba(28,25,23,0.06)]'
-                            : 'text-[#78716c] dark:text-zinc-400 font-medium hover:text-[#1c1917] dark:hover:text-zinc-200',
+                            ? 'bg-white dark:bg-zinc-900 text-[#141413] dark:text-zinc-50 font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.06)]'
+                            : 'text-stone-500 dark:text-zinc-400 font-medium hover:text-[#141413] dark:hover:text-zinc-200',
                         )}
                       >
                         <PlatformLogo platform={acc.platform} className="size-3.5 shrink-0" />
@@ -1037,7 +1022,7 @@ export function VideoLibraryPage({
                       setIsDeckPlaying(false);
                     }}
                     disabled={loadingPlaylists || playlists.length === 0}
-                    className="h-[34px] rounded-[10px] bg-[#faf8f4] dark:bg-zinc-950/70 border-[#e5e0d5] dark:border-zinc-700/80 text-[12.5px]"
+                    className="h-[34px] rounded-[10px] bg-white dark:bg-zinc-950/70 border-stone-200/80 dark:border-zinc-700/80 text-[12.5px]"
                     options={
                       playlists.length > 0
                         ? playlistOptions
@@ -1058,7 +1043,7 @@ export function VideoLibraryPage({
                 <div
                   role="tablist"
                   aria-label={t('videoLibrary.filterAll')}
-                  className="inline-flex items-center gap-0.5 p-[3px] rounded-[10px] bg-[#f3f0e8] dark:bg-zinc-800/80 border border-[#e7e2d8] dark:border-zinc-700/70 shrink-0"
+                  className="inline-flex items-center gap-0.5 p-[3px] rounded-[10px] bg-stone-100/85 dark:bg-zinc-800/80 shrink-0"
                 >
                   {filterPillOptions.map((opt) => {
                     const active = statusFilter === opt.value;
@@ -1075,8 +1060,8 @@ export function VideoLibraryPage({
                         className={cn(
                           'inline-flex items-center gap-1 h-[26px] px-2.5 rounded-[7px] text-xs transition-all cursor-pointer select-none whitespace-nowrap',
                           active
-                            ? 'bg-[#1c1917] dark:bg-zinc-100 text-[#faf8f4] dark:text-zinc-900 font-semibold shadow-2xs'
-                            : 'text-[#78716c] dark:text-zinc-400 font-medium hover:text-[#1c1917] dark:hover:text-zinc-200',
+                            ? 'bg-[#141413] dark:bg-zinc-100 text-white dark:text-zinc-900 font-semibold shadow-2xs'
+                            : 'text-stone-500 dark:text-zinc-400 font-medium hover:text-[#141413] dark:hover:text-zinc-200',
                         )}
                       >
                         <span>{opt.label}</span>
@@ -1085,8 +1070,8 @@ export function VideoLibraryPage({
                             className={cn(
                               'font-mono text-[10.5px] px-1 rounded tabular-nums',
                               active
-                                ? 'bg-white/15 text-[#faf8f4] dark:bg-zinc-900/15 dark:text-zinc-900'
-                                : 'bg-[#d85a2b]/12 text-[#c84d20] dark:bg-[#e26d3f]/20 dark:text-[#f09a75]',
+                                ? 'bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
+                                : 'bg-[#c94a22]/10 text-[#c94a22] dark:bg-[#e86b3c]/20 dark:text-[#f09a75]',
                             )}
                           >
                             {opt.count}
@@ -1102,7 +1087,7 @@ export function VideoLibraryPage({
               <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
                 <div className="relative flex-1 sm:w-[225px] xl:w-[235px]">
                   <Search
-                    className="size-3.5 text-[#a8a29e] dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -1110,14 +1095,14 @@ export function VideoLibraryPage({
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
                     placeholder={t('videoLibrary.searchPlaceholder')}
-                    className="w-full h-[34px] pl-8 pr-7 rounded-[10px] bg-[#faf8f4] dark:bg-zinc-950/70 border border-[#e5e0d5] dark:border-zinc-700/80 text-[12.5px] text-[#1c1917] dark:text-zinc-100 placeholder:text-[#a8a29e] dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#d85a2b]/70 dark:focus:border-[#e26d3f]/70 focus:ring-2 focus:ring-[#d85a2b]/15 transition-colors"
+                    className="w-full h-[34px] pl-8 pr-7 rounded-[10px] bg-white dark:bg-zinc-950/70 border border-stone-200/80 dark:border-zinc-700/80 text-[12.5px] text-[#141413] dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#c94a22]/70 dark:focus:border-[#e86b3c]/70 focus:ring-2 focus:ring-[#c94a22]/15 transition-colors"
                   />
                   {searchText && (
                     <button
                       type="button"
                       onClick={() => setSearchText('')}
                       aria-label={t('common.close')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 size-5 rounded grid place-items-center text-[#a8a29e] hover:text-[#1c1917] dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 size-5 rounded grid place-items-center text-stone-400 hover:text-[#141413] dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                     >
                       <X className="size-3" />
                     </button>
@@ -1135,7 +1120,7 @@ export function VideoLibraryPage({
                   }}
                   title={t('common.refresh')}
                   aria-label={t('common.refresh')}
-                  className="size-[34px] rounded-[10px] bg-[#faf8f4] dark:bg-zinc-950/70 border border-[#e5e0d5] dark:border-zinc-700/80 text-[#57534e] dark:text-zinc-300 hover:bg-[#f3f0e8] dark:hover:bg-zinc-800 hover:text-[#1c1917] dark:hover:text-zinc-50 disabled:opacity-45 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="size-[34px] rounded-[10px] bg-white dark:bg-zinc-950/70 border border-stone-200/80 dark:border-zinc-700/80 text-stone-500 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 hover:text-[#141413] dark:hover:text-zinc-50 disabled:opacity-45 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                 >
                   <RefreshCw className={cn('size-3.5', loadingItems && 'animate-spin')} />
                 </button>
@@ -1144,50 +1129,35 @@ export function VideoLibraryPage({
           </section>
 
           {isLoadingView ? (
-            <div className="space-y-6 animate-pulse">
-              {/* VCR Deck Loading Skeleton */}
-              <div className="rounded-[22px] p-4 border border-[#cbc5b8] dark:border-[#37322e] bg-gradient-to-b from-[#e7e3da] to-[#dcd7cc] dark:from-[#262321] dark:to-[#1a1817]">
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.46fr)_minmax(0,1fr)] gap-4">
-                  <div className="rounded-2xl bg-[#1b1918] p-2.5 border border-[#2e2a27]">
-                    <div className="aspect-video rounded-[11px] bg-[#2a2623]" />
+            <div className="space-y-5 animate-pulse">
+              {/* Clean Gallery Screening Stage Skeleton */}
+              <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+                <div className="aspect-video bg-stone-100 dark:bg-zinc-800" />
+                <div className="p-6 flex flex-col justify-between gap-4 min-h-[240px]">
+                  <div className="space-y-3">
+                    <div className="h-3.5 w-28 rounded bg-stone-100 dark:bg-zinc-800" />
+                    <div className="h-6 w-4/5 rounded bg-stone-200 dark:bg-zinc-800" />
+                    <div className="h-4 w-2/5 rounded bg-stone-100 dark:bg-zinc-800" />
                   </div>
-                  <div className="rounded-2xl bg-[#23201e] p-5 border border-[#35302c] flex flex-col justify-between gap-4 min-h-[260px]">
-                    <div className="grid grid-cols-[1fr_92px] gap-3">
-                      <div className="h-10 rounded-[9px] bg-[#141211]" />
-                      <div className="h-10 rounded-[9px] bg-[#0d1210]" />
-                    </div>
-                    <div className="h-24 rounded-[10px] bg-[#312d2a]" />
-                    <div className="h-14 rounded-[11px] bg-[#1a1817]" />
-                    <div className="grid grid-cols-4 gap-2">
-                      <div className="h-10 rounded-[9px] bg-[#3c3733]" />
-                      <div className="h-10 rounded-[9px] bg-[#3c3733]" />
-                      <div className="h-10 rounded-[9px] bg-[#3c3733]" />
-                      <div className="h-10 rounded-[9px] bg-[#3c3733]" />
-                    </div>
-                  </div>
+                  <div className="h-10 w-full rounded-xl bg-stone-100 dark:bg-zinc-800" />
                 </div>
               </div>
 
-              {/* VHS Cassette Shelf Skeleton */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="relative pr-[34px]">
-                    <div className="rounded-[12px_6px_6px_12px] border border-[#dcd6ca] dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden grid grid-cols-[32px_minmax(0,1fr)]">
-                      <div className="bg-[#23201e] dark:bg-zinc-950" />
-                      <div>
-                        <div className="aspect-video bg-stone-200 dark:bg-zinc-800" />
-                        <div className="p-3 space-y-2">
-                          <div className="h-3.5 bg-stone-200 dark:bg-zinc-800 rounded w-4/5" />
-                          <div className="h-3 bg-stone-100 dark:bg-zinc-800/70 rounded w-1/2" />
-                        </div>
-                      </div>
+              {/* Clean Video Grid Skeleton */}
+              <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-5 sm:p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-7">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div key={idx} className="space-y-2.5">
+                      <div className="aspect-video rounded-xl bg-stone-100 dark:bg-zinc-800" />
+                      <div className="h-4 bg-stone-200 dark:bg-zinc-800 rounded w-4/5" />
+                      <div className="h-3 bg-stone-100 dark:bg-zinc-800/70 rounded w-1/2" />
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
           ) : filteredItems.length === 0 ? (
-            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e5e0d5] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(20,20,19,0.03)]">
               <EmptyState
                 illustration={<CreatorBroadcastEmblem />}
                 title={t('videoLibrary.emptyTitle')}
@@ -1197,9 +1167,9 @@ export function VideoLibraryPage({
           ) : (
             <div
               key={`${selectedAccountId}-${selectedPlaylistId}-${safePage}`}
-              className="space-y-6 animate-ts-page"
+              className="space-y-5 animate-ts-page"
             >
-              {/* HERO: Brushed Aluminum & Charcoal Desktop VCR Playback Deck */}
+              {/* HERO: Pure Gallery-White Screening Stage (Zero nested muddy frames) */}
               {activeItem && activeVideo && (
                 <section
                   ref={deckSectionRef}
@@ -1213,17 +1183,11 @@ export function VideoLibraryPage({
                       selectTapeAtIndex(activeIndex + 1);
                     }
                   }}
-                  className={cn(
-                    'rounded-[22px] p-3.5 sm:p-4 border transition-colors',
-                    'bg-gradient-to-b from-[#e7e3da] to-[#dcd7cc] border-[#cbc5b8]',
-                    'shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_14px_32px_-12px_rgba(28,25,23,0.16)]',
-                    'dark:from-[#262321] dark:to-[#1a1817] dark:border-[#37322e]',
-                    'dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_18px_36px_-14px_rgba(0,0,0,0.6)]',
-                  )}
+                  className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_4px_20px_-8px_rgba(20,20,19,0.06)] overflow-hidden"
                 >
-                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.46fr)_minmax(0,1fr)] gap-4 items-stretch">
-                    {/* Left: Recessed 16:9 CRT Monitor Bay */}
-                    <div className="bg-[#1b1918] dark:bg-[#100f0e] rounded-2xl p-2.5 border border-[#2e2a27] dark:border-[#2a2623] shadow-[inset_0_2px_8px_rgba(0,0,0,0.6)] flex flex-col justify-center">
+                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-stretch">
+                    {/* Left: Edge-to-Edge 16:9 Cinema Viewport */}
+                    <div className="bg-black flex flex-col justify-center">
                       {isDeckPlaying && activeCanEmbed ? (
                         <VideoEmbedPlayer
                           target={{
@@ -1235,7 +1199,7 @@ export function VideoLibraryPage({
                             badgeText: `#${activeNumLabel}`,
                           }}
                           onClose={() => setIsDeckPlaying(false)}
-                          className="w-full rounded-[11px] border-[#2e2a27] shadow-none"
+                          className="w-full rounded-none border-0 shadow-none"
                         />
                       ) : (
                         <button
@@ -1248,7 +1212,7 @@ export function VideoLibraryPage({
                             }
                           }}
                           aria-label={`${t('videoLibrary.vhsPlayNow')}: ${activeVideo.title}`}
-                          className="group/crt relative w-full aspect-video rounded-[11px] overflow-hidden bg-[#0e0d0c] block text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d85a2b]"
+                          className="group/crt relative w-full aspect-video overflow-hidden bg-zinc-950 block text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#c94a22]"
                         >
                           {activeVideo.coverUrl ? (
                             <img
@@ -1256,7 +1220,7 @@ export function VideoLibraryPage({
                               alt={activeVideo.title}
                               referrerPolicy="no-referrer"
                               className={cn(
-                                'w-full h-full object-cover block contrast-[1.04] brightness-[0.92] transition-transform duration-500 ease-out group-hover/crt:scale-[1.02]',
+                                'w-full h-full object-cover block transition-transform duration-500 ease-out group-hover/crt:scale-[1.02]',
                                 activeIsDead && 'grayscale opacity-45',
                               )}
                             />
@@ -1266,374 +1230,296 @@ export function VideoLibraryPage({
                             </div>
                           )}
 
-                          {/* Subtle CRT Scanline & Optical Glass Reflection */}
+                          {/* Subtle bottom vignette only for clean legibility */}
                           <div
-                            className="pointer-events-none absolute inset-0"
-                            style={{
-                              background:
-                                'repeating-linear-gradient(180deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 3px), linear-gradient(135deg, rgba(255,255,255,0.10) 0%, transparent 32%, rgba(0,0,0,0.45) 100%)',
-                            }}
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15"
                           />
 
-                          {/* Top OSD Status Chips */}
-                          <div className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[11px] sm:text-[11.5px] text-[#faf8f4]/90 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">
-                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums bg-[#141210]/72 border border-white/16 px-2.5 py-[3px] rounded-[6px] truncate">
-                              {activeIsDead && (
-                                <AlertTriangle className="size-3 text-[#f09a75] shrink-0" />
+                          {/* Minimal Top-Right Badges (only when dead or multi-part) */}
+                          {(activeIsDead || (activeVideo.videoPartsCount && activeVideo.videoPartsCount > 1)) && (
+                            <div className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[11px] text-white">
+                              {activeIsDead ? (
+                                <span className="inline-flex items-center gap-1 font-medium bg-[#c94a22]/90 px-2.5 py-0.5 rounded-full">
+                                  <AlertTriangle className="size-3 shrink-0" />
+                                  {t('videoLibrary.deadBadge')}
+                                </span>
+                              ) : (
+                                <span />
                               )}
-                              <span className="truncate">
-                                {t('videoLibrary.vhsOsdTapeStatus', {
-                                  current: activeNumLabel,
-                                  total: totalNumLabel,
-                                })}
-                              </span>
-                            </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
                               {activeVideo.videoPartsCount && activeVideo.videoPartsCount > 1 && (
-                                <span className="font-mono tabular-nums bg-[#141210]/72 border border-white/16 px-2 py-[3px] rounded-[6px]">
+                                <span className="font-mono tabular-nums bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-md">
                                   {activeVideo.videoPartsCount}P
                                 </span>
                               )}
-                              <span className="hidden sm:inline-flex font-mono bg-[#141210]/72 border border-white/16 px-2.5 py-[3px] rounded-[6px]">
-                                {t('videoLibrary.vhsOsdHifi', {
-                                  platform: activePlatformUpper,
-                                })}
-                              </span>
                             </div>
-                          </div>
+                          )}
 
-                          {/* Centered Tactile Glass Play Trigger */}
+                          {/* Centered Clean Frosted Play Trigger */}
                           <div className="absolute inset-0 grid place-items-center pointer-events-none">
-                            <span className="size-[64px] sm:size-[68px] rounded-full bg-[#1c1917]/78 border-[1.5px] border-white/30 backdrop-blur-md flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.42)] group-hover/crt:scale-105 group-hover/crt:bg-[#d85a2b]/92 group-hover/crt:border-[#f4a582]/75 transition-all duration-200">
+                            <span className="size-[60px] sm:size-[64px] rounded-full bg-black/55 border border-white/25 backdrop-blur-md flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.35)] group-hover/crt:scale-105 group-hover/crt:bg-[#c94a22] group-hover/crt:border-[#c94a22] transition-all duration-200">
                               <Play className="size-6 fill-white text-white ml-0.5" />
                             </span>
                           </div>
 
-                          {/* Bottom OSD Hint & Duration */}
-                          <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-xs text-[#faf8f4]/88 [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]">
-                            <span className="truncate">
-                              {activeIsDead
-                                ? t('videoLibrary.deadBadge')
-                                : t('videoLibrary.vhsClickToPlay')}
+                          {/* Minimal Bottom-Right Duration Pill */}
+                          {activeVideo.durationMs ? (
+                            <span className="absolute bottom-3 right-3.5 font-mono text-[11px] tabular-nums text-white/95 bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-md">
+                              {formatDuration(activeVideo.durationMs)}
                             </span>
-                            {activeVideo.durationMs ? (
-                              <span className="font-mono tabular-nums bg-[#141210]/72 border border-white/16 px-2.5 py-[3px] rounded-[6px] shrink-0">
-                                {formatDuration(activeVideo.durationMs)}
-                              </span>
-                            ) : null}
-                          </div>
+                          ) : null}
                         </button>
                       )}
                     </div>
 
-                    {/* Right: Dark VCR Front Control Faceplate */}
-                    <div className="bg-[#23201e] dark:bg-[#171514] rounded-2xl p-4 sm:px-5 sm:py-[18px] border border-[#35302c] dark:border-[#2c2825] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-[#f5f2eb] flex flex-col justify-between gap-3.5">
-                      {/* Top Hardware Row: VHS Slot + Fluorescent Green VFD Display */}
-                      <div className="grid grid-cols-[1fr_auto] gap-3 items-center">
-                        <div className="bg-[#141211] border border-[#38332f] rounded-[9px] px-3 py-2 shadow-[inset_0_3px_6px_rgba(0,0,0,0.7)] flex items-center justify-between gap-2 min-w-0">
-                          <span className="font-mono text-[10.5px] tracking-[0.14em] text-[#a8a29e] font-bold uppercase truncate">
-                            {t('videoLibrary.vhsTapeSlot')}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums text-[#f4efe6] bg-[#2c2825] px-2 py-0.5 rounded-[5px] border border-[#443e39] shrink-0">
-                            {t('videoLibrary.vhsLoadedBadge', {
-                              num: activeNumLabel,
-                            })}
-                          </span>
+                    {/* Right: Calm, Uncluttered Pure White Editorial Info Column */}
+                    <div className="p-5 sm:p-6 lg:p-7 flex flex-col justify-between gap-5 border-t lg:border-t-0 lg:border-l border-stone-100 dark:border-zinc-800 min-w-0">
+                      <div className="space-y-4 min-w-0">
+                        {/* Quiet Single-Line Catalog Meta */}
+                        <div className="flex items-center justify-between gap-3 text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="tabular-nums font-semibold text-[#c94a22]">
+                              {activeNumLabel}
+                            </span>
+                            <span className="text-stone-300 dark:text-zinc-700">/</span>
+                            <span className="tabular-nums">{totalNumLabel}</span>
+                            {activeVideo.durationMs ? (
+                              <>
+                                <span className="text-stone-300 dark:text-zinc-700">·</span>
+                                <span className="tabular-nums">
+                                  {formatDuration(activeVideo.durationMs)}
+                                </span>
+                              </>
+                            ) : null}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className="truncate max-w-[110px] text-[10.5px]"
+                              title={activeVideo.trackId}
+                            >
+                              {activeVideo.trackId}
+                            </span>
+                            <PlatformLogo
+                              platform={activeVideo.platform}
+                              className="size-3.5 shrink-0"
+                            />
+                          </div>
                         </div>
 
-                        <div className="bg-[#0d1210] border border-[#2b3530] rounded-[9px] px-3 py-1.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] text-right font-mono shrink-0">
-                          <div className="text-[17px] font-bold tracking-[0.08em] text-[#7ee3b8] leading-[1.1] tabular-nums [text-shadow:0_0_10px_rgba(126,227,184,0.35)]">
-                            {activeVideo.durationMs ? formatDuration(activeVideo.durationMs) : '--:--'}
-                          </div>
-                          <div className="text-[9.5px] tracking-[0.12em] text-[#5ca887] mt-0.5 tabular-nums uppercase">
-                            {isDeckPlaying ? 'PLAY' : 'SP'} · {activePlatformShort} · CH-{activeNumLabel}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Three-Stripe Lined Paper Cassette Label Sticker */}
-                      <div className="bg-[#f8f5ee] dark:bg-[#efeae0] text-[#1c1917] rounded-[10px] overflow-hidden border border-[#dcd6ca] dark:border-[#c8c0b0] shadow-[0_3px_10px_rgba(0,0,0,0.28)]">
-                        <div
-                          className="h-1.5"
-                          style={{
-                            background:
-                              'linear-gradient(90deg, #d85a2b 0 42%, #c2842a 42% 72%, #26664c 72% 100%)',
-                          }}
-                        />
-                        <div
-                          className="px-3.5 py-3"
-                          style={{
-                            backgroundImage:
-                              'repeating-linear-gradient(180deg, transparent 0 23px, rgba(28,25,23,0.06) 23px 24px)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[#78716c] mb-1">
-                            <span className="tabular-nums shrink-0">
-                              {t('videoLibrary.vhsStickerKicker', {
-                                num: activeNumLabel,
-                              })}
-                            </span>
-                            <span className="truncate" title={activeVideo.trackId}>
-                              ID: {activeVideo.trackId}
-                            </span>
-                          </div>
-
+                        {/* Title & Creator Directly on Pure White */}
+                        <div className="space-y-1.5 min-w-0">
                           <a
                             href={activeWatchUrl}
                             target="_blank"
                             rel="noreferrer"
                             title={activeVideo.title}
                             className={cn(
-                              'block text-[15px] sm:text-[16px] font-bold leading-[1.3] line-clamp-2 hover:text-[#c84d20] transition-colors',
-                              activeIsDead ? 'text-[#78716c] line-through' : 'text-[#1c1917]',
+                              'block text-[18px] sm:text-[19px] font-bold tracking-[-0.015em] leading-[1.32] line-clamp-2 hover:text-[#c94a22] transition-colors',
+                              activeIsDead
+                                ? 'text-stone-400 dark:text-zinc-500 line-through'
+                                : 'text-[#141413] dark:text-zinc-100',
                             )}
                           >
                             {activeVideo.title}
                           </a>
 
-                          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-[#57534e]">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                              <span className="truncate font-medium max-w-[200px]">
-                                {activeCreatorName}
+                          <div className="flex items-center gap-2 flex-wrap text-[13px] text-stone-500 dark:text-zinc-400">
+                            <span className="truncate max-w-[240px]">{activeCreatorName}</span>
+                            {activeVideo.isOfficialChannel && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#c94a22] bg-[#c94a22]/8 dark:bg-[#c94a22]/18 px-2 py-0.5 rounded-full shrink-0">
+                                <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
+                                {t('videoLibrary.vhsOfficialChannel')}
                               </span>
-                              {activeVideo.isOfficialChannel && (
-                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#9a3412] bg-[#fff0e9] border border-[#f4cfc0] px-1.5 py-[1px] rounded-[4px] shrink-0">
-                                  <BadgeCheck className="size-3 shrink-0" aria-hidden="true" />
-                                  {t('videoLibrary.vhsOfficialChannel')}
-                                </span>
-                              )}
-                              {activeIsDead && (
-                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#c84d20] bg-[#fff0e9] border border-[#d85a2b]/40 px-1.5 py-[1px] rounded-[4px] shrink-0">
-                                  <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
-                                  {t('videoLibrary.deadBadge')}
-                                </span>
-                              )}
-                            </div>
-
-                            <PlatformLogo
-                              platform={activeVideo.platform}
-                              className="size-3.5 shrink-0 opacity-85"
-                            />
+                            )}
                           </div>
                         </div>
-                      </div>
 
-                      {/* Linked Soundtrack Reel Strip */}
-                      <div className="bg-[#1a1817] border border-[#35302c] rounded-[11px] px-3 py-2.5">
-                        {activeItem.linkedTracks.length === 0 ? (
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className="size-[32px] rounded-full shrink-0 border border-[#3f3a35] opacity-45"
-                              style={{
-                                background:
-                                  'radial-gradient(circle at center, #1a1817 0 5px, #b8b2a6 5px 9px, #2b2724 9px 16px)',
-                              }}
-                              aria-hidden="true"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-[10.5px] text-[#78716c]">
-                                {t('videoLibrary.linkedMusicHeading')}
-                              </div>
-                              <div className="text-xs text-[#a8a29e] truncate">
-                                {t('videoLibrary.noLinkedMusic')}
-                              </div>
-                            </div>
+                        {/* Linked Music Mapping (Clean Hairline Section, Zero Nested Dark Box) */}
+                        <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-2">
+                          <div className="text-[11px] font-medium text-stone-400 dark:text-zinc-500">
+                            {t('videoLibrary.linkedMusicHeading')}
                           </div>
-                        ) : (
-                          <div className="space-y-2 max-h-[126px] overflow-y-auto pr-0.5">
-                            {activeItem.linkedTracks.map((lt, ltIdx) => (
-                              <div
-                                key={`${lt.platform}:${lt.trackId}`}
-                                className={cn(
-                                  'flex items-center justify-between gap-2.5',
-                                  ltIdx > 0 && 'pt-2 border-t border-[#2c2825]',
-                                )}
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div
-                                    className={cn(
-                                      'size-[34px] rounded-full shrink-0 border border-[#4d4741]',
-                                      isDeckPlaying && 'animate-[spin_6s_linear_infinite]',
-                                    )}
-                                    style={{
-                                      background:
-                                        'radial-gradient(circle at center, #1a1817 0 5px, #e8e3d9 5px 10px, #2b2724 10px 17px)',
-                                    }}
-                                    aria-hidden="true"
-                                  />
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 text-[10.5px] text-[#a8a29e]">
-                                      <PlatformLogo
-                                        platform={lt.platform}
-                                        className="size-3 shrink-0"
-                                      />
-                                      <span className="truncate">
-                                        {t('videoLibrary.vhsLinkedSoundtrack')}
-                                      </span>
+
+                          {activeItem.linkedTracks.length === 0 ? (
+                            <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                              <Music2
+                                className="size-3.5 text-stone-300 dark:text-zinc-600 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">{t('videoLibrary.noLinkedMusic')}</span>
+                            </div>
+                          ) : (
+                            <div className="space-y-2 max-h-[124px] overflow-y-auto pr-0.5">
+                              {activeItem.linkedTracks.map((lt, ltIdx) => (
+                                <div
+                                  key={`${lt.platform}:${lt.trackId}`}
+                                  className={cn(
+                                    'flex items-center justify-between gap-2.5',
+                                    ltIdx > 0 && 'pt-2 border-t border-stone-100 dark:border-zinc-800/80',
+                                  )}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <PlatformLogo
+                                      platform={lt.platform}
+                                      className="size-4 shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <div
+                                        className="text-[13px] font-medium text-[#141413] dark:text-zinc-100 truncate"
+                                        title={`${lt.title} · ${lt.artists.join(' / ')}`}
+                                      >
+                                        {lt.title}
+                                        {lt.artists.length > 0 && (
+                                          <span className="font-normal text-stone-400 dark:text-zinc-400">
+                                            {' '}
+                                            · {lt.artists.join(' / ')}
+                                          </span>
+                                        )}
+                                      </div>
                                       {lt.versionType && lt.versionType !== 'UNKNOWN' && (
-                                        <VersionBadge version={lt.versionType} />
-                                      )}
-                                    </div>
-                                    <div
-                                      className="text-[13px] font-semibold text-[#faf8f4] truncate mt-0.5"
-                                      title={`${lt.title} · ${lt.artists.join(' / ')}`}
-                                    >
-                                      {lt.title}
-                                      {lt.artists.length > 0 && (
-                                        <span className="font-normal text-[#a8a29e]">
-                                          {' '}
-                                          · {lt.artists.join(' / ')}
-                                        </span>
+                                        <div className="mt-0.5">
+                                          <VersionBadge version={lt.versionType} />
+                                        </div>
                                       )}
                                     </div>
                                   </div>
+
+                                  <TrackOpenLinks
+                                    track={{
+                                      platform: lt.platform,
+                                      trackId: lt.trackId,
+                                      title: lt.title,
+                                      artists: lt.artists,
+                                      album: lt.album,
+                                      externalUrl: lt.externalUrl,
+                                    }}
+                                    compact
+                                  />
                                 </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
 
-                                <TrackOpenLinks
-                                  track={{
-                                    platform: lt.platform,
-                                    trackId: lt.trackId,
-                                    title: lt.title,
-                                    artists: lt.artists,
-                                    album: lt.album,
-                                    externalUrl: lt.externalUrl,
-                                  }}
-                                  className="[&_a]:bg-[#2f2b28] [&_a]:border-[#48423d] [&_a]:text-[#f5f2eb] [&_a:hover]:bg-[#3d3834] [&_a:hover]:border-[#615a53] [&_a:hover]:text-white dark:[&_a]:bg-[#2f2b28] dark:[&_a]:border-[#48423d] dark:[&_a]:text-[#f5f2eb]"
-                                />
-                              </div>
-                            ))}
+                      {/* Clean Action Row + Quiet Footer */}
+                      <div className="pt-4 border-t border-stone-100 dark:border-zinc-800 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeCanEmbed) {
+                                  setIsDeckPlaying((prev) => !prev);
+                                } else {
+                                  window.open(activeWatchUrl, '_blank', 'noopener,noreferrer');
+                                }
+                              }}
+                              className={cn(
+                                'h-9 px-4 rounded-xl text-[13px] font-semibold text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer select-none whitespace-nowrap',
+                                isDeckPlaying
+                                  ? 'bg-[#c94a22] hover:bg-[#b5401b]'
+                                  : 'bg-[#141413] hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white',
+                              )}
+                            >
+                              {isDeckPlaying ? (
+                                <>
+                                  <Square className="size-3 fill-current shrink-0" />
+                                  <span>{t('videoLibrary.vhsStopDeck')}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="size-3.5 fill-current shrink-0" />
+                                  <span>{t('videoLibrary.vhsPlayNow')}</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openReplaceModal(activeItem)}
+                              className="h-9 px-3.5 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-[12.5px] font-medium text-stone-700 dark:text-zinc-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap"
+                            >
+                              <ArrowRightLeft className="size-3.5 shrink-0" />
+                              <span>
+                                {activeIsDead
+                                  ? t('videoLibrary.rescueVideo')
+                                  : t('videoLibrary.vhsSwapSource')}
+                              </span>
+                            </button>
                           </div>
-                        )}
-                      </div>
 
-                      {/* 4 Tactile Mechanical Transport Keys */}
-                      <div className="grid grid-cols-2 sm:grid-cols-[1.45fr_1fr_0.72fr_0.72fr] gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeCanEmbed) {
-                              setIsDeckPlaying((prev) => !prev);
-                            } else {
-                              window.open(activeWatchUrl, '_blank', 'noopener,noreferrer');
-                            }
-                          }}
-                          className={cn(
-                            'rounded-[9px] py-2.5 px-2.5 text-center text-[12.5px] font-semibold text-white transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer select-none',
-                            'bg-gradient-to-b from-[#e26738] to-[#c94e20] border border-[#ef8258] border-b-[3px] border-b-[#8a3212]',
-                            'shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:brightness-105',
-                            'active:border-b active:translate-y-[2px]',
-                          )}
-                        >
-                          {isDeckPlaying ? (
-                            <>
-                              <Square className="size-3 fill-current shrink-0" />
-                              <span>{t('videoLibrary.vhsStopDeck')}</span>
-                            </>
+                          {/* Compact Prev / Next Disc Stepper */}
+                          <div className="inline-flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={activeIndex <= 0}
+                              onClick={() => selectTapeAtIndex(activeIndex - 1)}
+                              title={t('videoLibrary.vhsPrevTape')}
+                              aria-label={t('videoLibrary.vhsPrevTape')}
+                              className="size-9 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300 disabled:opacity-35 inline-grid place-items-center transition-colors cursor-pointer"
+                            >
+                              <SkipBack className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={activeIndex >= filteredItems.length - 1}
+                              onClick={() => selectTapeAtIndex(activeIndex + 1)}
+                              title={t('videoLibrary.vhsNextTape')}
+                              aria-label={t('videoLibrary.vhsNextTape')}
+                              className="size-9 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300 disabled:opacity-35 inline-grid place-items-center transition-colors cursor-pointer"
+                            >
+                              <SkipForward className="size-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Quiet Footer Links */}
+                        <div className="flex items-center justify-between gap-2 text-[11.5px] text-stone-400 dark:text-zinc-500">
+                          {activeCanExtractChapters && onExtractChapters ? (
+                            <button
+                              type="button"
+                              onClick={() => onExtractChapters(activeWatchUrl)}
+                              className="inline-flex items-center gap-1.5 text-stone-600 dark:text-zinc-300 hover:text-[#c94a22] transition-colors cursor-pointer"
+                            >
+                              <ListVideo className="size-3.5 text-[#c94a22]" />
+                              <span>{t('videoLibrary.extractChaptersQuick')}</span>
+                            </button>
                           ) : (
-                            <>
-                              <Play className="size-3.5 fill-current shrink-0" />
-                              <span>{t('videoLibrary.vhsPlayNow')}</span>
-                            </>
+                            <span className="truncate">{t('videoLibrary.vhsKeyboardHint')}</span>
                           )}
-                        </button>
 
-                        <button
-                          type="button"
-                          onClick={() => openReplaceModal(activeItem)}
-                          className={cn(
-                            'rounded-[9px] py-2.5 px-2 text-center text-[12.5px] font-semibold text-[#f5f2eb] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer select-none',
-                            'bg-gradient-to-b from-[#3c3733] to-[#2c2825] border border-[#4d4741] border-b-[3px] border-b-[#161413]',
-                            'shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:from-[#47413c] hover:to-[#35302c]',
-                            'active:border-b active:translate-y-[2px]',
-                          )}
-                        >
-                          <ArrowRightLeft className="size-3.5 shrink-0" />
-                          <span className="truncate">
-                            {activeIsDead
-                              ? t('videoLibrary.rescueVideo')
-                              : t('videoLibrary.vhsSwapSource')}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={activeIndex <= 0}
-                          onClick={() => selectTapeAtIndex(activeIndex - 1)}
-                          className={cn(
-                            'rounded-[9px] py-2.5 px-2 text-center text-[12.5px] font-semibold text-[#f5f2eb] transition-all inline-flex items-center justify-center gap-1 cursor-pointer select-none',
-                            'bg-gradient-to-b from-[#3c3733] to-[#2c2825] border border-[#4d4741] border-b-[3px] border-b-[#161413]',
-                            'shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:from-[#47413c] hover:to-[#35302c]',
-                            'active:border-b active:translate-y-[2px]',
-                            'disabled:opacity-35 disabled:hover:from-[#3c3733] disabled:hover:to-[#2c2825] disabled:active:translate-y-0 disabled:active:border-b-[3px]',
-                          )}
-                        >
-                          <SkipBack className="size-3 shrink-0" />
-                          <span>{t('videoLibrary.vhsPrevTape')}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={activeIndex >= filteredItems.length - 1}
-                          onClick={() => selectTapeAtIndex(activeIndex + 1)}
-                          className={cn(
-                            'rounded-[9px] py-2.5 px-2 text-center text-[12.5px] font-semibold text-[#f5f2eb] transition-all inline-flex items-center justify-center gap-1 cursor-pointer select-none',
-                            'bg-gradient-to-b from-[#3c3733] to-[#2c2825] border border-[#4d4741] border-b-[3px] border-b-[#161413]',
-                            'shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:from-[#47413c] hover:to-[#35302c]',
-                            'active:border-b active:translate-y-[2px]',
-                            'disabled:opacity-35 disabled:hover:from-[#3c3733] disabled:hover:to-[#2c2825] disabled:active:translate-y-0 disabled:active:border-b-[3px]',
-                          )}
-                        >
-                          <span>{t('videoLibrary.vhsNextTape')}</span>
-                          <SkipForward className="size-3 shrink-0" />
-                        </button>
-                      </div>
-
-                      {/* VCR Faceplate Footer: Chapters Extraction + Watch Original */}
-                      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#a8a29e] pt-0.5 flex-wrap">
-                        {activeCanExtractChapters && onExtractChapters ? (
-                          <button
-                            type="button"
-                            onClick={() => onExtractChapters(activeWatchUrl)}
-                            className="inline-flex items-center gap-1.5 text-[#d6d0c4] hover:text-white transition-colors cursor-pointer"
+                          <a
+                            href={activeWatchUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-stone-500 dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors shrink-0"
                           >
-                            <ListVideo className="size-3.5 text-[#e26d3f]" />
-                            <span>{t('videoLibrary.extractChaptersQuick')}</span>
-                          </button>
-                        ) : (
-                          <span className="truncate">
-                            {t('videoLibrary.vhsKeyboardHint')}
-                          </span>
-                        )}
-
-                        <a
-                          href={activeWatchUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-[#e7e3da] hover:text-white transition-colors shrink-0"
-                        >
-                          <span>{t('videoLibrary.vhsWatchOriginal')}</span>
-                          <ExternalLink className="size-3" />
-                        </a>
+                            <span>{t('videoLibrary.vhsWatchOriginal')}</span>
+                            <ExternalLink className="size-3" />
+                          </a>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </section>
               )}
 
-              {/* BOTTOM: Physical VHS Cassette Shelf */}
-              <section className="space-y-3.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+              {/* BOTTOM: Pure Gallery-White Optical Disc Video Shelf */}
+              <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 shadow-[0_2px_12px_rgba(20,20,19,0.03)] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                    <h2 className="text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
+                    <h2 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100">
                       {t('videoLibrary.vhsShelfTitle')}
                     </h2>
-                    <span className="text-[12.5px] text-[#78716c] dark:text-zinc-400">
+                    <span className="text-xs text-stone-400 dark:text-zinc-500">
                       {t('videoLibrary.vhsShelfSubtitle', {
                         count: totalFiltered,
                       })}
                     </span>
                     {activeLibraryData && (
-                      <span className="hidden md:inline-flex items-center gap-1.5 text-[11.5px] font-mono text-[#78716c] dark:text-zinc-500 tabular-nums">
+                      <span className="hidden md:inline-flex items-center gap-1.5 text-[11.5px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums">
                         <span>·</span>
                         <span className="text-[#26664c] dark:text-emerald-400">
                           {t('videoLibrary.statLinked', { count: activeLibraryData.linkedCount })}
@@ -1641,7 +1527,7 @@ export function VideoLibraryPage({
                         {activeLibraryData.deadCount > 0 && (
                           <>
                             <span>·</span>
-                            <span className="text-[#c84d20] dark:text-[#ee8358]">
+                            <span className="text-[#c94a22] dark:text-[#ee8358]">
                               {t('videoLibrary.statDead', { count: activeLibraryData.deadCount })}
                             </span>
                           </>
@@ -1649,14 +1535,10 @@ export function VideoLibraryPage({
                       </span>
                     )}
                   </div>
-
-                  <span className="text-xs text-[#78716c] dark:text-zinc-500 hidden sm:inline">
-                    {t('videoLibrary.vhsShelfHint')}
-                  </span>
                 </div>
 
-                {/* 3-Column Responsive VHS Slipcase + Peeking Tape Shell Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7">
+                {/* Clean 3-Column Optical Disc Sleeves (Zero clunky black tabs, pure 2D antialiased pearl disc) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-7 gap-y-8">
                   {pagedItems.map((item, idx) => {
                     const { video, linkedTracks } = item;
                     const globalIdx = (safePage - 1) * pageSize + idx;
@@ -1664,9 +1546,6 @@ export function VideoLibraryPage({
                     const isActive = activeItem?.video.trackId === video.trackId;
                     const isDead = video.availability === 'UNAVAILABLE';
                     const creatorName = video.channelName || video.artists[0] || '';
-                    const spineAccent = isDead
-                      ? 'border-r-[#c84d20]'
-                      : VHS_SPINE_BORDER_CLASSES[globalIdx % 3];
 
                     return (
                       <div
@@ -1685,174 +1564,144 @@ export function VideoLibraryPage({
                           }
                         }}
                         onKeyDown={(e) => handleTapeKeyDown(e, globalIdx)}
-                        className="group/vhs relative pr-[34px] text-left cursor-pointer focus-visible:outline-none"
+                        className="group/disc flex flex-col min-w-0 text-left cursor-pointer select-none focus-visible:outline-none"
                       >
-                        {/* Peeking Black Plastic VHS Cassette Shell + Gear Spool Window */}
+                        {/* 16:9 Sleeve + Smooth Silver-Pearl Optical Disc Peeking Right */}
                         <div
-                          aria-hidden="true"
                           className={cn(
-                            'absolute top-2.5 bottom-2.5 right-0 w-[66px] z-[1] rounded-r-[9px] border border-[#3c3733] pl-[22px]',
-                            'bg-gradient-to-r from-[#1b1918] via-[#2a2725] to-[#1f1d1b]',
-                            'flex flex-col items-center justify-center gap-2.5',
-                            'transition-all duration-300 ease-out',
-                            isActive
-                              ? 'translate-x-[8px] shadow-[8px_10px_22px_rgba(28,25,23,0.24)] dark:shadow-[8px_10px_24px_rgba(0,0,0,0.65)]'
-                              : 'translate-x-0 group-hover/vhs:translate-x-[7px] shadow-[6px_8px_18px_rgba(28,25,23,0.18)] dark:shadow-[6px_8px_20px_rgba(0,0,0,0.52)]',
+                            'relative w-full pr-[22px] transition-transform duration-300 ease-out',
+                            isActive ? '-translate-y-1' : 'group-hover/disc:-translate-y-1',
                           )}
                         >
-                          <div className="w-3.5 h-[3px] bg-[#46403b] rounded-[2px]" />
-                          <div className="w-6 h-[76px] bg-[#11100f] border border-[#443e3a] rounded-[5px] flex items-center justify-center overflow-hidden relative">
-                            <div
-                              className={cn(
-                                'size-[44px] rounded-full border-2 border-dashed border-white/45 -ml-3.5 transition-transform duration-500',
-                                isActive && isDeckPlaying
-                                  ? 'animate-[spin_8s_linear_infinite]'
-                                  : 'group-hover/vhs:rotate-45',
-                              )}
-                              style={{
-                                background:
-                                  'radial-gradient(circle at center, #11100f 0 7px, #e8e4dc 7px 14px, #35302c 14px 22px)',
-                              }}
-                            />
+                          {/* Smooth 2D Antialiased Optical DVD/Blu-ray Disc */}
+                          <div
+                            aria-hidden="true"
+                            className={cn(
+                              'pointer-events-none absolute right-0 top-[9%] bottom-[9%] aspect-square rounded-full z-[1] transition-transform duration-300 ease-out shadow-[0_6px_16px_rgba(20,20,19,0.14)] ring-1 ring-black/[0.08] dark:ring-white/15 grid place-items-center',
+                              isActive
+                                ? 'translate-x-[5px]'
+                                : 'translate-x-[-4px] group-hover/disc:translate-x-[4px]',
+                            )}
+                            style={{ background: VIDEO_OPTICAL_DISC_BG }}
+                          >
+                            <div className="size-[34%] rounded-full bg-white/75 dark:bg-zinc-900/80 ring-1 ring-black/10 grid place-items-center">
+                              <span className="size-[42%] rounded-full bg-stone-200/90 dark:bg-zinc-950 ring-1 ring-black/10" />
+                            </div>
                           </div>
-                          <div className="w-3.5 h-[3px] bg-[#46403b] rounded-[2px]" />
-                        </div>
 
-                        {/* Cardboard VHS Slipcase */}
-                        <article
-                          className={cn(
-                            'relative z-[2] bg-white dark:bg-zinc-900 border rounded-[12px_6px_6px_12px] overflow-hidden grid grid-cols-[32px_minmax(0,1fr)] transition-all duration-200',
-                            'group-focus-visible/vhs:ring-2 group-focus-visible/vhs:ring-[#d85a2b]/60',
-                            isActive
-                              ? 'border-[#d85a2b] dark:border-[#e26d3f] shadow-[0_14px_26px_-10px_rgba(216,90,43,0.22),0_0_0_1px_rgba(216,90,43,0.35)] dark:shadow-[0_14px_28px_-10px_rgba(226,109,63,0.32),0_0_0_1px_rgba(226,109,63,0.45)]'
-                              : isDead
-                                ? 'border-[#d85a2b]/45 dark:border-[#e26d3f]/40 shadow-[0_10px_22px_-10px_rgba(28,25,23,0.16),2px_0_0_#ece7dd] dark:shadow-[0_10px_22px_-10px_rgba(0,0,0,0.45),2px_0_0_#27272a]'
-                                : 'border-[#dcd6ca] dark:border-zinc-700/80 shadow-[0_10px_22px_-10px_rgba(28,25,23,0.18),2px_0_0_#ece7dd] dark:shadow-[0_10px_22px_-10px_rgba(0,0,0,0.48),2px_0_0_#27272a] group-hover/vhs:border-[#bfb7a8] dark:group-hover/vhs:border-zinc-600',
-                          )}
-                        >
-                          {/* Left Printed VHS Spine */}
+                          {/* Crisp Full-Bleed 16:9 Video Cover Case */}
                           <div
                             className={cn(
-                              'bg-[#23201e] dark:bg-[#171514] text-[#faf8f4] flex flex-col items-center justify-between py-2.5 px-1 border-r-2 select-none',
-                              spineAccent,
+                              'relative z-[2] aspect-video w-full rounded-[10px] overflow-hidden bg-zinc-950 transition-shadow duration-300',
+                              'group-focus-visible/disc:ring-2 group-focus-visible/disc:ring-[#c94a22]/60',
+                              isActive
+                                ? 'ring-[1.5px] ring-[#c94a22] shadow-[0_12px_26px_-10px_rgba(201,74,34,0.28)]'
+                                : 'ring-1 ring-black/[0.07] dark:ring-white/[0.08] shadow-[0_8px_20px_-8px_rgba(20,20,19,0.18)] group-hover/disc:shadow-[0_12px_24px_-8px_rgba(20,20,19,0.24)]',
                             )}
                           >
-                            <span className="font-mono text-[9px] font-extrabold tracking-[0.08em] border border-white/40 px-[3px] py-[1px] rounded-[3px] leading-none">
-                              VHS
-                            </span>
-                            <span className="[writing-mode:vertical-rl] font-mono text-[10.5px] tracking-[0.14em] text-[#d6d0c4] tabular-nums">
-                              NO.{tapeNum}
-                            </span>
-                            <span className="leading-none">
-                              {isActive ? (
-                                <Play className="size-2.5 fill-[#d85a2b] text-[#d85a2b]" />
-                              ) : isDead ? (
-                                <AlertTriangle className="size-2.5 text-[#e26d3f]" />
-                              ) : (
-                                <span className="font-mono text-[9px] text-[#78716c]">▪</span>
-                              )}
-                            </span>
-                          </div>
-
-                          {/* Right Slipcase Front Face */}
-                          <div className="flex flex-col min-w-0">
-                            <div className="relative w-full aspect-video bg-[#141210] overflow-hidden">
-                              {video.coverUrl ? (
-                                <img
-                                  src={video.coverUrl}
-                                  alt={video.title}
-                                  referrerPolicy="no-referrer"
-                                  loading="lazy"
-                                  className={cn(
-                                    'w-full h-full object-cover block transition-transform duration-500 ease-out group-hover/vhs:scale-[1.03]',
-                                    isDead && 'grayscale opacity-45',
-                                  )}
-                                />
-                              ) : (
-                                <div className="w-full h-full grid place-items-center text-stone-600">
-                                  <Video className="size-7" />
-                                </div>
-                              )}
-
-                              {/* Top-left Loaded / Index / Dead Tag */}
-                              <span
+                            {video.coverUrl ? (
+                              <img
+                                src={video.coverUrl}
+                                alt={video.title}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
                                 className={cn(
-                                  'absolute top-2 left-2 text-[10px] font-bold px-[7px] py-[2px] rounded-[5px] inline-flex items-center gap-1',
-                                  isDead
-                                    ? 'bg-[#c84d20]/95 text-[#faf8f4]'
-                                    : isActive
-                                      ? 'bg-[#d85a2b] text-[#faf8f4]'
-                                      : 'bg-[#141210]/80 text-[#faf8f4] font-mono tabular-nums',
+                                  'w-full h-full object-cover block transition-transform duration-500 ease-out group-hover/disc:scale-[1.03]',
+                                  isDead && 'grayscale opacity-45',
                                 )}
-                              >
-                                {isDead ? (
-                                  <>
-                                    <AlertTriangle className="size-2.5" />
-                                    {t('videoLibrary.deadBadge')}
-                                  </>
-                                ) : isActive ? (
-                                  t('videoLibrary.vhsLoadedInDeck')
-                                ) : (
-                                  tapeNum
-                                )}
+                              />
+                            ) : (
+                              <div className="w-full h-full grid place-items-center text-stone-600">
+                                <Video className="size-7" />
+                              </div>
+                            )}
+
+                            {/* Subtle optical clear jewel-case left hinge highlight */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-0 w-[6px] bg-gradient-to-r from-white/30 via-black/10 to-transparent"
+                            />
+
+                            {/* Minimal Top-Left Tag */}
+                            <span
+                              className={cn(
+                                'absolute top-2.5 left-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-md inline-flex items-center gap-1 backdrop-blur-xs',
+                                isDead
+                                  ? 'bg-[#c94a22]/90 text-white'
+                                  : isActive
+                                    ? 'bg-[#c94a22] text-white'
+                                    : 'bg-black/55 text-white/95 font-mono tabular-nums',
+                              )}
+                            >
+                              {isDead ? (
+                                <>
+                                  <AlertTriangle className="size-2.5" />
+                                  {t('videoLibrary.deadBadge')}
+                                </>
+                              ) : isActive ? (
+                                t('videoLibrary.vhsLoadedInDeck')
+                              ) : (
+                                tapeNum
+                              )}
+                            </span>
+
+                            {/* Top-Right Multi-part Badge */}
+                            {video.videoPartsCount && video.videoPartsCount > 1 && (
+                              <span className="absolute top-2.5 right-2.5 bg-black/60 backdrop-blur-xs text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
+                                {video.videoPartsCount}P
                               </span>
+                            )}
 
-                              {/* Top-right Multi-part Badge */}
-                              {video.videoPartsCount && video.videoPartsCount > 1 && (
-                                <span className="absolute top-2 right-2 bg-[#141210]/82 text-[#faf8f4] font-mono tabular-nums text-[10px] px-1.5 py-[2px] rounded-[4px]">
-                                  {video.videoPartsCount}P
-                                </span>
-                              )}
-
-                              {/* Bottom-right Duration Badge */}
-                              {video.durationMs ? (
-                                <span className="absolute bottom-2 right-2 bg-[#141210]/82 text-[#faf8f4] font-mono tabular-nums text-[10px] px-1.5 py-[2px] rounded-[4px]">
-                                  {formatDuration(video.durationMs)}
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {/* Bottom Paper Label Strip */}
-                            <div className="px-3 pt-2.5 pb-[11px] bg-[#fdfbf7] dark:bg-zinc-900 border-t border-[#ece7dd] dark:border-zinc-800">
-                              <div
-                                title={video.title}
-                                className={cn(
-                                  'text-[13px] font-semibold truncate',
-                                  isDead
-                                    ? 'text-[#78716c] dark:text-zinc-500 line-through'
-                                    : 'text-[#1c1917] dark:text-zinc-100',
-                                )}
-                              >
-                                {video.title}
-                              </div>
-                              <div className="flex items-center justify-between gap-2 mt-1 text-[11.5px] text-[#78716c] dark:text-zinc-400">
-                                <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                                  {video.isOfficialChannel && (
-                                    <BadgeCheck
-                                      className="size-3 text-[#d85a2b] shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <span className="truncate">{creatorName}</span>
-                                </span>
-
-                                {isDead ? (
-                                  <span className="text-[10.5px] font-semibold text-[#c84d20] dark:text-[#f09a75] bg-[#fff0e9] dark:bg-[#d85a2b]/15 px-1.5 py-[1px] rounded-[4px] shrink-0">
-                                    {t('videoLibrary.deadBadge')}
-                                  </span>
-                                ) : linkedTracks.length > 0 ? (
-                                  <span className="text-[10.5px] font-semibold text-[#26664c] dark:text-emerald-300 bg-[#e9f4ee] dark:bg-emerald-950/60 px-1.5 py-[1px] rounded-[4px] shrink-0">
-                                    {t('videoLibrary.vhsLinkedShort')}
-                                  </span>
-                                ) : (
-                                  <span className="shrink-0 text-[#78716c] dark:text-zinc-500">
-                                    {t('videoLibrary.filterUnlinked')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
+                            {/* Bottom-Right Duration Badge */}
+                            {video.durationMs ? (
+                              <span className="absolute bottom-2.5 right-2.5 bg-black/65 backdrop-blur-xs text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
+                                {formatDuration(video.durationMs)}
+                              </span>
+                            ) : null}
                           </div>
-                        </article>
+                        </div>
+
+                        {/* Clean Gallery Placard Below Sleeve (Directly on Pure White) */}
+                        <div className="pt-2.5 pr-[22px] space-y-0.5 min-w-0">
+                          <div
+                            title={video.title}
+                            className={cn(
+                              'text-[13.5px] font-semibold leading-snug truncate transition-colors',
+                              isDead
+                                ? 'text-stone-400 dark:text-zinc-500 line-through'
+                                : isActive
+                                  ? 'text-[#c94a22]'
+                                  : 'text-[#141413] dark:text-zinc-100 group-hover/disc:text-stone-950 dark:group-hover/disc:text-white',
+                            )}
+                          >
+                            {video.title}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[12px] text-stone-500 dark:text-zinc-400">
+                            <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                              {video.isOfficialChannel && (
+                                <BadgeCheck
+                                  className="size-3 text-[#c94a22] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="truncate">{creatorName}</span>
+                            </span>
+
+                            {isDead ? (
+                              <span className="text-[11px] font-medium text-[#c94a22] shrink-0">
+                                {t('videoLibrary.deadBadge')}
+                              </span>
+                            ) : linkedTracks.length > 0 ? (
+                              <span className="text-[11px] font-medium text-[#26664c] dark:text-emerald-400 shrink-0">
+                                {t('videoLibrary.vhsLinkedShort')}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-stone-400 dark:text-zinc-500 shrink-0">
+                                {t('videoLibrary.filterUnlinked')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -1861,7 +1710,7 @@ export function VideoLibraryPage({
 
               {/* Pagination Bar (automatically hidden when only 1 page) */}
               {totalPages > 1 && (
-                <div className="rounded-2xl border border-[#e5e0d5] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="rounded-2xl border border-stone-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 flex-wrap text-xs text-stone-500 dark:text-zinc-400">
                     <span className="font-mono tabular-nums">
                       {t('history.of', {
