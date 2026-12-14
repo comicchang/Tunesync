@@ -275,8 +275,9 @@ function TurntablePlatter({
     setImgFailed(false);
   }, [slot?.coverUrl]);
 
-  // Tonearm lifts smoothly outward whenever swapping discs or ejected, drops into groove when playing
-  const armAngle = isSwapping ? -17 : isSpinning ? 15 : isEjected ? -13 : -7;
+  // Calibrated to platter geometry (center r=47px label, r=99px vinyl outer rim):
+  // -3deg places stylus at r≈74px (dead-center of black grooves), -21deg parks outside rim, -28deg swings wide during swap
+  const armAngle = isSwapping ? -28 : isSpinning ? -3 : isEjected ? -26 : -21;
   const accentGlow =
     side === 'A'
       ? 'shadow-[0_0_0_1px_rgba(52,211,153,0.3),0_14px_34px_rgba(0,0,0,0.58)]'
