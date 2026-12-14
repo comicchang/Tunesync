@@ -714,6 +714,7 @@ export interface LibraryArtistSummaryDto {
   trackCount: number;
   albumCount: number;
   platforms: Platform[];
+  avatarUrl?: string;
   coverUrl?: string;
   starredCount: number;
   deadCount: number;

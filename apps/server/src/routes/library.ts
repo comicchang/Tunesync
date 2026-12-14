@@ -14,6 +14,7 @@ import {
 import type { DbContext } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { SyncService } from '../core/sync-engine.js';
+import type { DailyDiscoveryService } from '../core/daily-discovery.js';
 import {
   addLibraryTracksToPlaylist,
   autoTagLibraryTracks,
@@ -50,6 +51,7 @@ export function registerLibraryRoutes(
   ctx: DbContext,
   adapters: AdapterRegistry,
   syncService: SyncService,
+  dailyDiscoveryService?: DailyDiscoveryService,
 ): void {
   app.get('/api/library/tracks', async (req, reply) => {
     const parsed = LibraryTracksQuerySchema.safeParse(cleanQuery(req.query));
@@ -76,7 +78,17 @@ export function registerLibraryRoutes(
         details: parsed.error.flatten(),
       });
     }
-    return queryLibraryArtists(ctx, parsed.data);
+    const result = queryLibraryArtists(ctx, parsed.data);
+    if (dailyDiscoveryService && result.items.length > 0) {
+      const avatars = await dailyDiscoveryService.resolveArtistAvatarUrls(
+        result.items.map((it) => it.artist),
+      );
+      for (const item of result.items) {
+        const avatarUrl = avatars.get(item.artist);
+        if (avatarUrl) item.avatarUrl = avatarUrl;
+      }
+    }
+    return result;
   });
 
   app.get('/api/library/albums', async (req, reply) => {

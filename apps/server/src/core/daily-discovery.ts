@@ -1121,6 +1121,90 @@ export class DailyDiscoveryService {
     return artists;
   }
 
+  /**
+   * Resolves cached/live artist portrait URLs for an arbitrary list of artist names
+   * (used by Library -> Artists view to share the exact same portrait cache).
+   */
+  async resolveArtistAvatarUrls(artistNames: string[]): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    if (artistNames.length === 0) return result;
+
+    const uniqueNames = Array.from(
+      new Set(artistNames.map((n) => n.trim()).filter(Boolean)),
+    );
+    const keyByName = new Map<string, string>();
+    const cacheKeys: string[] = [];
+    for (const name of uniqueNames) {
+      const aKey = normalizeArtistKey(name);
+      if (!aKey) continue;
+      keyByName.set(name, aKey);
+      cacheKeys.push(`artist:avatar:${aKey}`, `qq:mid:${aKey}`);
+    }
+
+    const cachedAvatarByKey = new Map<string, string | null>();
+    const cachedMidByKey = new Map<string, string>();
+    const nowMs = Date.now();
+
+    for (let i = 0; i < cacheKeys.length; i += 400) {
+      const chunk = cacheKeys.slice(i, i + 400);
+      const rows = this.ctx.db
+        .select()
+        .from(artistDiscoveryCache)
+        .where(inArray(artistDiscoveryCache.cacheKey, chunk))
+        .all();
+      for (const row of rows) {
+        if (nowMs - row.fetchedAt > ARTIST_CACHE_TTL_MS) continue;
+        if (row.cacheKey.startsWith('artist:avatar:')) {
+          const parsed = safeParseJson<{ url?: string | null } | null>(row.payloadJson, null);
+          cachedAvatarByKey.set(
+            row.cacheKey.slice('artist:avatar:'.length),
+            parsed?.url ?? null,
+          );
+        } else if (row.cacheKey.startsWith('qq:mid:')) {
+          const parsed = safeParseJson<{ mid?: string | null } | null>(row.payloadJson, null);
+          if (parsed?.mid) {
+            cachedMidByKey.set(row.cacheKey.slice('qq:mid:'.length), parsed.mid);
+          }
+        }
+      }
+    }
+
+    const toEnrich: DailyDiscoveryArtistAffinityDto[] = [];
+    for (const name of uniqueNames) {
+      const aKey = keyByName.get(name);
+      if (!aKey) continue;
+      if (cachedAvatarByKey.has(aKey)) {
+        const u = cachedAvatarByKey.get(aKey);
+        if (u) result.set(name, u);
+        continue;
+      }
+      const mid = cachedMidByKey.get(aKey);
+      if (mid) {
+        result.set(name, `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`);
+        continue;
+      }
+      toEnrich.push({
+        name,
+        trackCount: 0,
+        starredCount: 0,
+        affinityScore: 0,
+        platforms: [],
+        sampleTitles: [],
+        pinned: false,
+        blocked: false,
+      });
+    }
+
+    if (toEnrich.length > 0) {
+      await this.enrichArtistAvatars(toEnrich);
+      for (const item of toEnrich) {
+        if (item.avatarUrl) result.set(item.name, item.avatarUrl);
+      }
+    }
+
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // Cached Artist Top Tracks & Similar Artists (QQ Music + Deezer, 0 Last.fm!)
   // ---------------------------------------------------------------------------

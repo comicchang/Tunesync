@@ -403,11 +403,17 @@ export function LibraryPage({
   const [loadingExpandedAlbum, setLoadingExpandedAlbum] = useState(false);
   const expandedAlbumReqIdRef = useRef(0);
   const expandedAlbumCacheRef = useRef<Map<string, LibraryTrackDto[]>>(new Map());
+  const [expandedArtist, setExpandedArtist] = useState<LibraryArtistSummaryDto | null>(null);
+  const [expandedArtistTracks, setExpandedArtistTracks] = useState<LibraryTrackDto[]>([]);
+  const [loadingExpandedArtist, setLoadingExpandedArtist] = useState(false);
+  const expandedArtistReqIdRef = useRef(0);
+  const expandedArtistCacheRef = useRef<Map<string, LibraryTrackDto[]>>(new Map());
 
   const handleDimensionChange = useCallback((next: LibraryDimension) => {
     setDimension(next);
     setPage(1);
     setExpandedAlbum(null);
+    setExpandedArtist(null);
     if (next !== 'tracks') setSelectedKeys(new Set());
     try {
       window.localStorage.setItem(LIBRARY_DIMENSION_STORAGE_KEY, next);
@@ -880,6 +886,15 @@ export function LibraryPage({
               list.map((tr) => (keySet.has(tr.cacheKey) ? { ...tr, starred: nextStarred } : tr)),
             );
           });
+          setExpandedArtistTracks((prev) =>
+            prev.map((tr) => (keySet.has(tr.cacheKey) ? { ...tr, starred: nextStarred } : tr)),
+          );
+          expandedArtistCacheRef.current.forEach((list, k) => {
+            expandedArtistCacheRef.current.set(
+              k,
+              list.map((tr) => (keySet.has(tr.cacheKey) ? { ...tr, starred: nextStarred } : tr)),
+            );
+          });
         }
         if (clearAfter) {
           setSelectedKeys(new Set());
@@ -981,9 +996,85 @@ export function LibraryPage({
     ],
   );
 
-  // Fold expanded album drawer when paging or leaving album dimension
+  const handleToggleExpandArtist = useCallback(
+    async (artist: LibraryArtistSummaryDto | null) => {
+      expandedArtistReqIdRef.current += 1;
+      const reqId = expandedArtistReqIdRef.current;
+
+      if (!artist) {
+        setExpandedArtist(null);
+        setLoadingExpandedArtist(false);
+        return;
+      }
+
+      setExpandedArtist(artist);
+      const cacheKey = JSON.stringify({
+        artist: artist.artist,
+        platform,
+        accountId,
+        ruleId,
+        tagFilter,
+        languageFilter,
+        decadeFilter,
+        onlyStarred,
+        showArchived,
+      });
+      const cached = expandedArtistCacheRef.current.get(cacheKey);
+      if (cached) {
+        setExpandedArtistTracks(cached);
+        setLoadingExpandedArtist(false);
+        return;
+      }
+
+      setExpandedArtistTracks([]);
+      setLoadingExpandedArtist(true);
+      try {
+        const res = await api.getLibraryTracks({
+          artist: artist.artist,
+          platform: (platform || undefined) as Platform | undefined,
+          accountId: accountId || undefined,
+          ruleId: ruleId || undefined,
+          tag: tagFilter || undefined,
+          language: languageFilter || undefined,
+          decade: decadeFilter || undefined,
+          onlyStarred: onlyStarred || undefined,
+          showArchived: showArchived || undefined,
+          page: 1,
+          pageSize: 120,
+        });
+        if (expandedArtistReqIdRef.current !== reqId) return;
+        expandedArtistCacheRef.current.set(cacheKey, res.items);
+        setExpandedArtistTracks(res.items);
+      } catch (err) {
+        if (expandedArtistReqIdRef.current !== reqId) return;
+        onNotify(
+          err instanceof Error ? err.message : t('library.failedToLoadLibrary2'),
+          true,
+        );
+      } finally {
+        if (expandedArtistReqIdRef.current === reqId) {
+          setLoadingExpandedArtist(false);
+        }
+      }
+    },
+    [
+      platform,
+      accountId,
+      ruleId,
+      tagFilter,
+      languageFilter,
+      decadeFilter,
+      onlyStarred,
+      showArchived,
+      onNotify,
+      t,
+    ],
+  );
+
+  // Fold expanded album/artist drawers when paging or leaving dimension
   useEffect(() => {
     setExpandedAlbum(null);
+    setExpandedArtist(null);
   }, [dimension, page, platform, accountId, ruleId, debouncedQ]);
 
   const handleRunAutoTag = useCallback(
@@ -2354,12 +2445,21 @@ export function LibraryPage({
           <LibraryArtistsGrid
             items={artistsList}
             getPlatformName={getPlatformName}
-            onSelectArtist={(artistName) => {
-              setArtistDrilldown(artistName);
-              setAlbumDrilldown('');
-              setDimension('tracks');
-              setPage(1);
-            }}
+            expandedArtist={expandedArtist}
+            expandedArtistTracks={expandedArtistTracks}
+            loadingExpandedArtist={loadingExpandedArtist}
+            onToggleExpandArtist={(art) => void handleToggleExpandArtist(art)}
+            playerTrackKey={playerTrack?.cacheKey ?? null}
+            isPlaying={isPlaying}
+            previewLoadingKey={previewLoadingKey}
+            onPreviewTrack={(tr) => void handlePreviewTrack(tr)}
+            onOpenLyrics={(tr) => void fetchLyricsForTrack(tr, false)}
+            onToggleStarTrack={(tr) =>
+              void handleOrganizeAction([tr.cacheKey], tr.starred ? 'unstar' : 'star')
+            }
+            organizing={organizing}
+            getVersionLabel={getVersionLabel}
+            toCanonicalTrack={toCanonicalTrack}
           />
         )
       ) : dimension === 'albums' ? (
