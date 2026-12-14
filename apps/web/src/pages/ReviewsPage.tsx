@@ -119,40 +119,40 @@ const SCATTER_SLOTS = [
     leftPct: 1.0,
     topPx: 14,
     zIndex: 16,
-    restTransform: 'rotateX(4deg) rotateY(1.5deg) rotateZ(-6.5deg) translateZ(14px)',
-    activeTransform: 'rotateX(3deg) rotateY(1deg) rotateZ(-5.2deg) translateZ(20px)',
+    restTransform: 'rotate(-6deg)',
+    activeTransform: 'translateY(-4px) rotate(-4.8deg)',
     discPeekPx: 24,
   },
   {
     leftPct: 16.4,
     topPx: 50,
     zIndex: 12,
-    restTransform: 'rotateX(4.5deg) rotateY(-1.5deg) rotateZ(5deg)',
-    activeTransform: 'rotateX(3deg) rotateY(-1deg) rotateZ(3.8deg) translateZ(18px)',
+    restTransform: 'rotate(4.6deg)',
+    activeTransform: 'translateY(-4px) rotate(3.4deg)',
     discPeekPx: 18,
   },
   {
     leftPct: 31.8,
     topPx: 18,
     zIndex: 15,
-    restTransform: 'rotateX(3.5deg) rotateY(1deg) rotateZ(-4.2deg) translateZ(10px)',
-    activeTransform: 'rotateX(2.5deg) rotateY(0.5deg) rotateZ(-2.8deg) translateZ(20px)',
+    restTransform: 'rotate(-3.8deg)',
+    activeTransform: 'translateY(-4px) rotate(-2.6deg)',
     discPeekPx: 22,
   },
   {
     leftPct: 47.4,
     topPx: 54,
     zIndex: 11,
-    restTransform: 'rotateX(4.5deg) rotateY(-1.5deg) rotateZ(6.2deg)',
-    activeTransform: 'rotateX(3deg) rotateY(-1deg) rotateZ(4.4deg) translateZ(18px)',
+    restTransform: 'rotate(5.4deg)',
+    activeTransform: 'translateY(-4px) rotate(4deg)',
     discPeekPx: 16,
   },
   {
     leftPct: 62.6,
     topPx: 18,
     zIndex: 14,
-    restTransform: 'rotateX(4deg) rotateY(1.5deg) rotateZ(-5.2deg) translateZ(8px)',
-    activeTransform: 'rotateX(2.5deg) rotateY(1deg) rotateZ(-3.4deg) translateZ(20px)',
+    restTransform: 'rotate(-4.6deg)',
+    activeTransform: 'translateY(-4px) rotate(-3.2deg)',
     discPeekPx: 20,
   },
 ] as const;
@@ -2531,17 +2531,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         </div>
                       </div>
 
-                      {/* Left Panel Pure Print Footer */}
-                      <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-nowrap text-[11px]">
-                        <div className="flex items-baseline gap-4 flex-nowrap whitespace-nowrap min-w-0">
+                      {/* Left Panel Pure Print Footer (exact 34px height matches right panel hairline across spine) */}
+                      <div className="relative z-[2] h-[34px] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-center justify-between gap-3 flex-nowrap text-[11px] shrink-0">
+                        <div className="flex items-center gap-4 flex-nowrap whitespace-nowrap min-w-0">
                           {isResolvedBucket ? (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleRevert(group.key, item)}
-                              className="inline-flex items-center gap-1 text-[#c94a22] font-semibold border-b-[1.5px] border-[#c94a22] pb-0.5 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40"
+                              className="inline-flex items-center gap-1 h-[20px] leading-none text-[#c94a22] font-semibold border-b-[1.5px] border-[#c94a22] hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40"
                             >
-                              <RotateCcw className="size-3" />
+                              <RotateCcw className="size-3 shrink-0" />
                               <span>{t('reviews.vinylRevertAction')}</span>
                             </button>
                           ) : (
@@ -2563,7 +2563,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                     setManualError(null);
                                   }
                                 }}
-                                className="text-[#141413] dark:text-zinc-100 font-medium border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer"
+                                className="inline-flex items-center h-[20px] leading-none text-[#141413] dark:text-zinc-100 font-medium border-b border-[#141413] dark:border-zinc-200 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer"
                               >
                                 {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
                               </button>
@@ -2577,7 +2577,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                     void handleIgnore(group.key, item);
                                   }
                                 }}
-                                className="text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                                className="inline-flex items-center h-[20px] leading-none text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
                               >
                                 {isMerged
                                   ? t('reviews.ignoreAllTargets', { count: group.items.length })
@@ -2590,14 +2590,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               href={item.sourceTrack.externalUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-baseline gap-0.5 text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors"
+                              className="inline-flex items-center gap-0.5 h-[20px] leading-none text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors"
                             >
                               <span>{t('reviews.vinylOpenSource')}</span>
-                              <ArrowUpRight className="size-3 self-center" />
+                              <ArrowUpRight className="size-3 shrink-0" />
                             </a>
                           )}
                         </div>
-                        <span className="font-mono text-[#6b6b66] dark:text-zinc-400 shrink-0">
+                        <span className="font-mono text-[#6b6b66] dark:text-zinc-400 leading-none shrink-0">
                           NO. {sheetOrderNum} / {Math.max(total, reviewGroups.length)}
                         </span>
                       </div>
@@ -3061,8 +3061,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       </div>
                     </div>
 
-                    {/* Right Panel Pure Print Footer */}
-                    <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[10px] tracking-[0.06em] text-[#8c8c87] dark:text-zinc-500 shrink-0">
+                    {/* Right Panel Pure Print Footer (exact 34px height matches left panel hairline across spine) */}
+                    <div className="relative z-[2] h-[34px] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-center justify-between gap-3 font-mono text-[10px] leading-none tracking-[0.06em] text-[#8c8c87] dark:text-zinc-500 shrink-0">
                       <span className="truncate">{t('reviews.vinylFooterArchiveHint')}</span>
                       <span className="hidden sm:inline shrink-0 text-[#52524e] dark:text-zinc-400">
                         {t('reviews.vinylFooterShortcuts')}
@@ -3137,7 +3137,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     <div
                       onMouseLeave={() => setHoveredJacketIdx(null)}
                       className="hidden lg:block relative w-full h-[276px]"
-                      style={{ perspective: '1300px', perspectiveOrigin: '50% 28%' }}
                     >
                       {/* Stationary, non-overlapping hit-zones aligned 1:1 to each visual jacket's exact leftPct slot! */}
                       <div className="pointer-events-none absolute inset-0 z-[45]">
@@ -3227,7 +3226,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             : slot.discPeekPx;
 
                         const baseTransform = isHovered
-                          ? 'rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) translateZ(24px) scale(1.03)'
+                          ? 'translateY(-10px) rotate(0deg) scale(1.03)'
                           : isOpened
                             ? slot.activeTransform
                             : slot.restTransform;
@@ -3325,7 +3324,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         );
                       })}
 
-                      {/* Physical 3D Stacked Cardboard Pile for Remaining Records (Far Right — also parts smoothly!) */}
+                      {/* Physical Layered Cardboard Pile for Remaining Records (Far Right — pure 2D antialiased!) */}
                       {showArchiveStack && (
                         <div
                           aria-hidden="true"
@@ -3334,11 +3333,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             top: '32px',
                             zIndex: isArchiveHovered ? 32 : 10,
                             transform: isArchiveHovered
-                              ? 'translate3d(-6px, -8px, 20px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) scale(1.02)'
-                              : `translate3d(${Math.min(10, getPartingShiftPx(archiveSlotIdx))}px, 0, 0) rotateX(4deg) rotateY(-1.5deg) rotateZ(3.2deg)`,
-                            transformStyle: 'preserve-3d',
+                              ? 'translate(-6px, -8px) rotate(0deg) scale(1.02)'
+                              : `translate(${Math.min(10, getPartingShiftPx(archiveSlotIdx))}px, 0px) rotate(2.8deg)`,
                             outline: '1px solid transparent',
-                            backfaceVisibility: 'hidden',
                             transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
                           }}
                           className="pointer-events-none absolute w-[172px] h-[172px] xl:w-[184px] xl:h-[184px] text-left"
