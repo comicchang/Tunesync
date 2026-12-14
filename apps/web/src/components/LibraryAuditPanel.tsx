@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
-  CheckCircle2,
   Disc3,
   Loader2,
   Pause,
@@ -28,10 +26,11 @@ import type {
   PlatformAccountDto,
   PlaylistSummary,
   SyncRuleDto,
+  TrackVersionType,
 } from '@tunesync/shared';
 import { api } from '../api';
-import { localizeAuditMessage, useI18n } from '../lib/i18n';
-import { formatDuration, getPlatformLabel, VersionBadge } from './Badges';
+import { localizeAuditMessage, useI18n, type TranslationKey } from '../lib/i18n';
+import { formatDuration, getPlatformLabel } from './Badges';
 import { HealthyLibraryEmblem, LibraryShelfEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import { TrackOpenLinks } from './TrackOpenLinks';
@@ -473,32 +472,29 @@ export function LibraryAuditPanel({
       case 'EXACT_DUPLICATE':
         return {
           label: t('library.audit.catExact'),
-          dotClass: 'bg-[#c94a22]',
-          badgeClass:
-            'bg-[#c94a22]/[0.08] text-[#b33d18] border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30',
+          textClass: 'text-[#c94a22] dark:text-[#ee8358]',
         };
       case 'MAPPING_MISMATCH':
         return {
           label: t('library.audit.catMismatch'),
-          dotClass: 'bg-amber-600 dark:bg-amber-400',
-          badgeClass:
-            'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
+          textClass: 'text-[#141413] dark:text-zinc-200',
         };
       case 'SUSPECT_COVER_SPAM':
         return {
           label: t('library.audit.catSuspect'),
-          dotClass: 'bg-amber-600 dark:bg-amber-400',
-          badgeClass:
-            'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
+          textClass: 'text-[#141413] dark:text-zinc-200',
         };
       case 'SIMILAR_VARIANT':
         return {
           label: t('library.audit.catSimilar'),
-          dotClass: 'bg-stone-500 dark:bg-zinc-400',
-          badgeClass:
-            'bg-stone-50 text-stone-700 border-stone-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+          textClass: 'text-stone-500 dark:text-zinc-400',
         };
     }
+  };
+
+  const getVersionText = (version?: TrackVersionType): string | null => {
+    if (!version || version === 'UNKNOWN') return null;
+    return t(`badges.version.${version}` as TranslationKey);
   };
 
   const selectedRemovableCount = useMemo(() => {
@@ -509,162 +505,234 @@ export function LibraryAuditPanel({
     return n;
   }, [selectedKeys, removableTrackMap]);
 
-  const renderTrackDisc = (tr: LibraryAuditTrackDto, isKeepRole: boolean) => {
+  const renderTrackDisc = (
+    tr: LibraryAuditTrackDto,
+    group: LibraryAuditGroupDto,
+    opts: { isKeepRole: boolean; hasMixedVersions: boolean; hasDifferentAlbums: boolean },
+  ) => {
     const checked = selectedKeys.has(tr.key);
     const cacheKey = `${tr.platform}:${tr.trackId}`;
     const isThisPlaying = activePreviewKey === cacheKey && isPlaying;
     const isThisLoading = previewLoadingKey === cacheKey;
 
+    const showVersion =
+      Boolean(tr.versionType && tr.versionType !== 'UNKNOWN') &&
+      (opts.hasMixedVersions || tr.versionType !== 'STUDIO');
+    const versionText = showVersion ? getVersionText(tr.versionType) : null;
+    const showPlatformInline = tr.platform !== group.platform;
+
+    // Suppress redundant "Duplicate copy" noise on exact duplicates already labeled for removal
+    const meaningfulFlags = tr.flags
+      .filter((raw) => {
+        if (group.category === 'EXACT_DUPLICATE' && tr.recommendedAction === 'REMOVE') {
+          if (localizeAuditMessage(raw, true).toLowerCase().includes('duplicate')) return false;
+        }
+        return true;
+      })
+      .map((f) => localizeAuditMessage(f, isEn));
+
     return (
       <div
         key={tr.key}
+        role={tr.canRemove ? 'button' : undefined}
+        tabIndex={tr.canRemove ? 0 : undefined}
+        onClick={() => {
+          if (tr.canRemove) toggleSelectKey(tr.key);
+        }}
+        onKeyDown={(e) => {
+          if (tr.canRemove && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            toggleSelectKey(tr.key);
+          }
+        }}
         className={cn(
-          'p-3.5 sm:p-4 transition-colors relative',
+          'group/disc relative rounded-xl border px-3.5 py-3 transition-all duration-150 select-none',
+          tr.canRemove && 'cursor-pointer',
           checked
-            ? 'bg-[#c94a22]/[0.045] dark:bg-[#e86b3c]/10'
-            : isKeepRole
-              ? 'bg-emerald-50/[0.28] dark:bg-emerald-950/10'
-              : 'bg-white dark:bg-zinc-900 hover:bg-stone-50/75 dark:hover:bg-zinc-800/35',
+            ? 'border-[#c94a22]/55 bg-[#c94a22]/[0.025] dark:border-[#e86b3c]/50 dark:bg-[#e86b3c]/[0.06]'
+            : opts.isKeepRole
+              ? 'border-stone-200/70 dark:border-zinc-800 bg-stone-50/55 dark:bg-zinc-950/40 hover:border-stone-300 dark:hover:border-zinc-700'
+              : 'border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-400/90 dark:hover:border-zinc-600',
         )}
       >
-        <div className="flex items-start gap-3">
-          {/* Tactile Selection Checkbox */}
+        <div className="flex items-center gap-3.5">
+          {/* Tactile Record Sleeve + Subtle 2D Peeking Vinyl Disc */}
           <button
             type="button"
-            disabled={!tr.canRemove}
-            onClick={() => toggleSelectKey(tr.key)}
-            title={tr.canRemove ? undefined : t('library.audit.readOnlyCannotRemove')}
-            aria-label={tr.title}
-            className={cn(
-              'mt-1 size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all',
-              !tr.canRemove
-                ? 'border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-800/50 cursor-not-allowed opacity-45'
-                : checked
-                  ? 'border-[#c94a22] bg-[#c94a22] text-white shadow-[0_1px_3px_rgba(201,74,34,0.28)] cursor-pointer'
-                  : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:border-stone-500 dark:hover:border-zinc-400 cursor-pointer',
-            )}
-          >
-            {checked && <Check className="size-3 stroke-[2.5]" />}
-          </button>
-
-          {/* Record Sleeve Cover + Preview Trigger */}
-          <button
-            type="button"
-            onClick={() => onPlayPreview(auditTrackToLibraryDto(tr))}
-            className="relative size-11 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 group cursor-pointer shadow-[0_2px_6px_rgba(20,20,19,0.06)]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlayPreview(auditTrackToLibraryDto(tr));
+            }}
+            className="relative w-[54px] h-[46px] shrink-0 group/sleeve cursor-pointer text-left focus:outline-none"
             title={t('library.play')}
           >
-            {tr.coverUrl ? (
-              <img
-                src={tr.coverUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                className="size-full object-cover"
-              />
-            ) : (
-              <div className="size-full grid place-items-center text-stone-400 dark:text-zinc-500">
-                <Disc3 className="size-4.5" />
-              </div>
-            )}
+            {/* Matte-black grooved vinyl edge peeking out */}
             <span
+              aria-hidden="true"
               className={cn(
-                'absolute inset-0 bg-[#141413]/55 text-white grid place-items-center transition-opacity',
-                isThisPlaying || isThisLoading
-                  ? 'opacity-100'
-                  : 'opacity-0 group-hover:opacity-100',
+                'pointer-events-none absolute right-0 top-[3px] bottom-[3px] aspect-square rounded-full z-[1] transition-transform duration-300 ease-out group-hover/disc:translate-x-[3px] shadow-[0_2px_6px_rgba(20,20,19,0.2)]',
+                checked && 'opacity-55',
               )}
-            >
-              {isThisLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : isThisPlaying ? (
-                <Pause className="size-3.5 fill-current" />
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 50%, #27272a 0 22%, #111111 23% 44%, #202022 47%, #121213 51%, #1d1d1f 74%, #101011 100%)',
+              }}
+            />
+            <span className="relative z-[2] block size-[46px] rounded-[7px] overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shadow-[0_2px_6px_rgba(20,20,19,0.08)]">
+              {tr.coverUrl ? (
+                <img
+                  src={tr.coverUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className={cn(
+                    'size-full object-cover transition-all duration-200',
+                    checked && 'grayscale-[65%] opacity-75',
+                  )}
+                />
               ) : (
-                <Play className="size-3.5 fill-current ml-0.5" />
+                <span className="size-full grid place-items-center text-stone-400 dark:text-zinc-500">
+                  <Disc3 className="size-4.5" />
+                </span>
               )}
+              <span
+                className={cn(
+                  'absolute inset-0 bg-[#141413]/55 text-white grid place-items-center transition-opacity',
+                  isThisPlaying || isThisLoading
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover/sleeve:opacity-100',
+                )}
+              >
+                {isThisLoading ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : isThisPlaying ? (
+                  <Pause className="size-3.5 fill-current" />
+                ) : (
+                  <Play className="size-3.5 fill-current ml-0.5" />
+                )}
+              </span>
             </span>
           </button>
 
-          {/* Main Track Metadata */}
+          {/* Main Typography Block */}
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
-                {tr.title}
-              </span>
-              {tr.versionType && tr.versionType !== 'UNKNOWN' && (
-                <VersionBadge version={tr.versionType} />
-              )}
-              {tr.recommendedAction === 'KEEP' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#26664c]/[0.08] text-[#26664c] border border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
-                  <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
-                  {t('library.audit.actionKeep')}
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span
+                  className={cn(
+                    'text-[13.5px] font-semibold truncate transition-colors',
+                    checked
+                      ? 'text-stone-400 dark:text-zinc-500 line-through decoration-[#c94a22]/65'
+                      : 'text-[#141413] dark:text-zinc-100',
+                  )}
+                >
+                  {tr.title}
                 </span>
-              )}
-              {tr.recommendedAction === 'REMOVE' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#c94a22]/[0.08] text-[#b33d18] border border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30">
-                  <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
-                  {t('library.audit.actionRemove')}
-                </span>
-              )}
-              {tr.recommendedAction === 'REVIEW' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
-                  <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
-                  {t('library.audit.actionReview')}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[11px] text-stone-600 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-800/80 border border-stone-200/80 dark:border-zinc-700/70 rounded-full px-2 py-0.5 shrink-0">
-                <PlatformLogo platform={tr.platform} className="size-3" />
-                <span>{getPlatformLabel(tr.platform, isEn)}</span>
-              </span>
-              <span className="truncate font-medium text-stone-700 dark:text-zinc-300">
-                {tr.artists.join(' / ')}
-              </span>
-              {tr.album && (
-                <span className="truncate text-stone-400 dark:text-zinc-500">· {tr.album}</span>
-              )}
-              {tr.durationMs ? (
-                <span className="font-mono text-[11px] tabular-nums text-stone-500 dark:text-zinc-400 shrink-0">
-                  · {formatDuration(tr.durationMs)}
-                </span>
-              ) : null}
-              {tr.isrc && (
-                <span className="font-mono text-[10.5px] text-stone-400 dark:text-zinc-500">
-                  · {tr.isrc}
-                </span>
-              )}
-            </div>
-
-            {tr.flags.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                {tr.flags.map((flag, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-200"
-                  >
-                    <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
-                    {localizeAuditMessage(flag, isEn)}
+                {versionText && (
+                  <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
+                    {versionText}
                   </span>
-                ))}
+                )}
+              </div>
+
+              {/* Quiet Editorial Role Cue (No Pill Soup) */}
+              <div className="flex items-center gap-2 shrink-0">
+                {tr.recommendedAction === 'KEEP' && (
+                  <span className="text-[11px] font-medium text-[#26664c] dark:text-emerald-400 whitespace-nowrap">
+                    {t('library.audit.actionKeep')}
+                  </span>
+                )}
+                {tr.recommendedAction === 'REMOVE' && (
+                  <span className="text-[11px] font-medium text-[#c94a22] dark:text-[#ee8358] whitespace-nowrap">
+                    {t('library.audit.actionRemove')}
+                  </span>
+                )}
+                {tr.recommendedAction === 'REVIEW' && (
+                  <span className="text-[11px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                    {t('library.audit.actionReview')}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Secondary Line: Artist · Album (highlighted when albums differ) + Duration */}
+            <div className="flex items-center justify-between gap-2 text-[12px] text-stone-500 dark:text-zinc-400">
+              <div className="flex items-center gap-1.5 min-w-0 truncate">
+                {showPlatformInline && (
+                  <PlatformLogo platform={tr.platform} className="size-3 shrink-0" />
+                )}
+                <span className="truncate">{tr.artists.join(' / ')}</span>
+                {tr.album && (
+                  <>
+                    <span className="text-stone-300 dark:text-zinc-600 shrink-0">·</span>
+                    <span
+                      className={cn(
+                        'truncate',
+                        opts.hasDifferentAlbums
+                          ? 'text-[#141413]/85 dark:text-zinc-200 font-medium'
+                          : 'text-stone-400 dark:text-zinc-500',
+                      )}
+                    >
+                      {tr.album}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="opacity-0 group-hover/disc:opacity-100 focus-within:opacity-100 transition-opacity"
+                >
+                  <TrackOpenLinks
+                    compact
+                    track={{
+                      platform: tr.platform,
+                      trackId: tr.trackId,
+                      title: tr.title,
+                      artists: tr.artists,
+                      externalUrl: tr.externalUrl,
+                    }}
+                  />
+                </div>
+                {tr.durationMs ? (
+                  <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500">
+                    {formatDuration(tr.durationMs)}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Meaningful Diagnostics Only (Plain Editorial Caption, No Warning Boxes) */}
+            {meaningfulFlags.length > 0 && (
+              <div className="text-[11px] text-[#b33d18] dark:text-[#f09a75] truncate pt-0.5">
+                {meaningfulFlags.join(' · ')}
               </div>
             )}
           </div>
 
-          {/* Quick External Links */}
-          <div className="shrink-0">
-            <TrackOpenLinks
-              compact
-              track={{
-                platform: tr.platform,
-                trackId: tr.trackId,
-                title: tr.title,
-                artists: tr.artists,
-                externalUrl: tr.externalUrl,
+          {/* Right-side Minimal Selection Indicator */}
+          {tr.canRemove && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSelectKey(tr.key);
               }}
-            />
-          </div>
+              aria-label={tr.title}
+              aria-pressed={checked}
+              className={cn(
+                'size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all cursor-pointer',
+                checked
+                  ? 'border-[#c94a22] bg-[#c94a22] text-white shadow-[0_1px_3px_rgba(201,74,34,0.28)]'
+                  : opts.isKeepRole
+                    ? 'border-stone-300/70 dark:border-zinc-700 bg-white/70 dark:bg-zinc-900 opacity-35 group-hover/disc:opacity-100 hover:border-stone-500'
+                    : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:border-stone-500 dark:hover:border-zinc-400',
+              )}
+            >
+              {checked && <Check className="size-3 stroke-[2.5]" />}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -848,31 +916,26 @@ export function LibraryAuditPanel({
                     id: 'ALL',
                     label: t('library.audit.catAll'),
                     count: auditData.counts.totalGroups,
-                    dotClass: 'bg-stone-400 dark:bg-zinc-400',
                   },
                   {
                     id: 'EXACT_DUPLICATE',
                     label: t('library.audit.catExact'),
                     count: auditData.counts.exactDuplicate,
-                    dotClass: 'bg-[#c94a22]',
                   },
                   {
                     id: 'MAPPING_MISMATCH',
                     label: t('library.audit.catMismatch'),
                     count: auditData.counts.mappingMismatch,
-                    dotClass: 'bg-amber-600 dark:bg-amber-400',
                   },
                   {
                     id: 'SUSPECT_COVER_SPAM',
                     label: t('library.audit.catSuspect'),
                     count: auditData.counts.suspectCoverSpam,
-                    dotClass: 'bg-amber-600 dark:bg-amber-400',
                   },
                   {
                     id: 'SIMILAR_VARIANT',
                     label: t('library.audit.catSimilar'),
                     count: auditData.counts.similarVariant,
-                    dotClass: 'bg-stone-500 dark:bg-zinc-400',
                   },
                 ] as const
               ).map((tab) => {
@@ -885,16 +948,10 @@ export function LibraryAuditPanel({
                     className={cn(
                       'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-medium transition-all cursor-pointer border',
                       active
-                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(20,20,19,0.14)]'
+                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
                         : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'size-1.5 rounded-full shrink-0',
-                        active ? 'bg-[#c94a22]' : tab.dotClass,
-                      )}
-                    />
                     <span>{tab.label}</span>
                     <span
                       className={cn(
@@ -970,90 +1027,92 @@ export function LibraryAuditPanel({
           />
         </section>
       ) : (
-        <div className="space-y-3.5">
+        /* Unified Editorial Archival Ledger */
+        <section className="rounded-2xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_1px_4px_rgba(20,20,19,0.025)] divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden">
           {visibleGroups.map((group) => {
             const catMeta = getCategoryMeta(group.category);
             const keepTracks = group.tracks.filter((tr) => tr.recommendedAction === 'KEEP');
             const candidateTracks = group.tracks.filter((tr) => tr.recommendedAction !== 'KEEP');
             const isDualDiscComparison = keepTracks.length > 0 && candidateTracks.length > 0;
 
+            const uniqueVersions = new Set(
+              group.tracks.map((tr) => tr.versionType).filter((v) => v && v !== 'UNKNOWN'),
+            );
+            const hasMixedVersions = uniqueVersions.size > 1;
+            const uniqueAlbums = new Set(
+              group.tracks.map((tr) => (tr.album ?? '').trim().toLowerCase()).filter(Boolean),
+            );
+            const hasDifferentAlbums = uniqueAlbums.size > 1;
+            const discOpts = { hasMixedVersions, hasDifferentAlbums };
+
             return (
-              <article
-                key={group.id}
-                className="rounded-2xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_1px_4px_rgba(20,20,19,0.025)] overflow-hidden"
-              >
-                {/* Clean Gallery Inspection Card Header */}
-                <div className="px-4 sm:px-5 py-3 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium shrink-0',
-                        catMeta.badgeClass,
-                      )}
-                    >
-                      <span className={cn('size-1.5 rounded-full shrink-0', catMeta.dotClass)} />
+              <article key={group.id} className="px-4 sm:px-5 py-4 space-y-3">
+                {/* Quiet Single-Line Editorial Context Bar */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0 text-[12px]">
+                    <span className={cn('font-semibold shrink-0', catMeta.textClass)}>
                       {catMeta.label}
                     </span>
-                    <span className="inline-grid place-items-center size-5.5 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 shrink-0">
-                      <PlatformLogo platform={group.platform} className="size-3.5" />
-                    </span>
-                    <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
-                      {group.title}
-                    </span>
-                    {group.playlistName && (
-                      <span className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
-                        · {group.playlistName}
+                    <span className="text-stone-300 dark:text-zinc-700">·</span>
+                    <span className="inline-flex items-center gap-1.5 text-stone-600 dark:text-zinc-300 min-w-0">
+                      <PlatformLogo platform={group.platform} className="size-3.5 shrink-0" />
+                      <span className="truncate font-medium">
+                        {group.playlistName || getPlatformLabel(group.platform, isEn)}
                       </span>
+                    </span>
+                    {group.category !== 'EXACT_DUPLICATE' && (
+                      <>
+                        <span className="hidden sm:inline text-stone-300 dark:text-zinc-700">·</span>
+                        <span className="hidden sm:inline text-stone-400 dark:text-zinc-500 truncate">
+                          {localizeAuditMessage(group.summary, isEn)}
+                        </span>
+                      </>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="text-[11.5px] text-stone-500 dark:text-zinc-400">
-                      {localizeAuditMessage(group.summary, isEn)}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      loading={dismissingGroupId === group.id}
-                      onClick={() => void handleDismissGroup(group)}
-                    >
-                      {dismissingGroupId !== group.id && (
-                        <CheckCircle2
-                          className="size-3.5 text-[#26664c] dark:text-emerald-400"
-                          aria-hidden="true"
-                        />
-                      )}
+                  <button
+                    type="button"
+                    disabled={dismissingGroupId === group.id}
+                    onClick={() => void handleDismissGroup(group)}
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-stone-400 hover:text-[#141413] dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {dismissingGroupId === group.id && (
+                      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
                       {group.category === 'MAPPING_MISMATCH'
                         ? t('library.audit.confirmNoIssueBtn')
                         : t('library.audit.dismissGroupBtn')}
-                    </Button>
-                  </div>
+                    </span>
+                  </button>
                 </div>
 
-                {/* Dual-Disc Body */}
+                {/* Pressing Comparison Grid */}
                 {isDualDiscComparison ? (
-                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.08fr] divide-y lg:divide-y-0 lg:divide-x divide-stone-100 dark:divide-zinc-800">
-                    {/* Left Disc: Master / Recommended Keep */}
-                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 border-l-[3px] border-l-[#26664c] dark:border-l-emerald-500">
-                      {keepTracks.map((tr) => renderTrackDisc(tr, true))}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+                    <div className="space-y-2">
+                      {keepTracks.map((tr) =>
+                        renderTrackDisc(tr, group, { ...discOpts, isKeepRole: true }),
+                      )}
                     </div>
-
-                    {/* Right Disc: Candidate Duplicates to Clean */}
-                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
-                      {candidateTracks.map((tr) => renderTrackDisc(tr, false))}
+                    <div className="space-y-2">
+                      {candidateTracks.map((tr) =>
+                        renderTrackDisc(tr, group, { ...discOpts, isKeepRole: false }),
+                      )}
                     </div>
                   </div>
                 ) : (
-                  <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
+                  <div className="space-y-2.5">
                     {group.tracks.map((tr) => {
                       if (tr.pairedSource) {
+                        const srcVersion = getVersionText(tr.pairedSource.versionType);
                         return (
                           <div
                             key={tr.key}
-                            className="grid grid-cols-1 lg:grid-cols-[0.88fr_auto_1.12fr] items-stretch"
+                            className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-2.5 items-center"
                           >
-                            {/* Reference Source Disc */}
-                            <div className="p-3.5 sm:p-4 bg-stone-50/70 dark:bg-zinc-950/50 border-b lg:border-b-0 lg:border-r border-stone-100 dark:border-zinc-800 flex items-center gap-3">
+                            {/* Reference Source Pressing */}
+                            <div className="rounded-xl border border-stone-200/70 dark:border-zinc-800 bg-stone-50/55 dark:bg-zinc-950/40 px-3.5 py-3 flex items-center gap-3 min-w-0">
                               <span className="size-10 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center shrink-0">
                                 <PlatformLogo
                                   platform={tr.pairedSource.platform}
@@ -1061,51 +1120,57 @@ export function LibraryAuditPanel({
                                 />
                               </span>
                               <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="text-[10.5px] font-medium text-stone-400 dark:text-zinc-500">
-                                  {t('library.audit.pairedSourcePrefix')}
-                                </div>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
-                                    {tr.pairedSource.title}
-                                  </span>
-                                  {tr.pairedSource.versionType &&
-                                    tr.pairedSource.versionType !== 'UNKNOWN' && (
-                                      <VersionBadge version={tr.pairedSource.versionType} />
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <div className="flex items-baseline gap-1.5 min-w-0">
+                                    <span className="text-[13.5px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                                      {tr.pairedSource.title}
+                                    </span>
+                                    {srcVersion && tr.pairedSource.versionType !== 'STUDIO' && (
+                                      <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
+                                        {srcVersion}
+                                      </span>
                                     )}
+                                  </div>
+                                  <span className="text-[11px] text-stone-400 dark:text-zinc-500 shrink-0">
+                                    {t('library.audit.pairedSourcePrefix')}
+                                  </span>
                                 </div>
-                                <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 flex-wrap">
+                                <div className="flex items-center justify-between gap-2 text-[12px] text-stone-500 dark:text-zinc-400">
                                   <span className="truncate">
                                     {tr.pairedSource.artists.join(' / ')}
                                   </span>
                                   {tr.pairedSource.durationMs ? (
-                                    <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500">
-                                      · {formatDuration(tr.pairedSource.durationMs)}
+                                    <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
+                                      {formatDuration(tr.pairedSource.durationMs)}
                                     </span>
                                   ) : null}
                                 </div>
                               </div>
                             </div>
 
-                            {/* Center Comparison Connector */}
-                            <div className="hidden lg:flex items-center justify-center px-2.5 bg-stone-50/40 dark:bg-zinc-950/30 border-r border-stone-100 dark:border-zinc-800">
-                              <span className="size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-700 grid place-items-center text-stone-400 dark:text-zinc-500">
-                                <ArrowRight className="size-3" />
-                              </span>
+                            {/* Minimal Arrow Connector */}
+                            <div className="hidden lg:flex items-center justify-center text-stone-300 dark:text-zinc-600">
+                              <ArrowRight className="size-3.5" />
                             </div>
 
-                            {/* Matched Target Disc */}
-                            <div className="min-w-0">{renderTrackDisc(tr, false)}</div>
+                            {/* Matched Target Pressing */}
+                            <div className="min-w-0">
+                              {renderTrackDisc(tr, group, { ...discOpts, isKeepRole: false })}
+                            </div>
                           </div>
                         );
                       }
-                      return renderTrackDisc(tr, tr.recommendedAction === 'KEEP');
+                      return renderTrackDisc(tr, group, {
+                        ...discOpts,
+                        isKeepRole: tr.recommendedAction === 'KEEP',
+                      });
                     })}
                   </div>
                 )}
               </article>
             );
           })}
-        </div>
+        </section>
       )}
 
       {/* Docked Batch Cleanup Action Strip */}
