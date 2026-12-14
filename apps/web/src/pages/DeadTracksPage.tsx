@@ -2697,37 +2697,52 @@ export function DeadTracksPage({
                                         : undefined
                                     }
                                     className={cn(
-                                      'relative size-10 rounded-[7px] overflow-hidden shrink-0 ring-1 ring-black/8 dark:ring-white/10 grid place-items-center',
-                                      cand.track.coverUrl
-                                        ? 'bg-stone-100 dark:bg-zinc-800'
-                                        : 'bg-[#1a1c21] dark:bg-zinc-800',
+                                      'relative size-[42px] rounded-full shrink-0 grid place-items-center ring-1 ring-black/25 dark:ring-white/15 shadow-[0_2px_7px_rgba(20,20,19,0.18)] overflow-hidden transition-transform duration-200',
                                       cand.track.previewUrl
-                                        ? 'cursor-pointer'
+                                        ? 'cursor-pointer group-hover/cand:scale-[1.04]'
                                         : 'cursor-default',
                                     )}
                                   >
-                                    {cand.track.coverUrl ? (
-                                      <img
-                                        src={cand.track.coverUrl}
-                                        alt={cand.track.title}
-                                        loading="lazy"
-                                        referrerPolicy="no-referrer"
-                                        className="size-full object-cover"
-                                      />
-                                    ) : (
-                                      <div className="relative size-full grid place-items-center">
+                                    {/* Realistic Spinning 12" Vinyl Disc with Concentric Grooves & Specular Sheen */}
+                                    <span
+                                      className="size-full rounded-full grid place-items-center"
+                                      style={{
+                                        background:
+                                          'conic-gradient(from 38deg, rgba(255,255,255,0.18) 0deg, transparent 46deg, rgba(255,255,255,0.03) 140deg, rgba(255,255,255,0.15) 216deg, transparent 268deg, rgba(255,255,255,0.18) 360deg), repeating-radial-gradient(circle, #0e0f12 0px, #0e0f12 1.3px, #21232a 1.3px, #21232a 2.5px)',
+                                        animation: isCandPlaying
+                                          ? 'ts-vinyl-spin 4.5s linear infinite'
+                                          : undefined,
+                                        willChange: isCandPlaying ? 'transform' : undefined,
+                                      }}
+                                    >
+                                      {/* Vinyl Center Label (Album Cover or White-Label Promo Pressing) */}
+                                      <span className="relative size-[21px] rounded-full overflow-hidden ring-1 ring-black/45 grid place-items-center bg-gradient-to-br from-[#e7e8ec] to-[#cfd2d9] dark:from-zinc-300 dark:to-zinc-400">
+                                        {cand.track.coverUrl ? (
+                                          <img
+                                            src={cand.track.coverUrl}
+                                            alt={cand.track.title}
+                                            loading="lazy"
+                                            referrerPolicy="no-referrer"
+                                            className="size-full object-cover"
+                                          />
+                                        ) : (
+                                          <span
+                                            aria-hidden="true"
+                                            className="w-3.5 h-[1.5px] rounded-full bg-[#c94a22]/80 -translate-y-[4px]"
+                                          />
+                                        )}
+                                        {/* Center Spindle Pinhole */}
                                         <span
                                           aria-hidden="true"
-                                          className="size-7 rounded-full border border-white/15 bg-[repeating-radial-gradient(circle,#111215_0px,#111215_2px,#23252c_2px,#23252c_3.5px)] grid place-items-center"
-                                        >
-                                          <span className="size-2 rounded-full bg-zinc-300/80" />
-                                        </span>
-                                      </div>
-                                    )}
+                                          className="pointer-events-none absolute size-[4.5px] rounded-full bg-[#f4f4f3] dark:bg-zinc-900 ring-1 ring-black/50"
+                                        />
+                                      </span>
+                                    </span>
+
                                     {cand.track.previewUrl && (
                                       <span
                                         className={cn(
-                                          'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                                          'absolute inset-0 rounded-full bg-black/45 text-white grid place-items-center transition-opacity',
                                           isCandPlaying
                                             ? 'opacity-100'
                                             : 'opacity-0 group-hover/cand:opacity-100',
