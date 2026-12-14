@@ -468,4 +468,14 @@ export function registerReviewRoutes(
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });
+
+  app.post('/api/reviews/:id/revert', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    try {
+      const result = await syncService.revertReview(id);
+      return result;
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
 }

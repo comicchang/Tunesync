@@ -889,6 +889,14 @@ export const api = {
         body: JSON.stringify(body),
       },
     ),
+  revertReview: (id: string) =>
+    request<{ status: string; removedFromPlaylist: boolean; removeWarning?: string }>(
+      `/api/reviews/${id}/revert`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    ),
   batchResolveReviews: (body: {
     reviewIds: string[];
     action: 'select_top_candidate' | 'ignore';

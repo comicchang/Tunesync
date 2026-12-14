@@ -3986,6 +3986,105 @@ export class SyncService {
     return { status: 'SYNCED', addedTrackId: chosenTrack.trackId, alreadyExisted };
   }
 
+  async revertReview(reviewId: string): Promise<{
+    status: MappingStatus;
+    removedFromPlaylist: boolean;
+    removeWarning?: string;
+  }> {
+    const item = this.ctx.db
+      .select()
+      .from(reviewQueue)
+      .where(eq(reviewQueue.id, reviewId))
+      .get();
+    if (!item) throw new Error('审核项不存在');
+    if (!item.resolved) throw new Error('该审核项尚未处理，无需撤回');
+
+    const mapping = this.ctx.db
+      .select()
+      .from(syncTrackMappings)
+      .where(eq(syncTrackMappings.id, item.mappingId))
+      .get();
+    if (!mapping) throw new Error('关联曲目映射不存在');
+
+    const rule = this.ctx.db
+      .select()
+      .from(syncRules)
+      .where(eq(syncRules.id, mapping.ruleId))
+      .get();
+
+    let removedFromPlaylist = false;
+    let removeWarning: string | undefined;
+
+    // Best-effort remove the previously added track from the target playlist when we wrote it during manual approval
+    const wasSkippedAsPreExisting = Boolean(
+      mapping.matchReason && mapping.matchReason.includes('跳过重复写入'),
+    );
+    if (
+      rule &&
+      mapping.status === 'SYNCED' &&
+      mapping.targetTrackKey &&
+      !wasSkippedAsPreExisting
+    ) {
+      const targetCacheRow = this.ctx.db
+        .select({ trackId: trackCatalogCache.trackId })
+        .from(trackCatalogCache)
+        .where(eq(trackCatalogCache.cacheKey, mapping.targetTrackKey))
+        .get();
+      if (targetCacheRow?.trackId) {
+        try {
+          const isReverse = mapping.direction === 'REVERSE';
+          const writeAccount = this.loadAccountContext(
+            isReverse ? rule.sourceAccountId : rule.targetAccountId,
+          );
+          const writePlaylistId = isReverse ? rule.sourcePlaylistId : rule.targetPlaylistId;
+          const writeAdapter = this.adapters.get(writeAccount.platform);
+          if (typeof writeAdapter.removeTracks === 'function') {
+            await writeAdapter.removeTracks(writeAccount, writePlaylistId, [
+              targetCacheRow.trackId,
+            ]);
+            removedFromPlaylist = true;
+          }
+        } catch (err) {
+          removeWarning = err instanceof Error ? err.message : String(err);
+        }
+      }
+    }
+
+    let candidates: MatchCandidate[] = [];
+    try {
+      candidates = JSON.parse(item.candidatesJson) as MatchCandidate[];
+    } catch {
+      candidates = [];
+    }
+    const restoredStatus: MappingStatus =
+      item.reason === 'NOT_FOUND' && candidates.length === 0 ? 'NOT_FOUND' : 'NEEDS_REVIEW';
+    const topScore = candidates[0]?.score ?? 0;
+
+    this.ctx.db
+      .update(syncTrackMappings)
+      .set({
+        targetTrackKey: null,
+        status: restoredStatus,
+        matchScore: topScore,
+        matchReason: '用户撤回已处理决定，已放回待审核队列',
+        lastSyncedAt: Date.now(),
+      })
+      .where(eq(syncTrackMappings.id, mapping.id))
+      .run();
+
+    this.ctx.db
+      .update(reviewQueue)
+      .set({ resolved: false })
+      .where(eq(reviewQueue.id, reviewId))
+      .run();
+
+    return {
+      status: restoredStatus,
+      removedFromPlaylist,
+      ...(removeWarning ? { removeWarning } : {}),
+    };
+  }
+
   clearReviewQueue(options: {
     ruleId?: string;
     mode: 'reset_for_resync' | 'ignore_all';

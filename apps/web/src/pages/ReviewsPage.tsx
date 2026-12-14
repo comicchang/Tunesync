@@ -6,9 +6,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  MoreHorizontal,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -57,7 +59,7 @@ type ReviewSort = 'score_desc' | 'score_asc' | 'newest' | 'oldest';
 interface ArchiveAnimState {
   groupKey: string;
   reviewId: string;
-  kind: 'approved' | 'ignored';
+  kind: 'approved' | 'ignored' | 'reverted';
   phase: 'stamp' | 'fold';
 }
 
@@ -69,7 +71,7 @@ interface OutgoingGatefoldGhost {
   artists: string;
   coverUrl?: string;
   seed: string;
-  stampKind?: 'approved' | 'ignored';
+  stampKind?: 'approved' | 'ignored' | 'reverted';
   candidates: Array<{ title: string; subtitle: string; scorePct: number; duration: string }>;
 }
 
@@ -427,6 +429,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   // Lightweight drawers (keeps gatefold + 3D vinyl tabletop pure & calm)
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Server data
   const [listData, setListData] = useState<ReviewListResponseDto | null>(null);
@@ -487,6 +491,24 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   const ruleMap = useMemo(() => new Map(rules.map((r) => [r.id, r])), [rules]);
   const hasActiveFilters = Boolean(ruleFilter || reasonFilter || sort !== 'score_desc');
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [moreMenuOpen]);
 
   // Debounce search query
   useEffect(() => {
@@ -690,7 +712,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   };
 
   const launchOutgoingGhost = useCallback(
-    (dir: 'next' | 'prev', stampKind?: 'approved' | 'ignored') => {
+    (dir: 'next' | 'prev', stampKind?: 'approved' | 'ignored' | 'reverted') => {
       const outgoingGroup = reviewGroups[focusedIndex];
       const outgoingItem = outgoingGroup
         ? outgoingGroup.items.find((it) => it.id === activeGroupItemId[outgoingGroup.key]) ??
@@ -745,9 +767,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     async (
       groupKey: string,
       item: ReviewItemDto,
-      kind: 'approved' | 'ignored',
-      mutation: () => Promise<void>,
-      successMsg: string,
+      kind: 'approved' | 'ignored' | 'reverted',
+      mutation: () => Promise<string | void>,
+      defaultSuccessMsg: string,
       extraRemovedIds?: string[],
     ) => {
       const removedIds = extraRemovedIds && extraRemovedIds.length > 0 ? extraRemovedIds : [item.id];
@@ -779,15 +801,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       setArchiveAnim(null);
       setBusyId(null);
 
-      setSessionArchived((prev) => [
-        {
-          id: `${item.id}-${Date.now()}`,
-          title: item.sourceTrack.title,
-          artists: item.sourceTrack.artists.join(' / '),
-          kind,
-        },
-        ...prev.slice(0, 8),
-      ]);
+      if (kind !== 'reverted') {
+        setSessionArchived((prev) => [
+          {
+            id: `${item.id}-${Date.now()}`,
+            title: item.sourceTrack.title,
+            artists: item.sourceTrack.artists.join(' / '),
+            kind,
+          },
+          ...prev.slice(0, 8),
+        ]);
+      }
 
       const currentItems = listData?.items ?? [];
       const nextItems = currentItems.filter((it) => !removedSet.has(it.id));
@@ -797,12 +821,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         if (!prev) return prev;
         const nextTotal = Math.max(0, prev.total - removedCount);
         const nextCounts = { ...prev.counts };
-        if (activeBucket === 'actionable') {
-          nextCounts.actionable = Math.max(0, nextCounts.actionable - removedCount);
-        } else if (activeBucket === 'unmatched') {
-          nextCounts.unmatched = Math.max(0, nextCounts.unmatched - removedCount);
+        if (kind === 'reverted') {
+          nextCounts.resolved = Math.max(0, nextCounts.resolved - removedCount);
+          const goesToUnmatched = item.reason === 'NOT_FOUND' && item.candidates.length === 0;
+          if (goesToUnmatched) {
+            nextCounts.unmatched = nextCounts.unmatched + removedCount;
+          } else {
+            nextCounts.actionable = nextCounts.actionable + removedCount;
+          }
+        } else {
+          if (activeBucket === 'actionable') {
+            nextCounts.actionable = Math.max(0, nextCounts.actionable - removedCount);
+          } else if (activeBucket === 'unmatched') {
+            nextCounts.unmatched = Math.max(0, nextCounts.unmatched - removedCount);
+          }
+          nextCounts.resolved = nextCounts.resolved + removedCount;
         }
-        nextCounts.resolved = nextCounts.resolved + removedCount;
         return {
           ...prev,
           items: nextItems,
@@ -840,8 +874,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
       // Reconcile remote write result in background (rollback & reload on error)
       mutationPromise
-        .then(async () => {
-          onNotify(successMsg);
+        .then(async (customMsg) => {
+          onNotify(typeof customMsg === 'string' && customMsg ? customMsg : defaultSuccessMsg);
           inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
           if (inFlightCountRef.current === 0) {
             await loadList({ silent: true });
@@ -1110,6 +1144,28 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           await api.resolveReview(item.id, { action: 'ignore' });
         },
         t('reviews.markedAsIgnoredFuture'),
+      );
+    },
+    [performVinylArchive, t],
+  );
+
+  const handleRevert = useCallback(
+    async (groupKey: string, item: ReviewItemDto) => {
+      await performVinylArchive(
+        groupKey,
+        item,
+        'reverted',
+        async () => {
+          const res = await api.revertReview(item.id);
+          if (res.removeWarning) {
+            return t('reviews.vinylRevertSuccessWarn', { warning: res.removeWarning });
+          }
+          if (res.removedFromPlaylist) {
+            return t('reviews.vinylRevertSuccessRemoved');
+          }
+          return t('reviews.vinylRevertSuccess');
+        },
+        t('reviews.vinylRevertSuccess'),
       );
     },
     [performVinylArchive, t],
@@ -1531,22 +1587,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               </button>
             )}
 
-            {totalUnresolved > 0 && (
-              <button
-                type="button"
-                disabled={triageLoading || triageApplying || clearing}
-                onClick={handleClearAll}
-                title={ruleFilter ? t('reviews.clearRuleReMatch') : t('reviews.clearQueueReMatch')}
-                className="size-6 rounded-full inline-grid place-items-center text-[#8c8c87] hover:text-[#c94a22] hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
-              >
-                {clearing ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="size-3.5" />
-                )}
-              </button>
-            )}
-
             <button
               type="button"
               disabled={loadingList}
@@ -1556,6 +1596,57 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             >
               <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
             </button>
+
+            {totalUnresolved > 0 && (
+              <div ref={moreMenuRef} className="relative">
+                <button
+                  type="button"
+                  disabled={triageLoading || triageApplying || clearing}
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  title={t('reviews.vinylMoreActions')}
+                  aria-label={t('reviews.vinylMoreActions')}
+                  aria-expanded={moreMenuOpen}
+                  className={cn(
+                    'size-6 rounded-full inline-grid place-items-center transition-colors cursor-pointer disabled:opacity-40',
+                    moreMenuOpen
+                      ? 'bg-stone-100 dark:bg-zinc-800 text-[#141413] dark:text-zinc-100'
+                      : 'text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-stone-100/80 dark:hover:bg-zinc-800/60',
+                  )}
+                >
+                  {clearing ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <MoreHorizontal className="size-3.5" />
+                  )}
+                </button>
+
+                {moreMenuOpen && (
+                  <div className="animate-ts-popover-down absolute right-0 top-[calc(100%+8px)] z-50 w-72 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_14px_32px_-8px_rgba(20,20,19,0.16)] p-1.5">
+                    <button
+                      type="button"
+                      disabled={triageLoading || triageApplying || clearing}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void handleClearAll();
+                      }}
+                      className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors cursor-pointer disabled:opacity-40 group/clr"
+                    >
+                      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-700 dark:text-rose-400">
+                        <Trash2 className="size-3.5 shrink-0" />
+                        <span>
+                          {ruleFilter
+                            ? t('reviews.clearRuleReMatch')
+                            : t('reviews.clearQueueReMatch')}
+                        </span>
+                      </div>
+                      <p className="mt-1 pl-[22px] text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400">
+                        {t('reviews.vinylClearQueueDesc')}
+                      </p>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Primary 32px Soft Ink Pill Action */}
@@ -2230,7 +2321,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                           >
                             {outgoingGhost.stampKind === 'approved'
                               ? t('reviews.vinylResolvedStamp')
-                              : t('reviews.vinylIgnoredStamp')}
+                              : outgoingGhost.stampKind === 'reverted'
+                                ? t('reviews.vinylRevertStamp')
+                                : t('reviews.vinylIgnoredStamp')}
                           </div>
                         </div>
                       )}
@@ -2270,7 +2363,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         >
                           {archiveAnim.kind === 'approved'
                             ? t('reviews.vinylResolvedStamp')
-                            : t('reviews.vinylIgnoredStamp')}
+                            : archiveAnim.kind === 'reverted'
+                              ? t('reviews.vinylRevertStamp')
+                              : t('reviews.vinylIgnoredStamp')}
                         </div>
                       </div>
                     )}
@@ -2439,7 +2534,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       {/* Left Panel Pure Print Footer */}
                       <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-nowrap text-[11px]">
                         <div className="flex items-baseline gap-4 flex-nowrap whitespace-nowrap min-w-0">
-                          {!isResolvedBucket && (
+                          {isResolvedBucket ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRevert(group.key, item)}
+                              className="inline-flex items-center gap-1 text-[#c94a22] font-semibold border-b-[1.5px] border-[#c94a22] pb-0.5 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40"
+                            >
+                              <RotateCcw className="size-3" />
+                              <span>{t('reviews.vinylRevertAction')}</span>
+                            </button>
+                          ) : (
                             <>
                               <button
                                 type="button"
@@ -2583,28 +2688,43 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         )}
                       </div>
 
-                      {/* Resolved Target Archival Print Row (Resolved bucket only) */}
-                      {item.selectedTargetTrack && isResolvedBucket && (
+                      {/* Resolved Target Archival Print Row + Undo Action (Resolved bucket only) */}
+                      {isResolvedBucket && (
                         <div className="mt-3 pb-3 border-b border-[#141413]/20 dark:border-zinc-700 flex items-baseline justify-between gap-3">
                           <div className="min-w-0">
                             <div className="font-mono text-[9.5px] tracking-[0.14em] text-[#c94a22] font-bold">
-                              {t('reviews.resolvedTargetLabel')}
+                              {item.selectedTargetTrack
+                                ? t('reviews.resolvedTargetLabel')
+                                : t('reviews.vinylResolvedIgnoredLabel')}
                             </div>
-                            <div className="text-[14px] font-semibold text-[#141413] dark:text-zinc-100 truncate mt-0.5">
-                              {item.selectedTargetTrack.title} ·{' '}
-                              {item.selectedTargetTrack.artists.join(' / ')}
-                            </div>
+                            {item.selectedTargetTrack && (
+                              <div className="text-[14px] font-semibold text-[#141413] dark:text-zinc-100 truncate mt-0.5">
+                                {item.selectedTargetTrack.title} ·{' '}
+                                {item.selectedTargetTrack.artists.join(' / ')}
+                              </div>
+                            )}
                           </div>
-                          {item.selectedTargetTrack.externalUrl && (
-                            <a
-                              href={item.selectedTargetTrack.externalUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="font-mono text-[10.5px] text-[#73736e] hover:text-[#141413] dark:hover:text-zinc-100 border-b border-[#d4d4ce] shrink-0"
+                          <div className="flex items-baseline gap-3 shrink-0">
+                            {item.selectedTargetTrack?.externalUrl && (
+                              <a
+                                href={item.selectedTargetTrack.externalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-[10.5px] text-[#73736e] hover:text-[#141413] dark:hover:text-zinc-100 border-b border-[#d4d4ce]"
+                              >
+                                ↗
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRevert(group.key, item)}
+                              className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#c94a22] border-b-[1.5px] border-[#c94a22] pb-0.5 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40 whitespace-nowrap"
                             >
-                              ↗
-                            </a>
-                          )}
+                              <RotateCcw className="size-3" />
+                              <span>{t('reviews.vinylRevertAction')}</span>
+                            </button>
+                          </div>
                         </div>
                       )}
 
