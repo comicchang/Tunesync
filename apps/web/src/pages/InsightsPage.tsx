@@ -116,12 +116,10 @@ function formatShortDate(isoDate: string): string {
 function ArtistVinylDisc({
   name,
   imageUrl,
-  rank,
   size = 'lg',
 }: {
   name: string;
   imageUrl?: string;
-  rank?: number;
   size?: 'lg' | 'sm';
 }) {
   const isLg = size === 'lg';
@@ -185,20 +183,6 @@ function ArtistVinylDisc({
           </div>
         </div>
       </div>
-
-      {/* Crisp minimal rank tag */}
-      {rank !== undefined && (
-        <span
-          className={cn(
-            'absolute -top-1 -left-1 z-10 h-5 min-w-6 px-1.5 rounded-full text-[10px] font-mono font-bold grid place-items-center shadow-sm ring-2 ring-white dark:ring-zinc-900',
-            rank === 1
-              ? 'bg-[#d85a2b] text-white'
-              : 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900',
-          )}
-        >
-          {String(rank).padStart(2, '0')}
-        </span>
-      )}
     </div>
   );
 }
@@ -852,12 +836,21 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                           {data.topArtists.slice(0, 3).map((artist, idx) => (
                             <div
                               key={`top3-${artist.artist}-${idx}`}
-                              className="group/vinyl rounded-2xl bg-stone-50/85 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 p-4 flex flex-col items-center text-center gap-3 hover:border-stone-300 dark:hover:border-zinc-700 transition-colors"
+                              className="group/vinyl relative rounded-2xl bg-stone-50/85 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 pt-5 pb-4 px-4 flex flex-col items-center text-center gap-3 hover:border-stone-300 dark:hover:border-zinc-700 transition-colors"
                             >
+                              <span
+                                className={cn(
+                                  'absolute top-2.5 left-2.5 z-10 h-5 min-w-6 px-1.5 rounded-md text-[10px] font-mono font-bold grid place-items-center tabular-nums',
+                                  idx === 0
+                                    ? 'bg-[#d85a2b] text-white'
+                                    : 'bg-stone-900/90 text-white dark:bg-zinc-100 dark:text-zinc-900',
+                                )}
+                              >
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
                               <ArtistVinylDisc
                                 name={artist.artist}
                                 imageUrl={artist.avatarUrl || artist.coverUrl}
-                                rank={idx + 1}
                                 size="lg"
                               />
                               <div className="min-w-0 w-full space-y-1">
