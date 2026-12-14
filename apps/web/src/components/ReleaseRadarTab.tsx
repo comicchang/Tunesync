@@ -110,6 +110,13 @@ const WINDOW_OPTIONS = [
  * Real-data horizontal studio release signal timeline mapping actual artist drops
  * across the scan window (oldest on left -> today on right).
  */
+/**
+ * Physical vintage shortwave / FM tuning window with:
+ * - Illuminated glass frequency ruler mapping real artist release dates as station markers
+ * - Draggable physical vermilion tuning needle riding on a brushed top rail
+ * - Interactive rotating machined metal tuning flywheel knob on the right
+ * - Instant station readout showing exact date & tracks when tuned onto a release day
+ */
 function ReleaseSignalTimeline({
   tracks,
   windowDays,
@@ -125,13 +132,18 @@ function ReleaseSignalTimeline({
   signalEmptyDay: string;
   formatDropCount: (count: number) => string;
 }) {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const dialRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLDivElement | null>(null);
+  const draggingDialRef = useRef(false);
+  const draggingKnobRef = useRef(false);
+  const lastKnobDegRef = useRef(0);
 
   const buckets = useMemo(() => {
     const slotCount = windowDays <= 14 ? 14 : 30;
     const daysPerSlot = windowDays / slotCount;
     const list: Array<{
       index: number;
+      posPct: number;
       tracks: ReleaseRadarTrackDto[];
       isFreshZone: boolean;
       dateHint: string;
@@ -140,8 +152,10 @@ function ReleaseSignalTimeline({
       const d = new Date(Date.now() - daysAgo * 86_400_000);
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const dd = String(d.getDate()).padStart(2, '0');
+      const posPct = slotCount > 1 ? (i / (slotCount - 1)) * 100 : 50;
       return {
         index: i,
+        posPct,
         tracks: [],
         isFreshZone: daysAgo <= 7,
         dateHint: `${mm}-${dd}`,
@@ -158,33 +172,85 @@ function ReleaseSignalTimeline({
     return list;
   }, [tracks, windowDays]);
 
-  const maxCount = Math.max(1, ...buckets.map((b) => b.tracks.length));
-  const activeBucket = hoveredIdx !== null ? buckets[hoveredIdx] ?? null : null;
+  // Default needle parked on the most recent release day (or 72% if empty)
+  const latestStationPct = useMemo(() => {
+    for (let i = buckets.length - 1; i >= 0; i--) {
+      if (buckets[i]!.tracks.length > 0) return buckets[i]!.posPct;
+    }
+    return 72;
+  }, [buckets]);
+
+  const [needlePct, setNeedlePct] = useState<number>(latestStationPct);
+  const [hasInteracted, setHasInteracted] = useState(false);
+
+  useEffect(() => {
+    if (!hasInteracted) {
+      setNeedlePct(latestStationPct);
+    }
+  }, [latestStationPct, hasInteracted]);
+
+  // Smooth auto-sweep of the physical needle while actively scanning
+  useEffect(() => {
+    if (!isSweeping) return;
+    let rafId = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const tSec = (now - start) / 1000;
+      // Smooth sine sweep between 6% and 94%
+      const pct = 50 + Math.sin(tSec * 2.4) * 44;
+      setNeedlePct(pct);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isSweeping]);
+
+  // Find nearest day slot to current needle position
+  const activeBucket = useMemo(() => {
+    if (buckets.length === 0) return null;
+    let best = buckets[0]!;
+    let bestDist = Math.abs(best.posPct - needlePct);
+    for (let i = 1; i < buckets.length; i++) {
+      const d = Math.abs(buckets[i]!.posPct - needlePct);
+      if (d < bestDist) {
+        best = buckets[i]!;
+        bestDist = d;
+      }
+    }
+    return best;
+  }, [buckets, needlePct]);
+
+  const isLockedOnStation = Boolean(activeBucket && activeBucket.tracks.length > 0);
+  // Knob rotates 540deg across the full dial width (1.5 turns like a real geared tuner flywheel)
+  const knobAngleDeg = (needlePct / 100) * 540 - 270;
+
+  const updateNeedleFromClientX = (clientX: number) => {
+    const rect = dialRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const rawPct = ((clientX - rect.left) / rect.width) * 100;
+    setHasInteracted(true);
+    setNeedlePct(Math.max(0, Math.min(100, rawPct)));
+  };
 
   return (
-    <div
-      onMouseLeave={() => setHoveredIdx(null)}
-      className="mx-5 mb-4 rounded-xl bg-[#0e1512] border border-[#24322c] shadow-[inset_0_2px_10px_rgba(0,0,0,0.72)] px-4 pt-2.5 pb-2.5 select-none"
-    >
-      {/* Live Oscilloscope Readout Header */}
-      <div className="mb-2 flex items-center justify-between gap-3 text-[11px] font-mono min-h-[18px]">
-        {activeBucket ? (
+    <div className="mx-5 mb-4 flex items-center gap-3.5 select-none">
+      {/* Recessed Illuminated Glass Tuner Window */}
+      <div className="flex-1 min-w-0 rounded-xl bg-gradient-to-b from-[#101815] via-[#0c1310] to-[#0a100e] border border-[#2a3933] shadow-[inset_0_3px_12px_rgba(0,0,0,0.82),0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
+        {/* Top Engraved Station Readout Strip */}
+        <div className="px-3.5 pt-2 pb-1.5 border-b border-white/[0.05] flex items-center justify-between gap-3 text-[11px] font-mono min-h-[26px]">
           <div className="flex items-center gap-2 min-w-0">
             <span
               className={cn(
-                'font-semibold tabular-nums shrink-0',
-                activeBucket.tracks.length > 0 && activeBucket.isFreshZone
-                  ? 'text-[#f08b5a]'
-                  : activeBucket.tracks.length > 0
-                    ? 'text-white'
-                    : 'text-[#8aa397]',
+                'px-1.5 py-0.5 rounded-[4px] text-[9.5px] font-semibold tracking-wider leading-none shrink-0 border',
+                isLockedOnStation
+                  ? 'bg-[#e07443]/20 border-[#e07443]/50 text-[#f29b6e]'
+                  : 'bg-white/[0.04] border-white/[0.08] text-[#758f83]',
               )}
             >
-              {activeBucket.dateHint}
+              {activeBucket ? activeBucket.dateHint : 'FM'}
             </span>
-            <span className="text-[#3e524a]">·</span>
-            {activeBucket.tracks.length > 0 ? (
-              <span className="text-[#d6e4dc] truncate">
+            {activeBucket && activeBucket.tracks.length > 0 ? (
+              <span className="text-[#e3ede8] truncate">
                 <span className="text-[#f0b464] mr-1.5">
                   {formatDropCount(activeBucket.tracks.length)}
                 </span>
@@ -194,79 +260,210 @@ function ReleaseSignalTimeline({
                   .join(' / ')}
               </span>
             ) : (
-              <span className="text-[#6e877b]">{signalEmptyDay}</span>
+              <span className="text-[#6f887c] truncate">
+                {hasInteracted ? signalEmptyDay : signalPrompt}
+              </span>
             )}
           </div>
-        ) : (
-          <span className="text-[#789185] text-[10.5px]">{signalPrompt}</span>
-        )}
-        <span className="text-[9.5px] text-[#5c7469] tracking-wider uppercase shrink-0 hidden sm:inline">
-          SIGNAL MONITOR
-        </span>
-      </div>
+          <span className="text-[9px] text-[#5e776b] tracking-[0.16em] uppercase shrink-0 hidden sm:inline">
+            TUNER · {windowDays}D
+          </span>
+        </div>
 
-      {/* Interactive Vertical Signal Bars Strip */}
-      <div className="relative h-10 flex items-end gap-[3px] sm:gap-1">
-        {/* Subtle horizontal baseline */}
+        {/* Interactive Glass Scale Track + Sliding Physical Needle */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-white/[0.07]"
-        />
+          ref={dialRef}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            draggingDialRef.current = true;
+            updateNeedleFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!draggingDialRef.current) return;
+            updateNeedleFromClientX(e.clientX);
+          }}
+          onPointerUp={(e) => {
+            if (!draggingDialRef.current) return;
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            draggingDialRef.current = false;
+          }}
+          onPointerCancel={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            draggingDialRef.current = false;
+          }}
+          className="relative px-4 pt-3 pb-2.5 cursor-ew-resize touch-none"
+        >
+          {/* Warm internal glass backlighting strip */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-[#d8c8a0]/[0.06] to-transparent"
+          />
 
-        {buckets.map((bucket) => {
-          const count = bucket.tracks.length;
-          const isHovered = hoveredIdx === bucket.index;
-          const heightPct =
-            count === 0 ? 15 : Math.max(38, Math.round((count / maxCount) * 100));
-          return (
+          {/* Top Horizontal Guide Rail */}
+          <div className="relative h-9">
             <div
-              key={bucket.index}
-              onMouseEnter={() => setHoveredIdx(bucket.index)}
-              className="relative flex-1 h-full flex items-end justify-center cursor-crosshair"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-white/[0.10]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-[13px] h-[1px] bg-[#c8b996]/[0.16]"
+            />
+
+            {/* Fine Analog Frequency Graduation Ticks + Real Release Station Markers */}
+            <div className="absolute inset-x-0 top-0 bottom-[13px] flex items-end justify-between">
+              {buckets.map((bucket) => {
+                const hasDrop = bucket.tracks.length > 0;
+                const isMajor =
+                  bucket.index === 0 ||
+                  bucket.index === buckets.length - 1 ||
+                  bucket.index % 5 === 0;
+                const isSelected = activeBucket?.index === bucket.index;
+
+                return (
+                  <button
+                    key={bucket.index}
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHasInteracted(true);
+                      setNeedlePct(bucket.posPct);
+                    }}
+                    className="relative h-full flex flex-col items-center justify-end px-[2px] cursor-pointer focus:outline-none"
+                  >
+                    {/* Station peak mark when artists dropped new tracks on this day */}
+                    {hasDrop ? (
+                      <span
+                        className={cn(
+                          'w-[2.5px] rounded-full transition-all duration-150',
+                          bucket.tracks.length >= 2 ? 'h-4' : 'h-3',
+                          bucket.isFreshZone
+                            ? isSelected
+                              ? 'bg-[#ff9462]'
+                              : 'bg-[#e07443]'
+                            : isSelected
+                              ? 'bg-[#fff7e6]'
+                              : 'bg-[#d9cfba]',
+                        )}
+                      />
+                    ) : (
+                      <span
+                        className={cn(
+                          'w-[1px]',
+                          isMajor ? 'h-2.5 bg-[#8ca398]/55' : 'h-1.5 bg-[#5c7267]/50',
+                        )}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scale Numerals Row cleanly below tick line */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between text-[9px] font-mono tracking-wider text-[#6e877b] tabular-nums leading-none">
+              <span>-{windowDays}D</span>
+              <span className="hidden sm:inline">-{Math.round(windowDays * 0.75)}D</span>
+              <span>-{Math.round(windowDays / 2)}D</span>
+              <span className="text-[#c98b68]">-7D</span>
+              <span className="text-[#cfdcd5]">TODAY</span>
+            </div>
+
+            {/* Physical Sliding Vermilion Tuning Pointer Needle + Carriage */}
+            <div
+              aria-hidden="true"
+              style={{ left: `${needlePct}%` }}
+              className="pointer-events-none absolute -top-1 bottom-[11px] -translate-x-1/2 flex flex-col items-center z-20"
             >
-              {/* Instant vertical crosshair guide on hover */}
-              {isHovered && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-white/25"
-                />
-              )}
+              {/* Top brushed carriage block riding on the guide rail */}
+              <span className="w-2.5 h-1.5 rounded-[1.5px] bg-gradient-to-b from-[#f0ebe1] to-[#9b958b] shadow-[0_1px_3px_rgba(0,0,0,0.75)]" />
+              {/* Razor-sharp vermilion physical needle */}
               <span
-                style={{ height: `${heightPct}%` }}
                 className={cn(
-                  'relative z-10 w-full max-w-[12px] rounded-t-[2px] transition-all duration-150',
-                  count === 0
-                    ? isHovered
-                      ? 'bg-[#5a766a]'
-                      : 'bg-[#26342e]/85'
-                    : bucket.isFreshZone
-                      ? isHovered
-                        ? 'bg-[#ff9462] scale-x-110'
-                        : 'bg-[#e07443]'
-                      : isHovered
-                        ? 'bg-white scale-x-110'
-                        : 'bg-[#bfd3c8]',
+                  'w-[2px] flex-1 rounded-b-full transition-colors duration-150',
+                  isLockedOnStation
+                    ? 'bg-[#ff7a45] shadow-[0_0_8px_rgba(255,122,69,0.7)]'
+                    : 'bg-[#d96236]',
                 )}
               />
             </div>
-          );
-        })}
-
-        {/* Active scanline (only visible while actively scanning) */}
-        {isSweeping && (
-          <div
-            aria-hidden="true"
-            className="animate-ts-scanline pointer-events-none absolute top-0 bottom-0 w-[2px] bg-[#e07443] shadow-[0_0_8px_rgba(224,116,67,0.85)]"
-          />
-        )}
+          </div>
+        </div>
       </div>
 
-      {/* Engraved Time Axis Ruler */}
-      <div className="mt-2 pt-1.5 border-t border-white/[0.05] flex items-center justify-between text-[9.5px] font-mono tracking-wider text-[#6e877b] tabular-nums">
-        <span>-{windowDays}D</span>
-        <span className="hidden sm:inline">-{Math.round(windowDays / 2)}D</span>
-        <span className="text-[#c58e6d]">-7D</span>
-        <span className="text-[#c5d6ce]">TODAY</span>
+      {/* Physical Machined Knurled Tuning Flywheel Knob (Drag circularly to tune dial) */}
+      <div
+        ref={knobRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={signalPrompt}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(needlePct)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setHasInteracted(true);
+            setNeedlePct((p) => Math.min(100, p + 3.5));
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            setHasInteracted(true);
+            setNeedlePct((p) => Math.max(0, p - 3.5));
+          }
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          draggingKnobRef.current = true;
+          const rect = knobRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          lastKnobDegRef.current = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+        }}
+        onPointerMove={(e) => {
+          if (!draggingKnobRef.current) return;
+          const rect = knobRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const curDeg = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+          let delta = curDeg - lastKnobDegRef.current;
+          while (delta > 180) delta -= 360;
+          while (delta < -180) delta += 360;
+          lastKnobDegRef.current = curDeg;
+          setHasInteracted(true);
+          setNeedlePct((p) => Math.max(0, Math.min(100, p + delta * 0.25)));
+        }}
+        onPointerUp={(e) => {
+          if (!draggingKnobRef.current) return;
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+          draggingKnobRef.current = false;
+        }}
+        onPointerCancel={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+          draggingKnobRef.current = false;
+        }}
+        className="hidden sm:grid place-items-center size-[58px] rounded-full shrink-0 cursor-grab active:cursor-grabbing touch-none p-[4px] bg-gradient-to-br from-[#3a4842] via-[#222c28] to-[#111715] shadow-[0_5px_14px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.16)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e07443]/70"
+      >
+        {/* Rotating brushed aluminum dial cap */}
+        <div
+          style={{ transform: `rotate(${knobAngleDeg.toFixed(1)}deg)` }}
+          className="relative w-full h-full rounded-full bg-gradient-to-br from-[#d9d5cd] via-[#aba69d] to-[#68645d] shadow-[inset_0_1px_2px_rgba(255,255,255,0.65),inset_0_-2px_4px_rgba(0,0,0,0.35)] grid place-items-center"
+        >
+          {/* Inner recessed machined dish */}
+          <div className="size-[34px] rounded-full bg-gradient-to-b from-[#2b3330] to-[#191f1d] border border-white/10 shadow-[inset_0_2px_4px_rgba(0,0,0,0.7)] relative">
+            {/* Engraved vermilion position notch */}
+            <span className="absolute top-[4px] left-1/2 -translate-x-1/2 w-[2.5px] h-[8px] rounded-full bg-[#e07443]" />
+          </div>
+        </div>
       </div>
     </div>
   );

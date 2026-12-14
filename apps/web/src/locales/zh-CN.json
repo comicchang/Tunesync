@@ -3383,7 +3383,7 @@
   "releaseRadar.radarScopeActive": "扫描中",
   "releaseRadar.radarScopeStandby": "待扫描",
   "releaseRadar.radarScopeLocked": "已捕获 {{count}}",
-  "releaseRadar.signalPrompt": "移动光标查看每日发行",
+  "releaseRadar.signalPrompt": "拖动游标或旋钮调频查看每日发行",
   "releaseRadar.signalEmptyDay": "当日无新发行",
   "releaseRadar.signalDropCount": "{{count}} 首新歌",
   "app.automationRules": "自动化规则",

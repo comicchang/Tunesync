@@ -3383,7 +3383,7 @@
   "releaseRadar.radarScopeActive": "SWEEPING",
   "releaseRadar.radarScopeStandby": "STANDBY",
   "releaseRadar.radarScopeLocked": "{{count}} FOUND",
-  "releaseRadar.signalPrompt": "Hover a bar to inspect daily drops",
+  "releaseRadar.signalPrompt": "Drag needle or turn knob to tune daily drops",
   "releaseRadar.signalEmptyDay": "No releases",
   "releaseRadar.signalDropCount": "{{count}} track(s)",
   "app.automationRules": "Automation Rules",
