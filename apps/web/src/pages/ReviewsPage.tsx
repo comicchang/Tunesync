@@ -1666,9 +1666,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         </div>
       </div>
 
-      {/* Collapsible Filter Strip (Pure archival paper panel) */}
+      {/* Collapsible Filter Strip (Soft rounded tray matching top gallery pills) */}
       {filtersOpen && (
-        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-stone-100/70 dark:bg-zinc-900/80 ring-1 ring-stone-200/50 dark:ring-zinc-800/80 p-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
           <Select size="sm" value={ruleFilter} onChange={(e) => setRuleFilter(e.target.value)}>
             <option value="">{t('reviews.allSyncRulesShort')}</option>
             {rules.map((r) => (
@@ -1695,7 +1695,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
       {/* Optional Batch Actions Ribbon */}
       {!isResolvedBucket && items.length > 0 && (batchMode || selectedInPage.length > 0) && (
-        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl bg-white/95 dark:bg-zinc-900/95 border border-stone-200/70 dark:border-zinc-800/80 shadow-[0_2px_10px_rgba(20,20,19,0.03)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-wrap text-xs">
             <label className="inline-flex items-center gap-2 font-medium text-stone-700 dark:text-zinc-300 cursor-pointer select-none">
               <input
@@ -1825,7 +1825,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
       {/* Triage Dry-Run Panel */}
       {triagePreview && (
-        <div className="border border-[#deded8] dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+        <div className="rounded-2xl border border-stone-200/75 dark:border-zinc-800/80 bg-white dark:bg-zinc-900 shadow-[0_4px_18px_rgba(20,20,19,0.04)] overflow-hidden">
           <div className="px-5 py-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
@@ -1833,7 +1833,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                     {t('reviews.triagePreviewTitle', { scanned: triagePreview.scanned })}
                   </span>
-                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700 px-2 py-0.5">
+                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 rounded-full border border-stone-200/80 dark:border-zinc-700 px-2.5 py-0.5">
                     {triagePreview.aiUsed && triagePreview.aiModel
                       ? triagePreview.aiModel
                       : t('reviews.triageRuleOnlyBadge')}
@@ -1853,7 +1853,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 border border-stone-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-stone-200 dark:divide-zinc-800">
+            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-stone-200/75 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/75 dark:divide-zinc-800 overflow-hidden">
               {(
                 [
                   {
@@ -1921,7 +1921,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     : t('reviews.triageShowDetails', { count: triagePreview.items.length })}
                 </button>
                 {triageShowItems && (
-                  <div className="border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
+                  <div className="rounded-xl border border-stone-200/75 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
                     <div className="px-3.5 py-2 border-b border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-3 flex-wrap text-xs">
                         {(
