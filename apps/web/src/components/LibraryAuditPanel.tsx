@@ -1034,12 +1034,12 @@ export function LibraryAuditPanel({
                 {isDualDiscComparison ? (
                   <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.08fr] divide-y lg:divide-y-0 lg:divide-x divide-[#e7e2d8]/80 dark:divide-zinc-800">
                     {/* Left Disc: Master / Recommended Keep */}
-                    <div className="border-l-[3px] border-l-[#26664c] dark:border-l-emerald-500 divide-y divide-stone-100 dark:divide-zinc-800/80 bg-[#26664c]/[0.02] dark:bg-emerald-950/10">
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 bg-[#26664c]/[0.025] dark:bg-emerald-950/10">
                       {keepTracks.map((tr) => renderTrackDisc(tr, true))}
                     </div>
 
                     {/* Right Disc: Candidate Duplicates to Clean */}
-                    <div className="border-l-[3px] lg:border-l-0 border-l-[#d85a2b] divide-y divide-stone-100 dark:divide-zinc-800/80">
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
                       {candidateTracks.map((tr) => renderTrackDisc(tr, false))}
                     </div>
                   </div>

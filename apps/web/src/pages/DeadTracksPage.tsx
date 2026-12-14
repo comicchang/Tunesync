@@ -1951,21 +1951,8 @@ export function DeadTracksPage({
                         : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/25',
                     )}
                   >
-                    {/* Left status edge hairline */}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'absolute left-0 top-3 bottom-3 w-[2.5px] rounded-r-full transition-opacity',
-                        isOpen
-                          ? 'bg-[#d85a2b]/80'
-                          : isRepaired
-                            ? 'bg-[#26664c]/75 dark:bg-emerald-500/75'
-                            : 'bg-stone-300 dark:bg-zinc-700 opacity-60',
-                      )}
-                    />
-
                     {/* Left + Center: Checkbox + Sleeve Cover + Diagnosis Metadata */}
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1 pl-1">
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
                       <ClinicCheckbox
                         checked={isSelected}
                         disabled={batchBusy}

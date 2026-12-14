@@ -781,12 +781,12 @@ export function MusicPurifierPanel({
                   <div
                     key={classification.trackKey}
                     className={cn(
-                      'px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors border-l-[3px]',
+                      'px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
                       isNonMusic
-                        ? 'border-l-[#d85a2b]/70 bg-[#d85a2b]/[0.03] dark:bg-[#e86b3c]/[0.06] hover:bg-[#d85a2b]/[0.055]'
+                        ? 'bg-[#d85a2b]/[0.03] dark:bg-[#e86b3c]/[0.06] hover:bg-[#d85a2b]/[0.055]'
                         : isMusic
-                          ? 'border-l-[#26664c]/65 dark:border-l-emerald-500/70 bg-white dark:bg-zinc-900 hover:bg-[#faf8f4]/80 dark:hover:bg-zinc-800/40'
-                          : 'border-l-[#c2842a]/70 bg-[#c2842a]/[0.025] dark:bg-amber-950/10 hover:bg-[#c2842a]/[0.05]',
+                          ? 'bg-white dark:bg-zinc-900 hover:bg-[#faf8f4]/80 dark:hover:bg-zinc-800/40'
+                          : 'bg-[#c2842a]/[0.025] dark:bg-amber-950/10 hover:bg-[#c2842a]/[0.05]',
                     )}
                   >
                     <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
