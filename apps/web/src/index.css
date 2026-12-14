@@ -1241,6 +1241,25 @@ html.dark .ts-gatefold-panel-right {
   animation: ts-deck-disc-load-b 460ms cubic-bezier(0.22, 1, 0.36, 1) 45ms both;
 }
 
+@keyframes ts-crate-drop-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -34px, 0) scale(0.86) rotate(-18deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1.02) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.animate-ts-crate-drop {
+  animation: ts-crate-drop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,
@@ -1254,7 +1273,8 @@ html.dark .ts-gatefold-panel-right {
   .animate-ts-vinyl-glide-out,
   .animate-ts-vinyl-glide-in,
   .animate-ts-deck-load-a,
-  .animate-ts-deck-load-b {
+  .animate-ts-deck-load-b,
+  .animate-ts-crate-drop {
     animation: none !important;
   }
 }

@@ -483,6 +483,33 @@ function TurntablePlatter({
   );
 }
 
+const CLEANUP_TRAY_STORAGE_KEY = 'tunesync:libraryAudit:cleanupTray';
+const ACTIVE_GROUP_STORAGE_KEY = 'tunesync:libraryAudit:activeGroup';
+
+function readStoredCleanupKeys(): Set<string> {
+  try {
+    if (typeof window === 'undefined') return new Set();
+    const raw = window.localStorage.getItem(CLEANUP_TRAY_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((v): v is string => typeof v === 'string'));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return new Set();
+}
+
+function readStoredActiveGroupId(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(ACTIVE_GROUP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export function LibraryAuditPanel({
   accounts,
   rules,
@@ -509,10 +536,10 @@ export function LibraryAuditPanel({
   const [loadingLivePlaylists, setLoadingLivePlaylists] = useState(false);
   const [livePlaylistId, setLivePlaylistId] = useState<string>('');
 
-  // Audit result & selection state
+  // Audit result & persistent cleanup crate state (survives page refresh & tab switch)
   const [auditData, setAuditData] = useState<LibraryAuditResponseDto | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => readStoredCleanupKeys());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [resetMappings, setResetMappings] = useState(true);
   const [removing, setRemoving] = useState(false);
@@ -520,7 +547,7 @@ export function LibraryAuditPanel({
   const [restoringDismissed, setRestoringDismissed] = useState(false);
 
   // Turntable Deck interactive state
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(() => readStoredActiveGroupId());
   const [deckBIndex, setDeckBIndex] = useState(0);
   const [activeDeckSide, setActiveDeckSide] = useState<'A' | 'B'>('A');
   const [isSwappingDiscs, setIsSwappingDiscs] = useState(false);
@@ -528,6 +555,26 @@ export function LibraryAuditPanel({
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const swapTimerRef = useRef<number | null>(null);
   const prevLoadedGroupIdRef = useRef<string | null>(null);
+
+  // Persist cleanup tray keys to localStorage whenever changed
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CLEANUP_TRAY_STORAGE_KEY, JSON.stringify([...selectedKeys]));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [selectedKeys]);
+
+  // Persist active deck group across refreshes
+  useEffect(() => {
+    try {
+      if (activeGroupId) {
+        window.localStorage.setItem(ACTIVE_GROUP_STORAGE_KEY, activeGroupId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeGroupId]);
 
   useEffect(() => {
     return () => {
@@ -635,7 +682,26 @@ export function LibraryAuditPanel({
               },
         );
         setAuditData(res);
-        setSelectedKeys(new Set());
+        // Prune stale keys only on an unfiltered full-library scan so queued discs always survive refresh & rescan
+        if (targetScope === 'library_cache' && !platformFilter && !ruleFilter) {
+          const validKeys = new Set<string>();
+          for (const g of res.groups) {
+            for (const tr of g.tracks) {
+              if (tr.canRemove && tr.accountId && tr.playlistId) {
+                validKeys.add(tr.key);
+              }
+            }
+          }
+          setSelectedKeys((prev) => {
+            let changed = false;
+            const next = new Set<string>();
+            for (const k of prev) {
+              if (validKeys.has(k)) next.add(k);
+              else changed = true;
+            }
+            return changed ? next : prev;
+          });
+        }
       } catch (err) {
         onNotify(err instanceof Error ? err.message : String(err), true);
       } finally {
@@ -747,36 +813,45 @@ export function LibraryAuditPanel({
     else if (deckBPlaying) setActiveDeckSide('B');
   }, [deckAPlaying, deckBPlaying]);
 
-  // Lookup removable tracks by key
-  const removableTrackMap = useMemo(() => {
-    const map = new Map<string, LibraryAuditTrackDto>();
-    for (const g of visibleGroups) {
+  // Lookup all removable tracks & their parent group ID across the full audit snapshot (so crate survives filter changes)
+  const { removableTrackMap, trackGroupIdMap } = useMemo(() => {
+    const tMap = new Map<string, LibraryAuditTrackDto>();
+    const gMap = new Map<string, string>();
+    for (const g of auditData?.groups ?? []) {
       for (const tr of g.tracks) {
         if (tr.canRemove && tr.accountId && tr.playlistId) {
-          map.set(tr.key, tr);
+          tMap.set(tr.key, tr);
+          gMap.set(tr.key, g.id);
         }
       }
     }
-    return map;
-  }, [visibleGroups]);
+    return { removableTrackMap: tMap, trackGroupIdMap: gMap };
+  }, [auditData]);
 
   const suggestedRemovableKeys = useMemo(() => {
     const keys: string[] = [];
-    for (const [k, tr] of removableTrackMap.entries()) {
-      if (tr.recommendedAction === 'REMOVE') {
-        keys.push(k);
+    for (const g of visibleGroups) {
+      for (const tr of g.tracks) {
+        if (tr.canRemove && tr.accountId && tr.playlistId && tr.recommendedAction === 'REMOVE') {
+          keys.push(tr.key);
+        }
       }
     }
     return keys;
-  }, [removableTrackMap]);
+  }, [visibleGroups]);
 
-  const selectedRemovableCount = useMemo(() => {
-    let n = 0;
+  const queuedCrateTracks = useMemo(() => {
+    const list: Array<{ track: LibraryAuditTrackDto; groupId: string | undefined }> = [];
     for (const k of selectedKeys) {
-      if (removableTrackMap.has(k)) n += 1;
+      const tr = removableTrackMap.get(k);
+      if (tr) {
+        list.push({ track: tr, groupId: trackGroupIdMap.get(k) });
+      }
     }
-    return n;
-  }, [selectedKeys, removableTrackMap]);
+    return list;
+  }, [selectedKeys, removableTrackMap, trackGroupIdMap]);
+
+  const selectedRemovableCount = queuedCrateTracks.length;
 
   const navigateGroup = useCallback(
     (delta: number) => {
@@ -891,6 +966,18 @@ export function LibraryAuditPanel({
     setRemoving(true);
     try {
       const res = await api.removeLibraryAuditItems({ items, resetMappings });
+      const failedTrackIds = new Set(res.failedItems.map((f) => `${f.platform}:${f.trackId}`));
+      setSelectedKeys((prev) => {
+        const next = new Set(prev);
+        for (const key of selectedKeys) {
+          const tr = removableTrackMap.get(key);
+          if (!tr) continue;
+          if (!failedTrackIds.has(`${tr.platform}:${tr.trackId}`)) {
+            next.delete(key);
+          }
+        }
+        return next;
+      });
       setConfirmOpen(false);
       await runScan();
       await onLibraryChanged?.();
@@ -1100,7 +1187,6 @@ export function LibraryAuditPanel({
               onChange={(next) => {
                 setScope(next);
                 setCategoryFilter('ALL');
-                setSelectedKeys(new Set());
                 if (next === 'live_playlist') {
                   setAuditData(null);
                   setFiltersOpen(true);
@@ -1399,9 +1485,11 @@ export function LibraryAuditPanel({
           />
         </section>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_278px] gap-4 items-start">
+          {/* LEFT MAIN STAGE: Dark DJ Turntable Deck + Bottom Sandwiched Vinyl Queue */}
+          <div className="min-w-0 space-y-4">
           {/* HERO: Matte Anodized Dark Aluminum Dual DJ Turntable Hardware Deck */}
-          <section className="relative rounded-[28px] bg-gradient-to-b from-[#202024] via-[#18181c] to-[#121215] border border-white/[0.08] ring-1 ring-black/50 shadow-[0_22px_54px_rgba(14,14,18,0.24),inset_0_1px_0_rgba(255,255,255,0.09)] px-5 sm:px-9 pt-5 pb-7 overflow-hidden text-zinc-100">
+          <section className="relative rounded-[28px] bg-gradient-to-b from-[#202024] via-[#18181c] to-[#121215] border border-white/[0.08] ring-1 ring-black/50 shadow-[0_22px_54px_rgba(14,14,18,0.24),inset_0_1px_0_rgba(255,255,255,0.09)] px-5 sm:px-7 pt-5 pb-7 overflow-hidden text-zinc-100">
             {/* Subtle top brushed-metal specular rim */}
             <span
               aria-hidden="true"
@@ -1495,7 +1583,7 @@ export function LibraryAuditPanel({
             </div>
 
             {/* Dual Turntable 3-Column DJ Hardware Deck */}
-            <div className="pt-6 grid grid-cols-1 lg:grid-cols-[1fr_204px_1fr] items-center gap-6 lg:gap-4">
+            <div className="pt-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_176px_minmax(0,1fr)] items-center gap-6 lg:gap-3">
               {/* DECK A (LEFT — Master Keep / Paired Source) */}
               <div className="flex flex-col items-center text-center space-y-4 min-w-0">
                 <div className="flex items-center justify-center gap-2 text-xs font-semibold tracking-wide text-zinc-200">
@@ -1995,7 +2083,6 @@ export function LibraryAuditPanel({
                           isActive
                             ? '-translate-x-1 -rotate-[8deg]'
                             : 'group-hover/pair:-translate-x-1.5 group-hover/pair:-rotate-[10deg]',
-                          deckAQueued && 'opacity-55 grayscale',
                         )}
                         style={{
                           background:
@@ -2009,7 +2096,10 @@ export function LibraryAuditPanel({
                               alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className={cn(
+                                'size-full object-cover',
+                                deckAQueued && 'grayscale brightness-75',
+                              )}
                             />
                           ) : deckA ? (
                             <PlatformLogo platform={deckA.platform} className="size-3.5" />
@@ -2019,18 +2109,18 @@ export function LibraryAuditPanel({
                         </div>
                       </div>
 
-                      {/* Front / Right Vinyl Disc (Deck B, sandwiched overlapping Deck A) */}
+                      {/* Front / Right Vinyl Disc (Deck B, opaque matte vinyl overlapping Deck A) */}
                       <div
                         className={cn(
                           'absolute right-0.5 top-0.5 size-[62px] rounded-full shadow-[-4px_5px_14px_rgba(0,0,0,0.42)] ring-1 ring-white/15 grid place-items-center transition-transform duration-300 ease-out',
                           isActive
                             ? 'translate-x-1 rotate-[8deg]'
                             : 'group-hover/pair:translate-x-1.5 group-hover/pair:rotate-[10deg]',
-                          deckBQueued && 'opacity-55 grayscale',
                         )}
                         style={{
-                          background:
-                            'repeating-radial-gradient(circle at 50% 50%, #141416 0px, #141416 1.8px, #252529 2.5px, #0d0d0f 3.4px)',
+                          background: deckBQueued
+                            ? 'repeating-radial-gradient(circle at 50% 50%, #26262a 0px, #26262a 1.8px, #34343a 2.5px, #1f1f23 3.4px)'
+                            : 'repeating-radial-gradient(circle at 50% 50%, #141416 0px, #141416 1.8px, #252529 2.5px, #0d0d0f 3.4px)',
                         }}
                       >
                         <div className="size-[28px] rounded-full overflow-hidden ring-2 ring-[#0c0c0e] bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
@@ -2040,7 +2130,10 @@ export function LibraryAuditPanel({
                               alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className={cn(
+                                'size-full object-cover',
+                                deckBQueued && 'grayscale brightness-75',
+                              )}
                             />
                           ) : deckB ? (
                             <PlatformLogo platform={deckB.platform} className="size-3.5" />
@@ -2100,6 +2193,214 @@ export function LibraryAuditPanel({
               <ChevronRight className="size-4" />
             </button>
           </div>
+          </div>
+
+          {/* RIGHT COLUMN: Sculptural Physical Vinyl Discard Crate (Persisted in localStorage) */}
+          <aside className="rounded-[28px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_10px_30px_rgba(20,20,19,0.05)] overflow-hidden flex flex-col xl:sticky xl:top-4">
+            {/* Crate Header */}
+            <div className="px-4 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'size-2 rounded-full shrink-0 transition-colors',
+                    selectedRemovableCount > 0 ? 'bg-[#c94a22]' : 'bg-stone-300 dark:bg-zinc-700',
+                  )}
+                />
+                <h3 className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                  {t('library.audit.crateTitle')}
+                </h3>
+                <span className="font-mono text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300">
+                  {String(selectedRemovableCount).padStart(2, '0')}
+                </span>
+              </div>
+
+              {selectedRemovableCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="text-[11.5px] font-medium text-stone-400 hover:text-[#141413] dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
+                >
+                  {t('library.audit.clearSelection')}
+                </button>
+              )}
+            </div>
+
+            {/* Physical Sculptural Record Box Visual (Vinyls Drop Inside!) */}
+            <div className="px-4 pt-4 pb-3 bg-stone-50/55 dark:bg-zinc-950/35 border-b border-stone-100 dark:border-zinc-800/80">
+              <div className="relative h-[142px] w-full flex flex-col justify-end select-none">
+                {/* Back Recessed Crate Interior Wall */}
+                <div className="absolute inset-x-2 bottom-2 h-[96px] rounded-xl bg-gradient-to-b from-stone-200/85 to-stone-100/90 dark:from-zinc-950 dark:to-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[inset_0_4px_12px_rgba(20,20,19,0.08)]" />
+
+                {/* Dropped Matte-Black Grooved Vinyl Discs Stacked Inside the Crate */}
+                {queuedCrateTracks.length > 0 ? (
+                  <div className="relative z-[2] h-[112px] w-full flex items-end justify-center pb-5 overflow-hidden">
+                    {queuedCrateTracks.slice(-5).map(({ track }, idx, arr) => {
+                      const total = arr.length;
+                      const offsetIdx = idx - (total - 1) / 2;
+                      const shiftX = offsetIdx * 24;
+                      const rot = offsetIdx * 7;
+                      const liftY = Math.abs(offsetIdx) * 3;
+                      return (
+                        <div
+                          key={track.key}
+                          className="absolute bottom-3 animate-ts-crate-drop"
+                          style={{
+                            left: `calc(50% - 48px + ${shiftX}px)`,
+                            bottom: `${10 - liftY}px`,
+                            zIndex: idx + 1,
+                          }}
+                        >
+                          <div
+                            className="size-[96px] rounded-full shadow-[0_6px_16px_rgba(20,20,19,0.34)] ring-1 ring-black/70 grid place-items-center transition-transform duration-300"
+                            style={{
+                              transform: `rotate(${rot}deg)`,
+                              background:
+                                'repeating-radial-gradient(circle at 50% 50%, #121214 0px, #121214 2px, #232327 2.8px, #0c0c0e 3.8px)',
+                            }}
+                          >
+                            <div className="size-[42px] rounded-full overflow-hidden ring-2 ring-[#0b0b0d] bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
+                              {track.coverUrl ? (
+                                <img
+                                  src={track.coverUrl}
+                                  alt={track.title}
+                                  referrerPolicy="no-referrer"
+                                  className="size-full object-cover"
+                                />
+                              ) : (
+                                <PlatformLogo platform={track.platform} className="size-4" />
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="relative z-[2] h-[112px] flex items-center justify-center pb-7">
+                    <div className="size-[72px] rounded-full border border-dashed border-stone-300/90 dark:border-zinc-700 grid place-items-center text-stone-300 dark:text-zinc-700">
+                      <Disc3 className="size-6" aria-hidden="true" />
+                    </div>
+                  </div>
+                )}
+
+                {/* Sculpted White Front Crate Wall with Curved Finger-Notch Cutout */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 246 72"
+                  className="pointer-events-none relative z-[5] w-full h-[68px] -mt-[54px] drop-shadow-[0_-4px_10px_rgba(20,20,19,0.08)]"
+                >
+                  <defs>
+                    <linearGradient id="crate-front-light" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#ffffff" />
+                      <stop offset="100%" stopColor="#f2f2ef" />
+                    </linearGradient>
+                  </defs>
+                  {/* Front box lip with centered recessed handle notch */}
+                  <path
+                    d="M 10 8 L 82 8 C 90 8 94 26 106 26 L 140 26 C 152 26 156 8 164 8 L 236 8 C 240.4 8 244 11.6 244 16 L 244 60 C 244 65.5 239.5 70 234 70 L 12 70 C 6.5 70 2 65.5 2 60 L 2 16 C 2 11.6 5.6 8 10 8 Z"
+                    fill="url(#crate-front-light)"
+                    className="dark:fill-[#202025]"
+                    stroke="rgba(20,20,19,0.09)"
+                    strokeWidth="1.2"
+                  />
+                  {/* Subtle recessed front label groove */}
+                  <rect
+                    x="92"
+                    y="44"
+                    width="62"
+                    height="10"
+                    rx="5"
+                    fill="rgba(20,20,19,0.05)"
+                    className="dark:fill-white/[0.06]"
+                  />
+                </svg>
+              </div>
+
+              <div className="mt-1 text-center text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                {selectedRemovableCount > 0
+                  ? t('library.audit.crateCountLabel', { count: selectedRemovableCount })
+                  : t('library.audit.crateEmptyHint')}
+              </div>
+            </div>
+
+            {/* Queued Disc List Inside Crate */}
+            {queuedCrateTracks.length > 0 && (
+              <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 max-h-[244px] overflow-y-auto">
+                {queuedCrateTracks.map(({ track, groupId }) => (
+                  <div
+                    key={track.key}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (groupId) setActiveGroupId(groupId);
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <span
+                        className="size-8 rounded-full shrink-0 grid place-items-center ring-1 ring-black/60 shadow-2xs"
+                        style={{
+                          background:
+                            'repeating-radial-gradient(circle at 50% 50%, #141416 0px, #141416 1.5px, #242428 2.2px, #0d0d0f 3px)',
+                        }}
+                      >
+                        <span className="size-4 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
+                          {track.coverUrl ? (
+                            <img
+                              src={track.coverUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <PlatformLogo platform={track.platform} className="size-2.5" />
+                          )}
+                        </span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                          {track.title}
+                        </span>
+                        <span className="block text-[10.5px] text-stone-400 dark:text-zinc-500 truncate">
+                          {track.album || track.artists.join(' / ')}
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleSelectKey(track.key)}
+                      title={t('library.audit.cratePullOut')}
+                      aria-label={t('library.audit.cratePullOut')}
+                      className="size-6 rounded-full grid place-items-center text-stone-400 hover:text-[#c94a22] hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-[#f9734c] dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Crate Execute Footer */}
+            <div className="p-3.5 border-t border-stone-100 dark:border-zinc-800/80 bg-white dark:bg-zinc-900">
+              <button
+                type="button"
+                disabled={selectedRemovableCount === 0}
+                onClick={() => setConfirmOpen(true)}
+                className={cn(
+                  'w-full h-9.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all',
+                  selectedRemovableCount > 0
+                    ? 'bg-[#141413] hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white text-white shadow-[0_4px_12px_rgba(20,20,19,0.16)] cursor-pointer'
+                    : 'bg-stone-100 dark:bg-zinc-800 text-stone-400 dark:text-zinc-500 cursor-not-allowed',
+                )}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>{t('library.audit.crateExecuteBtn', { count: selectedRemovableCount })}</span>
+              </button>
+            </div>
+          </aside>
         </div>
       )}
 
