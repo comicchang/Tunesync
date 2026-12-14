@@ -45,11 +45,15 @@ export function getSleeveFallbackGradient(seed: string): string {
   return SLEEVE_FALLBACK_GRADIENTS[hashSeed(seed || 'tunesync') % SLEEVE_FALLBACK_GRADIENTS.length]!;
 }
 
-const TONEARM_PARK_DEG = -14;
-const TONEARM_OUTER_DEG = 4;
-const TONEARM_INNER_DEG = 19;
-const TONEARM_DROP_THRESHOLD_DEG = 2;
-const TONEARM_BASE_VECTOR_DEG = (Math.atan2(107 - 33, 116 - 161) * 180) / Math.PI; // ~121.3 deg
+const TONEARM_GIMBAL_X = 160;
+const TONEARM_GIMBAL_Y = 34;
+const TONEARM_PARK_DEG = -22;
+const TONEARM_OUTER_DEG = 0;
+const TONEARM_INNER_DEG = 15;
+const TONEARM_DROP_THRESHOLD_DEG = -4;
+// Vector from gimbal (160, 34) to cartridge center (114, 95) at theta=0
+const TONEARM_BASE_VECTOR_DEG =
+  (Math.atan2(95 - TONEARM_GIMBAL_Y, 114 - TONEARM_GIMBAL_X) * 180) / Math.PI; // ~127.02 deg
 
 function normalizeAngleDelta(delta: number): number {
   let d = delta;
@@ -231,12 +235,12 @@ export function TurntablePlatter({
     }
   };
 
-  // Draggable S-tonearm handlers (pivot around gimbal at 161, 33)
+  // Draggable S-tonearm handlers (pivot around gimbal at 160, 34)
   const computeArmAngleFromPointer = (clientX: number, clientY: number) => {
     const { x, y } = toSvgCoords(clientX, clientY);
-    const vecDeg = (Math.atan2(y - 33, x - 161) * 180) / Math.PI;
+    const vecDeg = (Math.atan2(y - TONEARM_GIMBAL_Y, x - TONEARM_GIMBAL_X) * 180) / Math.PI;
     const rawRot = normalizeAngleDelta(vecDeg - TONEARM_BASE_VECTOR_DEG);
-    return Math.max(-18, Math.min(20, rawRot));
+    return Math.max(-25, Math.min(16, rawRot));
   };
 
   const handleArmPointerDown = (e: ReactPointerEvent<SVGGElement>) => {
@@ -400,22 +404,19 @@ export function TurntablePlatter({
           </linearGradient>
         </defs>
 
-        {/* Tonearm Rest Cradle precisely aligned under parked shaft (161.5, 76.2) */}
-        <rect x="158.5" y="72.5" width="6" height="7.5" rx="2" fill="#24211f" stroke="#57534e" strokeWidth="0.9" />
-
         {/* Gimbal Base */}
-        <circle cx="161" cy="33" r="15.5" fill="#3b3734" stroke="#6b6560" strokeWidth="1.2" />
-        <circle cx="161" cy="33" r="9.5" fill="url(#ts-turntable-metal)" stroke="#1c1917" strokeWidth="1" />
-        <circle cx="161" cy="33" r="3.8" fill="#1c1917" />
+        <circle cx={TONEARM_GIMBAL_X} cy={TONEARM_GIMBAL_Y} r="15" fill="#3b3734" stroke="#6b6560" strokeWidth="1.2" />
+        <circle cx={TONEARM_GIMBAL_X} cy={TONEARM_GIMBAL_Y} r="9" fill="url(#ts-turntable-metal)" stroke="#1c1917" strokeWidth="1" />
+        <circle cx={TONEARM_GIMBAL_X} cy={TONEARM_GIMBAL_Y} r="3.6" fill="#1c1917" />
 
-        {/* Draggable Pivoting Tonearm Group */}
+        {/* Draggable Pivoting S-Tonearm Group (calibrated to land tangent on 4 o'clock grooves) */}
         <g
           onPointerDown={handleArmPointerDown}
           onPointerMove={handleArmPointerMove}
           onPointerUp={handleArmPointerUp}
           onPointerCancel={handleArmPointerUp}
           style={{
-            transformOrigin: '161px 33px',
+            transformOrigin: `${TONEARM_GIMBAL_X}px ${TONEARM_GIMBAL_Y}px`,
             transform: `rotate(${activeArmDeg.toFixed(2)}deg)`,
             transition:
               dragArmAngle !== null
@@ -427,61 +428,55 @@ export function TurntablePlatter({
             dragArmAngle !== null ? 'cursor-grabbing' : 'cursor-grab',
           )}
         >
-          {/* Generous invisible hit zone along the arm & headshell for effortless dragging */}
+          {/* Generous invisible hit zone along the arm & headshell */}
           <path
-            d="M161 33 L151 75 Q146 92 130 103 L112 110"
+            d="M160 34 L150 72 Q146 84 128 91 L114 95"
             fill="none"
             stroke="transparent"
             strokeWidth="22"
             strokeLinecap="round"
           />
 
-          {/* Counterweight */}
+          {/* Counterweight (strictly collinear with upper arm shaft at +14.7deg) */}
           <rect
-            x="157"
-            y="10"
+            x="156"
+            y="12"
             width="8"
-            height="11"
+            height="10.5"
             rx="2"
             fill="url(#ts-turntable-metal)"
-            transform="rotate(18 161 33)"
+            transform="rotate(14.7 160 34)"
           />
           {/* Cast Shadow */}
           <path
-            d="M161 33 L151 75 Q146 92 130 103 L119 108"
+            d="M160 34 L150 72 Q146 84 128 91 L118 94"
             fill="none"
-            stroke="rgba(0,0,0,0.52)"
-            strokeWidth="5"
+            stroke="rgba(0,0,0,0.5)"
+            strokeWidth="4.8"
             strokeLinecap="round"
             transform="translate(2,3)"
           />
           {/* Brushed Metallic S-Tube */}
           <path
-            d="M161 33 L151 75 Q146 92 130 103 L119 108"
+            d="M160 34 L150 72 Q146 84 128 91 L118 94"
             fill="none"
             stroke="url(#ts-turntable-arm)"
-            strokeWidth="3.5"
+            strokeWidth="3.3"
             strokeLinecap="round"
           />
-          {/* Cartridge Headshell + Tactile Finger Lift */}
-          <g transform="rotate(-26 116 107)">
+          {/* Cartridge Headshell (aligned tangent to vinyl grooves at -59deg) */}
+          <g transform="rotate(-59 114 95)">
             <rect
-              x="108"
-              y="103"
-              width="15"
-              height="7.5"
-              rx="2"
-              fill="#292524"
+              x="107"
+              y="91.5"
+              width="14"
+              height="7"
+              rx="1.8"
+              fill="#262321"
               stroke={dragArmAngle !== null && needleOverGroove ? '#f59e0b' : '#b8b2ac'}
               strokeWidth={dragArmAngle !== null ? '1.15' : '0.85'}
             />
-            {/* Finger lift lever */}
-            <path
-              d="M119 110.5 L122 114.5"
-              stroke="#d6d3d1"
-              strokeWidth="1.2"
-              strokeLinecap="round"
-            />
+            <rect x="108.5" y="93.5" width="3.5" height="3" rx="0.6" fill="#78716c" />
           </g>
         </g>
 
