@@ -12,7 +12,6 @@ import {
   List,
   ListPlus,
   Loader2,
-  Music2,
   Pause,
   Play,
   Plus,
@@ -43,7 +42,6 @@ import { PlatformLogo } from './PlatformLogos';
 import {
   HiFiLedBars,
   VinylSleeveThumb,
-  getSleeveFallbackGradient,
   getVinylLabelBackground,
 } from './TactileRecordPrimitives';
 import {
@@ -138,46 +136,6 @@ function formatMiniTime(ms: number): string {
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function BroadcastCover({
-  src,
-  alt,
-  seed,
-  className,
-}: {
-  src?: string;
-  alt: string;
-  seed: string;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  if (!src || failed) {
-    return (
-      <div
-        className={cn('grid place-items-center text-white/65 select-none', className)}
-        style={{ background: getSleeveFallbackGradient(seed) }}
-      >
-        <Music2 className="size-8" aria-hidden="true" />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={cn('object-cover bg-stone-200 dark:bg-zinc-800', className)}
-    />
-  );
 }
 
 export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
@@ -820,14 +778,6 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
     }
 
     const isRetrying = retryingAccId === src.accountId;
-    const ledClass =
-      isRetrying || refreshingAll
-        ? 'bg-amber-400 animate-pulse shadow-[0_0_7px_rgba(251,191,36,0.9)]'
-        : src.status === 'SUCCESS'
-          ? 'bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,0.9)]'
-          : src.status === 'FAILED'
-            ? 'bg-rose-400 shadow-[0_0_7px_rgba(251,113,133,0.9)]'
-            : 'bg-stone-500';
 
     return (
       <div
@@ -836,14 +786,8 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
           alignRight && 'sm:flex-row-reverse sm:text-right',
         )}
       >
-        <span className="relative size-8 rounded-lg bg-white/[0.06] border border-white/10 grid place-items-center shrink-0">
+        <span className="size-8 rounded-lg bg-white/[0.05] border border-white/[0.08] grid place-items-center shrink-0">
           <PlatformLogo platform={src.platform} className="size-4" />
-          <span
-            className={cn(
-              'absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-[#121110]',
-              ledClass,
-            )}
-          />
         </span>
 
         <div className="min-w-0">
@@ -870,10 +814,10 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
               className={cn(
                 'text-[11px] font-mono tabular-nums',
                 src.status === 'SUCCESS'
-                  ? 'text-emerald-300'
+                  ? 'text-stone-300'
                   : src.status === 'FAILED'
-                    ? 'text-rose-300'
-                    : 'text-stone-400',
+                    ? 'text-rose-400'
+                    : 'text-stone-500',
               )}
             >
               {src.status === 'SUCCESS'
@@ -893,7 +837,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   'size-5 rounded-md grid place-items-center transition-colors cursor-pointer disabled:opacity-40',
                   src.status === 'FAILED'
                     ? 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/35'
-                    : 'text-stone-400 hover:text-white hover:bg-white/10',
+                    : 'text-stone-500 hover:text-stone-200 hover:bg-white/10',
                 )}
               >
                 <RefreshCw className={cn('size-2.5', isRetrying && 'animate-spin')} />
@@ -993,45 +937,33 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
 
         {/* Recessed Full-Width Glass FM Frequency Dial Window */}
         <div className="mx-5 mb-4 rounded-xl bg-[#121110] border border-[#2d2a27] shadow-[inset_0_2px_10px_rgba(0,0,0,0.75)] px-4 py-3 space-y-3">
-          {/* Stereo Channel Row: CH 01 (left) · Resonance Lock (center) · CH 02 (right) */}
+          {/* Stereo Channel Row: CH 01 (left) · Engraved Status Readout (center) · CH 02 (right) */}
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
             {renderChannelNode('CH 01', 'netease', neteaseSource, false)}
 
-            {/* Center Resonance Lock Readout */}
-            <div className="flex sm:flex-col items-center justify-between sm:justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] shrink-0">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={cn(
-                    'size-1.5 rounded-full',
-                    refreshingAll
-                      ? 'bg-amber-400 animate-pulse shadow-[0_0_6px_rgba(251,191,36,0.9)]'
-                      : view && view.comparable && view.summary.overlapCount > 0
-                        ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]'
-                        : hasFetchedToday
-                          ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
-                          : 'bg-stone-500',
-                  )}
-                />
-                <span
-                  className={cn(
-                    'text-[11px] font-mono font-semibold tracking-wide',
-                    view && view.comparable && view.summary.overlapCount > 0
-                      ? 'text-amber-300'
-                      : hasFetchedToday
-                        ? 'text-emerald-300'
-                        : 'text-stone-400',
-                  )}
-                >
-                  {refreshingAll
-                    ? t('dailyMix.fetchingBtn')
+            {/* Center Engraved Hardware Readout (no nested box, no glowing AI dot) */}
+            <div className="flex sm:flex-col items-center justify-between sm:justify-center gap-0.5 px-4 sm:border-x sm:border-white/[0.07] shrink-0">
+              <span
+                className={cn(
+                  'text-[11px] font-mono font-semibold tracking-wider uppercase',
+                  refreshingAll
+                    ? 'text-[#e87946]'
                     : view && view.comparable && view.summary.overlapCount > 0
-                      ? t('recordRoom.tunerResonance', { count: view.summary.overlapCount })
+                      ? 'text-[#f0a450]'
                       : hasFetchedToday
-                        ? t('recordRoom.tunerDualSyncZero')
-                        : t('recordRoom.tunerWaitingSignal')}
-                </span>
-              </div>
-              <span className="text-[9.5px] font-mono text-stone-500 tracking-wider">
+                        ? 'text-stone-200'
+                        : 'text-stone-500',
+                )}
+              >
+                {refreshingAll
+                  ? t('dailyMix.fetchingBtn')
+                  : view && view.comparable && view.summary.overlapCount > 0
+                    ? t('recordRoom.tunerResonance', { count: view.summary.overlapCount })
+                    : hasFetchedToday
+                      ? t('recordRoom.tunerDualSyncZero')
+                      : t('recordRoom.tunerWaitingSignal')}
+              </span>
+              <span className="text-[10px] font-mono text-stone-500 tabular-nums tracking-wider">
                 {hasFetchedToday && view
                   ? t('recordRoom.trackCountUnit', { count: view.groups.length })
                   : '88 · 108 MHz'}
@@ -1041,38 +973,42 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
             {renderChannelNode('CH 02', 'qqmusic', qqSource, true)}
           </div>
 
-          {/* Precision Backlit FM Frequency Scale Ruler */}
-          <div className="relative pt-2 border-t border-white/[0.05] select-none">
-            <div className="relative h-5 flex items-end justify-between px-1">
+          {/* Precision Backlit FM Frequency Scale Ruler (numerals cleanly separated above needle track) */}
+          <div className="pt-2 border-t border-white/[0.06] select-none space-y-1">
+            <div className="flex items-center justify-between px-1">
               {[88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108].map((freq, idx) => (
-                <div key={freq} className="flex flex-col items-center gap-0.5">
-                  <span
-                    className={cn(
-                      'text-[9px] font-mono tabular-nums leading-none',
-                      idx % 2 === 0 ? 'text-stone-500' : 'text-transparent hidden sm:block',
-                    )}
-                  >
-                    {freq}
-                  </span>
-                  <span
-                    className={cn(
-                      'w-[1px]',
-                      idx % 2 === 0 ? 'h-2.5 bg-stone-500/70' : 'h-1.5 bg-stone-600/50',
-                    )}
-                  />
-                </div>
+                <span
+                  key={freq}
+                  className={cn(
+                    'text-[9px] font-mono tabular-nums leading-none',
+                    idx % 2 === 0 ? 'text-stone-500' : 'text-transparent hidden sm:inline',
+                  )}
+                >
+                  {freq}
+                </span>
               ))}
-              {/* Horizontal amber backlit guide line */}
-              <div className="pointer-events-none absolute inset-x-1 bottom-[3px] h-[1px] bg-gradient-to-r from-transparent via-amber-400/25 to-transparent" />
-              {/* Sliding Tuning Needle */}
+            </div>
+            <div className="relative h-3 flex items-center justify-between px-1">
+              {[88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108].map((freq, idx) => (
+                <span
+                  key={freq}
+                  className={cn(
+                    'w-[1px]',
+                    idx % 2 === 0 ? 'h-2.5 bg-stone-500/65' : 'h-1.5 bg-stone-600/45',
+                  )}
+                />
+              ))}
+              {/* Fine center scale wire */}
+              <div className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 h-[1px] bg-white/[0.08]" />
+              {/* Classic Braun vermilion-orange physical tuning pointer */}
               <div
                 className={cn(
-                  'pointer-events-none absolute top-0.5 bottom-0 w-[2px] rounded-full transition-all duration-500 ease-out',
+                  'pointer-events-none absolute top-0 bottom-0 w-[2px] rounded-full bg-[#e85d26] transition-all duration-500 ease-out',
                   view && view.comparable && view.summary.overlapCount > 0
-                    ? 'left-1/2 -translate-x-1/2 bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.95)]'
+                    ? 'left-1/2 -translate-x-1/2'
                     : hasFetchedToday
-                      ? 'left-[58%] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
-                      : 'left-[18%] bg-amber-500/65',
+                      ? 'left-[62%]'
+                      : 'left-[18%] opacity-70',
                 )}
               />
             </div>
@@ -1434,8 +1370,8 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
           title={t('dailyMix.emptyFilterTitle')}
         />
       ) : viewMode === 'grid' ? (
-        /* Editorial Broadcast Card Sheet (Distinct from LibraryPage's Wooden Bookshelf) */
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5 animate-ts-page">
+        /* Open Gallery Vinyl Sleeves Grid (Hover slides out & spins the vinyl disc) */
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7 animate-ts-page">
           {visibleGroups.map((grp) => {
             const checked = selectedKeys.has(grp.groupKey);
             const isActivePlayer = playerGroup?.groupKey === grp.groupKey;
@@ -1445,94 +1381,94 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
             const showOverlap = view.comparable && grp.isOverlap;
 
             return (
-              <div
-                key={grp.groupKey}
-                className={cn(
-                  'group relative flex flex-col rounded-xl border bg-[#fdfcf9] dark:bg-zinc-900/90 overflow-hidden transition-all duration-150',
-                  checked
-                    ? 'border-stone-900 dark:border-zinc-200 ring-2 ring-stone-900/15 dark:ring-zinc-100/20 shadow-sm'
-                    : showOverlap
-                      ? 'border-amber-400/80 dark:border-amber-600/60 shadow-[0_4px_14px_rgba(217,119,6,0.08)] hover:shadow-md'
-                      : 'border-[#e5e0d6] dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-xs',
-                )}
-              >
-                {/* Clean Square Broadcast Artwork */}
-                <div className="relative aspect-square w-full overflow-hidden bg-stone-100 dark:bg-zinc-800">
-                  <BroadcastCover
-                    src={grp.coverUrl}
-                    alt={grp.title}
-                    seed={`${grp.title}:${grp.artists[0] ?? ''}`}
-                    className="size-full transition-transform duration-300 group-hover:scale-[1.03]"
-                  />
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-black/40 to-transparent" />
-
-                  {/* Top-left Select + Resonance / Rank */}
-                  <div className="absolute top-2 left-2 flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSelectGroup(grp.groupKey);
-                      }}
-                      aria-label={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
-                      className={cn(
-                        'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
-                        checked
-                          ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
-                          : selectedKeys.size > 0
-                            ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
-                            : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 hover:bg-stone-900',
-                      )}
-                    >
-                      <Check className={cn('size-3 shrink-0', !checked && 'opacity-45')} />
-                    </button>
-                    {showOverlap ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-400 text-stone-950 text-[10px] font-semibold shadow-xs leading-none">
-                        <Flame className="size-2.5" />
-                        {grp.platformCount > 2
-                          ? t('dailyMix.overlapCountBadge', { count: grp.platformCount })
-                          : t('dailyMix.overlapBadge')}
-                      </span>
-                    ) : (
-                      <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
-                        #{grp.bestRank}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Top-right Duration */}
-                  {grp.durationMs && (
-                    <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
-                      {formatDuration(grp.durationMs)}
-                    </span>
+              <div key={grp.groupKey} className="group flex flex-col min-w-0">
+                {/* Tactile Vinyl Sleeve (slides out & spins on card hover or playback) */}
+                <VinylSleeveThumb
+                  size="lg"
+                  coverUrl={grp.coverUrl}
+                  title={grp.title}
+                  seed={`${grp.title}:${grp.artists[0] ?? ''}`}
+                  isPlaying={isTrackPlaying}
+                  className={cn(
+                    checked
+                      ? 'rounded-lg ring-2 ring-stone-900 dark:ring-zinc-100 ring-offset-2 ring-offset-[#F4F4F3] dark:ring-offset-zinc-950'
+                      : showOverlap &&
+                          'rounded-lg ring-2 ring-[#e85d26]/70 ring-offset-2 ring-offset-[#F4F4F3] dark:ring-offset-zinc-950',
                   )}
+                  overlay={
+                    <div className="absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/70 via-black/5 to-black/35">
+                      {/* Top Strip: Select + Resonance / Rank + Duration */}
+                      <div className="flex items-start justify-between gap-1">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSelectGroup(grp.groupKey);
+                            }}
+                            aria-label={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
+                            className={cn(
+                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
+                              checked
+                                ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
+                                : selectedKeys.size > 0
+                                  ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
+                                  : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 hover:bg-stone-900',
+                            )}
+                          >
+                            <Check className={cn('size-3 shrink-0', !checked && 'opacity-45')} />
+                          </button>
+                          {showOverlap ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e85d26] text-white text-[10px] font-semibold shadow-xs leading-none">
+                              <Flame className="size-2.5" />
+                              {grp.platformCount > 2
+                                ? t('dailyMix.overlapCountBadge', { count: grp.platformCount })
+                                : t('dailyMix.overlapBadge')}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
+                              #{grp.bestRank}
+                            </span>
+                          )}
+                        </div>
 
-                  {/* Bottom-right Play Button */}
-                  <button
-                    type="button"
-                    onClick={() => void handlePlayGroup(grp)}
-                    aria-label={isTrackPlaying ? t('library.pause') : t('library.play')}
-                    className={cn(
-                      'absolute bottom-2 right-2 size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
-                      isTrackPlaying
-                        ? 'bg-amber-400 text-stone-950 opacity-100 scale-100'
-                        : isActivePlayer || isLoadingPreview
-                          ? 'bg-stone-950/90 text-white opacity-100 scale-100'
-                          : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
-                    )}
-                  >
-                    {isLoadingPreview ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : isTrackPlaying ? (
-                      <Pause className="size-3.5" />
-                    ) : (
-                      <Play className="size-3.5 translate-x-[1px]" />
-                    )}
-                  </button>
-                </div>
+                        {grp.durationMs && (
+                          <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none shrink-0">
+                            {formatDuration(grp.durationMs)}
+                          </span>
+                        )}
+                      </div>
 
-                {/* Archival Paper Metadata */}
-                <div className="p-3 flex flex-col gap-1.5 flex-1 min-w-0">
+                      {/* Bottom Strip: Play Button */}
+                      <div className="flex items-end justify-end">
+                        <button
+                          type="button"
+                          onClick={() => void handlePlayGroup(grp)}
+                          aria-label={isTrackPlaying ? t('library.pause') : t('library.play')}
+                          className={cn(
+                            'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                            isTrackPlaying
+                              ? 'bg-[#f5efe4] text-stone-950 opacity-100 scale-100'
+                              : isActivePlayer || isLoadingPreview
+                                ? 'bg-stone-950/90 text-white opacity-100 scale-100'
+                                : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
+                          )}
+                        >
+                          {isLoadingPreview ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : isTrackPlaying ? (
+                            <Pause className="size-3.5" />
+                          ) : (
+                            <Play className="size-3.5 translate-x-[1px]" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  }
+                />
+
+                {/* Clean Spine Metadata underneath the Sleeve */}
+                <div className="pt-2.5 pr-5 flex flex-col gap-1.5 flex-1 min-w-0">
                   <div className="min-w-0">
                     <h3
                       className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
@@ -1562,7 +1498,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                     </div>
                   )}
 
-                  <div className="mt-auto pt-2 border-t border-dashed border-[#ebe6dd] dark:border-zinc-800 flex items-center justify-between gap-1.5">
+                  <div className="mt-auto pt-1.5 border-t border-dashed border-stone-200/90 dark:border-zinc-800 flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
                       {renderSavedPlatformsStack(grp.savedPlatforms)}
                       {grp.occurrences.length > 1 && (
@@ -1611,7 +1547,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   </div>
 
                   {isExpanded && (
-                    <div className="pt-2 mt-0.5 border-t border-dashed border-[#ebe6dd] dark:border-zinc-800 space-y-1.5 text-[11px]">
+                    <div className="pt-2 mt-0.5 border-t border-dashed border-stone-200/90 dark:border-zinc-800 space-y-1.5 text-[11px]">
                       {grp.occurrences.map((occ) => {
                         const href = getPlatformTrackUrl(
                           occ.platform,
@@ -1621,7 +1557,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         return (
                           <div
                             key={`${occ.platform}:${occ.track.trackId}:detail`}
-                            className="rounded-lg bg-stone-50 dark:bg-zinc-950/60 border border-[#ebe6dd] dark:border-zinc-800 px-2 py-1.5 space-y-0.5"
+                            className="rounded-lg bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e5e0d6] dark:border-zinc-800 px-2 py-1.5 space-y-0.5"
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span className="inline-flex items-center gap-1 font-medium text-stone-700 dark:text-zinc-200">

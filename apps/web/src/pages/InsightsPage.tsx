@@ -1137,7 +1137,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                             {top3.map((artist, idx) => (
                               <div
                                 key={`top3-${artist.artist}-${idx}`}
-                                className="flex flex-col items-center"
+                                className="group flex flex-col items-center"
                               >
                                 <VinylSleeveThumb
                                   size="md"

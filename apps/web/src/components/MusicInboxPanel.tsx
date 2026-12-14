@@ -1162,7 +1162,7 @@ export function MusicInboxPanel({
                           <div
                             key={item.id}
                             className={cn(
-                              'rounded-xl bg-[#faf8f3] dark:bg-zinc-900/95 p-3.5 flex items-center gap-3.5 transition-all',
+                              'group rounded-xl bg-[#faf8f3] dark:bg-zinc-900/95 p-3.5 flex items-center gap-3.5 transition-all',
                               singleRow.selected
                                 ? 'border-2 border-stone-900 dark:border-zinc-100 shadow-[0_8px_18px_rgba(58,36,16,0.16)]'
                                 : 'border border-[#c8a77e]/60 dark:border-zinc-700/80 shadow-[0_3px_8px_rgba(58,36,16,0.08)] hover:border-stone-500 dark:hover:border-zinc-500',

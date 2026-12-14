@@ -254,11 +254,20 @@ export function VinylSleeveThumb({
       <div className={cn('relative w-[48px] h-[40px] shrink-0 group/vinyl', className)}>
         <div
           className={cn(
-            'ts-vinyl-disc absolute right-0 top-[2px] w-[36px] h-[36px] grid place-items-center transition-transform duration-300',
-            isPlaying ? 'translate-x-[3px] animate-ts-vinyl-spin' : 'group-hover/vinyl:translate-x-[3px]',
+            'absolute right-0 top-[2px] w-[36px] h-[36px] transition-transform duration-300 ease-out',
+            isPlaying
+              ? 'translate-x-[3px]'
+              : 'group-hover:translate-x-[3px] group-hover/vinyl:translate-x-[3px]',
           )}
         >
-          <div className="w-[12px] h-[12px] rounded-full" style={{ background: labelBg }} />
+          <div
+            className={cn(
+              'ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center',
+              isPlaying && 'ts-vinyl-playing',
+            )}
+          >
+            <div className="w-[12px] h-[12px] rounded-full" style={{ background: labelBg }} />
+          </div>
         </div>
         <div
           className="ts-sleeve w-[40px] h-[40px] relative z-10 flex items-center justify-center text-white/80"
@@ -287,15 +296,24 @@ export function VinylSleeveThumb({
       <div className={cn('relative w-[84px] h-[72px] shrink-0 group/vinyl', className)}>
         <div
           className={cn(
-            'ts-vinyl-disc absolute right-0 top-[4px] w-[64px] h-[64px] grid place-items-center transition-transform duration-300',
-            isPlaying ? 'translate-x-[4px] animate-ts-vinyl-spin' : 'group-hover/vinyl:translate-x-[4px]',
+            'absolute right-0 top-[4px] w-[64px] h-[64px] transition-transform duration-300 ease-out',
+            isPlaying
+              ? 'translate-x-[4px]'
+              : 'group-hover:translate-x-[4px] group-hover/vinyl:translate-x-[4px]',
           )}
         >
           <div
-            className="w-[22px] h-[22px] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]"
-            style={{ background: labelBg }}
+            className={cn(
+              'ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center',
+              isPlaying && 'ts-vinyl-playing',
+            )}
           >
-            <span className="w-[4px] h-[4px] rounded-full bg-stone-200" />
+            <div
+              className="w-[22px] h-[22px] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]"
+              style={{ background: labelBg }}
+            >
+              <span className="w-[4px] h-[4px] rounded-full bg-stone-200" />
+            </div>
           </div>
         </div>
         <div
@@ -325,15 +343,24 @@ export function VinylSleeveThumb({
       <div className={cn('relative w-[124px] h-[104px] shrink-0 group/vinyl', className)}>
         <div
           className={cn(
-            'ts-vinyl-disc absolute right-0 top-[7px] w-[90px] h-[90px] grid place-items-center transition-transform duration-300',
-            isPlaying ? 'translate-x-[5px] animate-ts-vinyl-spin' : 'group-hover/vinyl:translate-x-[5px]',
+            'absolute right-0 top-[7px] w-[90px] h-[90px] transition-transform duration-300 ease-out',
+            isPlaying
+              ? 'translate-x-[5px]'
+              : 'group-hover:translate-x-[5px] group-hover/vinyl:translate-x-[5px]',
           )}
         >
           <div
-            className="w-[30px] h-[30px] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]"
-            style={{ background: labelBg }}
+            className={cn(
+              'ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center',
+              isPlaying && 'ts-vinyl-playing',
+            )}
           >
-            <span className="w-[5px] h-[5px] rounded-full bg-stone-200" />
+            <div
+              className="w-[30px] h-[30px] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]"
+              style={{ background: labelBg }}
+            >
+              <span className="w-[5px] h-[5px] rounded-full bg-stone-200" />
+            </div>
           </div>
         </div>
         <div
@@ -361,23 +388,30 @@ export function VinylSleeveThumb({
     );
   }
 
-  // size === 'lg': full responsive wooden-bookshelf vinyl sleeve
+  // size === 'lg': full responsive vinyl sleeve with slide-out hover-spin disc
   return (
     <div className={cn('relative w-full pr-[22px] sm:pr-[26px] group/vinyl', className)}>
-      {/* Peeking grooved vinyl disc */}
+      {/* Outer wrapper handles smooth slide-out; inner disc handles continuous spin without snap-back */}
       <div
         className={cn(
-          'ts-vinyl-disc absolute right-0 top-[6%] bottom-[6%] aspect-square grid place-items-center transition-transform duration-300 ease-out',
+          'absolute right-0 top-[6%] bottom-[6%] aspect-square transition-transform duration-300 ease-out',
           isPlaying
-            ? 'translate-x-[6px] animate-ts-vinyl-spin shadow-[0_10px_22px_rgba(0,0,0,0.45)]'
-            : 'group-hover/vinyl:translate-x-[7px]',
+            ? 'translate-x-[6px]'
+            : 'group-hover:translate-x-[7px] group-hover/vinyl:translate-x-[7px]',
         )}
       >
         <div
-          className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_2px_#111]"
-          style={{ background: labelBg }}
+          className={cn(
+            'ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center',
+            isPlaying && 'ts-vinyl-playing shadow-[0_10px_22px_rgba(0,0,0,0.45)]',
+          )}
         >
-          <span className="w-[16%] h-[16%] rounded-full bg-stone-200 shadow-inner" />
+          <div
+            className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_2px_#111]"
+            style={{ background: labelBg }}
+          >
+            <span className="w-[16%] h-[16%] rounded-full bg-stone-200 shadow-inner" />
+          </div>
         </div>
       </div>
 

@@ -374,6 +374,18 @@ html.theme-switching *::after {
   animation: ts-vinyl-spin 6.4s linear infinite;
 }
 
+.ts-vinyl-rotor {
+  animation: ts-vinyl-spin 4.2s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
+}
+
+.ts-vinyl-rotor.ts-vinyl-playing,
+.group:hover .ts-vinyl-rotor,
+.group\/vinyl:hover .ts-vinyl-rotor {
+  animation-play-state: running;
+}
+
 /* ==========================================================================
    Tactile Record-Room & Hi-Fi Craft Surfaces (Light + Dark)
    ========================================================================== */
@@ -529,18 +541,18 @@ html.dark .ts-kraft-tag {
     conic-gradient(
       from 25deg,
       rgba(255, 255, 255, 0) 0deg,
-      rgba(255, 255, 255, 0.16) 24deg,
-      rgba(255, 255, 255, 0.02) 55deg,
-      rgba(255, 255, 255, 0) 175deg,
-      rgba(255, 255, 255, 0.14) 204deg,
-      rgba(255, 255, 255, 0.02) 235deg,
+      rgba(255, 255, 255, 0.22) 22deg,
+      rgba(255, 255, 255, 0.03) 56deg,
+      rgba(255, 255, 255, 0) 172deg,
+      rgba(255, 255, 255, 0.19) 202deg,
+      rgba(255, 255, 255, 0.02) 236deg,
       rgba(255, 255, 255, 0) 360deg
     ),
     repeating-radial-gradient(
       circle at center,
       #141312 0px,
       #141312 2.2px,
-      #232120 2.6px,
+      #252321 2.6px,
       #171615 3.4px
     );
   box-shadow:
@@ -587,6 +599,7 @@ html.dark .ts-sleeve {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-vinyl-spin,
+  .ts-vinyl-rotor,
   .animate-lockscreen-a,
   .animate-lockscreen-b,
   .animate-lockscreen-c,
