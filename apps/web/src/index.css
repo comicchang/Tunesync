@@ -14,18 +14,27 @@
     color-scheme: light;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
-    background-color: #f1f5f9;
-    color: #334155;
+    background-color: #f3f1eb;
+    color: #44403c;
   }
 
   html.dark {
     color-scheme: dark;
-    background-color: #09090b;
+    background-color: #0b0b0d;
     color: #d4d4d8;
   }
 
   body {
     margin: 0;
+  }
+
+  ::selection {
+    background-color: rgba(28, 25, 23, 0.12);
+    color: inherit;
+  }
+
+  html.dark ::selection {
+    background-color: rgba(244, 244, 245, 0.18);
   }
 
   button:not(:disabled),
@@ -54,8 +63,8 @@
   input:-webkit-autofill:active {
     -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
     box-shadow: 0 0 0 1000px #ffffff inset !important;
-    -webkit-text-fill-color: #0f172a !important;
-    caret-color: #0f172a;
+    -webkit-text-fill-color: #1c1917 !important;
+    caret-color: #1c1917;
     transition: background-color 99999s ease-in-out 0s;
   }
 
