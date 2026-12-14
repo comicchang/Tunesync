@@ -4012,13 +4012,17 @@ export class SyncService {
       .where(eq(syncRules.id, mapping.ruleId))
       .get();
 
-    let removedFromPlaylist = false;
-    let removeWarning: string | undefined;
-
-    // Best-effort remove the previously added track from the target playlist when we wrote it during manual approval
+    // Snapshot remote-removal info BEFORE updating SQLite so the local revert commits immediately (<1ms)
+    // and switching tabs or refreshing can never read a stale `resolved = true` row while a slow
+    // remote platform (e.g. cold-cache Tidal playlist pagination) is still removing the track.
     const wasSkippedAsPreExisting = Boolean(
       mapping.matchReason && mapping.matchReason.includes('跳过重复写入'),
     );
+    let remoteRemoveTarget: {
+      accountId: string;
+      playlistId: string;
+      trackId: string;
+    } | null = null;
     if (
       rule &&
       mapping.status === 'SYNCED' &&
@@ -4031,22 +4035,12 @@ export class SyncService {
         .where(eq(trackCatalogCache.cacheKey, mapping.targetTrackKey))
         .get();
       if (targetCacheRow?.trackId) {
-        try {
-          const isReverse = mapping.direction === 'REVERSE';
-          const writeAccount = this.loadAccountContext(
-            isReverse ? rule.sourceAccountId : rule.targetAccountId,
-          );
-          const writePlaylistId = isReverse ? rule.sourcePlaylistId : rule.targetPlaylistId;
-          const writeAdapter = this.adapters.get(writeAccount.platform);
-          if (typeof writeAdapter.removeTracks === 'function') {
-            await writeAdapter.removeTracks(writeAccount, writePlaylistId, [
-              targetCacheRow.trackId,
-            ]);
-            removedFromPlaylist = true;
-          }
-        } catch (err) {
-          removeWarning = err instanceof Error ? err.message : String(err);
-        }
+        const isReverse = mapping.direction === 'REVERSE';
+        remoteRemoveTarget = {
+          accountId: isReverse ? rule.sourceAccountId : rule.targetAccountId,
+          playlistId: isReverse ? rule.sourcePlaylistId : rule.targetPlaylistId,
+          trackId: targetCacheRow.trackId,
+        };
       }
     }
 
@@ -4060,6 +4054,7 @@ export class SyncService {
       item.reason === 'NOT_FOUND' && candidates.length === 0 ? 'NOT_FOUND' : 'NEEDS_REVIEW';
     const topScore = candidates[0]?.score ?? 0;
 
+    // 1) Commit local SQLite revert immediately so UI & subsequent list queries are 100% consistent
     this.ctx.db
       .update(syncTrackMappings)
       .set({
@@ -4077,6 +4072,50 @@ export class SyncService {
       .set({ resolved: false })
       .where(eq(reviewQueue.id, reviewId))
       .run();
+
+    // 2) Best-effort remove previously written track from target playlist (bounded wait so slow APIs never hang revert)
+    let removedFromPlaylist = false;
+    let removeWarning: string | undefined;
+
+    if (remoteRemoveTarget) {
+      try {
+        const writeAccount = this.loadAccountContext(remoteRemoveTarget.accountId);
+        const writeAdapter = this.adapters.get(writeAccount.platform);
+        if (typeof writeAdapter.removeTracks === 'function') {
+          const REMOTE_REMOVE_WAIT_MS = 5000;
+          const removePromise = writeAdapter.removeTracks(
+            writeAccount,
+            remoteRemoveTarget.playlistId,
+            [remoteRemoveTarget.trackId],
+          );
+          let timeoutId: ReturnType<typeof setTimeout> | null = null;
+          const outcome = await Promise.race([
+            removePromise
+              .then(() => ({ kind: 'done' as const }))
+              .catch((err) => ({
+                kind: 'error' as const,
+                message: err instanceof Error ? err.message : String(err),
+              })),
+            new Promise<{ kind: 'timeout' }>((resolve) => {
+              timeoutId = setTimeout(() => resolve({ kind: 'timeout' }), REMOTE_REMOVE_WAIT_MS);
+            }),
+          ]);
+          if (timeoutId) clearTimeout(timeoutId);
+
+          if (outcome.kind === 'done') {
+            removedFromPlaylist = true;
+          } else if (outcome.kind === 'error') {
+            removeWarning = outcome.message;
+          } else {
+            // Let slow remote removal finish quietly in background without unhandled rejection
+            removePromise.catch(() => {});
+            removeWarning = '远端歌单移除较慢，正在后台继续处理';
+          }
+        }
+      } catch (err) {
+        removeWarning = err instanceof Error ? err.message : String(err);
+      }
+    }
 
     return {
       status: restoredStatus,

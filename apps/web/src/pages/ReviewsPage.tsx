@@ -437,8 +437,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [listData, setListData] = useState<ReviewListResponseDto | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const fetchSeqRef = useRef(0);
-  const inFlightResolvedIdsRef = useRef<Set<string>>(new Set());
+  // Maps in-flight review ID -> the source bucket it is leaving so switching tabs never hides
+  // a newly reverted item from its destination bucket or resurrects it in its origin bucket.
+  const inFlightResolvedIdsRef = useRef<Map<string, ReviewBucket>>(new Map());
   const inFlightCountRef = useRef(0);
+  const loadListRef = useRef<(opts?: { silent?: boolean }) => Promise<ReviewListResponseDto | null>>(
+    async () => null,
+  );
 
   // Selection & mutations
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -525,7 +530,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setFocusedIndex(0);
     setOpenEmbedKey(null);
     setSearchOpenFor(null);
-    inFlightResolvedIdsRef.current.clear();
   }, [activeBucket, ruleFilter, reasonFilter, debouncedSearch, sort, pageSize]);
 
   const stopAudio = useCallback(() => {
@@ -565,12 +569,26 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           pageSize,
         });
         if (seq !== fetchSeqRef.current) return null;
-        const hiddenIds = inFlightResolvedIdsRef.current;
+        const hiddenMap = inFlightResolvedIdsRef.current;
+        const hiddenForBucket = new Set<string>();
+        for (const [id, srcBucket] of hiddenMap.entries()) {
+          if (srcBucket === activeBucket) hiddenForBucket.add(id);
+        }
+        const filteredItems =
+          hiddenForBucket.size > 0
+            ? res.items.filter((it) => !hiddenForBucket.has(it.id))
+            : res.items;
+        const hiddenHitCount = res.items.length - filteredItems.length;
         const filteredRes: ReviewListResponseDto =
-          hiddenIds.size > 0
+          hiddenHitCount > 0
             ? {
                 ...res,
-                items: res.items.filter((it) => !hiddenIds.has(it.id)),
+                items: filteredItems,
+                total: Math.max(0, res.total - hiddenHitCount),
+                counts: {
+                  ...res.counts,
+                  [activeBucket]: Math.max(0, res.counts[activeBucket] - hiddenHitCount),
+                },
               }
             : res;
         setListData(filteredRes);
@@ -591,6 +609,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     },
     [activeBucket, ruleFilter, reasonFilter, debouncedSearch, sort, page, pageSize, onNotify],
   );
+  loadListRef.current = loadList;
 
   useEffect(() => {
     void loadList();
@@ -782,7 +801,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       setSearchOpenFor(null);
 
       for (const id of removedIds) {
-        inFlightResolvedIdsRef.current.add(id);
+        inFlightResolvedIdsRef.current.set(id, activeBucket);
       }
       inFlightCountRef.current += 1;
 
@@ -877,22 +896,23 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       mutationPromise
         .then(async (customMsg) => {
           onNotify(typeof customMsg === 'string' && customMsg ? customMsg : defaultSuccessMsg);
+          for (const id of removedIds) {
+            inFlightResolvedIdsRef.current.delete(id);
+          }
           inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
           if (inFlightCountRef.current === 0) {
-            await loadList({ silent: true });
-            if (inFlightCountRef.current === 0) {
-              inFlightResolvedIdsRef.current.clear();
-            }
+            // Use latest loadListRef so switching tabs mid-flight refreshes the currently visible tab
+            await loadListRef.current({ silent: true });
             void onRefresh();
           }
         })
         .catch(async (err) => {
-          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
           for (const id of removedIds) {
             inFlightResolvedIdsRef.current.delete(id);
           }
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
           onNotify(err instanceof Error ? err.message : String(err), true);
-          await loadList({ silent: true });
+          await loadListRef.current({ silent: true });
         });
     },
     [
