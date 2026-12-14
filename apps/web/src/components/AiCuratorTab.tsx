@@ -3,7 +3,6 @@ import {
   Ban,
   ChevronDown,
   ChevronUp,
-  Disc3,
   Heart,
   Loader2,
   MoreHorizontal,
@@ -63,7 +62,8 @@ type PresetKey = 'millennium' | 'latenight' | 'anime' | 'gameost' | 'live' | 'gu
 interface InspirationPreset {
   key: PresetKey;
   code: string;
-  accentBar: string;
+  surfaceGradient: string;
+  accentDot: string;
   titleKey: TranslationKey;
   descKey: TranslationKey;
   promptKey: TranslationKey;
@@ -133,8 +133,9 @@ const MOOD_CHIPS: ChipOption[] = [
 const INSPIRATION_PRESETS: InspirationPreset[] = [
   {
     key: 'millennium',
-    code: 'NO.01',
-    accentBar: 'bg-[#c97a3d]',
+    code: '01',
+    surfaceGradient: 'linear-gradient(135deg, #3c2618 0%, #6d3f22 60%, #9b5c30 100%)',
+    accentDot: '#f0b27a',
     titleKey: 'aiCurator.presetMillennium',
     descKey: 'aiCurator.presetMillenniumDesc',
     promptKey: 'aiCurator.sparkPrompt4',
@@ -147,8 +148,9 @@ const INSPIRATION_PRESETS: InspirationPreset[] = [
   },
   {
     key: 'latenight',
-    code: 'NO.02',
-    accentBar: 'bg-[#3b556e]',
+    code: '02',
+    surfaceGradient: 'linear-gradient(135deg, #172031 0%, #24344d 60%, #3a4f70 100%)',
+    accentDot: '#9bb8df',
     titleKey: 'aiCurator.presetLateNight',
     descKey: 'aiCurator.presetLateNightDesc',
     promptKey: 'aiCurator.sparkPrompt2',
@@ -161,8 +163,9 @@ const INSPIRATION_PRESETS: InspirationPreset[] = [
   },
   {
     key: 'anime',
-    code: 'NO.03',
-    accentBar: 'bg-[#46729c]',
+    code: '03',
+    surfaceGradient: 'linear-gradient(135deg, #182a3b 0%, #244a6b 60%, #356c96 100%)',
+    accentDot: '#8ec7ee',
     titleKey: 'aiCurator.presetAnime',
     descKey: 'aiCurator.presetAnimeDesc',
     promptKey: 'aiCurator.sparkPrompt8',
@@ -175,8 +178,9 @@ const INSPIRATION_PRESETS: InspirationPreset[] = [
   },
   {
     key: 'gameost',
-    code: 'NO.04',
-    accentBar: 'bg-[#4d6e5d]',
+    code: '04',
+    surfaceGradient: 'linear-gradient(135deg, #182924 0%, #254239 60%, #376154 100%)',
+    accentDot: '#94cbb8',
     titleKey: 'aiCurator.presetGameOst',
     descKey: 'aiCurator.presetGameOstDesc',
     promptKey: 'aiCurator.sparkPrompt5',
@@ -189,8 +193,9 @@ const INSPIRATION_PRESETS: InspirationPreset[] = [
   },
   {
     key: 'live',
-    code: 'NO.05',
-    accentBar: 'bg-[#b44b4b]',
+    code: '05',
+    surfaceGradient: 'linear-gradient(135deg, #32181c 0%, #5c262f 60%, #873a46 100%)',
+    accentDot: '#ef9ca7',
     titleKey: 'aiCurator.presetHighLive',
     descKey: 'aiCurator.presetHighLiveDesc',
     promptKey: 'aiCurator.sparkPrompt3',
@@ -203,8 +208,9 @@ const INSPIRATION_PRESETS: InspirationPreset[] = [
   },
   {
     key: 'gufeng',
-    code: 'NO.06',
-    accentBar: 'bg-[#3c7a72]',
+    code: '06',
+    surfaceGradient: 'linear-gradient(135deg, #182c2c 0%, #244948 60%, #356c6a 100%)',
+    accentDot: '#96d3cf',
     titleKey: 'aiCurator.presetGufeng',
     descKey: 'aiCurator.presetGufengDesc',
     promptKey: 'aiCurator.sparkPrompt6',
@@ -344,23 +350,43 @@ function MixtapeCassette({
   title,
   sideMeta,
   spinning,
-  accentColor = '#c97a3d',
+  accentColor = '#d4553b',
+  onToggle,
 }: {
   title: string;
   sideMeta: string;
   spinning: boolean;
   accentColor?: string;
+  onToggle?: () => void;
 }) {
   return (
-    <div className="relative w-[184px] h-[114px] rounded-[11px] shrink-0 select-none bg-gradient-to-b from-[#2b2927] via-[#211f1d] to-[#171615] border border-[#3d3935] shadow-[0_8px_18px_rgba(24,20,16,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] p-2 flex flex-col justify-between">
+    <div
+      role={onToggle ? 'button' : undefined}
+      tabIndex={onToggle ? 0 : undefined}
+      onClick={onToggle}
+      onKeyDown={
+        onToggle
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onToggle();
+              }
+            }
+          : undefined
+      }
+      className={cn(
+        'group/tape relative w-[184px] h-[114px] rounded-[11px] shrink-0 select-none bg-gradient-to-b from-[#2b2927] via-[#211f1d] to-[#171615] border border-[#3d3935] shadow-[0_8px_18px_rgba(24,20,16,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] p-2 flex flex-col justify-between',
+        onToggle && 'cursor-pointer transition-transform duration-200 hover:scale-[1.02] active:scale-[0.99]',
+      )}
+    >
       {/* Corner micro screws */}
       <span className="absolute top-1.5 left-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
       <span className="absolute top-1.5 right-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
       <span className="absolute bottom-1.5 left-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
       <span className="absolute bottom-1.5 right-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
 
-      {/* Handwritten-style archival paper cassette sticker */}
-      <div className="rounded-[5px] bg-[#f6f0e3] border border-[#dfd5c0] overflow-hidden shadow-2xs">
+      {/* Crisp ivory studio cassette J-card sticker */}
+      <div className="rounded-[5px] bg-[#faf9f6] border border-[#e3e1dc] overflow-hidden shadow-2xs">
         <div className="h-[3.5px] w-full" style={{ backgroundColor: accentColor }} />
         <div className="px-2 py-1">
           <div className="text-[10.5px] font-bold text-stone-900 truncate leading-tight" title={title}>
@@ -387,7 +413,10 @@ function MixtapeCassette({
           >
             <svg
               viewBox="0 0 24 24"
-              className={cn('size-[18px]', spinning && 'animate-ts-vinyl-spin')}
+              className={cn(
+                'size-[18px] ts-vinyl-rotor',
+                spinning && 'ts-vinyl-playing',
+              )}
               aria-hidden="true"
             >
               <circle cx="12" cy="12" r="7.5" fill="none" stroke="#d6cfc2" strokeWidth="1.2" />
@@ -1021,6 +1050,10 @@ export function AiCuratorTab({
       (selectedPlaylist.status === 'GENERATING' ||
         selectedPlaylist.tracks.some((tr) => tr.id === playingTrackId)),
   );
+  const firstPreviewableCuratedTrack = useMemo(
+    () => selectedPlaylist?.tracks.find((tr) => Boolean(tr.previewUrl)) ?? null,
+    [selectedPlaylist],
+  );
 
   return (
     <div className="space-y-5">
@@ -1039,24 +1072,25 @@ export function AiCuratorTab({
         />
       )}
 
-      {/* Inspiration-First Warm Linen Mixtape Atelier */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#faf6ee] via-[#f6f1e7] to-[#efe8da] dark:from-[#211e1b] dark:via-[#1c1a17] dark:to-[#171513] border border-[#e3dac9] dark:border-zinc-800 shadow-[0_8px_24px_rgba(45,35,20,0.06)] p-5 space-y-4">
-        {/* Quiet Atelier Header Bar */}
-        <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10px] font-mono font-semibold tracking-wider">
+      {/* Crisp Gallery Mixtape Inspiration Deck (Zero muddy beige, zero tag soup) */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_14px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+        {/* Compact Studio Header + Single-Line Command Input */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400 flex-wrap">
+              <span className="font-mono font-semibold tracking-wider text-stone-800 dark:text-zinc-200 uppercase">
                 {t('aiCurator.atelierEyebrow')}
               </span>
               {status?.cloudReady && status.cloudModel && (
-                <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
-                  {status.cloudModel}
-                </span>
+                <>
+                  <span className="text-stone-300 dark:text-zinc-700">/</span>
+                  <span className="font-mono">{status.cloudModel}</span>
+                </>
               )}
               {status && (
                 <>
-                  <span className="text-stone-300 dark:text-zinc-700">·</span>
-                  <span className="text-[11px] text-stone-500 dark:text-zinc-400">
+                  <span className="text-stone-300 dark:text-zinc-700">/</span>
+                  <span>
                     {t('aiCurator.dnaSummary', {
                       count: status.totalLibraryTracks,
                       lang: status.languageSummary,
@@ -1065,141 +1099,91 @@ export function AiCuratorTab({
                 </>
               )}
             </div>
-            <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug">
-              {t('aiCurator.heroPromptHeadline')}
-            </h2>
-          </div>
 
-          <button
-            type="button"
-            onClick={handleSparkRandomIdea}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/85 dark:bg-zinc-900/80 hover:bg-white dark:hover:bg-zinc-900 border border-[#dfd5c3] dark:border-zinc-700 text-stone-800 dark:text-zinc-200 text-xs font-medium shadow-2xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
-          >
-            <Shuffle className="size-3.5 text-[#c97a3d]" />
-            <span>{t('aiCurator.shuffleInspirationBtn')}</span>
-          </button>
-        </div>
-
-        {/* Centerpiece Free-Form Mood Prompt Note Frame */}
-        <div className="rounded-xl bg-white/95 dark:bg-zinc-900/90 border border-[#ded4c2] dark:border-zinc-700/80 shadow-[inset_0_1px_2px_rgba(45,35,20,0.03)] overflow-hidden">
-          <textarea
-            rows={2}
-            value={customPrompt}
-            onChange={(e) => setCustomPrompt(e.target.value)}
-            placeholder={t('aiCurator.customPromptPlaceholder')}
-            className="w-full px-4 pt-3.5 pb-2 bg-transparent text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 resize-none focus:outline-none leading-relaxed"
-          />
-
-          {/* Selected Inspiration Recipe Chips */}
-          {activeTags.length > 0 && (
-            <div className="px-4 pb-2.5 flex items-center gap-1.5 flex-wrap">
-              {activeTags.map((tag) => (
+            <div className="flex items-center gap-1.5">
+              {verifyPlatforms.map((plat) => (
                 <span
-                  key={tag.key}
-                  className="inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-md bg-[#f5f0e5] dark:bg-zinc-800 border border-[#e3dac9] dark:border-zinc-700 text-[11px] font-medium text-stone-700 dark:text-zinc-300"
+                  key={plat}
+                  title={getPlatformLabel(plat, isEn)}
+                  className="size-6 rounded-md bg-stone-50 dark:bg-zinc-800/80 border border-stone-200/80 dark:border-zinc-700/80 grid place-items-center"
                 >
-                  <span>{tag.label}</span>
-                  <button
-                    type="button"
-                    onClick={tag.onRemove}
-                    aria-label={t('common.delete')}
-                    className="text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    <X className="size-2.5" />
-                  </button>
+                  <PlatformLogo platform={plat} className="size-3.5" />
                 </span>
               ))}
+            </div>
+          </div>
+
+          {/* Sleek Single-Row Studio Prompt & REC Bar */}
+          <div className="flex flex-col md:flex-row md:items-center gap-2">
+            <div className="relative flex-1 min-w-0 flex items-center rounded-xl bg-stone-50/90 dark:bg-zinc-950/70 border border-stone-200/90 dark:border-zinc-800 focus-within:border-stone-400 dark:focus-within:border-zinc-600 focus-within:bg-white dark:focus-within:bg-zinc-950 transition-colors">
+              <input
+                type="text"
+                value={customPrompt}
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !generating && status?.cloudReady) {
+                    e.preventDefault();
+                    void handleGenerate();
+                  }
+                }}
+                placeholder={t('aiCurator.customPromptPlaceholder')}
+                className="w-full h-10 pl-3.5 pr-24 bg-transparent text-[13px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  setActivePresetKey(null);
-                  setLanguages([]);
-                  setEras([]);
-                  setGenres([]);
-                  setMoods([]);
-                  setCustomPrompt('');
-                }}
-                className="text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 px-1.5 py-0.5 cursor-pointer"
+                onClick={handleSparkRandomIdea}
+                className="absolute right-1.5 h-7 px-2.5 rounded-lg bg-white dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200/90 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
-                {t('aiCurator.clearAll')}
+                <Shuffle className="size-3 text-[#d4553b]" />
+                <span>{t('aiCurator.shuffleInspirationBtn')}</span>
               </button>
             </div>
-          )}
 
-          {/* Composer Action Footer */}
-          <div className="px-3.5 py-2.5 border-t border-[#efe9dc] dark:border-zinc-800 bg-[#fbf8f2]/70 dark:bg-zinc-950/40 flex items-center justify-between gap-2.5 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
               <button
                 type="button"
                 onClick={() => setShowFineTune((v) => !v)}
                 aria-expanded={showFineTune}
                 className={cn(
-                  'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none',
+                  'h-10 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors cursor-pointer focus:outline-none',
                   showFineTune
-                    ? 'bg-[#e7e1d4] dark:bg-zinc-800 border-stone-400/70 dark:border-zinc-600 text-stone-900 dark:text-zinc-100'
-                    : 'bg-white dark:bg-zinc-900 border-[#e2d9c8] dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:border-stone-400',
+                    ? 'bg-stone-200/80 dark:bg-zinc-800 border-stone-400/70 dark:border-zinc-600 text-stone-900 dark:text-zinc-100'
+                    : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:border-stone-400',
                 )}
               >
-                <SlidersHorizontal className="size-3.5" />
+                <SlidersHorizontal className="size-3.5 text-stone-500 dark:text-zinc-400" />
                 <span>{t('aiCurator.tuneFiltersBtn')}</span>
+                {activeTags.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10px] font-mono text-stone-600 dark:text-zinc-300 leading-none">
+                    {activeTags.length}
+                  </span>
+                )}
                 <ChevronDown
                   className={cn(
-                    'size-3 text-stone-400 transition-transform duration-200',
+                    'size-3.5 text-stone-400 transition-transform duration-200',
                     showFineTune && 'rotate-180',
                   )}
                 />
               </button>
 
-              {/* Inline Track Count Selector */}
-              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#efe9dc]/80 dark:bg-zinc-900 border border-[#e3dac9] dark:border-zinc-800">
-                {[12, 15, 20, 30].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setTrackCount(n)}
-                    className={cn(
-                      'px-2 py-0.5 rounded-md text-[11px] font-mono transition-colors cursor-pointer',
-                      trackCount === n
-                        ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-2xs'
-                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-
-              {/* Active Catalog Platforms Preview */}
-              <div className="hidden md:flex items-center gap-1">
-                {verifyPlatforms.map((plat) => (
-                  <span
-                    key={plat}
-                    title={getPlatformLabel(plat, isEn)}
-                    className="size-6 rounded-md bg-white dark:bg-zinc-900 border border-[#e3dac9] dark:border-zinc-800 grid place-items-center"
-                  >
-                    <PlatformLogo platform={plat} className="size-3.5" />
-                  </span>
-                ))}
-              </div>
+              <button
+                type="button"
+                disabled={generating || !status?.cloudReady}
+                onClick={() => void handleGenerate()}
+                className="h-10 inline-flex items-center gap-2 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-semibold shadow-xs active:scale-[0.985] disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
+              >
+                {generating ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <span className="size-2 rounded-full bg-[#e0523c] shrink-0" aria-hidden="true" />
+                )}
+                <span>{generating ? t('aiCurator.generating') : t('aiCurator.generateMixtapeBtn')}</span>
+              </button>
             </div>
-
-            <button
-              type="button"
-              disabled={generating || !status?.cloudReady}
-              onClick={() => void handleGenerate()}
-              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-[#faf6ee] dark:text-zinc-950 text-xs font-semibold shadow-sm active:scale-[0.985] disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
-            >
-              {generating ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Disc3 className="size-3.5" />
-              )}
-              <span>{generating ? t('aiCurator.generating') : t('aiCurator.generateMixtapeBtn')}</span>
-            </button>
           </div>
         </div>
 
-        {/* 6 Curated Scene Inspiration Cards (Mixtape J-Cards) */}
+        {/* 6 Atmospheric Editorial Mood Swatch Cards (Clean 2-line max, rich moody tones) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {INSPIRATION_PRESETS.map((preset) => {
             const active = activePresetKey === preset.key;
@@ -1208,25 +1192,34 @@ export function AiCuratorTab({
                 key={preset.key}
                 type="button"
                 onClick={() => applyPresetCard(preset)}
+                style={{ background: preset.surfaceGradient }}
                 className={cn(
-                  'group relative rounded-xl overflow-hidden text-left transition-all duration-150 cursor-pointer focus:outline-none',
-                  'bg-white/85 dark:bg-zinc-900/80 border',
+                  'group relative rounded-xl px-3 py-2.5 text-left text-white overflow-hidden transition-all duration-150 cursor-pointer focus:outline-none',
+                  'shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]',
                   active
-                    ? 'border-stone-900 dark:border-zinc-100 -translate-y-0.5 shadow-[0_6px_16px_rgba(28,25,23,0.1)]'
-                    : 'border-[#e3dac9] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600 hover:-translate-y-0.5 hover:shadow-xs',
+                    ? 'ring-2 ring-stone-900 dark:ring-zinc-100 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900 -translate-y-0.5'
+                    : 'hover:-translate-y-0.5 hover:brightness-110',
                 )}
               >
-                <div className={cn('h-[3.5px] w-full', preset.accentBar)} />
-                <div className="p-2.5 space-y-1">
+                {/* Subtle cassette-foil sheen */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/25 via-transparent to-white/10"
+                />
+                <div className="relative z-10 space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[9.5px] font-mono text-stone-400 dark:text-zinc-500">
-                      {preset.code}
+                    <span className="text-[9.5px] font-mono tracking-wider text-white/60">
+                      SIDE {preset.code}
                     </span>
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: preset.accentDot }}
+                    />
                   </div>
-                  <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 leading-snug truncate">
+                  <div className="text-[12.5px] font-semibold text-white truncate leading-snug">
                     {t(preset.titleKey)}
                   </div>
-                  <div className="text-[10.5px] text-stone-500 dark:text-zinc-400 leading-relaxed line-clamp-2">
+                  <div className="text-[10.5px] text-white/75 truncate leading-none">
                     {t(preset.descKey)}
                   </div>
                 </div>
@@ -1236,10 +1229,76 @@ export function AiCuratorTab({
         </div>
       </section>
 
-      {/* Collapsible Full Dimension Fine-Tuning Drawer (All Dimensions Accessible in 1 View) */}
+      {/* Collapsible Full Dimension Fine-Tuning Drawer (All tags & controls cleanly housed here) */}
       {showFineTune && (
         <Card className="animate-ts-panel">
           <CardBody className="space-y-4 py-4">
+            {/* Active Tag Summary + Clear + Track Count */}
+            <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-stone-100 dark:border-zinc-800">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+                {activeTags.length > 0 ? (
+                  <>
+                    {activeTags.map((tag) => (
+                      <span
+                        key={tag.key}
+                        className="inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[11px] font-medium text-stone-700 dark:text-zinc-300"
+                      >
+                        <span>{tag.label}</span>
+                        <button
+                          type="button"
+                          onClick={tag.onRemove}
+                          aria-label={t('common.delete')}
+                          className="text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
+                        >
+                          <X className="size-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePresetKey(null);
+                        setLanguages([]);
+                        setEras([]);
+                        setGenres([]);
+                        setMoods([]);
+                        setCustomPrompt('');
+                      }}
+                      className="text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 px-1.5 py-0.5 cursor-pointer"
+                    >
+                      {t('aiCurator.clearAll')}
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-xs text-stone-400 dark:text-zinc-500">
+                    {t('aiCurator.selectedCount', { count: 0 })}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-stone-500 dark:text-zinc-400">
+                  {t('aiCurator.trackCountLabel')}
+                </span>
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+                  {[12, 15, 20, 30].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setTrackCount(n)}
+                      className={cn(
+                        'px-2 py-0.5 rounded-md text-[11px] font-mono transition-colors cursor-pointer',
+                        trackCount === n
+                          ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-2xs'
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {renderChipGroup(t('aiCurator.dimLanguages'), LANGUAGE_CHIPS, languages, setLanguages)}
               {renderChipGroup(t('aiCurator.dimEras'), ERA_CHIPS, eras, setEras)}
@@ -1418,9 +1477,9 @@ export function AiCuratorTab({
           </div>
         </section>
       ) : (
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e5e0d6] dark:border-zinc-800 overflow-hidden shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
           {/* Cassette Showcase Header */}
-          <div className="p-5 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="p-5 border-b border-stone-100 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
               <MixtapeCassette
                 title={selectedPlaylist.title || t('aiCurator.pendingTitle')}
@@ -1430,11 +1489,16 @@ export function AiCuratorTab({
                     : `SIDE A · ${selectedPlaylist.verifiedCount} TRACKS`
                 }
                 spinning={cassetteSpinning}
+                onToggle={
+                  firstPreviewableCuratedTrack
+                    ? () => togglePreview(firstPreviewableCuratedTrack)
+                    : undefined
+                }
               />
 
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10px] font-mono font-semibold">
+                  <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10px] font-mono font-semibold text-stone-600 dark:text-zinc-300">
                     {selectedPlaylist.modelName}
                   </span>
                   {selectedPlaylist.status === 'FAILED' ? (
@@ -1475,7 +1539,7 @@ export function AiCuratorTab({
                 )}
 
                 {selectedPlaylist.tasteAnalysis && (
-                  <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed pl-3 border-l-2 border-[#c97a3d]/70">
+                  <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed pl-3 border-l-2 border-stone-300 dark:border-zinc-700">
                     <span className="font-semibold text-stone-800 dark:text-zinc-100">
                       {t('aiCurator.tasteAnalysisLabel')}:{' '}
                     </span>
@@ -1537,7 +1601,7 @@ export function AiCuratorTab({
                 const used = renderUsedFilters(selectedPlaylist.filters);
                 if (!used) return null;
                 return (
-                  <div className="px-5 py-3 bg-[#f7f3ea]/60 dark:bg-zinc-950/50 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800">
+                  <div className="px-5 py-3 bg-stone-50/70 dark:bg-zinc-950/50 border-b border-stone-100 dark:border-zinc-800">
                     {used}
                   </div>
                 );
@@ -1632,7 +1696,7 @@ export function AiCuratorTab({
 
               {/* Collapsible Export Drawer + Exported Badges */}
               {(showExportPanel || selectedPlaylist.exportedTargets.length > 0) && (
-                <div className="px-5 py-3.5 bg-[#f7f3ea]/65 dark:bg-zinc-950/50 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800 space-y-3 animate-ts-panel">
+                <div className="px-5 py-3.5 bg-stone-50/75 dark:bg-zinc-950/50 border-b border-stone-100 dark:border-zinc-800 space-y-3 animate-ts-panel">
                   {showExportPanel && writableAccounts.length > 0 && (
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1741,14 +1805,14 @@ export function AiCuratorTab({
                 const used = renderUsedFilters(selectedPlaylist.filters);
                 if (!used) return null;
                 return (
-                  <div className="px-5 py-2.5 bg-[#f9f6ef]/70 dark:bg-zinc-950/35 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800">
+                  <div className="px-5 py-2.5 bg-stone-50/55 dark:bg-zinc-950/35 border-b border-stone-100 dark:border-zinc-800">
                     {used}
                   </div>
                 );
               })()}
 
               {/* Liner-Notes Verified Tracklist */}
-              <div className="divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800">
+              <div className="divide-y divide-stone-100 dark:divide-zinc-800">
                 {selectedPlaylist.tracks.map((tr) => {
                   const isPlaying = playingTrackId === tr.id;
                   const isMenuOpen = openTrackMenuId === tr.id;
