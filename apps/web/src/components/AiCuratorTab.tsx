@@ -703,6 +703,10 @@ export function AiCuratorTab({
     () => history.find((p) => p.id === selectedId) ?? history[0] ?? null,
     [history, selectedId],
   );
+  const firstPreviewableCuratedTrack = useMemo(
+    () => selectedPlaylist?.tracks.find((tr) => Boolean(tr.previewUrl)) ?? null,
+    [selectedPlaylist],
+  );
 
   useEffect(() => {
     if (selectedPlaylist) {
@@ -1049,10 +1053,6 @@ export function AiCuratorTab({
     selectedPlaylist &&
       (selectedPlaylist.status === 'GENERATING' ||
         selectedPlaylist.tracks.some((tr) => tr.id === playingTrackId)),
-  );
-  const firstPreviewableCuratedTrack = useMemo(
-    () => selectedPlaylist?.tracks.find((tr) => Boolean(tr.previewUrl)) ?? null,
-    [selectedPlaylist],
   );
 
   return (
