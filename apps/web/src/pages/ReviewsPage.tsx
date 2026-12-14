@@ -1967,20 +1967,20 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               {/* =============================================================
                   HERO: OPENED 12" GATEFOLD VINYL INNER SLEEVE + PEEKING BLACK DISC
                  ============================================================= */}
-              <div className="relative flex items-center justify-center lg:pr-[124px] xl:pr-[140px]">
+              <div className="relative flex items-center justify-center lg:pr-[116px] xl:pr-[132px]">
                 {/* Stationary Gatefold Stage (Zero remount flicker, zero left-spine vinyl bleed!) */}
-                <div className="relative w-full max-w-[1084px] lg:h-[552px]">
-                  {/* Right-Pocket Spine Clip Container (strict 2D flat layer + clip-path so vinyl NEVER bleeds left!) */}
+                <div className="relative w-full max-w-[1096px] lg:h-[552px]">
+                  {/* Right-Pocket Spine Clip Container (clips strictly at left center spine, never clips right/top/bottom shadow!) */}
                   <div
                     aria-hidden="true"
-                    className="hidden lg:block pointer-events-none absolute left-1/2 -right-[148px] xl:-right-[160px] -inset-y-12 z-[1]"
-                    style={{ clipPath: 'inset(0 0 0 0)' }}
+                    className="hidden lg:block pointer-events-none absolute left-1/2 -right-[112px] xl:-right-[124px] -inset-y-12 z-[1]"
+                    style={{ clipPath: 'inset(-80px -120px -80px 0px)' }}
                   >
                     {/* Peeking 12-inch Matte-Black Vinyl Disc sliding cleanly out of the right cardboard pocket */}
                     <div
                       key={`disc-${vinylPullNonce}`}
                       className={cn(
-                        'absolute right-[28px] xl:right-[26px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] overflow-hidden ts-gatefold-vinyl',
+                        'absolute right-[18px] xl:right-[20px] top-1/2 -translate-y-1/2 size-[480px] xl:size-[504px] overflow-hidden ts-gatefold-vinyl',
                         isVinylRetracting
                           ? 'animate-ts-vinyl-glide-in'
                           : vinylPullNonce > 0
@@ -2020,7 +2020,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                           : 'animate-ts-gatefold-out-prev',
                       )}
                     >
-                      <div className="ts-gatefold-panel-left relative h-full px-9 py-7 pr-10 bg-gradient-to-r from-white via-white via-[91%] to-[#f4f4f1] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 flex flex-col justify-between overflow-hidden">
+                      <div className="ts-gatefold-panel-left relative h-full px-7 py-7 pr-8 bg-gradient-to-r from-white via-white via-[91%] to-[#f4f4f1] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 flex flex-col justify-between overflow-hidden">
                         <div>
                           <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87]">
                             <span>CAT. TS-{outgoingGhost.orderNo} · 33⅓ RPM · STEREO</span>
@@ -2056,7 +2056,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                           NO. {outgoingGhost.orderNo}
                         </div>
                       </div>
-                      <div className="ts-gatefold-panel-right relative h-full px-9 py-7 pl-11 bg-gradient-to-r from-[#f3f3f0] via-white via-[9%] to-white dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900 overflow-hidden">
+                      <div className="ts-gatefold-panel-right relative h-full px-7 py-7 pl-8 pr-7 bg-gradient-to-r from-[#f3f3f0] via-white via-[9%] to-white dark:from-zinc-950 dark:via-zinc-900 dark:to-zinc-900 overflow-hidden">
                         <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 font-mono text-[10px] font-bold tracking-[0.16em] text-[#141413] dark:text-zinc-100">
                           {t('reviews.vinylSideATitle')}
                         </div>
@@ -2134,7 +2134,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     {/* =========================================================
                         LEFT INNER PANEL: ARCHIVAL LP LINER NOTES / 扉页
                        ========================================================= */}
-                    <div className="ts-gatefold-panel-left relative z-[4] h-full px-6 py-6 sm:px-9 sm:py-7 lg:pr-10 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
+                    <div className="ts-gatefold-panel-left relative z-[4] h-full px-6 py-6 sm:px-7 sm:py-7 lg:pr-8 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
                       {/* Subtle archival paper dot grain */}
                       <div
                         aria-hidden="true"
@@ -2287,8 +2287,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       </div>
 
                       {/* Left Panel Pure Print Footer */}
-                      <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 text-[11px]">
-                        <div className="flex items-baseline gap-5 flex-wrap">
+                      <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-nowrap text-[11px]">
+                        <div className="flex items-baseline gap-4 flex-nowrap whitespace-nowrap min-w-0">
                           {!isResolvedBucket && (
                             <>
                               <button
@@ -2351,7 +2351,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     {/* =========================================================
                         RIGHT POCKET PANEL: CLASSIC LP SIDE-A TRACKLIST SHEET
                        ========================================================= */}
-                    <div className="ts-gatefold-panel-right relative z-[2] px-6 py-6 sm:px-9 sm:py-7 lg:pl-11 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
+                    <div className="ts-gatefold-panel-right relative z-[2] px-6 py-6 sm:px-7 sm:py-7 lg:pl-8 lg:pr-7 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
                       {/* Subtle archival paper dot grain */}
                       <div
                         aria-hidden="true"
@@ -2374,14 +2374,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       />
 
                       <div className="relative z-[2] flex-1 min-h-0 flex flex-col">
-                      {/* Side A Header + Merged Pressing Target Switcher */}
-                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-wrap shrink-0">
-                        <span className="font-mono text-[10px] font-bold tracking-[0.16em] text-[#141413] dark:text-zinc-100">
+                      {/* Side A Header + Merged Pressing Target Switcher (strict single-line, zero wrap flash) */}
+                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-nowrap shrink-0">
+                        <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#141413] dark:text-zinc-100 whitespace-nowrap shrink-0">
                           {t('reviews.vinylSideATitle')}
                         </span>
 
                         {isMerged ? (
-                          <div className="flex items-baseline gap-4 font-mono text-[10px] tracking-[0.1em]">
+                          <div className="flex items-baseline gap-3.5 font-mono text-[10px] tracking-[0.08em] overflow-x-auto ts-scrollbar-none min-w-0">
                             {group.items.map((subItem, subIdx) => {
                               const subRule = ruleMap.get(subItem.ruleId);
                               const subPlatform =
@@ -2618,11 +2618,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   }
                                   className="py-3.5 space-y-2.5"
                                 >
-                                  <div className="grid grid-cols-[26px_minmax(0,1fr)_auto] gap-3 items-baseline">
+                                  <div className="grid grid-cols-[22px_minmax(0,1fr)_auto] gap-2.5 items-baseline">
                                     {/* LP Track Code A1..A5 */}
                                     <span
                                       className={cn(
-                                        'font-mono text-[11px] tracking-[0.06em]',
+                                        'font-mono text-[11px] tracking-[0.04em]',
                                         isLead
                                           ? 'text-[#c94a22] font-bold'
                                           : 'text-[#a3a39d] dark:text-zinc-500',
@@ -2644,17 +2644,20 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                           {cand.track.title}
                                         </span>
                                         {verCode && (
-                                          <span className="font-mono text-[9px] tracking-[0.1em] text-[#8c8c87] dark:text-zinc-500 uppercase shrink-0">
+                                          <span className="font-mono text-[9px] tracking-[0.08em] text-[#8c8c87] dark:text-zinc-500 uppercase shrink-0">
                                             {verCode}
                                           </span>
                                         )}
                                       </div>
 
-                                      <div className="mt-1 flex items-baseline gap-2 text-[11px] text-[#787872] dark:text-zinc-400 whitespace-nowrap overflow-hidden">
-                                        <span className="truncate min-w-0">
+                                      <div className="mt-1 flex items-baseline gap-1.5 text-[11px] text-[#787872] dark:text-zinc-400 whitespace-nowrap overflow-hidden">
+                                        <span
+                                          title={cand.track.artists.join(' / ')}
+                                          className="truncate min-w-0 shrink"
+                                        >
                                           {cand.track.artists.join(' / ')}
-                                          {cand.track.album ? ` · ${cand.track.album}` : ''}
                                         </span>
+                                        <span className="text-[#c9c9c2] dark:text-zinc-600 shrink-0">·</span>
                                         <span
                                           className={cn(
                                             'shrink-0',
@@ -2684,7 +2687,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                     </div>
 
                                     {/* Right-aligned Tabular Duration, Score, Listen, Pick */}
-                                    <div className="flex items-baseline gap-3 shrink-0">
+                                    <div className="flex items-baseline gap-2.5 shrink-0">
                                       <span className="font-mono text-[11px] text-[#9a9a94] dark:text-zinc-500 tabular-nums w-8 text-right">
                                         {formatDuration(cand.track.durationMs)}
                                       </span>
@@ -2745,7 +2748,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                       )}
 
                                       {!isResolvedBucket && (
-                                        <span className="w-[54px] text-right">
+                                        <span className="w-[48px] text-right">
                                           <button
                                             type="button"
                                             disabled={isBusy}
@@ -2753,7 +2756,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                               void handleSelectCandidate(group.key, item, idx)
                                             }
                                             className={cn(
-                                              'inline-block text-[11.5px] font-semibold tracking-[0.03em] pb-0.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap',
+                                              'inline-block text-[11.5px] font-semibold tracking-[0.02em] pb-0.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap',
                                               isLead
                                                 ? 'text-[#c94a22] border-b-[1.5px] border-[#c94a22]'
                                                 : 'text-[#52524e] dark:text-zinc-300 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#c94a22] hover:border-[#c94a22]',

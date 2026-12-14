@@ -923,8 +923,8 @@ html.dark .ts-emblem {
       #0d0d0c 217.5px 258px
     );
   box-shadow:
-    22px 26px 48px -12px rgba(18, 18, 16, 0.34),
-    6px 8px 16px -4px rgba(18, 18, 16, 0.18),
+    10px 16px 28px -8px rgba(18, 18, 16, 0.3),
+    3px 6px 12px -3px rgba(18, 18, 16, 0.15),
     inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
