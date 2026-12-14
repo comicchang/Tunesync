@@ -12,16 +12,13 @@ import {
   Loader2,
   MoreHorizontal,
   Pause,
-  Pin,
   Play,
-  Plus,
   Radio,
   RefreshCw,
   Save,
   Search,
   Settings2,
   Sparkles,
-  Star,
   Trash2,
   Users,
   Wand2,
@@ -44,13 +41,13 @@ import type {
 import { api } from '../api';
 import { AiCuratorTab } from '../components/AiCuratorTab';
 import { DailyMixPanel } from '../components/DailyMixPanel';
+import { DiscoveryPreferencesTab } from '../components/DiscoveryPreferencesTab';
 import { ReleaseRadarTab } from '../components/ReleaseRadarTab';
 import {
-  ArtistVinylEmblem,
   DiscoveryCompassEmblem,
   SearchEmptyEmblem,
 } from '../components/EmptyIllustrations';
-import { PlatformBadge, formatDuration, getPlatformLabel } from '../components/Badges';
+import { formatDuration, getPlatformLabel } from '../components/Badges';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TurntablePlatter, VinylSleeveThumb } from '../components/TactileRecordPrimitives';
 import {
@@ -62,9 +59,7 @@ import {
   Input,
   Modal,
   Pill,
-  SegmentedControl,
   Select,
-  TimePicker,
   cn,
 } from '../components/ui';
 import { useI18n, type TranslationKey } from '../lib/i18n';
@@ -156,6 +151,23 @@ function getPlatformExternalUrl(platform: Platform, trackId: string, url?: strin
   return null;
 }
 
+function serializeStrategySnapshot(cfg: DailyDiscoveryConfigDto | null): string {
+  if (!cfg) return '';
+  return JSON.stringify({
+    enabled: cfg.enabled,
+    scheduleTime: cfg.scheduleTime,
+    trackCount: cfg.trackCount,
+    maxPerArtist: cfg.maxPerArtist,
+    cooldownDays: cfg.cooldownDays,
+    exploreRatio: cfg.exploreRatio,
+    minArtistTracks: cfg.minArtistTracks,
+    useAiExplore: cfg.useAiExplore,
+    preferStudioOnly: cfg.preferStudioOnly,
+    weeklyRotation: cfg.weeklyRotation,
+    sourceRuleIds: [...(cfg.sourceRuleIds ?? [])].sort(),
+  });
+}
+
 export function DailyDiscoveryPage({
   accounts,
   rules,
@@ -185,6 +197,7 @@ export function DailyDiscoveryPage({
   const [manualTrackCount, setManualTrackCount] = useState<number>(25);
 
   const [config, setConfig] = useState<(DailyDiscoveryConfigDto & { nextRunAt: number | null }) | null>(null);
+  const [savedStrategySnapshot, setSavedStrategySnapshot] = useState('');
   const [runs, setRuns] = useState<DailyDiscoveryRunDto[]>([]);
   const [selectedRun, setSelectedRun] = useState<DailyDiscoveryRunDto | null>(null);
   const [loadingRunId, setLoadingRunId] = useState<string | null>(null);
@@ -348,6 +361,7 @@ export function DailyDiscoveryPage({
         api.getReleaseRadarLatest(1).catch(() => null),
       ]);
       setConfig(cfgRes);
+      setSavedStrategySnapshot(serializeStrategySnapshot(cfgRes));
       setFocusPromptDraft(cfgRes.focusPrompt ?? '');
       setManualTrackCount((prev) => (prev === 25 && cfgRes.trackCount ? cfgRes.trackCount : prev));
       if (aiRes) setAiSettings(aiRes);
@@ -647,6 +661,7 @@ export function DailyDiscoveryPage({
     try {
       const updated = await api.updateDailyDiscoveryConfig(patch);
       setConfig(updated);
+      setSavedStrategySnapshot(serializeStrategySnapshot(updated));
       setFocusPromptDraft(updated.focusPrompt ?? '');
       if (patch.focusTags !== undefined || patch.sourceRuleIds !== undefined) {
         const artRes = await api.getDailyDiscoveryArtists(80);
@@ -682,6 +697,7 @@ export function DailyDiscoveryPage({
         targets: config.targets,
       });
       setConfig(updated);
+      setSavedStrategySnapshot(serializeStrategySnapshot(updated));
       setFocusPromptDraft(updated.focusPrompt ?? '');
       setManualTrackCount(updated.trackCount);
       const artRes = await api.getDailyDiscoveryArtists(80);
@@ -1918,692 +1934,49 @@ export function DailyDiscoveryPage({
           }}
         />
       ) : (
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl<'strategy' | 'artists'>
-              value={prefsSubView}
-              onChange={setPrefsSubView}
-              options={[
-                { value: 'strategy', label: t('dailyDiscovery.tabSettings') },
-                {
-                  value: 'artists',
-                  label: `${t('dailyDiscovery.tabArtists')}${artists.length > 0 ? ` (${artists.length})` : ''}`,
-                },
-              ]}
-            />
-          </div>
-
-          {prefsSubView === 'artists' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Top Library Artists Affinity List */}
-          <Card className="lg:col-span-8">
-            <CardHeader
-              title={`${t('dailyDiscovery.artistsTitle')} (${artists.length})`}
-              description={t('dailyDiscovery.artistsDesc')}
-            />
-            {artists.length === 0 ? (
-              <CardBody>
-                <EmptyState
-                  illustration={<ArtistVinylEmblem />}
-                  title={t('dailyDiscovery.artistsTitle')}
-                  description={t('dailyDiscovery.noArtistsYet')}
-                />
-              </CardBody>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                {artists.map((art, idx) => {
-                  const pct = Math.min(100, Math.max(6, Math.round((art.affinityScore / maxAffinity) * 100)));
-                  return (
-                    <div
-                      key={`${art.name}-${idx}`}
-                      className={cn(
-                        'px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3',
-                        art.blocked && 'opacity-60 bg-slate-50/50 dark:bg-zinc-950/40',
-                      )}
-                    >
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-mono text-slate-400 dark:text-zinc-500 w-5">
-                            #{idx + 1}
-                          </span>
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100">
-                            {art.name}
-                          </span>
-                          <Pill tone="neutral">
-                            {t('dailyDiscovery.tracksInLib', { count: art.trackCount })}
-                          </Pill>
-                          {(art.recentTrackCount ?? 0) > 0 && (
-                            <Pill tone="success">
-                              {t('dailyDiscovery.recentAddedBadge', {
-                                count: art.recentTrackCount ?? 0,
-                              })}
-                            </Pill>
-                          )}
-                          {art.starredCount > 0 && (
-                            <Pill tone="warning">
-                              <Star className="size-3" />
-                              {t('dailyDiscovery.starredCount', { count: art.starredCount })}
-                            </Pill>
-                          )}
-                          {art.pinned && (
-                            <Pill tone="info">
-                              <Pin className="size-3" />
-                              {t('dailyDiscovery.pinned')}
-                            </Pill>
-                          )}
-                          {art.blocked && <Pill tone="error">{t('dailyDiscovery.blocked')}</Pill>}
-                        </div>
-                        <div className="h-1.5 w-full max-w-md rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-all',
-                              art.blocked
-                                ? 'bg-stone-300 dark:bg-zinc-700'
-                                : art.pinned
-                                  ? 'bg-stone-900 dark:bg-zinc-100'
-                                  : 'bg-stone-500 dark:bg-zinc-400',
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        {art.sampleTitles.length > 0 && (
-                          <div className="text-[11px] text-slate-400 dark:text-zinc-500 truncate">
-                            {art.sampleTitles.join(' · ')}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          variant={art.pinned ? 'primary' : 'secondary'}
-                          size="sm"
-                          onClick={() => void handlePinArtist(art.name, !art.pinned)}
-                        >
-                          <Pin className="size-3.5" />
-                          {art.pinned ? t('dailyDiscovery.pinned') : t('dailyDiscovery.pin')}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void handleBlockArtist(art.name, !art.blocked)}
-                          className={
-                            art.blocked
-                              ? 'text-stone-700 dark:text-zinc-200'
-                              : 'text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400'
-                          }
-                        >
-                          <Ban className="size-3.5" />
-                          {art.blocked ? t('dailyDiscovery.unblock') : t('dailyDiscovery.block')}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          {/* Blacklist Sidebar Card */}
-          <Card className="lg:col-span-4">
-            <CardHeader
-              title={t('dailyDiscovery.manualBlockTitle')}
-              description={
-                totalLibraryTracks > 0
-                  ? t('dailyDiscovery.indexedTracks', { count: totalLibraryTracks })
-                  : undefined
-              }
-            />
-            <CardBody className="space-y-5">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const name = manualBlockArtist.trim();
-                  if (!name) return;
-                  setManualBlockArtist('');
-                  void handleBlockArtist(name, true);
-                }}
-                className="flex items-center gap-2"
-              >
-                <Input
-                  value={manualBlockArtist}
-                  onChange={(e) => setManualBlockArtist(e.target.value)}
-                  placeholder={t('dailyDiscovery.manualBlockPlaceholder')}
-                  className="text-xs"
-                />
-                <Button type="submit" variant="secondary" size="sm" className="shrink-0">
-                  <Plus className="size-3.5" />
-                  {t('dailyDiscovery.addBlockArtist')}
-                </Button>
-              </form>
-
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                  {t('dailyDiscovery.blockedArtistsLabel', {
-                    count: config?.blockedArtists.length ?? 0,
-                  })}
-                </div>
-                {!config || config.blockedArtists.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-zinc-500">
-                    {t('dailyDiscovery.noBlockedArtists')}
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {config.blockedArtists.map((name) => (
-                      <span
-                        key={name}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/50"
-                      >
-                        <span>{name}</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleBlockArtist(name, false)}
-                          className="hover:text-rose-900 dark:hover:text-white cursor-pointer"
-                        >
-                          <X className="size-3" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-                <div className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                  {t('dailyDiscovery.blockedTracksLabel', {
-                    count: config?.blockedTracks.length ?? 0,
-                  })}
-                </div>
-                {!config || config.blockedTracks.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-zinc-500">
-                    {t('dailyDiscovery.noBlockedTracks')}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                    {config.blockedTracks.map((bt) => (
-                      <div
-                        key={bt.key}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200/70 dark:border-zinc-800 text-xs"
-                      >
-                        <span className="truncate text-slate-700 dark:text-zinc-300">
-                          {bt.title}
-                          {bt.artist ? ` - ${bt.artist}` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleUnblockTrack(bt.key)}
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </CardBody>
-          </Card>
-        </div>
-          ) : (
-        /* Settings & Target Playlists Tab */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Target Playlists Card */}
-          <Card className="lg:col-span-6">
-            <CardHeader
-              title={t('dailyDiscovery.targetsCardTitle')}
-              description={t('dailyDiscovery.targetsCardDesc')}
-            />
-            <CardBody className="space-y-5">
-              {writableAccounts.length === 0 ? (
-                <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg p-3">
-                  {t('dailyDiscovery.noWritableAccounts')}
-                </p>
-              ) : (
-                <>
-                  {/* 1-Click Create Dedicated Playlist */}
-                  <div className="p-3.5 rounded-xl bg-stone-50/90 dark:bg-zinc-900/80 border border-stone-200/80 dark:border-zinc-800 space-y-3">
-                    <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
-                      {t('dailyDiscovery.quickCreateTitle')}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <Select
-                        value={quickCreateAccountId}
-                        onChange={(e) => setQuickCreateAccountId(e.target.value)}
-                      >
-                        {writableAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.displayName} ({acc.platform})
-                          </option>
-                        ))}
-                      </Select>
-                      <Select
-                        value={quickCreateMode}
-                        onChange={(e) =>
-                          setQuickCreateMode(e.target.value as DailyDiscoveryTargetMode)
-                        }
-                      >
-                        <option value="replace">{t('dailyDiscovery.modeReplace')}</option>
-                        <option value="daily_new">{t('dailyDiscovery.modeDailyNew')}</option>
-                        <option value="append">{t('dailyDiscovery.modeAppend')}</option>
-                      </Select>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={quickCreateName}
-                        onChange={(e) => setQuickCreateName(e.target.value)}
-                        placeholder={t('dailyDiscovery.quickCreateNamePlaceholder')}
-                      />
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={creatingTarget}
-                        onClick={() => void handleQuickCreateTarget()}
-                        className="shrink-0"
-                      >
-                        {creatingTarget ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Plus className="size-3.5" />
-                        )}
-                        {creatingTarget
-                          ? t('dailyDiscovery.creatingTarget')
-                          : t('dailyDiscovery.quickCreateBtn')}
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Or Bind Existing Empty Playlist (0-track custom playlists only) */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800 space-y-2.5">
-                    <div className="space-y-1">
-                      <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                        {t('dailyDiscovery.addExistingTarget')}
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
-                        {t('dailyDiscovery.addExistingHint')}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <Select
-                        value={bindAccountId}
-                        onChange={(e) => setBindAccountId(e.target.value)}
-                      >
-                        {writableAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.displayName} ({acc.platform})
-                          </option>
-                        ))}
-                      </Select>
-                      <Select
-                        value={bindPlaylistId}
-                        disabled={loadingBindPlaylists || bindPlaylists.length === 0}
-                        onChange={(e) => setBindPlaylistId(e.target.value)}
-                      >
-                        {bindPlaylists.length === 0 ? (
-                          <option value="">
-                            {loadingBindPlaylists ? t('common.loading') : '-'}
-                          </option>
-                        ) : (
-                          bindPlaylists.map((pl) => (
-                            <option key={pl.id} value={pl.id}>
-                              {pl.name} (0)
-                            </option>
-                          ))
-                        )}
-                      </Select>
-                    </div>
-                    {!loadingBindPlaylists && bindPlaylists.length === 0 ? (
-                      <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 rounded-lg px-2.5 py-2 leading-relaxed">
-                        {t('dailyDiscovery.noEligibleEmptyPlaylists')}
-                      </p>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2">
-                        <Select
-                          value={bindMode}
-                          onChange={(e) => setBindMode(e.target.value as 'replace' | 'append')}
-                          className="max-w-xs"
-                        >
-                          <option value="replace">{t('dailyDiscovery.modeReplace')}</option>
-                          <option value="append">{t('dailyDiscovery.modeAppend')}</option>
-                        </Select>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={!bindPlaylistId || bindingTarget}
-                          onClick={() => void handleAddExistingTarget()}
-                          className="shrink-0"
-                        >
-                          {bindingTarget ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Plus className="size-3.5" />
-                          )}
-                          {bindingTarget
-                            ? t('dailyDiscovery.bindingTarget')
-                            : t('dailyDiscovery.addTargetBtn')}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* Active Bound Targets */}
-              <div className="space-y-2">
-                {!config || config.targets.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">
-                    {t('dailyDiscovery.noTargets')}
-                  </p>
-                ) : (
-                  config.targets.map((tg) => (
-                    <div
-                      key={`${tg.accountId}:${tg.playlistId}`}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <PlatformBadge platform={tg.platform} />
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {tg.playlistName}
-                          </span>
-                          {tg.managedByTunesync && (
-                            <Pill tone="info">{t('dailyDiscovery.managedBadge')}</Pill>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-zinc-400">
-                          {tg.accountName || tg.accountId} ·{' '}
-                          {tg.mode === 'replace'
-                            ? t('dailyDiscovery.modeReplace')
-                            : tg.mode === 'daily_new'
-                              ? t('dailyDiscovery.modeDailyNew')
-                              : t('dailyDiscovery.modeAppend')}
-                        </div>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void handleRemoveTarget(tg.accountId, tg.playlistId)}
-                        className="text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardBody>
-          </Card>
-
-          {/* Schedule & Mix Strategy Card */}
-          {config && (
-            <Card className="lg:col-span-6">
-              <CardHeader
-                title={t('dailyDiscovery.scheduleCardTitle')}
-                action={
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={savingConfig}
-                    onClick={() => void handleSaveConfig()}
-                  >
-                    {savingConfig ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Save className="size-3.5" />
-                    )}
-                    {t('dailyDiscovery.saveConfig')}
-                  </Button>
-                }
-              />
-              <CardBody className="space-y-4">
-                <label className="flex items-center gap-2.5 text-sm text-slate-800 dark:text-zinc-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={config.enabled}
-                    onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
-                    className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-                  />
-                  <span className="font-medium">{t('dailyDiscovery.enableSchedule')}</span>
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.scheduleTime')}
-                    </label>
-                    <TimePicker
-                      value={config.scheduleTime}
-                      onChange={(val) => setConfig({ ...config, scheduleTime: val })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.trackCount')} ({config.trackCount})
-                    </label>
-                    <Input
-                      type="number"
-                      min={5}
-                      max={50}
-                      value={config.trackCount}
-                      onChange={(e) =>
-                        setConfig({ ...config, trackCount: Number(e.target.value) || 25 })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.maxPerArtist')} ({config.maxPerArtist})
-                    </label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={5}
-                      value={config.maxPerArtist}
-                      onChange={(e) =>
-                        setConfig({ ...config, maxPerArtist: Number(e.target.value) || 2 })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.cooldownDays')} ({config.cooldownDays})
-                    </label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={180}
-                      value={config.cooldownDays}
-                      onChange={(e) =>
-                        setConfig({ ...config, cooldownDays: Number(e.target.value) || 30 })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
-                      {t('dailyDiscovery.minArtistTracks')} ({config.minArtistTracks})
-                    </label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={config.minArtistTracks}
-                      onChange={(e) =>
-                        setConfig({ ...config, minArtistTracks: Number(e.target.value) || 2 })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="daily-explore-ratio"
-                        className="text-xs font-medium text-slate-600 dark:text-zinc-300"
-                      >
-                        {t('dailyDiscovery.exploreRatio')}
-                      </label>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-200 text-[11px] font-mono font-semibold tabular-nums leading-none">
-                        {config.exploreRatio}%
-                      </span>
-                    </div>
-                    <div className="h-9 flex flex-col justify-center">
-                      <div className="relative h-5 flex items-center">
-                        <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-stone-900 dark:bg-zinc-100 transition-[width] duration-75"
-                            style={{
-                              width: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                        <div
-                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-4 rounded-full bg-white dark:bg-zinc-900 border-2 border-stone-900 dark:border-zinc-100 shadow-sm transition-[left] duration-75"
-                          style={{
-                            left: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
-                          }}
-                        />
-                        <input
-                          id="daily-explore-ratio"
-                          type="range"
-                          min={0}
-                          max={80}
-                          step={5}
-                          value={config.exploreRatio}
-                          onChange={(e) =>
-                            setConfig({ ...config, exploreRatio: Number(e.target.value) })
-                          }
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500 leading-none select-none">
-                        <span>0%</span>
-                        <span>40%</span>
-                        <span>80%</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2.5">
-                  <div className="space-y-1.5">
-                    <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={config.useAiExplore}
-                        onChange={(e) => setConfig({ ...config, useAiExplore: e.target.checked })}
-                        className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-                      />
-                      <span>{t('dailyDiscovery.useAiExplore')}</span>
-                    </label>
-                    {config.useAiExplore && aiSettings && (
-                      <div className="pl-6">
-                        {aiSettings.routing?.discovery === 'openai_compatible' &&
-                        aiSettings.cloud?.enabled ? (
-                          <p className="text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 rounded-md px-2.5 py-1.5">
-                            {t('dailyDiscovery.aiEngineCloud', {
-                              model: aiSettings.cloud.model || aiSettings.model,
-                            })}
-                          </p>
-                        ) : aiSettings.routing?.discovery === 'ollama' &&
-                          aiSettings.ollama?.enabled ? (
-                          <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 rounded-md px-2.5 py-1.5">
-                            {t('dailyDiscovery.aiEngineOllama', {
-                              model: aiSettings.ollama.model || aiSettings.model,
-                            })}
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-slate-600 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 rounded-md px-2.5 py-1.5">
-                            {t('dailyDiscovery.aiEngineUnassigned')}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.preferStudioOnly}
-                      onChange={(e) =>
-                        setConfig({ ...config, preferStudioOnly: e.target.checked })
-                      }
-                      className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-                    />
-                    <span>{t('dailyDiscovery.preferStudioOnly')}</span>
-                  </label>
-
-                  <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.weeklyRotation}
-                      onChange={(e) =>
-                        setConfig({ ...config, weeklyRotation: e.target.checked })
-                      }
-                      className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-                    />
-                    <span>{t('dailyDiscovery.weeklyRotationDesc')}</span>
-                  </label>
-
-                  {rules.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                          {t('dailyDiscovery.sourceScopeTitle')}
-                        </div>
-                        {config.sourceRuleIds.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setConfig({ ...config, sourceRuleIds: [] })}
-                            className="text-[11px] text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline cursor-pointer"
-                          >
-                            {t('dailyDiscovery.sourceScopeAll')}
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                        {t('dailyDiscovery.sourceScopeHint')}
-                      </p>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => setConfig({ ...config, sourceRuleIds: [] })}
-                          className={cn(
-                            'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                            config.sourceRuleIds.length === 0
-                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                              : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                          )}
-                        >
-                          {t('dailyDiscovery.sourceScopeAll')}
-                        </button>
-                        {rules.map((r) => {
-                          const active = config.sourceRuleIds.includes(r.id);
-                          return (
-                            <button
-                              key={r.id}
-                              type="button"
-                              onClick={() => {
-                                const next = active
-                                  ? config.sourceRuleIds.filter((id) => id !== r.id)
-                                  : [...config.sourceRuleIds, r.id];
-                                setConfig({ ...config, sourceRuleIds: next });
-                              }}
-                              className={cn(
-                                'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                                active
-                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                                  : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                              )}
-                            >
-                              {r.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </CardBody>
-            </Card>
-          )}
-        </div>
-          )}
-        </div>
+        <DiscoveryPreferencesTab
+          prefsSubView={prefsSubView}
+          onChangeSubView={setPrefsSubView}
+          config={config}
+          onChangeConfig={setConfig}
+          hasUnsavedChanges={
+            Boolean(config) &&
+            savedStrategySnapshot !== '' &&
+            serializeStrategySnapshot(config) !== savedStrategySnapshot
+          }
+          savingConfig={savingConfig}
+          onSaveConfig={handleSaveConfig}
+          aiSettings={aiSettings}
+          rules={rules}
+          writableAccounts={writableAccounts}
+          quickCreateAccountId={quickCreateAccountId}
+          onChangeQuickCreateAccountId={setQuickCreateAccountId}
+          quickCreateName={quickCreateName}
+          onChangeQuickCreateName={setQuickCreateName}
+          quickCreateMode={quickCreateMode}
+          onChangeQuickCreateMode={setQuickCreateMode}
+          creatingTarget={creatingTarget}
+          onQuickCreateTarget={handleQuickCreateTarget}
+          bindAccountId={bindAccountId}
+          onChangeBindAccountId={setBindAccountId}
+          bindPlaylists={bindPlaylists}
+          loadingBindPlaylists={loadingBindPlaylists}
+          bindPlaylistId={bindPlaylistId}
+          onChangeBindPlaylistId={setBindPlaylistId}
+          bindMode={bindMode}
+          onChangeBindMode={setBindMode}
+          bindingTarget={bindingTarget}
+          onAddExistingTarget={handleAddExistingTarget}
+          onRemoveTarget={handleRemoveTarget}
+          artists={artists}
+          maxAffinity={maxAffinity}
+          totalLibraryTracks={totalLibraryTracks}
+          onPinArtist={handlePinArtist}
+          onBlockArtist={handleBlockArtist}
+          onUnblockTrack={handleUnblockTrack}
+          manualBlockArtist={manualBlockArtist}
+          onChangeManualBlockArtist={setManualBlockArtist}
+        />
       )}
 
       {/* Save Track to Permanent Playlist Modal */}
