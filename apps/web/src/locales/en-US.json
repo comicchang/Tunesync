@@ -3655,6 +3655,7 @@
   "home.receiptTotalTime": "TOTAL RUNTIME",
   "home.receiptTopArtists": "FEATURED",
   "home.receiptThanks": "THANK YOU FOR LISTENING",
+  "home.receiptSleeveBag": "IN THE BAG",
   "home.tracksUnit": "tracks",
   "home.artistsUnit": "artists",
   "home.listenDays": "{{days}} days non-stop",

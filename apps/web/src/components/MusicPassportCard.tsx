@@ -224,6 +224,7 @@ export function MusicPassportCard({
     return 'vinyl';
   });
   const [exporting, setExporting] = useState(false);
+  const [hoveredReceiptKey, setHoveredReceiptKey] = useState<string | null>(null);
 
   const availableLaunchPlatforms = useMemo(() => {
     const present = new Set<Platform>();
@@ -328,11 +329,16 @@ export function MusicPassportCard({
 
   const isVinyl = theme === 'vinyl';
   const isReceipt = theme === 'receipt';
-  const receiptTracks = passport.mosaicCovers.slice(0, 8);
+  const receiptTracks = passport.mosaicCovers.slice(0, 9);
   const barcodeBars = useMemo(
     () => generateBarcodeBars(`${dateKey}:${passport.totalTracks}:${passport.dailySpotlight?.kind ?? 'p'}`),
     [dateKey, passport.dailySpotlight?.kind, passport.totalTracks],
   );
+  const barcodeWidth = useMemo(
+    () => barcodeBars.reduce((max, b) => Math.max(max, b.x + b.w), 1),
+    [barcodeBars],
+  );
+  const receiptSerial = `TS-${dateKey.replace(/-/g, '')}-${String(passport.totalTracks).padStart(4, '0')}`;
   const spotlight = passport.dailySpotlight;
   const editionTag = spotlight
     ? `NO.${String(spotlight.editionNumber).padStart(3, '0')}`
@@ -979,217 +985,354 @@ export function MusicPassportCard({
           </div>
         </div>
 
-        {/* Main Editorial Content: Thermal Receipt Mode OR Classic 12-Col Passport Grid */}
+        {/* Main Editorial Content: Thermal Receipt Counter OR Classic 12-Col Passport Grid */}
         {isReceipt ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left 7 Cols: Vintage Record-Shop Thermal Receipt */}
-            <div className="lg:col-span-7 rounded-xl border border-dashed border-stone-300 dark:border-zinc-700 bg-[#FCFBF7] dark:bg-zinc-950/70 p-5 sm:p-6 font-mono text-stone-900 dark:text-zinc-100 space-y-4">
-              <div className="text-center space-y-1 pb-3 border-b border-dashed border-stone-300 dark:border-zinc-700">
-                <div className="text-sm font-bold tracking-[0.18em] uppercase">
-                  {t('home.receiptShopName')}
-                </div>
-                <div className="text-[11px] text-stone-500 dark:text-zinc-400">
-                  {dateKey} · {editionTag ?? 'NO.001'}
-                  {spotlightLabel ? ` · ${spotlightLabel}` : ''}
-                </div>
-                <div className="font-sans text-lg font-semibold pt-1 tracking-tight">
-                  {personaTitle}
-                </div>
-                {personaSubline && (
-                  <p className="font-sans text-xs text-stone-500 dark:text-zinc-400">
-                    {personaSubline}
-                  </p>
-                )}
-              </div>
-
-              {/* Receipt Column Headers */}
-              <div className="flex items-center justify-between text-[11px] text-stone-400 dark:text-zinc-500 uppercase pb-1 border-b border-dashed border-stone-200 dark:border-zinc-800">
-                <div className="flex items-center gap-3">
-                  <span className="w-6">{t('home.receiptColQty')}</span>
-                  <span>{t('home.receiptColTrack')}</span>
-                </div>
-                <span>{t('home.receiptColTime')}</span>
-              </div>
-
-              {/* Itemized Tracks */}
-              <div className="divide-y divide-dotted divide-stone-200/90 dark:divide-zinc-800/80">
-                {receiptTracks.map((tr, idx) => (
-                  <button
-                    key={tr.key}
-                    type="button"
-                    onClick={() => handleMosaicCoverClick(tr)}
-                    className="w-full py-2 flex items-center justify-between gap-3 text-left hover:bg-stone-100/80 dark:hover:bg-zinc-800/50 -mx-2 px-2 rounded-md transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-baseline gap-3 min-w-0">
-                      <span className="w-6 text-[11.5px] text-stone-400 dark:text-zinc-500 shrink-0 tabular-nums">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-sans text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
-                          {tr.title}
-                        </div>
-                        <div className="font-sans text-[11px] text-stone-500 dark:text-zinc-400 truncate">
-                          {tr.artists.join(' / ')}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-xs text-stone-600 dark:text-zinc-300 tabular-nums shrink-0">
-                      {formatTrackClock(tr.durationMs)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Totals & Barcode Footer */}
-              <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 space-y-1.5 text-xs">
-                <div className="flex items-center justify-between gap-2 font-semibold">
-                  <span>{t('home.receiptItemCount')}</span>
-                  <span className="tabular-nums">
-                    {passport.totalTracks.toLocaleString()} {t('home.tracksUnit')} ·{' '}
-                    {passport.totalArtists.toLocaleString()} {t('home.artistsUnit')}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
-                  <span>{t('home.receiptTotalTime')}</span>
-                  <span className="font-sans">{listenText}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
-                  <span>{t('home.receiptTopArtists')}</span>
-                  <span className="font-sans truncate max-w-[260px]">
-                    {featuredArtists.map((a) => a.name).join(' / ')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 flex flex-col items-center gap-1.5">
-                <svg
-                  viewBox="0 0 180 34"
-                  className="h-8 w-44 text-stone-900 dark:text-zinc-100"
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Left 7 Cols: Thermal Receipt resting on Record-Shop Counter Mat */}
+            <div className="lg:col-span-7 rounded-2xl bg-[#efeae0] dark:bg-zinc-900/75 border border-stone-200/80 dark:border-zinc-800 p-4 sm:p-5 flex flex-col justify-center">
+              <div className="relative mx-auto w-full max-w-[560px] drop-shadow-[0_10px_22px_rgba(28,25,23,0.12)] dark:drop-shadow-[0_12px_24px_rgba(0,0,0,0.45)]">
+                {/* Top serrated thermal paper edge */}
+                <div
                   aria-hidden="true"
-                >
-                  {barcodeBars.map((b, i) => (
-                    <rect
-                      key={i}
-                      x={b.x}
-                      y={0}
-                      width={b.w}
-                      height={34}
-                      fill="currentColor"
-                    />
-                  ))}
-                </svg>
-                <div className="text-[10.5px] tracking-widest text-stone-400 dark:text-zinc-500">
-                  {t('home.receiptThanks')}
+                  className="h-2 w-full bg-[#fffdf9] dark:bg-zinc-950"
+                  style={{
+                    clipPath:
+                      'polygon(0% 100%, 2.5% 0%, 5% 100%, 7.5% 0%, 10% 100%, 12.5% 0%, 15% 100%, 17.5% 0%, 20% 100%, 22.5% 0%, 25% 100%, 27.5% 0%, 30% 100%, 32.5% 0%, 35% 100%, 37.5% 0%, 40% 100%, 42.5% 0%, 45% 100%, 47.5% 0%, 50% 100%, 52.5% 0%, 55% 100%, 57.5% 0%, 60% 100%, 62.5% 0%, 65% 100%, 67.5% 0%, 70% 100%, 72.5% 0%, 75% 100%, 77.5% 0%, 80% 100%, 82.5% 0%, 85% 100%, 87.5% 0%, 90% 100%, 92.5% 0%, 95% 100%, 97.5% 0%, 100% 100%)',
+                  }}
+                />
+                <div className="bg-[#fffdf9] dark:bg-zinc-950 px-5 sm:px-6 py-4 sm:py-5 font-mono text-stone-900 dark:text-zinc-100 space-y-3.5">
+                  <div className="text-center space-y-1 pb-3 border-b border-dashed border-stone-300 dark:border-zinc-700">
+                    <div className="text-[13px] font-bold tracking-[0.2em] uppercase">
+                      {t('home.receiptShopName')}
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">
+                      {dateKey} · {editionTag ?? 'NO.001'}
+                      {spotlightLabel ? ` · ${spotlightLabel}` : ''}
+                    </div>
+                    <div className="font-sans text-[17px] font-semibold pt-1 tracking-tight">
+                      {personaTitle}
+                    </div>
+                    {personaSubline && (
+                      <p className="font-sans text-xs text-stone-500 dark:text-zinc-400">
+                        {personaSubline}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Receipt Column Headers */}
+                  <div className="flex items-center justify-between text-[10.5px] text-stone-400 dark:text-zinc-500 uppercase pb-1 border-b border-dashed border-stone-200 dark:border-zinc-800">
+                    <div className="flex items-center gap-3">
+                      <span className="w-5">{t('home.receiptColQty')}</span>
+                      <span>{t('home.receiptColTrack')}</span>
+                    </div>
+                    <span>{t('home.receiptColTime')}</span>
+                  </div>
+
+                  {/* Itemized Tracks (01-09 synced 1:1 with Sleeve Bag) */}
+                  <div className="divide-y divide-dotted divide-stone-200/90 dark:divide-zinc-800/80">
+                    {receiptTracks.map((tr, idx) => {
+                      const isLinkedHighlight =
+                        hoveredReceiptKey === tr.key || activeTrackKey === tr.key;
+                      return (
+                        <button
+                          key={tr.key}
+                          type="button"
+                          onClick={() => handleMosaicCoverClick(tr)}
+                          onMouseEnter={() => setHoveredReceiptKey(tr.key)}
+                          onMouseLeave={() => setHoveredReceiptKey(null)}
+                          className={cn(
+                            'w-full py-1.5 flex items-center justify-between gap-3 text-left -mx-2 px-2 rounded-md transition-colors cursor-pointer',
+                            isLinkedHighlight
+                              ? 'bg-[#d85a2b]/10 dark:bg-[#d85a2b]/15'
+                              : 'hover:bg-stone-100/80 dark:hover:bg-zinc-800/50',
+                          )}
+                        >
+                          <div className="flex items-baseline gap-3 min-w-0">
+                            <span
+                              className={cn(
+                                'w-5 text-[11px] shrink-0 tabular-nums transition-colors',
+                                isLinkedHighlight
+                                  ? 'text-[#d85a2b] font-bold'
+                                  : 'text-stone-400 dark:text-zinc-500',
+                              )}
+                            >
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+                              <span className="font-sans text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                                {tr.title}
+                              </span>
+                              <span className="font-sans text-[11px] text-stone-400 dark:text-zinc-500 truncate shrink">
+                                · {tr.artists.join(' / ')}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="text-[11.5px] text-stone-600 dark:text-zinc-300 tabular-nums shrink-0">
+                            {formatTrackClock(tr.durationMs)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Totals */}
+                  <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span>{t('home.receiptItemCount')}</span>
+                      <span className="tabular-nums">
+                        {passport.totalTracks.toLocaleString()} {t('home.tracksUnit')} ·{' '}
+                        {passport.totalArtists.toLocaleString()} {t('home.artistsUnit')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
+                      <span>{t('home.receiptTotalTime')}</span>
+                      <span className="font-sans">{listenText}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-stone-600 dark:text-zinc-400">
+                      <span>{t('home.receiptTopArtists')}</span>
+                      <span className="font-sans truncate max-w-[260px]">
+                        {featuredArtists.map((a) => a.name).join(' / ')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Dead-centered Barcode & Serial Footer */}
+                  <div className="pt-3 border-t border-dashed border-stone-300 dark:border-zinc-700 flex flex-col items-center justify-center gap-1.5 text-center">
+                    <svg
+                      viewBox={`0 0 ${barcodeWidth} 34`}
+                      preserveAspectRatio="xMidYMid meet"
+                      className="h-8 w-44 max-w-full text-stone-900 dark:text-zinc-100 block"
+                      aria-hidden="true"
+                    >
+                      {barcodeBars.map((b, i) => (
+                        <rect
+                          key={i}
+                          x={b.x}
+                          y={0}
+                          width={b.w}
+                          height={34}
+                          fill="currentColor"
+                        />
+                      ))}
+                    </svg>
+                    <div className="text-[10px] tracking-[0.16em] text-stone-500 dark:text-zinc-400 tabular-nums">
+                      {receiptSerial}
+                    </div>
+                    <div className="text-[10.5px] tracking-widest text-stone-400 dark:text-zinc-500">
+                      {t('home.receiptThanks')}
+                    </div>
+                  </div>
                 </div>
+                {/* Bottom serrated thermal paper edge */}
+                <div
+                  aria-hidden="true"
+                  className="h-2 w-full bg-[#fffdf9] dark:bg-zinc-950"
+                  style={{
+                    clipPath:
+                      'polygon(0% 0%, 2.5% 100%, 5% 0%, 7.5% 100%, 10% 0%, 12.5% 100%, 15% 0%, 17.5% 100%, 20% 0%, 22.5% 100%, 25% 0%, 27.5% 100%, 30% 0%, 32.5% 100%, 35% 0%, 37.5% 100%, 40% 0%, 42.5% 100%, 45% 0%, 47.5% 100%, 50% 0%, 52.5% 100%, 55% 0%, 57.5% 100%, 60% 0%, 62.5% 100%, 65% 0%, 67.5% 100%, 70% 0%, 72.5% 100%, 75% 0%, 77.5% 100%, 80% 0%, 82.5% 100%, 85% 0%, 87.5% 100%, 90% 0%, 92.5% 100%, 95% 0%, 97.5% 100%, 100% 0%)',
+                  }}
+                />
               </div>
             </div>
 
-            {/* Right 5 Cols: Matching Cover Wall & Click-to-Open Bar */}
-            <div className="lg:col-span-5 space-y-2.5">
-              <div className="grid grid-cols-3 gap-2">
-                {passport.mosaicCovers.slice(0, 9).map((cover) => {
-                  const active = activeTrackKey === cover.key;
-                  const loading = loadingTrackKey === cover.key;
-                  const launch = resolveCoverLaunch(cover);
-                  const launchPlatformLabel = getPlatformLabel(launch.platform, isEn);
-                  const isAppMode =
-                    effectiveClickTarget !== 'preview' && Boolean(launch.appUrl || launch.webUrl);
-                  const tileTitle = isAppMode
-                    ? t('home.mosaicOpenInApp', {
-                        platform: launchPlatformLabel,
-                        title: cover.title,
-                      })
-                    : `${cover.title} - ${cover.artists.join(' / ')}`;
-                  return (
-                    <div
-                      key={cover.key}
-                      className={cn(
-                        'group/tile relative aspect-square rounded-xl overflow-hidden ring-1 transition-transform duration-200 hover:scale-[1.03]',
-                        active
-                          ? 'ring-2 ring-[#d85a2b]/25 shadow-md'
-                          : 'ring-stone-200/90 dark:ring-zinc-800 bg-stone-100 dark:bg-zinc-800',
-                      )}
-                    >
+            {/* Right 5 Cols: Matching Record-Shop Sleeve Bag (Height-Balanced & Number-Synced) */}
+            <div className="lg:col-span-5 rounded-2xl bg-[#efeae0]/70 dark:bg-zinc-900/55 border border-stone-200/80 dark:border-zinc-800 p-4 sm:p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                {/* Sleeve Bag Header + Click Action */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                    <span>{t('home.receiptSleeveBag')}</span>
+                    <span className="text-stone-400 dark:text-zinc-600">·</span>
+                    <span className="tabular-nums text-stone-700 dark:text-zinc-300">
+                      01–{String(receiptTracks.length).padStart(2, '0')}
+                    </span>
+                  </div>
+                  {passport.mosaicCovers.length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {availableLaunchPlatforms.slice(0, 5).map((p) => {
+                        const selected = effectiveClickTarget === p;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => selectClickTarget(p)}
+                            title={getPlatformLabel(p, isEn)}
+                            className={cn(
+                              'size-6 rounded-md grid place-items-center border transition-all cursor-pointer',
+                              selected
+                                ? 'bg-white dark:bg-zinc-800 border-stone-400 dark:border-zinc-500 shadow-2xs scale-105'
+                                : 'bg-white/60 dark:bg-zinc-900/70 border-stone-200/80 dark:border-zinc-800 opacity-65 hover:opacity-100',
+                            )}
+                          >
+                            <PlatformLogo platform={p} className="size-3.5" />
+                          </button>
+                        );
+                      })}
                       <button
                         type="button"
-                        onClick={() => handleMosaicCoverClick(cover)}
-                        title={tileTitle}
-                        className="size-full block cursor-pointer"
-                      >
-                        <img
-                          src={cover.coverUrl}
-                          alt={cover.title}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="size-full object-cover"
-                        />
-                        <span
-                          className={cn(
-                            'absolute inset-0 bg-black/50 text-white flex items-center justify-center transition-opacity',
-                            active || loading
-                              ? 'opacity-100'
-                              : 'opacity-0 group-hover/tile:opacity-100',
-                          )}
-                        >
-                          {loading ? (
-                            <Loader2 className="size-5 animate-spin" />
-                          ) : active && isPlaying ? (
-                            <Pause className="size-5" />
-                          ) : isAppMode ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 ring-1 ring-white/20">
-                              <PlatformLogo platform={launch.platform} className="size-3.5" />
-                              <ExternalLink className="size-3 text-white/90" />
-                            </span>
-                          ) : (
-                            <Play className="size-5 translate-x-[1px]" />
-                          )}
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              {passport.mosaicCovers.length > 0 && (
-                <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                  <span className="text-[11px] mr-0.5 text-stone-400 dark:text-zinc-500">
-                    {t('home.mosaicClickAction')}
-                  </span>
-                  {availableLaunchPlatforms.slice(0, 6).map((p) => {
-                    const selected = effectiveClickTarget === p;
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => selectClickTarget(p)}
-                        title={getPlatformLabel(p, isEn)}
+                        onClick={() => selectClickTarget('preview')}
+                        title={t('home.mosaicPreviewBtn')}
                         className={cn(
-                          'size-6 rounded-md grid place-items-center border transition-all cursor-pointer',
-                          selected
-                            ? 'bg-stone-900/5 dark:bg-white/10 border-stone-400 dark:border-zinc-500 scale-105'
-                            : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 opacity-60 hover:opacity-100',
+                          'inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
+                          effectiveClickTarget === 'preview'
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                            : 'bg-white/65 dark:bg-zinc-900/70 border-stone-200/80 dark:border-zinc-800 text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
                         )}
                       >
-                        <PlatformLogo platform={p} className="size-3.5" />
+                        <Headphones className="size-3" />
+                        <span>{t('home.mosaicPreviewMode')}</span>
                       </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3x3 Numbered Sleeves synced with Receipt Items */}
+                <div className="grid grid-cols-3 gap-2">
+                  {receiptTracks.map((cover, idx) => {
+                    const active = activeTrackKey === cover.key;
+                    const hovered = hoveredReceiptKey === cover.key;
+                    const loading = loadingTrackKey === cover.key;
+                    const launch = resolveCoverLaunch(cover);
+                    const launchPlatformLabel = getPlatformLabel(launch.platform, isEn);
+                    const isAppMode =
+                      effectiveClickTarget !== 'preview' && Boolean(launch.appUrl || launch.webUrl);
+                    const tileTitle = isAppMode
+                      ? t('home.mosaicOpenInApp', {
+                          platform: launchPlatformLabel,
+                          title: cover.title,
+                        })
+                      : `${cover.title} - ${cover.artists.join(' / ')}`;
+                    return (
+                      <div
+                        key={cover.key}
+                        onMouseEnter={() => setHoveredReceiptKey(cover.key)}
+                        onMouseLeave={() => setHoveredReceiptKey(null)}
+                        className={cn(
+                          'group/tile relative aspect-square rounded-lg overflow-hidden ring-1 transition-all duration-200',
+                          active || hovered
+                            ? 'ring-2 ring-[#d85a2b] shadow-md scale-[1.02] z-10'
+                            : 'ring-stone-300/80 dark:ring-zinc-700/80 bg-stone-200/60 dark:bg-zinc-800 hover:scale-[1.02]',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleMosaicCoverClick(cover)}
+                          title={tileTitle}
+                          className="size-full block cursor-pointer"
+                        >
+                          <img
+                            src={cover.coverUrl}
+                            alt={cover.title}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="size-full object-cover"
+                          />
+                          <span
+                            className={cn(
+                              'absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums leading-none transition-colors',
+                              active || hovered
+                                ? 'bg-[#d85a2b] text-white'
+                                : 'bg-stone-950/70 text-stone-100 backdrop-blur-[2px]',
+                            )}
+                          >
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span
+                            className={cn(
+                              'absolute inset-0 bg-black/50 text-white flex items-center justify-center transition-opacity',
+                              active || loading
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover/tile:opacity-100',
+                            )}
+                          >
+                            {loading ? (
+                              <Loader2 className="size-5 animate-spin" />
+                            ) : active && isPlaying ? (
+                              <Pause className="size-5" />
+                            ) : isAppMode ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 ring-1 ring-white/20">
+                                <PlatformLogo platform={launch.platform} className="size-3.5" />
+                                <ExternalLink className="size-3 text-white/90" />
+                              </span>
+                            ) : (
+                              <Play className="size-5 translate-x-[1px]" />
+                            )}
+                          </span>
+                        </button>
+                      </div>
                     );
                   })}
-                  <button
-                    type="button"
-                    onClick={() => selectClickTarget('preview')}
-                    title={t('home.mosaicPreviewBtn')}
-                    className={cn(
-                      'inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium border transition-colors cursor-pointer',
-                      effectiveClickTarget === 'preview'
-                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                        : 'bg-white/60 dark:bg-zinc-900 border-stone-200/80 dark:border-zinc-800 text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
-                    )}
-                  >
-                    <Headphones className="size-3" />
-                    <span>{t('home.mosaicPreviewMode')}</span>
-                  </button>
                 </div>
-              )}
+              </div>
+
+              {/* Bottom Stamp Footer: Era Spectrum + Platform Footprint (Eliminates Empty Void) */}
+              <div className="pt-3.5 border-t border-dashed border-stone-300/90 dark:border-zinc-700/80 space-y-3">
+                {nonEmptyEras.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                      <span>{t('home.eraSpectrumLabel')}</span>
+                      {featuredHighlight && (
+                        <span className="normal-case tracking-normal truncate max-w-[180px] text-stone-500 dark:text-zinc-400">
+                          {featuredHighlight}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-2 w-full rounded-full overflow-hidden flex gap-0.5 p-0.5 bg-stone-200/90 dark:bg-zinc-800">
+                      {passport.eras.map((era, idx) => {
+                        if (era.percentage <= 0) return null;
+                        const opacityScale = 0.35 + (era.percentage / maxEraPct) * 0.65;
+                        return (
+                          <div
+                            key={era.decade}
+                            style={{
+                              width: `${era.percentage}%`,
+                              opacity: Number(opacityScale.toFixed(2)),
+                            }}
+                            title={`${getDecadeLabel(era.decade, t)} · ${era.percentage}% (${era.count})`}
+                            className={cn(
+                              'h-full rounded-full',
+                              idx === 4
+                                ? 'bg-stone-900 dark:bg-zinc-100'
+                                : 'bg-stone-700 dark:bg-zinc-300',
+                            )}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap text-[10.5px] font-mono tabular-nums text-stone-500 dark:text-zinc-400">
+                      {nonEmptyEras.map((era) => (
+                        <span key={era.decade}>
+                          {getDecadeLabel(era.decade, t)}{' '}
+                          <strong className="text-stone-800 dark:text-zinc-200">
+                            {era.percentage}%
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {passport.platformFootprint.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-dotted border-stone-300/80 dark:border-zinc-800">
+                    <span className="text-[10.5px] font-mono uppercase tracking-wider text-stone-500 dark:text-zinc-400 shrink-0">
+                      {t('home.platformFootprintLabel')}
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {passport.platformFootprint.slice(0, 5).map((pf) => (
+                        <span
+                          key={pf.platform}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-mono bg-[#fffdf9] dark:bg-zinc-950/70 border border-stone-200/90 dark:border-zinc-800 text-stone-700 dark:text-zinc-300 tabular-nums"
+                          title={getPlatformLabel(pf.platform as Platform, isEn)}
+                        >
+                          <PlatformLogo platform={pf.platform} className="size-3 shrink-0" />
+                          <span>{pf.trackCount.toLocaleString()}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         ) : (
