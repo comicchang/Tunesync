@@ -777,43 +777,66 @@ html.dark .ts-emblem {
   }
 }
 
-@keyframes ts-notepad-flip-up {
+@keyframes ts-book-turn-next {
   0% {
     opacity: 1;
-    transform: perspective(1400px) rotateX(0deg);
+    transform: perspective(2000px) rotateY(0deg);
     filter: brightness(1);
-    box-shadow: 0 14px 28px -12px rgba(28, 25, 23, 0.22);
+    box-shadow: -2px 0 12px rgba(28, 25, 23, 0.08);
   }
-  42% {
-    opacity: 0.98;
-    transform: perspective(1400px) rotateX(48deg);
-    filter: brightness(0.94);
-    box-shadow: 0 28px 44px -10px rgba(28, 25, 23, 0.28);
+  38% {
+    opacity: 0.99;
+    transform: perspective(2000px) rotateY(-64deg);
+    filter: brightness(0.95);
+    box-shadow: -18px 8px 34px rgba(28, 25, 23, 0.22);
+  }
+  72% {
+    opacity: 0.88;
+    transform: perspective(2000px) rotateY(-128deg);
+    filter: brightness(0.9);
+    box-shadow: -8px 4px 20px rgba(28, 25, 23, 0.14);
   }
   100% {
     opacity: 0;
-    transform: perspective(1400px) rotateX(94deg);
-    filter: brightness(0.84);
-    box-shadow: 0 4px 10px rgba(28, 25, 23, 0.05);
+    transform: perspective(2000px) rotateY(-176deg);
+    filter: brightness(0.86);
+    box-shadow: none;
   }
 }
 
-@keyframes ts-notepad-flip-down {
+@keyframes ts-book-turn-prev {
   0% {
-    opacity: 0.35;
-    transform: perspective(1400px) rotateX(78deg);
-    filter: brightness(0.92);
-    box-shadow: 0 26px 40px -10px rgba(28, 25, 23, 0.24);
+    opacity: 0.25;
+    transform: perspective(2000px) rotateY(-145deg);
+    filter: brightness(0.9);
+    box-shadow: 18px 8px 34px rgba(28, 25, 23, 0.22);
   }
-  70% {
-    opacity: 1;
-    transform: perspective(1400px) rotateX(-1.5deg);
-    filter: brightness(1);
+  58% {
+    opacity: 0.98;
+    transform: perspective(2000px) rotateY(-18deg);
+    filter: brightness(0.98);
+    box-shadow: -10px 4px 20px rgba(28, 25, 23, 0.14);
   }
   100% {
     opacity: 1;
-    transform: perspective(1400px) rotateX(0deg);
+    transform: perspective(2000px) rotateY(0deg);
     filter: brightness(1);
+    box-shadow: none;
+  }
+}
+
+@keyframes ts-book-tear-sideways {
+  0% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg) translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  26% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(-18deg) translate3d(18px, -8px, 0) rotateZ(3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1800px) rotateY(-46deg) translate3d(160px, -48px, 0) rotateZ(12deg) scale(0.94);
   }
 }
 
@@ -830,16 +853,23 @@ html.dark .ts-emblem {
   animation: ts-sheet-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.animate-ts-notepad-flip-up {
-  transform-origin: top center;
+.animate-ts-book-turn-next {
+  transform-origin: left center;
+  transform-style: preserve-3d;
   backface-visibility: hidden;
-  animation: ts-notepad-flip-up 380ms cubic-bezier(0.36, 0.06, 0.22, 1) forwards;
+  animation: ts-book-turn-next 540ms cubic-bezier(0.36, 0.08, 0.22, 1) forwards;
 }
 
-.animate-ts-notepad-flip-down {
-  transform-origin: top center;
+.animate-ts-book-turn-prev {
+  transform-origin: left center;
+  transform-style: preserve-3d;
   backface-visibility: hidden;
-  animation: ts-notepad-flip-down 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: ts-book-turn-prev 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ts-book-tear-sideways {
+  transform-origin: left top;
+  animation: ts-book-tear-sideways 480ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
 }
 
 .ts-thin-scroll {
@@ -865,8 +895,9 @@ html.dark .ts-emblem {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,
   .animate-ts-sheet-reveal,
-  .animate-ts-notepad-flip-up,
-  .animate-ts-notepad-flip-down {
+  .animate-ts-book-turn-next,
+  .animate-ts-book-turn-prev,
+  .animate-ts-book-tear-sideways {
     animation: none !important;
   }
 }
