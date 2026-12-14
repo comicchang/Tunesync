@@ -714,7 +714,7 @@ export function LibraryArtistsGrid({
                           </div>
                         ) : (
                           <>
-                            <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
+                            <div>
                               {displayedTracks.map((tr, idx) => {
                               const isCur = playerTrackKey === tr.cacheKey;
                               const isTrPlaying = isCur && isPlaying;
@@ -729,7 +729,7 @@ export function LibraryArtistsGrid({
                                 <div
                                   key={tr.cacheKey}
                                   className={cn(
-                                    'group/tr px-4 sm:px-5 py-2.5 flex items-center gap-3 transition-colors',
+                                    'group/tr px-4 sm:px-5 py-2.5 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0 transition-[background-color] duration-150',
                                     isCur
                                       ? 'bg-stone-50 dark:bg-zinc-800/45'
                                       : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/30',
@@ -1252,7 +1252,7 @@ export function LibraryAlbumsGrid({
                               <span>{t('common.loading')}</span>
                             </div>
                           ) : (
-                            <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80">
+                            <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800">
                               {expandedAlbumTracks.map((tr, idx) => {
                                 const isCur = playerTrackKey === tr.cacheKey;
                                 const isTrPlaying = isCur && isPlaying;
@@ -1265,7 +1265,7 @@ export function LibraryAlbumsGrid({
                                   <div
                                     key={tr.cacheKey}
                                     className={cn(
-                                      'group/tr px-3.5 py-2.5 flex items-center gap-3 transition-colors',
+                                      'group/tr px-3.5 py-2.5 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0 transition-[background-color] duration-150',
                                       isCur
                                         ? 'bg-stone-50 dark:bg-zinc-800/45'
                                         : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/30',
