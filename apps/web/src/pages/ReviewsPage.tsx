@@ -81,44 +81,44 @@ interface ArchivedLedgerEntry {
 
 const SCATTER_SLOTS = [
   {
-    leftPct: 0.8,
+    leftPct: 1.0,
     topPx: 14,
     zIndex: 16,
-    restTransform: 'rotateX(14deg) rotateY(4deg) rotateZ(-7.2deg) translateZ(18px)',
-    activeTransform: 'rotateX(11deg) rotateY(3deg) rotateZ(-6.5deg) translateZ(26px)',
-    discPeekPx: 26,
+    restTransform: 'rotateX(14deg) rotateY(4deg) rotateZ(-7deg) translateZ(16px)',
+    activeTransform: 'rotateX(11deg) rotateY(3deg) rotateZ(-5.8deg) translateZ(22px)',
+    discPeekPx: 24,
   },
   {
-    leftPct: 17.4,
+    leftPct: 16.4,
     topPx: 50,
     zIndex: 12,
-    restTransform: 'rotateX(15deg) rotateY(-3deg) rotateZ(5.6deg)',
-    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4.2deg) translateZ(22px)',
+    restTransform: 'rotateX(15deg) rotateY(-3deg) rotateZ(5.4deg)',
+    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4deg) translateZ(20px)',
     discPeekPx: 18,
   },
   {
-    leftPct: 33.4,
+    leftPct: 31.8,
     topPx: 18,
     zIndex: 15,
-    restTransform: 'rotateX(13deg) rotateY(2deg) rotateZ(-4.8deg) translateZ(10px)',
-    activeTransform: 'rotateX(10deg) rotateY(1deg) rotateZ(-3.5deg) translateZ(24px)',
-    discPeekPx: 24,
+    restTransform: 'rotateX(13deg) rotateY(2deg) rotateZ(-4.6deg) translateZ(10px)',
+    activeTransform: 'rotateX(10deg) rotateY(1deg) rotateZ(-3.2deg) translateZ(22px)',
+    discPeekPx: 22,
   },
   {
-    leftPct: 49.6,
+    leftPct: 47.4,
     topPx: 54,
     zIndex: 11,
-    restTransform: 'rotateX(16deg) rotateY(-4deg) rotateZ(7.2deg)',
-    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(5.2deg) translateZ(22px)',
+    restTransform: 'rotateX(16deg) rotateY(-4deg) rotateZ(6.8deg)',
+    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4.8deg) translateZ(20px)',
     discPeekPx: 16,
   },
   {
-    leftPct: 65.0,
+    leftPct: 62.6,
     topPx: 18,
     zIndex: 14,
-    restTransform: 'rotateX(14deg) rotateY(3deg) rotateZ(-6deg) translateZ(8px)',
-    activeTransform: 'rotateX(10deg) rotateY(2deg) rotateZ(-4.2deg) translateZ(24px)',
-    discPeekPx: 24,
+    restTransform: 'rotateX(14deg) rotateY(3deg) rotateZ(-5.6deg) translateZ(8px)',
+    activeTransform: 'rotateX(10deg) rotateY(2deg) rotateZ(-3.8deg) translateZ(22px)',
+    discPeekPx: 20,
   },
 ] as const;
 
@@ -2843,211 +2843,263 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   </div>
                 </div>
 
-                {/* Desktop 3D Perspective Scattered Tabletop (lg+) */}
-                <div
-                  className="hidden lg:block relative w-full h-[276px]"
-                  style={{ perspective: '1300px', perspectiveOrigin: '50% 28%' }}
-                >
-                  {visibleStackGroups.map((g, slotIdx) => {
-                    const globalIdxInPage = stackStart + slotIdx;
-                    const isOpened = globalIdxInPage === focusedIndex;
-                    const isHovered = hoveredJacketIdx === slotIdx;
-                    const slot = SCATTER_SLOTS[slotIdx] ?? SCATTER_SLOTS[0]!;
-                    const lead = g.items[0]!;
-                    const orderNo = String((page - 1) * pageSize + globalIdxInPage + 1).padStart(
-                      3,
-                      '0',
-                    );
-                    const topScore =
-                      lead.candidates.length > 0
-                        ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
-                        : null;
-                    const gAllSelected = g.items.every((it) => selectedSet.has(it.id));
+                {/* Desktop 3D Perspective Scattered Tabletop (lg+) — Non-overlapping stationary hit columns + smooth neighbor parting! */}
+                {(() => {
+                  const showArchiveStack =
+                    remainingBeyondStack > 0 ||
+                    hasNextStackInPage ||
+                    hasNextServerPage ||
+                    stackStart > 0;
+                  const archiveSlotIdx = visibleStackGroups.length;
+                  const isArchiveHovered = hoveredJacketIdx === archiveSlotIdx;
 
-                    const discShift = isOpened ? slot.discPeekPx + 8 : isHovered ? slot.discPeekPx + 6 : slot.discPeekPx;
+                  const getPartingShiftPx = (idx: number): number => {
+                    if (hoveredJacketIdx === null || hoveredJacketIdx === idx) return 0;
+                    const dist = idx - hoveredJacketIdx;
+                    if (dist === -1) return -34;
+                    if (dist < -1) return -18;
+                    if (dist === 1) return 42;
+                    return 22;
+                  };
 
-                    return (
-                      <div
-                        key={g.key}
-                        role="button"
-                        tabIndex={0}
-                        onMouseEnter={() => setHoveredJacketIdx(slotIdx)}
-                        onMouseLeave={() =>
-                          setHoveredJacketIdx((prev) => (prev === slotIdx ? null : prev))
-                        }
-                        onClick={(e) => {
-                          if (batchMode && !isResolvedBucket) {
-                            toggleSelectGroup(globalIdxInPage, e.shiftKey);
-                            return;
-                          }
-                          openVinylRecord(globalIdxInPage);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openVinylRecord(globalIdxInPage);
-                          }
-                        }}
-                        style={{
-                          left: `${slot.leftPct}%`,
-                          top: `${slot.topPx}px`,
-                          zIndex: isHovered ? 30 : isOpened ? 24 : slot.zIndex,
-                        }}
-                        className="absolute w-[166px] h-[166px] xl:w-[180px] xl:h-[180px] cursor-pointer focus:outline-none"
-                      >
-                        <div
-                          style={{
-                            transform: isHovered
-                              ? 'rotateX(6deg) rotateY(0deg) rotateZ(0deg) translateY(-8px) translateZ(24px)'
-                              : isOpened
-                                ? slot.activeTransform
-                                : slot.restTransform,
-                          }}
-                          className="ts-lp-jacket relative size-full bg-[#141413]"
-                        >
-                        {/* Tactile Vermilion Paper Index Tab on the Currently Opened Record */}
-                        {isOpened && (
-                          <div className="absolute -top-[9px] right-3.5 z-[8] bg-[#c94a22] text-white font-mono text-[8.5px] font-bold tracking-[0.14em] px-2 py-[2.5px] shadow-[0_3px_6px_rgba(18,18,16,0.22)]">
-                            {t('reviews.vinylPileOpenedTab')}
-                          </div>
+                  return (
+                    <div
+                      onMouseLeave={() => setHoveredJacketIdx(null)}
+                      className="hidden lg:block relative w-full h-[276px]"
+                      style={{ perspective: '1300px', perspectiveOrigin: '50% 28%' }}
+                    >
+                      {/* Stationary, non-overlapping interactive hit-zones (0% hover jitter mathematically guaranteed!) */}
+                      <div className="absolute inset-0 z-[45] flex">
+                        {visibleStackGroups.map((g, slotIdx) => {
+                          const globalIdxInPage = stackStart + slotIdx;
+                          return (
+                            <button
+                              key={`hit-${g.key}`}
+                              type="button"
+                              aria-label={`${g.sourceTrack.title} · ${g.sourceTrack.artists[0] ?? ''}`}
+                              onMouseEnter={() => setHoveredJacketIdx(slotIdx)}
+                              onFocus={() => setHoveredJacketIdx(slotIdx)}
+                              onBlur={() =>
+                                setHoveredJacketIdx((prev) => (prev === slotIdx ? null : prev))
+                              }
+                              onClick={(e) => {
+                                if (batchMode && !isResolvedBucket) {
+                                  toggleSelectGroup(globalIdxInPage, e.shiftKey);
+                                  return;
+                                }
+                                openVinylRecord(globalIdxInPage);
+                              }}
+                              className="h-full flex-1 bg-transparent cursor-pointer focus:outline-none"
+                            />
+                          );
+                        })}
+                        {showArchiveStack && (
+                          <button
+                            type="button"
+                            aria-label={t('reviews.vinylPileRestDesc')}
+                            onMouseEnter={() => setHoveredJacketIdx(archiveSlotIdx)}
+                            onFocus={() => setHoveredJacketIdx(archiveSlotIdx)}
+                            onBlur={() =>
+                              setHoveredJacketIdx((prev) => (prev === archiveSlotIdx ? null : prev))
+                            }
+                            onClick={handleAdvanceStack}
+                            className="h-full w-[21%] shrink-0 bg-transparent cursor-pointer focus:outline-none"
+                          />
                         )}
+                      </div>
 
-                        {/* Batch Selection Paper Mark */}
-                        {batchMode && !isResolvedBucket && (
+                      {/* Visual 3D Scattered Vinyl Jackets (part smoothly left/right around hovered disc!) */}
+                      {visibleStackGroups.map((g, slotIdx) => {
+                        const globalIdxInPage = stackStart + slotIdx;
+                        const isOpened = globalIdxInPage === focusedIndex;
+                        const isHovered = hoveredJacketIdx === slotIdx;
+                        const slot = SCATTER_SLOTS[slotIdx] ?? SCATTER_SLOTS[0]!;
+                        const lead = g.items[0]!;
+                        const orderNo = String(
+                          (page - 1) * pageSize + globalIdxInPage + 1,
+                        ).padStart(3, '0');
+                        const topScore =
+                          lead.candidates.length > 0
+                            ? `${Math.round((lead.candidates[0]?.score ?? 0) * 100)}%`
+                            : null;
+                        const gAllSelected = g.items.every((it) => selectedSet.has(it.id));
+                        const shiftX = getPartingShiftPx(slotIdx);
+                        const discShift = isHovered
+                          ? slot.discPeekPx + 10
+                          : isOpened
+                            ? slot.discPeekPx + 6
+                            : slot.discPeekPx;
+
+                        const baseTransform = isHovered
+                          ? 'rotateX(4deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) translateZ(28px) scale(1.03)'
+                          : isOpened
+                            ? slot.activeTransform
+                            : slot.restTransform;
+
+                        return (
                           <div
-                            className={cn(
-                              'absolute top-2 left-2 z-[9] size-5 border flex items-center justify-center transition-colors',
-                              gAllSelected
-                                ? 'bg-[#c94a22] border-[#c94a22] text-white'
-                                : 'bg-white/95 border-[#141413]/40 text-transparent',
-                            )}
+                            key={g.key}
+                            aria-hidden="true"
+                            style={{
+                              left: `${slot.leftPct}%`,
+                              top: `${slot.topPx}px`,
+                              zIndex: isHovered ? 32 : isOpened ? 24 : slot.zIndex,
+                              transform: `translate3d(${shiftX}px, 0, 0)`,
+                              transition:
+                                'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+                            }}
+                            className="pointer-events-none absolute w-[164px] h-[164px] xl:w-[178px] xl:h-[178px]"
                           >
-                            <Check className="size-3" />
-                          </div>
-                        )}
+                            <div
+                              style={{ transform: baseTransform }}
+                              className="ts-lp-jacket relative size-full bg-[#141413]"
+                            >
+                              {/* Tactile Vermilion Paper Index Tab on the Currently Opened Record */}
+                              {isOpened && (
+                                <div className="absolute -top-[9px] right-3.5 z-[8] bg-[#c94a22] text-white font-mono text-[8.5px] font-bold tracking-[0.14em] px-2 py-[2.5px] shadow-[0_3px_6px_rgba(18,18,16,0.22)]">
+                                  {t('reviews.vinylPileOpenedTab')}
+                                </div>
+                              )}
 
-                        {/* Peeking Grooved Matte-Black Mini Vinyl Disc */}
+                              {/* Batch Selection Paper Mark */}
+                              {batchMode && !isResolvedBucket && (
+                                <div
+                                  className={cn(
+                                    'absolute top-2 left-2 z-[9] size-5 border flex items-center justify-center transition-colors',
+                                    gAllSelected
+                                      ? 'bg-[#c94a22] border-[#c94a22] text-white'
+                                      : 'bg-white/95 border-[#141413]/40 text-transparent',
+                                  )}
+                                >
+                                  <Check className="size-3" />
+                                </div>
+                              )}
+
+                              {/* Peeking Grooved Matte-Black Mini Vinyl Disc */}
+                              <div
+                                className="ts-lp-mini-disc absolute top-[8px] size-[148px] xl:size-[162px] z-[1]"
+                                style={{ right: `-${discShift}px` }}
+                              />
+
+                              {/* Square Cardboard Jacket Face */}
+                              <div className="ts-lp-jacket-face relative size-full overflow-hidden z-[2] bg-[#181817]">
+                                {g.sourceTrack.coverUrl ? (
+                                  <img
+                                    src={g.sourceTrack.coverUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="size-full object-cover block"
+                                  />
+                                ) : (
+                                  <ArchivalSleeveFallback
+                                    seed={g.key}
+                                    title={g.sourceTrack.title}
+                                    orderCode={orderNo}
+                                    compact
+                                  />
+                                )}
+
+                                {/* Record-Shop Archival Corner Sticker */}
+                                <div
+                                  className={cn(
+                                    'absolute left-2.5 bottom-2.5 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 max-w-[calc(100%-20px)] shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
+                                    isOpened
+                                      ? 'border-l-[#c94a22]'
+                                      : 'border-l-[#141413] dark:border-l-zinc-300',
+                                  )}
+                                >
+                                  <div className="flex items-baseline justify-between gap-2.5 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
+                                    <span>NO.{orderNo}</span>
+                                    <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
+                                      {topScore ?? '33⅓'}
+                                      {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 truncate mt-0.5 leading-tight">
+                                    {g.sourceTrack.title}
+                                  </div>
+                                  <div className="text-[9.5px] text-[#6b6b66] dark:text-zinc-400 truncate leading-tight">
+                                    {g.sourceTrack.artists[0] ?? ''}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {/* Physical 3D Stacked Cardboard Pile for Remaining Records (Far Right — also parts smoothly!) */}
+                      {showArchiveStack && (
                         <div
                           aria-hidden="true"
-                          className="ts-lp-mini-disc absolute top-[8px] size-[150px] xl:size-[164px] z-[1]"
-                          style={{ right: `-${discShift}px` }}
-                        />
+                          style={{
+                            right: '2.2%',
+                            top: '32px',
+                            zIndex: isArchiveHovered ? 32 : 10,
+                            transform: isArchiveHovered
+                              ? 'translate3d(-6px, -8px, 24px) rotateX(6deg) rotateY(0deg) rotateZ(0deg) scale(1.02)'
+                              : `translate3d(${Math.min(16, getPartingShiftPx(archiveSlotIdx))}px, 0, 0) rotateX(15deg) rotateY(-5deg) rotateZ(3.6deg)`,
+                            transformStyle: 'preserve-3d',
+                            transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }}
+                          className="pointer-events-none absolute w-[172px] h-[172px] xl:w-[184px] xl:h-[184px] text-left"
+                        >
+                          {/* Peeking black discs inside remaining stack */}
+                          <span
+                            className="absolute top-[12px] size-[150px] xl:size-[158px] rounded-full bg-[#141413] -z-[1] shadow-[4px_10px_16px_rgba(18,18,16,0.25)] transition-all duration-300"
+                            style={{ right: isArchiveHovered ? '-22px' : '-14px' }}
+                          />
+                          {/* Layered 3D Cardboard Sleeves Underneath */}
+                          <span
+                            className="absolute inset-0 bg-[#ecece7] dark:bg-zinc-800 border border-[#d4d4ce] dark:border-zinc-700 shadow-[0_20px_28px_-10px_rgba(18,18,16,0.22)]"
+                            style={{ transform: 'translate(-13px, 14px) rotate(-4.8deg)' }}
+                          />
+                          <span
+                            className="absolute inset-0 bg-[#f3f3ef] dark:bg-zinc-800/80 border border-[#d4d4ce] dark:border-zinc-700"
+                            style={{ transform: 'translate(-8px, 9px) rotate(-2.4deg)' }}
+                          />
+                          <span
+                            className="absolute inset-0 bg-[#fafaf7] dark:bg-zinc-900 border border-[#d4d4ce] dark:border-zinc-700"
+                            style={{ transform: 'translate(-4px, 4px) rotate(1.6deg)' }}
+                          />
 
-                        {/* Square Cardboard Jacket Face */}
-                        <div className="ts-lp-jacket-face relative size-full overflow-hidden z-[2] bg-[#181817]">
-                          {g.sourceTrack.coverUrl ? (
-                            <img
-                              src={g.sourceTrack.coverUrl}
-                              alt={g.sourceTrack.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              className="size-full object-cover block"
-                            />
-                          ) : (
-                            <ArchivalSleeveFallback
-                              seed={g.key}
-                              title={g.sourceTrack.title}
-                              orderCode={orderNo}
-                              compact
-                            />
-                          )}
+                          {/* Top Archival Stack Sleeve */}
+                          <div className="relative size-full bg-white dark:bg-zinc-900 border border-[#141413] dark:border-zinc-300 p-4 flex flex-col justify-between shadow-[0_14px_24px_-10px_rgba(18,18,16,0.22)]">
+                            <div>
+                              <div className="font-mono text-[8.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500">
+                                ARCHIVE STACK
+                              </div>
+                              <div className="font-mono text-[34px] font-bold tracking-[-0.04em] leading-none text-[#141413] dark:text-zinc-100 mt-1.5 tabular-nums">
+                                {remainingBeyondStack > 0 ? `+${remainingBeyondStack}` : `${total}`}
+                              </div>
+                              <div className="text-[11px] text-[#6b6b66] dark:text-zinc-400 mt-1.5">
+                                {t('reviews.vinylPileRestDesc')}
+                              </div>
+                            </div>
 
-                          {/* Record-Shop Archival Corner Sticker */}
-                          <div
-                            className={cn(
-                              'absolute left-2.5 bottom-2.5 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 max-w-[calc(100%-20px)] shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
-                              isOpened ? 'border-l-[#c94a22]' : 'border-l-[#141413] dark:border-l-zinc-300',
-                            )}
-                          >
-                            <div className="flex items-baseline justify-between gap-2.5 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
-                              <span>NO.{orderNo}</span>
-                              <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
-                                {topScore ?? '33⅓'}
-                                {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
+                            <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 flex items-baseline justify-between font-mono text-[10px] font-semibold text-[#141413] dark:text-zinc-100">
+                              <span>
+                                {hasNextStackInPage || hasNextServerPage
+                                  ? t('reviews.vinylPileNextRange', {
+                                      range: `${String(currentShownEndGlobal + 1).padStart(2, '0')}–${String(
+                                        Math.min(total, currentShownEndGlobal + STACK_SIZE),
+                                      ).padStart(2, '0')}`,
+                                    })
+                                  : t('reviews.vinylPileBackFirst')}
+                              </span>
+                              <span className="text-[#c94a22]">
+                                {hasNextStackInPage || hasNextServerPage
+                                  ? t('reviews.vinylPileFlipNext')
+                                  : '↺'}
                               </span>
                             </div>
-                            <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 truncate mt-0.5 leading-tight">
-                              {g.sourceTrack.title}
-                            </div>
-                            <div className="text-[9.5px] text-[#6b6b66] dark:text-zinc-400 truncate leading-tight">
-                              {g.sourceTrack.artists[0] ?? ''}
-                            </div>
                           </div>
                         </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Physical 3D Stacked Cardboard Pile for Remaining Records (Far Right) */}
-                  {(remainingBeyondStack > 0 || hasNextStackInPage || hasNextServerPage || stackStart > 0) && (
-                    <button
-                      type="button"
-                      onClick={handleAdvanceStack}
-                      style={{
-                        right: '2.6%',
-                        top: '32px',
-                        transform: 'rotateX(15deg) rotateY(-5deg) rotateZ(4deg)',
-                        transformStyle: 'preserve-3d',
-                      }}
-                      className="group/stack absolute w-[176px] h-[176px] xl:w-[188px] xl:h-[188px] z-[10] text-left cursor-pointer focus:outline-none transition-transform duration-300 hover:-translate-y-1.5"
-                    >
-                      {/* Peeking black discs inside remaining stack */}
-                      <span
-                        aria-hidden="true"
-                        className="absolute -right-[16px] top-[12px] size-[154px] xl:size-[162px] rounded-full bg-[#141413] -z-[1] shadow-[4px_10px_16px_rgba(18,18,16,0.25)] transition-transform duration-300 group-hover/stack:translate-x-1.5"
-                      />
-                      {/* Layered 3D Cardboard Sleeves Underneath */}
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-[#ecece7] dark:bg-zinc-800 border border-[#d4d4ce] dark:border-zinc-700 shadow-[0_20px_28px_-10px_rgba(18,18,16,0.22)]"
-                        style={{ transform: 'translate(-13px, 14px) rotate(-4.8deg)' }}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-[#f3f3ef] dark:bg-zinc-800/80 border border-[#d4d4ce] dark:border-zinc-700"
-                        style={{ transform: 'translate(-8px, 9px) rotate(-2.4deg)' }}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-[#fafaf7] dark:bg-zinc-900 border border-[#d4d4ce] dark:border-zinc-700"
-                        style={{ transform: 'translate(-4px, 4px) rotate(1.6deg)' }}
-                      />
-
-                      {/* Top Archival Stack Sleeve */}
-                      <div className="relative size-full bg-white dark:bg-zinc-900 border border-[#141413] dark:border-zinc-300 p-4 flex flex-col justify-between shadow-[0_14px_24px_-10px_rgba(18,18,16,0.22)]">
-                        <div>
-                          <div className="font-mono text-[8.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500">
-                            ARCHIVE STACK
-                          </div>
-                          <div className="font-mono text-[34px] font-bold tracking-[-0.04em] leading-none text-[#141413] dark:text-zinc-100 mt-1.5 tabular-nums">
-                            {remainingBeyondStack > 0 ? `+${remainingBeyondStack}` : `${total}`}
-                          </div>
-                          <div className="text-[11px] text-[#6b6b66] dark:text-zinc-400 mt-1.5">
-                            {t('reviews.vinylPileRestDesc')}
-                          </div>
-                        </div>
-
-                        <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 flex items-baseline justify-between font-mono text-[10px] font-semibold text-[#141413] dark:text-zinc-100">
-                          <span>
-                            {hasNextStackInPage || hasNextServerPage
-                              ? t('reviews.vinylPileNextRange', {
-                                  range: `${String(currentShownEndGlobal + 1).padStart(2, '0')}–${String(
-                                    Math.min(total, currentShownEndGlobal + STACK_SIZE),
-                                  ).padStart(2, '0')}`,
-                                })
-                              : t('reviews.vinylPileBackFirst')}
-                          </span>
-                          <span className="text-[#c94a22]">
-                            {hasNextStackInPage || hasNextServerPage
-                              ? t('reviews.vinylPileFlipNext')
-                              : '↺'}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  )}
-                </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Responsive Tablet/Mobile Horizontal Vinyl Sleeve Row (< lg) */}
                 <div className="lg:hidden flex items-center gap-5 overflow-x-auto ts-scrollbar-none py-3 px-2">
