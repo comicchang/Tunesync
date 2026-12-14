@@ -1464,14 +1464,23 @@ export function LibraryAuditPanel({
                 <span className="hidden md:inline text-[11px] font-mono text-zinc-500">
                   {t('library.audit.deckAuditionHint')}
                 </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden md:inline-block h-3.5 w-px bg-white/[0.08]"
+                />
                 <button
                   type="button"
                   disabled={dismissingGroupId === activeGroup.id}
                   onClick={() => void handleDismissGroup(activeGroup)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] text-[11.5px] font-medium text-zinc-300 hover:text-white bg-gradient-to-b from-[#292930] to-[#1d1d22] hover:from-[#313139] hover:to-[#23232a] border border-white/[0.09] shadow-[0_2px_0_#0a0a0c,inset_0_1px_0_rgba(255,255,255,0.1)] active:translate-y-[1px] active:shadow-[0_1px_0_#0a0a0c] transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {dismissingGroupId === activeGroup.id && (
+                  {dismissingGroupId === activeGroup.id ? (
                     <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-zinc-500"
+                    />
                   )}
                   <span>
                     {activeGroup.category === 'MAPPING_MISMATCH'
