@@ -1022,10 +1022,10 @@ export function MusicPassportCard({
                   {/* Receipt Column Headers */}
                   <div className="flex items-center justify-between text-[10.5px] text-stone-400 dark:text-zinc-500 uppercase pb-1 border-b border-dashed border-stone-200 dark:border-zinc-800">
                     <div className="flex items-center gap-3">
-                      <span className="w-5">{t('home.receiptColQty')}</span>
+                      <span className="w-7 shrink-0 whitespace-nowrap">{t('home.receiptColQty')}</span>
                       <span>{t('home.receiptColTrack')}</span>
                     </div>
-                    <span>{t('home.receiptColTime')}</span>
+                    <span className="shrink-0 whitespace-nowrap">{t('home.receiptColTime')}</span>
                   </div>
 
                   {/* Itemized Tracks (01-09 synced 1:1 with Sleeve Bag) */}
@@ -1050,7 +1050,7 @@ export function MusicPassportCard({
                           <div className="flex items-baseline gap-3 min-w-0">
                             <span
                               className={cn(
-                                'w-5 text-[11px] shrink-0 tabular-nums transition-colors',
+                                'w-7 text-[11px] shrink-0 tabular-nums whitespace-nowrap transition-colors',
                                 isLinkedHighlight
                                   ? 'text-[#d85a2b] font-bold'
                                   : 'text-stone-400 dark:text-zinc-500',
