@@ -610,7 +610,7 @@ export function MusicPassportCard({
         Promise.all(coversToDraw.map((c) => loadProxiedImage(c.coverUrl))),
         Promise.all(
           featuredArtists.map((a) =>
-            a.coverUrl ? loadProxiedImage(a.coverUrl) : Promise.resolve(null),
+            a.avatarUrl ? loadProxiedImage(a.avatarUrl) : Promise.resolve(null),
           ),
         ),
       ]);
@@ -1292,21 +1292,21 @@ export function MusicPassportCard({
                           : 'bg-white/80 dark:bg-zinc-950/50 border-stone-200/80 dark:border-zinc-800',
                       )}
                     >
-                      <div className="relative size-10 rounded-lg overflow-hidden shrink-0 bg-zinc-800/40">
-                        {artist.coverUrl ? (
+                      <div className="relative size-10 rounded-full overflow-hidden shrink-0 bg-stone-900 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10">
+                        {artist.avatarUrl ? (
                           <img
-                            src={artist.coverUrl}
+                            src={artist.avatarUrl}
                             alt={artist.name}
                             loading="lazy"
                             referrerPolicy="no-referrer"
                             className="size-full object-cover"
                           />
                         ) : (
-                          <div className="size-full grid place-items-center text-zinc-400">
-                            <Music2 className="size-4" />
+                          <div className="size-full grid place-items-center text-xs font-bold text-stone-300 select-none">
+                            {(artist.name.trim().charAt(0) || '?').toUpperCase()}
                           </div>
                         )}
-                        <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/65 text-[9px] font-mono text-white leading-tight">
+                        <span className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full bg-stone-900/90 ring-1 ring-white/20 text-[9px] font-mono text-white grid place-items-center leading-none">
                           {idx + 1}
                         </span>
                       </div>

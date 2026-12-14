@@ -284,7 +284,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerSmartPlaylistRoutes(app, ctx, adapters, syncService, smartPlaylistService, scheduler);
   registerDailyDiscoveryRoutes(app, dailyDiscoveryService, scheduler, aiCuratorService);
   registerDailyMixRoutes(app, dailyMixService, scheduler);
-  registerDashboardRoutes(app, dashboardHomeService);
+  registerDashboardRoutes(app, dashboardHomeService, dailyDiscoveryService);
   registerReleaseRadarRoutes(app, releaseRadarService, scheduler);
   registerInsightsRoutes(
     app,

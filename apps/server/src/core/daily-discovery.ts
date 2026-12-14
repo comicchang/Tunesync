@@ -39,7 +39,7 @@ import {
 } from '../db/index.js';
 import { classifyTrackByRules, toSimplifiedChinese } from './classifier/rules.js';
 import { buildLibraryIndex } from './library.js';
-import { hasCjkChars, matchTrackAcrossPlatforms } from './matcher.js';
+import { getArtistAliases, hasCjkChars, matchTrackAcrossPlatforms } from './matcher.js';
 import { prematchFreeMetadata } from './prematch.js';
 import {
   getScrobbleOverview,
@@ -1040,69 +1040,162 @@ export class DailyDiscoveryService {
       return artists;
     }
 
+    const NEGATIVE_AVATAR_TTL_MS = 6 * 60 * 60 * 1000;
+    const nowMs = Date.now();
     const needLookup: Array<{ idx: number; artist: DailyDiscoveryArtistAffinityDto; key: string }> = [];
-    for (let i = 0; i < artists.length && needLookup.length < 36; i++) {
+    for (let i = 0; i < artists.length && needLookup.length < 48; i++) {
       const art = artists[i]!;
       if (art.avatarUrl) continue;
       const aKey = normalizeArtistKey(art.name);
       if (!aKey) continue;
-      const cached = this.readCache<{ url: string | null }>(`artist:avatar:${aKey}`);
-      if (cached) {
-        if (cached.url) art.avatarUrl = cached.url;
-        continue;
+      const row = this.ctx.db
+        .select()
+        .from(artistDiscoveryCache)
+        .where(eq(artistDiscoveryCache.cacheKey, `artist:avatar:${aKey}`))
+        .get();
+      if (row && nowMs - row.fetchedAt <= ARTIST_CACHE_TTL_MS) {
+        const cached = safeParseJson<{ url?: string | null; v?: number } | null>(
+          row.payloadJson,
+          null,
+        );
+        if (cached?.url) {
+          art.avatarUrl = cached.url;
+          continue;
+        }
+        if (cached && cached.v === 2 && nowMs - row.fetchedAt <= NEGATIVE_AVATAR_TTL_MS) {
+          continue;
+        }
       }
       needLookup.push({ idx: i, artist: art, key: aKey });
     }
 
     if (needLookup.length === 0) return artists;
 
-    const deadline = Date.now() + 3_500;
+    const deadline = Date.now() + 6_000;
     let cursor = 0;
 
     const resolveSingle = async (artistName: string, aKey: string): Promise<string | null> => {
-      const isCjk = hasCjkChars(artistName);
+      const aliases = Array.from(
+        new Set(
+          [artistName, ...getArtistAliases(artistName)]
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      );
+      const cjkCandidates = aliases.filter((n) => hasCjkChars(n)).slice(0, 2);
+      const globalCandidates = aliases.slice(0, 2);
+      const isCjk = cjkCandidates.length > 0;
+
       const tryQQ = async (): Promise<string | null> => {
-        const mid = await this.resolveQQSingerMid(artistName);
-        if (!mid) return null;
-        return `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`;
-      };
-      const tryDeezer = async (): Promise<string | null> => {
-        try {
-          const url = `${getDeezerDiscoveryBase()}/search/artist?q=${encodeURIComponent(artistName)}&limit=5`;
-          const res = await fetchWithRetry(
-            url,
-            { headers: { Accept: 'application/json' } },
-            { retries: 0, timeoutMs: 2_800 },
-          );
-          if (!res.ok) return null;
-          const json = (await res.json()) as {
-            data?: Array<{
-              name?: string;
-              picture_medium?: string;
-              picture_big?: string;
-              picture?: string;
-            }>;
-          };
-          const items = json?.data ?? [];
-          const wanted = normalizeArtistKey(artistName);
-          const best =
-            items.find((a) => normalizeArtistKey(a.name ?? '') === wanted) ??
-            items.find((a) => {
-              const k = normalizeArtistKey(a.name ?? '');
-              return Boolean(k && wanted.length >= 3 && (k.includes(wanted) || wanted.includes(k)));
-            });
-          const pic = best?.picture_medium || best?.picture_big || best?.picture || null;
-          if (!pic || pic.includes('/images/artist//')) return null;
-          return pic;
-        } catch {
-          return null;
+        for (const candidate of cjkCandidates.length > 0 ? cjkCandidates : globalCandidates.slice(0, 1)) {
+          const mid = await this.resolveQQSingerMid(candidate);
+          if (mid) {
+            return `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`;
+          }
         }
+        return null;
+      };
+
+      const tryNetEase = async (): Promise<string | null> => {
+        for (const candidate of cjkCandidates.length > 0 ? cjkCandidates : globalCandidates.slice(0, 1)) {
+          try {
+            const url = `https://music.163.com/api/search/get/web?type=100&limit=5&s=${encodeURIComponent(candidate)}`;
+            const res = await fetchWithRetry(
+              url,
+              {
+                headers: {
+                  Accept: 'application/json',
+                  Referer: 'https://music.163.com/',
+                  'User-Agent':
+                    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+                },
+              },
+              { retries: 0, timeoutMs: 2_500 },
+            );
+            if (!res.ok) continue;
+            const json = (await res.json()) as {
+              result?: {
+                artists?: Array<{
+                  name?: string;
+                  alias?: string[];
+                  picUrl?: string;
+                  img1v1Url?: string;
+                }>;
+              };
+            };
+            const list = json?.result?.artists ?? [];
+            const wantedKeys = aliases.map((n) => normalizeArtistKey(n)).filter(Boolean);
+            const wantedSet = new Set(wantedKeys);
+            const best =
+              list.find((a) => {
+                const nk = normalizeArtistKey(a.name ?? '');
+                if (nk && wantedSet.has(nk)) return true;
+                return (a.alias ?? []).some((al) => wantedSet.has(normalizeArtistKey(al)));
+              }) ??
+              list.find((a) => {
+                const nk = normalizeArtistKey(a.name ?? '');
+                return Boolean(
+                  nk &&
+                    wantedKeys.some(
+                      (wk) => wk.length >= 2 && (nk.includes(wk) || wk.includes(nk)),
+                    ),
+                );
+              });
+            const rawPic = best?.picUrl || best?.img1v1Url || '';
+            if (
+              rawPic &&
+              !rawPic.includes('5639395138885805') &&
+              !rawPic.includes('default_avatar')
+            ) {
+              const httpsUrl = rawPic.replace(/^http:\/\//i, 'https://');
+              return httpsUrl.includes('?param=') ? httpsUrl : `${httpsUrl}?param=300y300`;
+            }
+          } catch {
+            // continue trying next candidate
+          }
+        }
+        return null;
+      };
+
+      const tryDeezer = async (): Promise<string | null> => {
+        for (const candidate of globalCandidates) {
+          try {
+            const url = `${getDeezerDiscoveryBase()}/search/artist?q=${encodeURIComponent(candidate)}&limit=5`;
+            const res = await fetchWithRetry(
+              url,
+              { headers: { Accept: 'application/json' } },
+              { retries: 0, timeoutMs: 2_500 },
+            );
+            if (!res.ok) continue;
+            const json = (await res.json()) as {
+              data?: Array<{
+                name?: string;
+                picture_medium?: string;
+                picture_big?: string;
+                picture?: string;
+              }>;
+            };
+            const items = json?.data ?? [];
+            const wanted = normalizeArtistKey(candidate);
+            const best =
+              items.find((a) => normalizeArtistKey(a.name ?? '') === wanted) ??
+              items.find((a) => {
+                const k = normalizeArtistKey(a.name ?? '');
+                return Boolean(k && wanted.length >= 3 && (k.includes(wanted) || wanted.includes(k)));
+              });
+            const pic = best?.picture_medium || best?.picture_big || best?.picture || null;
+            if (pic && !pic.includes('/images/artist//')) return pic;
+          } catch {
+            // continue trying next candidate
+          }
+        }
+        return null;
       };
 
       const found = isCjk
-        ? (await tryQQ()) ?? (await tryDeezer())
-        : (await tryDeezer()) ?? (await tryQQ());
-      this.writeCache(`artist:avatar:${aKey}`, { url: found });
+        ? (await tryQQ()) ?? (await tryNetEase()) ?? (await tryDeezer())
+        : (await tryDeezer()) ?? (await tryNetEase()) ?? (await tryQQ());
+      this.writeCache(`artist:avatar:${aKey}`, { url: found, v: 2 });
       return found;
     };
 
@@ -1116,7 +1209,7 @@ export class DailyDiscoveryService {
       }
     };
 
-    const workers = Array.from({ length: Math.min(6, needLookup.length) }, () => worker());
+    const workers = Array.from({ length: Math.min(8, needLookup.length) }, () => worker());
     await Promise.all(workers);
     return artists;
   }
@@ -1155,11 +1248,19 @@ export class DailyDiscoveryService {
       for (const row of rows) {
         if (nowMs - row.fetchedAt > ARTIST_CACHE_TTL_MS) continue;
         if (row.cacheKey.startsWith('artist:avatar:')) {
-          const parsed = safeParseJson<{ url?: string | null } | null>(row.payloadJson, null);
-          cachedAvatarByKey.set(
-            row.cacheKey.slice('artist:avatar:'.length),
-            parsed?.url ?? null,
+          const parsed = safeParseJson<{ url?: string | null; v?: number } | null>(
+            row.payloadJson,
+            null,
           );
+          if (parsed?.url) {
+            cachedAvatarByKey.set(row.cacheKey.slice('artist:avatar:'.length), parsed.url);
+          } else if (
+            parsed &&
+            parsed.v === 2 &&
+            nowMs - row.fetchedAt <= 6 * 60 * 60 * 1000
+          ) {
+            cachedAvatarByKey.set(row.cacheKey.slice('artist:avatar:'.length), null);
+          }
         } else if (row.cacheKey.startsWith('qq:mid:')) {
           const parsed = safeParseJson<{ mid?: string | null } | null>(row.payloadJson, null);
           if (parsed?.mid) {

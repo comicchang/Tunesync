@@ -2140,6 +2140,7 @@ export interface DashboardMosaicCoverDto {
 export interface DashboardTopArtistDto {
   name: string;
   trackCount: number;
+  avatarUrl?: string;
   coverUrl?: string;
   sampleTrackTitle?: string;
 }

@@ -99,6 +99,7 @@ const COVER_PROXY_HOST_SUFFIXES = [
   '.scdn.co',
   '.mzstatic.com',
   '.dzcdn.net',
+  '.deezer.com',
   '.googleusercontent.com',
   '.ytimg.com',
   '.tidal.com',

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
-  Disc3,
   Headphones,
   RefreshCw,
 } from 'lucide-react';
@@ -178,7 +177,9 @@ function ArtistVinylDisc({
                 className="size-full object-cover"
               />
             ) : (
-              <Disc3 className="size-6 text-stone-400" />
+              <span className="text-lg font-bold text-stone-300 select-none">
+                {(name.trim().charAt(0) || '?').toUpperCase()}
+              </span>
             )}
           </div>
         </div>
@@ -850,7 +851,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                               </span>
                               <ArtistVinylDisc
                                 name={artist.artist}
-                                imageUrl={artist.avatarUrl || artist.coverUrl}
+                                imageUrl={artist.avatarUrl}
                                 size="lg"
                               />
                               <div className="min-w-0 w-full space-y-1">
@@ -899,7 +900,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                                   </span>
                                   <ArtistVinylDisc
                                     name={artist.artist}
-                                    imageUrl={artist.avatarUrl || artist.coverUrl}
+                                    imageUrl={artist.avatarUrl}
                                     size="sm"
                                   />
                                   <span

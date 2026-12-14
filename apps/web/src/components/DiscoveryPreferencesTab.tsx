@@ -76,26 +76,21 @@ export interface DiscoveryPreferencesTabProps {
   onChangeManualBlockArtist: (val: string) => void;
 }
 
-/** Artist portrait avatar with graceful fallback (artist portrait -> album cover -> vinyl initial). */
+/** Dedicated artist portrait avatar (never falls back to album cover; falls back cleanly to vinyl initial). */
 function ArtistPortraitAvatar({
   name,
   avatarUrl,
-  coverUrl,
   pinned,
   blocked,
 }: {
   name: string;
   avatarUrl?: string;
-  coverUrl?: string;
   pinned: boolean;
   blocked: boolean;
 }) {
-  const [stage, setStage] = useState<'avatar' | 'cover' | 'fallback'>(() =>
-    avatarUrl ? 'avatar' : coverUrl ? 'cover' : 'fallback',
-  );
+  const [failed, setFailed] = useState(false);
 
-  const activeSrc =
-    stage === 'avatar' ? avatarUrl : stage === 'cover' ? coverUrl : undefined;
+  const activeSrc = avatarUrl && !failed ? avatarUrl : undefined;
   const initial = (name.trim().charAt(0) || '?').toUpperCase();
 
   if (activeSrc) {
@@ -116,13 +111,7 @@ function ArtistPortraitAvatar({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => {
-            if (stage === 'avatar' && coverUrl && coverUrl !== avatarUrl) {
-              setStage('cover');
-            } else {
-              setStage('fallback');
-            }
-          }}
+          onError={() => setFailed(true)}
           className="size-full object-cover"
         />
       </div>
@@ -1218,10 +1207,9 @@ export function DiscoveryPreferencesTab({
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <ArtistPortraitAvatar
-                          key={`${art.name}:${art.avatarUrl ?? ''}:${art.coverUrl ?? ''}`}
+                          key={`${art.name}:${art.avatarUrl ?? ''}`}
                           name={art.name}
                           avatarUrl={art.avatarUrl}
-                          coverUrl={art.coverUrl}
                           pinned={art.pinned}
                           blocked={art.blocked}
                         />

@@ -3,10 +3,12 @@ import {
   isAllowedCoverProxyUrl,
   type DashboardHomeService,
 } from '../core/dashboard-home.js';
+import type { DailyDiscoveryService } from '../core/daily-discovery.js';
 
 export function registerDashboardRoutes(
   app: FastifyInstance,
   dashboardHomeService: DashboardHomeService,
+  dailyDiscoveryService?: DailyDiscoveryService,
 ): void {
   app.get('/api/dashboard/home', async (req) => {
     const q = (req.query ?? {}) as {
@@ -18,12 +20,32 @@ export function registerDashboardRoutes(
     const shuffle = q.shuffle !== undefined ? Number(q.shuffle) : 0;
     const lens = q.lens !== undefined ? Number(q.lens) : 0;
     const locale = q.locale === 'en' ? 'en' : 'zh';
-    return dashboardHomeService.getHome({
+    const home = await dashboardHomeService.getHome({
       shuffle: Number.isFinite(shuffle) ? shuffle : 0,
       lens: Number.isFinite(lens) ? lens : 0,
       excludeLens: q.excludeLens?.trim() || undefined,
       locale,
     });
+    if (dailyDiscoveryService && home.passport) {
+      try {
+        const targets = [
+          ...(home.passport.topArtists ?? []),
+          ...(home.passport.dailySpotlight?.featuredArtists ?? []),
+        ];
+        if (targets.length > 0) {
+          const avatars = await dailyDiscoveryService.resolveArtistAvatarUrls(
+            targets.map((a) => a.name),
+          );
+          for (const artist of targets) {
+            const avatarUrl = avatars.get(artist.name);
+            if (avatarUrl) artist.avatarUrl = avatarUrl;
+          }
+        }
+      } catch {
+        // Non-fatal: artist components render crisp monogram fallback when unavailable
+      }
+    }
+    return home;
   });
 
   app.post('/api/dashboard/liner-note', async (req, reply) => {

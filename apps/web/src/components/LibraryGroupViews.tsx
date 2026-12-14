@@ -63,30 +63,25 @@ function PlatformIconRow({
 }
 
 /**
- * Tactile grooved vinyl disc with a real artist portrait center label
- * (gracefully falls back: avatarUrl -> coverUrl -> pressed letter label).
+ * Tactile grooved vinyl disc with a dedicated real artist portrait center label
+ * (never falls back to album cover; falls back cleanly to pressed monogram label).
  * Spins smoothly via `.group:hover .ts-vinyl-rotor` or continuously when `spinning`.
  */
 function ArtistSpinningDisc({
   avatarUrl,
-  coverUrl,
   name,
   size = 'md',
   spinning = false,
   highlighted = false,
 }: {
   avatarUrl?: string | null;
-  coverUrl?: string | null;
   name: string;
   size?: 'md' | 'lg';
   spinning?: boolean;
   highlighted?: boolean;
 }) {
-  const [stage, setStage] = useState<'avatar' | 'cover' | 'fallback'>(() =>
-    avatarUrl ? 'avatar' : coverUrl ? 'cover' : 'fallback',
-  );
-  const activeSrc =
-    stage === 'avatar' ? avatarUrl : stage === 'cover' ? coverUrl : undefined;
+  const [failed, setFailed] = useState(false);
+  const activeSrc = avatarUrl && !failed ? avatarUrl : undefined;
   const initial = (name.trim().charAt(0) || '?').toUpperCase();
   const discDim = size === 'lg' ? 'size-[78px]' : 'size-[66px]';
   const labelDim = size === 'lg' ? 'size-[48px]' : 'size-[40px]';
@@ -114,13 +109,7 @@ function ArtistSpinningDisc({
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
-              onError={() => {
-                if (stage === 'avatar' && coverUrl && coverUrl !== avatarUrl) {
-                  setStage('cover');
-                } else {
-                  setStage('fallback');
-                }
-              }}
+              onError={() => setFailed(true)}
               className="size-full object-cover"
             />
           ) : (
@@ -448,8 +437,7 @@ export function LibraryArtistsGrid({
             expandedArtistTracks.some((tr) => tr.cacheKey === playerTrackKey),
         );
         const firstPlayableTrack = visibleTracks[0] ?? expandedArtistTracks[0] ?? null;
-        const bannerHeroImg =
-          panelSnapshot?.artist.avatarUrl || panelSnapshot?.artist.coverUrl;
+        const bannerHeroImg = panelSnapshot?.artist.avatarUrl;
 
         const displayedTracks =
           selectedAlbumFilter || showAllArtistTracks
@@ -462,7 +450,7 @@ export function LibraryArtistsGrid({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {rowItems.map((item) => {
                 const isSelected = expandedArtist?.artist === item.artist;
-                const cardBackdrop = item.avatarUrl || item.coverUrl;
+                const cardBackdrop = item.avatarUrl;
 
                 return (
                   <button
@@ -494,9 +482,8 @@ export function LibraryArtistsGrid({
 
                       <div className="relative z-10 flex items-center gap-3.5 min-w-0">
                         <ArtistSpinningDisc
-                          key={`${item.artist}:${item.avatarUrl ?? ''}:${item.coverUrl ?? ''}`}
+                          key={`${item.artist}:${item.avatarUrl ?? ''}`}
                           avatarUrl={item.avatarUrl}
-                          coverUrl={item.coverUrl}
                           name={item.artist}
                           spinning={isSelected}
                           highlighted={isSelected}
@@ -624,7 +611,6 @@ export function LibraryArtistsGrid({
                             <ArtistSpinningDisc
                               key={`hero:${panelSnapshot.artist.artist}:${panelSnapshot.artist.avatarUrl ?? ''}`}
                               avatarUrl={panelSnapshot.artist.avatarUrl}
-                              coverUrl={panelSnapshot.artist.coverUrl}
                               name={panelSnapshot.artist.artist}
                               size="lg"
                               spinning={isArtistPlaying}
