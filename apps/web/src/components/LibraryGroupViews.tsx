@@ -594,7 +594,7 @@ export function LibraryArtistsGrid({
             >
               <div className="ts-album-unfold-inner">
                 {panelSnapshot && (
-                  <div className="relative pt-4">
+                  <div className="relative pt-4 pb-1">
                     {/* Pointer notch aligned straight below the selected artist card */}
                     <div
                       aria-hidden="true"
@@ -604,7 +604,7 @@ export function LibraryArtistsGrid({
 
                     <div
                       key={panelSnapshot.artist.artist}
-                      className="rounded-2xl overflow-hidden border border-stone-200/90 dark:border-zinc-800 shadow-[0_14px_38px_rgba(0,0,0,0.08)] bg-white dark:bg-zinc-900"
+                      className="rounded-2xl overflow-hidden border border-stone-200/90 dark:border-zinc-800 shadow-[0_6px_20px_rgba(0,0,0,0.05)] bg-white dark:bg-zinc-900"
                     >
                       {/* Top Dark Atmospheric Artist Studio Banner */}
                       <div className="relative px-5 sm:px-6 py-5 bg-[#171615] text-white overflow-hidden">
@@ -868,7 +868,7 @@ export function LibraryArtistsGrid({
                                 <button
                                   type="button"
                                   onClick={() => setShowAllArtistTracks((v) => !v)}
-                                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30"
                                 >
                                   <ChevronDown
                                     className={cn(
@@ -1140,7 +1140,7 @@ export function LibraryAlbumsGrid({
             >
               <div className="ts-album-unfold-inner">
                 {panelSnapshot && (
-                  <div className="relative pt-4">
+                  <div className="relative pt-4 pb-1">
                     {/* Pointer notch aligned directly beneath the clicked vinyl sleeve */}
                     <div
                       aria-hidden="true"
