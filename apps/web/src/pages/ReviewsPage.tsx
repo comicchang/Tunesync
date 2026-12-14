@@ -198,14 +198,15 @@ function getInitialChar(text: string): string {
 function GalleryVersionTag({ version }: { version?: TrackVersionType }) {
   const { t } = useI18n();
   const v = version ?? 'UNKNOWN';
+  if (v === 'UNKNOWN') return null;
   const isSpecial = v === 'LIVE' || v === 'REMIX' || v === 'ACOUSTIC';
   return (
     <span
       className={cn(
-        'inline-flex items-center px-1.5 py-0.5 text-[10.5px] font-medium rounded border whitespace-nowrap shrink-0 leading-none',
+        'inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded whitespace-nowrap shrink-0 leading-none',
         isSpecial
-          ? 'border-amber-200 bg-amber-50/70 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300'
-          : 'border-stone-200 bg-stone-50 text-stone-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300',
+          ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+          : 'bg-stone-100 text-stone-500 dark:bg-zinc-800 dark:text-zinc-400',
       )}
     >
       {t(`badges.version.${v}` as TranslationKey)}
@@ -271,9 +272,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [tearAnim, setTearAnim] = useState<TearAnimationState | null>(null);
   const [revealNonce, setRevealNonce] = useState(0);
   const [sessionTorn, setSessionTorn] = useState<TornLedgerEntry[]>([]);
-  const [flipNextOverlay, setFlipNextOverlay] = useState<BookFlipSnapshot | null>(null);
-  const [flipPrevNonce, setFlipPrevNonce] = useState(0);
-  const [lastTurnDir, setLastTurnDir] = useState<'none' | 'next' | 'prev'>('none');
+  const [flipNextOverlay, setFlipNextOverlay] = useState<
+    (BookFlipSnapshot & { dir: 'next' | 'prev' }) | null
+  >(null);
   const flipTimerRef = useRef<number | null>(null);
 
   // AI Triage state
@@ -318,7 +319,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setPage(1);
     setSelectedIds([]);
     setFocusedIndex(0);
-    setLastTurnDir('none');
     setOpenEmbedKey(null);
     setSearchOpenFor(null);
   }, [activeBucket, ruleFilter, reasonFilter, debouncedSearch, sort, pageSize]);
@@ -539,8 +539,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       }
 
       if (clamped > focusedIndex && outgoingGroup && outgoingItem) {
-        setLastTurnDir('next');
         setFlipNextOverlay({
+          dir: 'next',
           key: `${outgoingGroup.key}-${Date.now()}`,
           targetName: outgoingItem.ruleName,
           candidates: outgoingItem.candidates.slice(0, 4).map((c) => ({
@@ -553,11 +553,30 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         flipTimerRef.current = window.setTimeout(() => {
           setFlipNextOverlay(null);
           flipTimerRef.current = null;
-        }, 540);
+        }, 630);
       } else if (clamped < focusedIndex) {
-        setFlipNextOverlay(null);
-        setLastTurnDir('prev');
-        setFlipPrevNonce((n) => n + 1);
+        const incomingGroup = reviewGroups[clamped];
+        const incomingItem = incomingGroup
+          ? incomingGroup.items.find((it) => it.id === activeGroupItemId[incomingGroup.key]) ??
+            incomingGroup.items[0]
+          : null;
+        if (incomingGroup && incomingItem) {
+          setFlipNextOverlay({
+            dir: 'prev',
+            key: `${incomingGroup.key}-${Date.now()}`,
+            targetName: incomingItem.ruleName,
+            candidates: incomingItem.candidates.slice(0, 4).map((c) => ({
+              title: c.track.title,
+              artists: c.track.artists.join(' / '),
+              scorePct: Math.round(c.score * 100),
+              duration: formatDuration(c.track.durationMs),
+            })),
+          });
+          flipTimerRef.current = window.setTimeout(() => {
+            setFlipNextOverlay(null);
+            flipTimerRef.current = null;
+          }, 610);
+        }
       }
 
       setFocusedIndex(clamped);
@@ -593,7 +612,6 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         ]);
         await sleep(430);
         setTearAnim(null);
-        setLastTurnDir('none');
         setRevealNonce((n) => n + 1);
         await refreshBoth();
         onNotify(successMsg);
@@ -1139,7 +1157,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               blockAction.onBlock();
             }}
             title={t('reviews.blockArtistTooltip', { artist: blockAction.artist })}
-            className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 underline underline-offset-2 decoration-rose-300 hover:decoration-rose-600 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 text-rose-500/90 dark:text-rose-400 hover:text-rose-700 underline underline-offset-2 decoration-rose-300 opacity-0 group-hover/cand:opacity-100 focus:opacity-100 transition-opacity cursor-pointer disabled:opacity-50"
           >
             <Ban className="size-3 shrink-0" />
             {t('reviews.blockArtistButton')}
@@ -1828,24 +1846,83 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
                 {/* Hardcover Charcoal Art-Book Frame */}
                 <div className="relative z-20 rounded-2xl bg-gradient-to-br from-stone-800 via-stone-900 to-stone-950 dark:from-zinc-900 dark:via-zinc-950 dark:to-black p-2.5 sm:p-3.5 shadow-[0_24px_48px_-20px_rgba(28,25,23,0.28)] dark:shadow-[0_28px_56px_-18px_rgba(0,0,0,0.7)]">
-                  {/* Subtle Woven Vermilion Bookmark Ribbon at Top Center Spine */}
-                  <div
-                    aria-hidden="true"
-                    className="hidden lg:block absolute -top-1.5 left-[44.5%] w-4 h-11 z-30 shadow-md"
-                    style={{
-                      background: 'linear-gradient(90deg, #b94419, #d85a2b 55%, #b23f15)',
-                      clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)',
-                    }}
-                  />
+                  {/* PURE WHITE Museum Art-Book Two-Page Paper Block — Fixed Physical Height + Unclipped 3D Page Stage */}
+                  <div className="ts-book-stage relative rounded-lg bg-white dark:bg-zinc-900 shadow-[0_3px_0_#e7e5e4,0_6px_0_#d6d3d1] dark:shadow-[0_3px_0_#27272a,0_6px_0_#18181b] grid grid-cols-1 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] lg:h-[640px]">
+                    {/* Bookmark Ribbon tucked cleanly INSIDE top spine seam (never poking above dark cover!) */}
+                    <div
+                      aria-hidden="true"
+                      className="hidden lg:block pointer-events-none absolute top-0 left-[44%] -translate-x-1/2 w-3 h-9 z-30 shadow-xs"
+                      style={{
+                        background: 'linear-gradient(90deg, #b64218, #d85a2b 52%, #a83a13)',
+                        clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)',
+                      }}
+                    />
 
-                  {/* PURE WHITE Museum Art-Book Two-Page Paper Block (Neutral stone page edges, ZERO yellow!) */}
-                  <div className="relative rounded-lg bg-white dark:bg-zinc-900 shadow-[0_3px_0_#e7e5e4,0_6px_0_#d6d3d1] dark:shadow-[0_3px_0_#27272a,0_6px_0_#18181b] grid grid-cols-1 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] min-h-[600px] overflow-hidden">
+                    {/* REAL 2-SIDED SOFT-FLEXING 3D BOOK LEAF (Unclipped across the spine onto left/right page!) */}
+                    {flipNextOverlay && (
+                      <div
+                        key={flipNextOverlay.key}
+                        aria-hidden="true"
+                        className={cn(
+                          'hidden lg:block pointer-events-none absolute left-[44%] right-0 top-0 bottom-0 z-40',
+                          flipNextOverlay.dir === 'next'
+                            ? 'animate-ts-book-turn-next'
+                            : 'animate-ts-book-turn-prev',
+                        )}
+                      >
+                        {/* Front face of turning right page */}
+                        <div className="absolute inset-0 rounded-r-lg bg-white dark:bg-zinc-900 border-l border-stone-200/80 dark:border-zinc-800 px-8 py-7 overflow-hidden [backface-visibility:hidden] shadow-[-6px_6px_24px_rgba(28,25,23,0.14)]">
+                          <div className="pb-3.5 border-b border-stone-900/15 dark:border-zinc-700 flex items-baseline justify-between">
+                            <span className="text-[15px] font-bold text-stone-900 dark:text-zinc-100">
+                              {t('reviews.bookPickTarget')}
+                            </span>
+                            <span className="text-xs text-stone-400 truncate max-w-[200px]">
+                              {flipNextOverlay.targetName}
+                            </span>
+                          </div>
+                          <div className="mt-2 divide-y divide-stone-100 dark:divide-zinc-800">
+                            {flipNextOverlay.candidates.map((c, i) => (
+                              <div key={i} className="py-3.5 flex items-center justify-between gap-4">
+                                <div className="min-w-0">
+                                  <div className="text-[14.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                                    {c.title}
+                                  </div>
+                                  <div className="text-xs text-stone-400 truncate mt-0.5">
+                                    {c.artists} · {c.duration}
+                                  </div>
+                                </div>
+                                <span className="font-mono text-xs font-semibold text-stone-400">
+                                  {c.scorePct}%
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {/* Curved paper-bend specular light & fold shadow */}
+                          <div
+                            className="absolute inset-0 animate-ts-book-fold-shadow"
+                            style={{
+                              background:
+                                'linear-gradient(90deg, rgba(28,25,23,0.12) 0%, rgba(255,255,255,0.45) 38%, rgba(28,25,23,0.06) 72%, rgba(28,25,23,0.16) 100%)',
+                            }}
+                          />
+                        </div>
+                        {/* Reverse translucent paper back face landing smoothly onto the left page */}
+                        <div
+                          className="absolute inset-0 rounded-l-lg bg-stone-50 dark:bg-zinc-900 border-r border-stone-200 dark:border-zinc-800 [transform:rotateY(180deg)] [backface-visibility:hidden] shadow-[8px_6px_26px_rgba(28,25,23,0.15)]"
+                          style={{
+                            background:
+                              'linear-gradient(270deg, #e7e5e4 0%, #f5f5f4 10%, #ffffff 55%, #fafaf9 100%)',
+                          }}
+                        />
+                      </div>
+                    )}
+
                     {/* ===================================================
                         LEFT PAGE: Gallery Album Print + Track Story
                        =================================================== */}
                     <div
                       key={`left-${group.key}-${revealNonce}`}
-                      className="relative bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[90%] lg:to-stone-200/65 dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[90%] dark:lg:to-black/50 px-6 py-6 sm:px-8 sm:py-7 flex flex-col justify-between gap-6 border-b lg:border-b-0 border-stone-200 dark:border-zinc-800"
+                      className="relative rounded-t-lg lg:rounded-tr-none lg:rounded-l-lg bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-stone-200/60 dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-black/50 px-6 py-6 sm:px-8 sm:py-7 flex flex-col justify-between gap-4 border-b lg:border-b-0 border-stone-200 dark:border-zinc-800 overflow-hidden"
                     >
                       {/* Top Page Number & Rubber Stamp */}
                       <div className="flex items-center justify-between gap-2">
@@ -2041,70 +2118,39 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     </div>
 
                     {/* ===================================================
-                        RIGHT PAGE: Pure-White Candidate Tasting Notes + REAL 3D SIDEWAYS BOOK CURL!
+                        RIGHT PAGE: Pure-White Candidate Tasting Notes (Fixed Height + Silent Scroll)
                        =================================================== */}
-                    <div className="relative bg-white dark:bg-zinc-900 overflow-hidden">
+                    <div className="relative rounded-b-lg lg:rounded-bl-none lg:rounded-r-lg bg-white dark:bg-zinc-900 overflow-hidden lg:h-full">
                       {/* Center Spine Gutter Shadow & Bookbinding Stitches */}
                       <div
                         aria-hidden="true"
-                        className="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-stone-200/75 via-stone-100/25 to-transparent dark:from-black/55 dark:via-black/15 dark:to-transparent z-20"
+                        className="hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-stone-200/70 via-stone-100/20 to-transparent dark:from-black/55 dark:via-black/15 dark:to-transparent z-20"
                       />
                       <div
                         aria-hidden="true"
-                        className="hidden lg:block pointer-events-none absolute left-0 top-16 bottom-16 w-[3px] z-20 opacity-40"
+                        className="hidden lg:block pointer-events-none absolute left-0 top-16 bottom-16 w-[3px] z-20 opacity-35"
                         style={{
                           background:
                             'repeating-linear-gradient(180deg, rgba(28,25,23,0.45) 0 12px, transparent 12px 46px)',
                         }}
                       />
 
-                      {/* 3D SIDEWAYS TURNING PAGE OVERLAY (Right-to-Left around center spine!) */}
+                      {/* Soft cast shadow on newly revealed right page while previous leaf swings over */}
                       {flipNextOverlay && (
                         <div
-                          key={flipNextOverlay.key}
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 z-30 bg-white dark:bg-zinc-900 px-6 py-6 sm:px-9 sm:py-7 animate-ts-book-turn-next border-l border-stone-200 dark:border-zinc-800"
-                        >
-                          <div className="pb-3.5 border-b border-stone-900/20 dark:border-zinc-700 flex items-baseline justify-between">
-                            <span className="text-[15px] font-bold text-stone-900 dark:text-zinc-100">
-                              {t('reviews.bookPickTarget')}
-                            </span>
-                            <span className="text-xs text-stone-400 truncate max-w-[200px]">
-                              {flipNextOverlay.targetName}
-                            </span>
-                          </div>
-                          <div className="mt-3 divide-y divide-stone-100 dark:divide-zinc-800">
-                            {flipNextOverlay.candidates.map((c, i) => (
-                              <div key={i} className="py-4 flex items-center justify-between gap-4">
-                                <div className="min-w-0">
-                                  <div className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                                    {c.title}
-                                  </div>
-                                  <div className="text-xs text-stone-400 truncate mt-0.5">
-                                    {c.artists} · {c.duration}
-                                  </div>
-                                </div>
-                                <span className="font-mono text-sm font-bold text-stone-500">
-                                  {c.scorePct}%
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                          {/* Sweeping vertical paper sheen across turning page */}
-                          <div className="absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-stone-900/10 via-white/30 to-transparent dark:from-black/40" />
-                        </div>
+                          className="hidden lg:block pointer-events-none absolute inset-0 z-20 animate-ts-book-fold-shadow bg-gradient-to-r from-stone-900/12 via-stone-900/4 to-transparent dark:from-black/40"
+                        />
                       )}
 
                       {/* Active Right Page Content */}
                       <div
-                        key={`right-${group.key}-${revealNonce}-${flipPrevNonce}`}
+                        key={`right-${group.key}-${revealNonce}`}
                         className={cn(
-                          'relative z-10 h-full px-6 py-6 sm:px-9 sm:py-7 flex flex-col justify-between gap-5',
+                          'relative z-10 h-full px-6 py-6 sm:px-9 sm:py-7 flex flex-col justify-between gap-3',
                           isTearingCurrent && tearAnim?.phase === 'tear'
                             ? 'animate-ts-book-tear-sideways pointer-events-none'
-                            : lastTurnDir === 'prev'
-                              ? 'animate-ts-book-turn-prev'
-                              : '',
+                            : '',
                         )}
                       >
                         {/* Rubber Stamp Overlay on Approve / Ignore */}
@@ -2128,9 +2174,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                           </div>
                         )}
 
-                        <div className="flex-1 flex flex-col">
+                        <div className="flex-1 min-h-0 flex flex-col">
                           {/* Right Page Header + Merged Target Switcher */}
-                          <div className="pb-3.5 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-wrap">
+                          <div className="pb-3 border-b border-stone-200 dark:border-zinc-800 flex items-baseline justify-between gap-3 flex-wrap shrink-0">
                             <span className="text-[15px] font-bold tracking-tight text-stone-900 dark:text-zinc-100">
                               {t('reviews.bookPickTarget')}
                             </span>
@@ -2203,9 +2249,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             </div>
                           )}
 
-                          {/* Spacious Pure-White Candidate Tasting Notes */}
+                          {/* Spacious, Editorial Pure-White Candidate Tasting Notes (Scrolls silently inside fixed book height) */}
+                          <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                           {item.candidates.length === 0 ? (
-                            <div className="my-auto py-12 text-center space-y-2">
+                            <div className="py-16 text-center space-y-2">
                               <div className="text-sm font-medium text-stone-600 dark:text-zinc-300">
                                 {t('reviews.noAutomaticCandidatesFound')}
                               </div>
@@ -2228,7 +2275,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               )}
                             </div>
                           ) : (
-                            <div className="mt-2 divide-y divide-stone-100 dark:divide-zinc-800/90">
+                            <div className="mt-2 divide-y divide-stone-100/90 dark:divide-zinc-800/80">
                               {item.candidates.map((cand, idx) => {
                                 const audioKey = `cand-${item.id}-${idx}`;
                                 const embedKey = `embed-${item.id}-${idx}`;
@@ -2256,55 +2303,49 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   <div
                                     key={`${cand.track.trackId}-${idx}`}
                                     className={cn(
-                                      'py-4 transition-colors space-y-2.5',
+                                      'group/cand py-3.5 transition-colors space-y-2',
                                       isTopPick
-                                        ? '-mx-3 px-3.5 rounded-xl bg-stone-50/95 dark:bg-zinc-800/50 border-b-0 my-1'
-                                        : 'px-0.5',
+                                        ? 'px-3.5 rounded-xl bg-stone-50 dark:bg-zinc-800/50 border-b-0 my-1'
+                                        : 'px-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 rounded-lg',
                                     )}
                                   >
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                         <span
                                           className={cn(
-                                            'font-mono text-xs w-5 shrink-0 mt-1 tabular-nums',
+                                            'font-mono text-[11.5px] w-5 shrink-0 mt-0.5 tabular-nums',
                                             isTopPick
                                               ? 'text-[#d85a2b] font-bold'
-                                              : 'text-stone-400 dark:text-zinc-500',
+                                              : 'text-stone-300 dark:text-zinc-600',
                                           )}
                                         >
                                           {String(idx + 1).padStart(2, '0')}
                                         </span>
 
                                         <div className="min-w-0 flex-1 space-y-1">
-                                          <div className="flex items-center gap-2 flex-wrap">
+                                          <div className="flex items-center gap-2 min-w-0">
                                             <span
                                               title={localizedReason ?? undefined}
-                                              className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 leading-snug break-words"
+                                              className="text-[14.5px] font-semibold text-stone-900 dark:text-zinc-100 leading-snug truncate"
                                             >
                                               {cand.track.title}
                                             </span>
                                             {isTopPick && (
-                                              <span className="text-[11px] font-semibold text-[#d85a2b]">
+                                              <span className="text-[11px] font-semibold text-[#d85a2b] shrink-0">
                                                 {t('reviews.bookBestMatch')}
                                               </span>
                                             )}
                                             <GalleryVersionTag version={cand.versionType} />
                                           </div>
 
-                                          <div className="text-xs text-stone-500 dark:text-zinc-400 flex items-center gap-x-2 flex-wrap">
-                                            <span className="truncate max-w-[210px]">
+                                          {/* Single clean non-wrapping meta line (Duration never wraps to an orphan line!) */}
+                                          <div className="flex items-center gap-1.5 min-w-0 text-xs text-stone-500 dark:text-zinc-400">
+                                            <span className="truncate">
                                               {cand.track.artists.join(' / ')}
+                                              {cand.track.album ? ` · ${cand.track.album}` : ''}
                                             </span>
-                                            {cand.track.album && (
-                                              <>
-                                                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                                                <span className="truncate max-w-[150px]">
-                                                  {cand.track.album}
-                                                </span>
-                                              </>
-                                            )}
-                                            <span className="text-stone-300 dark:text-zinc-700">·</span>
-                                            <span className="font-mono tabular-nums">
+                                            <span className="text-stone-300 dark:text-zinc-700 shrink-0">·</span>
+                                            <span className="font-mono tabular-nums shrink-0 text-stone-400 dark:text-zinc-500">
                                               {formatDuration(cand.track.durationMs)}
                                             </span>
                                           </div>
@@ -2325,57 +2366,57 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                         </div>
                                       </div>
 
-                                      {/* Right Controls: Score + Play + Stamp Pick */}
-                                      <div className="flex items-center gap-2 shrink-0 pl-8 sm:pl-0">
+                                      {/* Right Controls: Clean Score + Hover Utility Links + Quiet Action */}
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <div className="hidden sm:flex items-center gap-1 opacity-0 group-hover/cand:opacity-100 focus-within:opacity-100 transition-opacity">
+                                          {cand.track.previewUrl && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                toggleAudioPreview(audioKey, cand.track.previewUrl!)
+                                              }
+                                              title={t('reviews.playPreview')}
+                                              className="size-7 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 cursor-pointer"
+                                            >
+                                              {playingAudioKey === audioKey ? (
+                                                <Pause className="size-3 text-[#d85a2b]" />
+                                              ) : (
+                                                <Play className="size-3 translate-x-[0.5px]" />
+                                              )}
+                                            </button>
+                                          )}
+                                          {embedUrl && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setOpenEmbedKey((prev) =>
+                                                  prev === embedKey ? null : embedKey,
+                                                )
+                                              }
+                                              title={t('reviews.previewVideo')}
+                                              className={cn(
+                                                'size-7 rounded-full border inline-flex items-center justify-center cursor-pointer transition-colors',
+                                                isEmbedOpen
+                                                  ? 'border-[#d85a2b] text-[#d85a2b]'
+                                                  : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-900',
+                                              )}
+                                            >
+                                              <Video className="size-3" />
+                                            </button>
+                                          )}
+                                          <TrackOpenLinks track={cand.track} />
+                                        </div>
+
                                         <span
                                           className={cn(
-                                            'font-mono tabular-nums w-10 text-right',
+                                            'font-mono tabular-nums w-9 text-right',
                                             scorePct >= 85
-                                              ? 'text-sm font-bold text-stone-900 dark:text-zinc-100'
+                                              ? 'text-[13px] font-bold text-stone-900 dark:text-zinc-100'
                                               : 'text-xs font-medium text-stone-400 dark:text-zinc-500',
                                           )}
                                         >
                                           {scorePct}%
                                         </span>
-
-                                        {cand.track.previewUrl && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              toggleAudioPreview(audioKey, cand.track.previewUrl!)
-                                            }
-                                            title={t('reviews.playPreview')}
-                                            className="size-8 rounded-full border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 dark:hover:border-zinc-300 cursor-pointer"
-                                          >
-                                            {playingAudioKey === audioKey ? (
-                                              <Pause className="size-3.5 text-[#d85a2b]" />
-                                            ) : (
-                                              <Play className="size-3.5 translate-x-[1px]" />
-                                            )}
-                                          </button>
-                                        )}
-
-                                        {embedUrl && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setOpenEmbedKey((prev) =>
-                                                prev === embedKey ? null : embedKey,
-                                              )
-                                            }
-                                            title={t('reviews.previewVideo')}
-                                            className={cn(
-                                              'size-8 rounded-full border inline-flex items-center justify-center cursor-pointer transition-colors',
-                                              isEmbedOpen
-                                                ? 'border-[#d85a2b] text-[#d85a2b]'
-                                                : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-900',
-                                            )}
-                                          >
-                                            <Video className="size-3.5" />
-                                          </button>
-                                        )}
-
-                                        <TrackOpenLinks track={cand.track} />
 
                                         {!isResolvedBucket && (
                                           <button
@@ -2385,10 +2426,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                               void handleSelectCandidate(group.key, item, idx)
                                             }
                                             className={cn(
-                                              'h-8 px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap',
+                                              'h-7 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap',
                                               isTopPick
-                                                ? 'bg-stone-900 text-white hover:bg-[#d85a2b] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white'
-                                                : 'border border-stone-900 dark:border-zinc-400 text-stone-900 dark:text-zinc-100 hover:bg-stone-900 hover:text-white dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                                                ? 'bg-stone-900 text-white hover:bg-[#d85a2b] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white font-semibold'
+                                                : 'bg-stone-100 text-stone-700 hover:bg-stone-900 hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
                                             )}
                                           >
                                             {isTopPick
@@ -2501,10 +2542,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               )}
                             </div>
                           )}
+                          </div>
                         </div>
 
                         {/* Right Page Bottom Hint (leaves space for bottom-right curled corner!) */}
-                        <div className="pt-3 flex items-center justify-between gap-3 text-[11.5px] text-stone-400 dark:text-zinc-500 pr-20">
+                        <div className="pt-2 shrink-0 flex items-center justify-between gap-3 text-[11.5px] text-stone-400 dark:text-zinc-500 pr-20">
                           <span>{t('reviews.bookCurlHint')}</span>
                           <span className="font-mono hidden sm:inline">
                             {t('reviews.bookShortcutShort')}
