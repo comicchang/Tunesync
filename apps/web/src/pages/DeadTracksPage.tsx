@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpDown,
   CalendarClock,
   CalendarDays,
   Check,
@@ -20,6 +21,7 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -72,6 +74,7 @@ import {
   FormField,
   Input,
   Modal,
+  PageTabs,
   Pill,
   SegmentedControl,
   Select,
@@ -1325,91 +1328,79 @@ export function DeadTracksPage({
 
   return (
     <div className="space-y-5 animate-ts-page">
-      {/* Minimal Single-Row Editorial Tab Bar (Dieter Rams / Braun Precision Header) */}
-      <div className="border-b border-stone-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div
-          role="tablist"
-          aria-label={t('deadTracks.deadTrackMonitorViews')}
-          className="flex items-center gap-6 overflow-x-auto ts-scrollbar-none"
-        >
-          {(
-            [
-              { value: 'findings' as const, label: t('deadTracks.deadTracks'), badge: summary.open > 0 ? summary.open : undefined },
-              { value: 'polish' as const, label: t('deadTracks.tabCleanup') },
-              { value: 'upgrade' as const, label: t('playlistPolish.tabUpgrade') },
-              { value: 'purifier' as const, label: t('deadTracks.tabPurifier') },
-            ] as Array<{ value: MonitorTab; label: string; badge?: number }>
-          ).map((tab) => {
-            const active = activeTab === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.value)}
-                className={cn(
-                  'relative pb-3 -mb-3 inline-flex items-center gap-1.5 text-[14px] transition-colors cursor-pointer whitespace-nowrap focus:outline-none',
-                  active
-                    ? 'font-bold text-[#141413] dark:text-zinc-100 border-b-2 border-[#141413] dark:border-zinc-100'
-                    : 'font-medium text-stone-400 dark:text-zinc-500 hover:text-[#141413] dark:hover:text-zinc-200 border-b-2 border-transparent',
-                )}
-              >
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10.5px] font-mono font-semibold tabular-nums leading-none bg-[#c94a22] text-white">
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      <PageTabs<MonitorTab>
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel={t('deadTracks.deadTrackMonitorViews')}
+        options={[
+          {
+            value: 'findings',
+            label: t('deadTracks.deadTracks'),
+            icon: ShieldAlert,
+            badge: summary.open > 0 ? summary.open : undefined,
+          },
+          {
+            value: 'polish',
+            label: t('deadTracks.tabCleanup'),
+            icon: ArrowUpDown,
+          },
+          {
+            value: 'upgrade',
+            label: t('playlistPolish.tabUpgrade'),
+            icon: Sparkles,
+          },
+          {
+            value: 'purifier',
+            label: t('deadTracks.tabPurifier'),
+            icon: Layers,
+          },
+        ]}
+        right={
+          <>
+            {activeTab === 'polish' && (
+              <SegmentedControl<'library' | 'single'>
+                value={cleanupMode}
+                onChange={setCleanupMode}
+                options={[
+                  { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
+                  { value: 'single', label: t('deadTracks.cleanupModeSingle') },
+                ]}
+              />
+            )}
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          {activeTab === 'polish' && (
-            <SegmentedControl<'library' | 'single'>
-              value={cleanupMode}
-              onChange={setCleanupMode}
-              options={[
-                { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
-                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
-              ]}
-            />
-          )}
-
-          {activeTab === 'findings' ? (
-            <>
-              <button
-                type="button"
-                disabled={accounts.length === 0 || isScanning}
-                onClick={openTargetScanModal}
-                className="h-8 px-3.5 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-[12.5px] font-medium text-stone-700 dark:text-zinc-200 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+            {activeTab === 'findings' ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={accounts.length === 0 || isScanning}
+                  onClick={openTargetScanModal}
+                >
+                  {t('deadTracks.scanSinglePlaylist')}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={isScanning}
+                  disabled={accounts.length === 0 || isScanning}
+                  onClick={() => void handleRunScanNow()}
+                >
+                  {isScanning ? t('deadTracks.scanning') : t('deadTracks.scanNow')}
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => openScheduleModal('settings')}
               >
-                {t('deadTracks.scanSinglePlaylist')}
-              </button>
-              <button
-                type="button"
-                disabled={accounts.length === 0 || isScanning}
-                onClick={() => void handleRunScanNow()}
-                className="h-8 px-4 rounded-full bg-[#141413] hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
-              >
-                {isScanning && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-                <span>{isScanning ? t('deadTracks.scanning') : t('deadTracks.scanNow')}</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openScheduleModal('settings')}
-              className="h-8 px-3.5 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-[12px] font-medium text-stone-600 dark:text-zinc-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <CalendarClock className="size-3.5 text-stone-400" aria-hidden="true" />
-              <span>{t('deadTracks.scheduleSettingsBtn')}</span>
-            </button>
-          )}
-        </div>
-      </div>
+                <CalendarClock className="size-3.5" aria-hidden="true" />
+                {t('deadTracks.scheduleSettingsBtn')}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {loadError && (
         <AlertBanner
