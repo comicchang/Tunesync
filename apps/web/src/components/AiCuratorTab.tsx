@@ -1408,60 +1408,9 @@ export function AiCuratorTab({
         </Card>
       )}
 
-      {/* Collected Mixtape Spine History Selector */}
-      {history.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <span className="text-[11px] font-medium text-stone-400 dark:text-zinc-500 shrink-0 mr-1">
-            {t('aiCurator.historyTitle')}
-          </span>
-          {history.map((pl, idx) => {
-            const active = selectedPlaylist?.id === pl.id;
-            const isGen = pl.status === 'GENERATING';
-            const isFail = pl.status === 'FAILED';
-            const tapeCode = String(history.length - idx).padStart(2, '0');
-            return (
-              <button
-                key={pl.id}
-                type="button"
-                onClick={() => setSelectedId(pl.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer shrink-0',
-                  active
-                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                    : isFail
-                      ? 'bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
-                      : 'bg-[#fdfcf9] dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-[#e5dfd4] dark:border-zinc-800 hover:border-stone-400',
-                )}
-              >
-                {isGen ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <span
-                    className={cn(
-                      'text-[10px] font-mono',
-                      active ? 'text-stone-400 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
-                    )}
-                  >
-                    #{tapeCode}
-                  </span>
-                )}
-                <span className="max-w-[180px] truncate">
-                  {pl.title || t('aiCurator.pendingTitle')}
-                </span>
-                {!isGen && (
-                  <span className="text-[10.5px] font-mono opacity-65">
-                    {isFail ? t('aiCurator.statusFailed') : pl.verifiedCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {/* Selected Curated Mixtape Case & Liner Tracklist */}
       {!selectedPlaylist ? (
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-11 flex flex-col sm:flex-row items-center justify-center gap-6 shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 px-6 py-11 flex flex-col sm:flex-row items-center justify-center gap-6 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
           <MixtapeCassette
             title={t('aiCurator.pendingTitle')}
             sideMeta="SIDE A · READY"
@@ -1478,6 +1427,45 @@ export function AiCuratorTab({
         </section>
       ) : (
         <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          {/* Integrated History Tab Strip (only when multiple tapes exist) */}
+          {history.length > 1 && (
+            <div className="px-5 py-2.5 bg-stone-50/75 dark:bg-zinc-950/45 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto">
+              <span className="text-[11px] font-medium text-stone-400 dark:text-zinc-500 shrink-0 mr-1.5">
+                {t('aiCurator.historyTitle')}
+              </span>
+              {history.map((pl) => {
+                const active = selectedPlaylist?.id === pl.id;
+                const isGen = pl.status === 'GENERATING';
+                const isFail = pl.status === 'FAILED';
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => setSelectedId(pl.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
+                      active
+                        ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-2xs ring-1 ring-stone-200/90 dark:ring-zinc-700'
+                        : isFail
+                          ? 'bg-rose-50/70 dark:bg-rose-950/25 text-rose-600 dark:text-rose-300 ring-1 ring-rose-200/80 dark:ring-rose-900/50 hover:bg-rose-100/70'
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 hover:bg-stone-200/45 dark:hover:bg-zinc-800/60',
+                    )}
+                  >
+                    {isGen && <Loader2 className="size-3 animate-spin shrink-0" />}
+                    <span className="max-w-[180px] truncate">
+                      {pl.title || t('aiCurator.pendingTitle')}
+                    </span>
+                    {!isGen && (
+                      <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500">
+                        · {isFail ? t('aiCurator.statusFailed') : pl.verifiedCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Cassette Showcase Header */}
           <div className="p-5 border-b border-stone-100 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
