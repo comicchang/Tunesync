@@ -400,14 +400,8 @@ export function LibraryArtistsGrid({
                             </span>
                           )}
                           {item.missingTargetCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 text-[10px] font-sans font-medium">
+                            <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400 text-[10px] font-sans font-medium">
                               {t('library.missingTargetBadge')} {item.missingTargetCount}
-                            </span>
-                          )}
-                          {item.deadCount > 0 && (
-                            <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
-                              <AlertTriangle className="size-3" aria-hidden="true" />
-                              {item.deadCount}
                             </span>
                           )}
                           <ChevronDown
@@ -974,12 +968,6 @@ export function LibraryAlbumsGrid({
                                   <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/95 text-stone-950 text-[9.5px] font-mono font-semibold leading-none shadow-2xs">
                                     <Star className="size-2.5 fill-current" aria-hidden="true" />
                                     {item.starredCount}
-                                  </span>
-                                )}
-                                {item.deadCount > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-600/90 text-white text-[9.5px] font-mono leading-none">
-                                    <AlertTriangle className="size-2.5" aria-hidden="true" />
-                                    {item.deadCount}
                                   </span>
                                 )}
                               </div>
