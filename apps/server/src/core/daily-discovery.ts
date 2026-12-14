@@ -1455,7 +1455,7 @@ export class DailyDiscoveryService {
     obscurityLevel: DailyDiscoveryObscurityLevel;
     weeklyThemeHint?: string;
     recentListeningArtists?: string[];
-  }): Promise<AiArtistSuggestion[]> {
+  }): Promise<{ artists: AiArtistSuggestion[]; vinylTitle: string | null }> {
     const {
       aiSettings,
       favoriteArtists,
@@ -1467,10 +1467,10 @@ export class DailyDiscoveryService {
       weeklyThemeHint,
       recentListeningArtists,
     } = params;
-    if (aiSettings.mode === 'disabled') return [];
+    if (aiSettings.mode === 'disabled') return { artists: [], vinylTitle: null };
     const baseUrl = (aiSettings.baseUrl || '').replace(/\/+$/, '');
     const model = aiSettings.model?.trim();
-    if (!baseUrl || !model) return [];
+    if (!baseUrl || !model) return { artists: [], vinylTitle: null };
 
     const topSeedLines = favoriteArtists
       .slice(0, 15)
@@ -1500,8 +1500,8 @@ export class DailyDiscoveryService {
     const guidanceBlock = extraGuidance.length > 0 ? `\n${extraGuidance.join('\n')}` : '';
 
     const userPrompt = coldStart
-      ? `用户目前曲库歌手较少（冷启动场景）。\n已有歌手：${topSeedLines || '暂无'}${guidanceBlock}\n禁止出现的歌手：${blockedLine}\n请推荐 10 位口碑极高、真实存在的实力歌手或乐队。\n硬性要求：\n1. 严禁编造歌手名、严禁推荐无名素人/翻唱博主/山寨账号；\n2. 严格输出 JSON 数组，每项格式：{"artist":"歌手名","reason":"不超过18字的简短中文推荐理由"}，不要输出任何额外文字或 markdown。`
-      : `以下是用户曲库中的代表歌手：\n${topSeedLines}${guidanceBlock}\n禁止出现的歌手（及上面已出现的歌手）：${blockedLine}\n请结合用户曲库品味与上述方向偏好，推荐 10 位契合当下口味、真实存在且尚未出现在上述列表中的歌手或乐队。\n硬性要求：\n1. 严禁编造歌手名、严禁推荐无名素人/网络翻唱/山寨账号；\n2. 严格输出 JSON 数组，每项格式：{"artist":"歌手名","reason":"不超过18字的简短中文推荐理由"}，不要输出任何额外文字或 markdown。`;
+      ? `用户目前曲库歌手较少（冷启动场景）。\n已有歌手：${topSeedLines || '暂无'}${guidanceBlock}\n禁止出现的歌手：${blockedLine}\n请推荐 10 位口碑极高、真实存在的实力歌手或乐队，并为今天这张私人黑胶合辑起一个自然、有唱片感、不油腻的中文专辑标题（6到14字，不要带书名号或引号）。\n硬性要求：\n1. 严禁编造歌手名、严禁推荐无名素人/翻唱博主/山寨账号；\n2. 严格输出 JSON 对象：{"vinylTitle":"简短黑胶标题","artists":[{"artist":"歌手名","reason":"不超过18字的简短中文推荐理由"}]}，不要输出任何额外文字或 markdown。`
+      : `以下是用户曲库中的代表歌手：\n${topSeedLines}${guidanceBlock}\n禁止出现的歌手（及上面已出现的歌手）：${blockedLine}\n请结合用户曲库品味与上述方向偏好，推荐 10 位契合当下口味、真实存在且尚未出现在上述列表中的歌手或乐队，并为今天这张私人黑胶合辑起一个自然、有唱片感、不油腻的中文专辑标题（6到14字，不要带书名号或引号）。\n硬性要求：\n1. 严禁编造歌手名、严禁推荐无名素人/网络翻唱/山寨账号；\n2. 严格输出 JSON 对象：{"vinylTitle":"简短黑胶标题","artists":[{"artist":"歌手名","reason":"不超过18字的简短中文推荐理由"}]}，不要输出任何额外文字或 markdown。`;
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1523,7 +1523,7 @@ export class DailyDiscoveryService {
               {
                 role: 'system',
                 content:
-                  'You are a music curator. Return ONLY a valid JSON array of { "artist": string, "reason": string }. Never recommend tribute bands, karaoke channels, or blocked artists.',
+                  'You are a music curator. Return ONLY valid JSON: { "vinylTitle": string, "artists": [{ "artist": string, "reason": string }] }. Never recommend tribute bands, karaoke channels, or blocked artists.',
               },
               { role: 'user', content: userPrompt },
             ],
@@ -1531,24 +1531,133 @@ export class DailyDiscoveryService {
         },
         { retries: 0, timeoutMs: 25_000 },
       );
-      if (!res.ok) return [];
+      if (!res.ok) return { artists: [], vinylTitle: null };
       const json = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const content = json?.choices?.[0]?.message?.content?.trim() || '';
-      const arrMatch = content.match(/\[[\s\S]*\]/);
-      if (!arrMatch) return [];
-      const parsed = JSON.parse(arrMatch[0]) as Array<{ artist?: string; reason?: string }>;
-      if (!Array.isArray(parsed)) return [];
-      return parsed
+      const cleaned = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+
+      let rawList: Array<{ artist?: string; reason?: string }> = [];
+      let vinylTitle: string | null = null;
+
+      try {
+        const objMatch = cleaned.match(/\{[\s\S]*\}/);
+        const directParsed = JSON.parse(objMatch ? objMatch[0] : cleaned) as
+          | { vinylTitle?: unknown; title?: unknown; artists?: Array<{ artist?: string; reason?: string }> }
+          | Array<{ artist?: string; reason?: string }>;
+        if (Array.isArray(directParsed)) {
+          rawList = directParsed;
+        } else if (directParsed && typeof directParsed === 'object') {
+          if (Array.isArray(directParsed.artists)) {
+            rawList = directParsed.artists;
+          }
+          const candidateTitle = String(directParsed.vinylTitle ?? directParsed.title ?? '')
+            .replace(/^["'「『《]+|["'」』》]+$/g, '')
+            .trim();
+          if (candidateTitle.length >= 2 && candidateTitle.length <= 32) {
+            vinylTitle = candidateTitle;
+          }
+        }
+      } catch {
+        const arrMatch = cleaned.match(/\[[\s\S]*\]/);
+        if (arrMatch) {
+          const parsed = JSON.parse(arrMatch[0]) as Array<{ artist?: string; reason?: string }>;
+          if (Array.isArray(parsed)) rawList = parsed;
+        }
+      }
+
+      const artists = rawList
         .map((item) => ({
           artist: String(item?.artist ?? '').trim(),
           reason: String(item?.reason ?? '').trim() || 'AI 相似曲风与节奏推荐',
         }))
         .filter((x) => x.artist.length > 0 && x.artist.length <= 60);
+      return { artists, vinylTitle };
     } catch {
-      return [];
+      return { artists: [], vinylTitle: null };
     }
+  }
+
+  private buildDynamicVinylTitle(params: {
+    runDate: string;
+    themeId?: string | null;
+    themeLabel?: string | null;
+    tracks: DailyDiscoveryTrackDto[];
+    familiarCount: number;
+    exploreCount: number;
+  }): string | null {
+    const { runDate, themeId, themeLabel, tracks, familiarCount, exploreCount } = params;
+    if (tracks.length === 0) return null;
+
+    // Pick top 1-2 representative artists actually featured on this pressing
+    const artistCounts = new Map<string, number>();
+    for (const tr of tracks) {
+      const primary = tr.artists[0]?.trim();
+      if (!primary) continue;
+      artistCounts.set(primary, (artistCounts.get(primary) ?? 0) + 1);
+    }
+    const topArtists = Array.from(artistCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([name]) => name);
+    const leadLabel =
+      topArtists.length >= 2
+        ? `${topArtists[0]}、${topArtists[1]}`
+        : topArtists[0] ?? '';
+
+    const hash = Array.from(runDate).reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7);
+    const count = tracks.length;
+
+    if (themeId === 'hits_catchup') {
+      const variants = [
+        leadLabel ? `${leadLabel}等 ${count} 首漏网热单补齐` : `${count} 首人气漏网曲补齐`,
+        leadLabel ? `给 ${leadLabel} 补上的 ${count} 首遗漏主打` : `${count} 首熟悉声线的补漏合辑`,
+      ];
+      return variants[Math.abs(hash) % variants.length]!;
+    }
+    if (themeId === 'deep_cuts') {
+      const variants = [
+        leadLabel ? `${leadLabel}的 B 面深潜 · ${count} 首` : `${count} 首专辑 B 面遗珠深潜`,
+        leadLabel ? `避开主打：${leadLabel}等 ${count} 首冷门佳作` : `${count} 首低传唱度专辑遗珠`,
+      ];
+      return variants[Math.abs(hash) % variants.length]!;
+    }
+    if (themeId === 'recent_boost') {
+      return leadLabel
+        ? `顺着近期单曲循环：${leadLabel}等 ${count} 首`
+        : `围绕近期口味延伸的 ${count} 首新选`;
+    }
+    if (themeId === 'similar_roam') {
+      return leadLabel
+        ? `从 ${leadLabel} 出发的 ${count} 首同频漫游`
+        : `${count} 首同频声线漫游选辑`;
+    }
+    if (themeId === 'cross_genre') {
+      return leadLabel
+        ? `跨界听感实验：${leadLabel}与 ${exploreCount} 首破圈新声`
+        : `${count} 首跨风格破圈选辑`;
+    }
+    if (themeId === 'nostalgic_gems') {
+      return leadLabel
+        ? `时光倒带：${leadLabel}等 ${count} 首老唱片拾遗`
+        : `${count} 首年代老唱片拾遗`;
+    }
+    if (themeId === 'weekend_mix') {
+      return leadLabel
+        ? `周末黑胶慢听：${leadLabel}等 ${count} 首`
+        : `周末松弛听感 · ${count} 首私享`;
+    }
+
+    if (exploreCount > familiarCount && exploreCount > 0) {
+      return leadLabel
+        ? `${leadLabel}领衔 · ${count} 首破圈新声发现`
+        : `${count} 首新声破圈私享唱盘`;
+    }
+    if (themeLabel && leadLabel) {
+      return `${themeLabel}：${leadLabel}等 ${count} 首`;
+    }
+    return leadLabel ? `${leadLabel}等 ${count} 首私享选辑` : `${count} 首今日私享选辑`;
   }
 
   // ---------------------------------------------------------------------------
@@ -1838,6 +1947,7 @@ export class DailyDiscoveryService {
 
     // 2. Exploration & Cold-Start artists (Recent Listening + AI + QQ/Deezer Similar Artist Graph)
     let aiUsed = false;
+    let aiVinylTitle: string | null = null;
     const remainingForExplore = targetTotal - selected.length;
     if (remainingForExplore > 0 && (exploreSlotsTarget > 0 || coldStart || selected.length < targetTotal)) {
       const existingArtistKeys = new Set(fallbackFavorites.map((a) => normalizeArtistKey(a.name)));
@@ -1882,7 +1992,7 @@ export class DailyDiscoveryService {
       if (cfg.useAiExplore) {
         const aiSettings = this.syncService.getAiSettingsForScope('discovery');
         if (aiSettings.mode !== 'disabled') {
-          const aiSuggestions = await this.suggestArtistsWithAi({
+          const aiResult = await this.suggestArtistsWithAi({
             aiSettings,
             favoriteArtists: fallbackFavorites,
             blockedArtists: cfg.blockedArtists,
@@ -1893,9 +2003,12 @@ export class DailyDiscoveryService {
             weeklyThemeHint: weeklyTheme?.promptHint,
             recentListeningArtists: recentListening.map((r) => r.artist),
           });
-          if (aiSuggestions.length > 0) {
+          if (aiResult.vinylTitle) {
+            aiVinylTitle = aiResult.vinylTitle;
+          }
+          if (aiResult.artists.length > 0) {
             aiUsed = true;
-            for (const s of aiSuggestions) {
+            for (const s of aiResult.artists) {
               pushExploreCandidate(s.artist, 'AI_EXPLORE', s.artist, `AI 推荐：${s.reason}`, 2.1);
             }
           }
@@ -1990,6 +2103,17 @@ export class DailyDiscoveryService {
       createdAt: now,
     }));
 
+    const finalVinylTitle =
+      aiVinylTitle ??
+      this.buildDynamicVinylTitle({
+        runDate,
+        themeId: weeklyTheme?.id ?? null,
+        themeLabel,
+        tracks: insertedTracks,
+        familiarCount,
+        exploreCount,
+      });
+
     this.ctx.db
       .insert(dailyDiscoveryRuns)
       .values({
@@ -2002,6 +2126,7 @@ export class DailyDiscoveryService {
         exploreArtistCount: exploreCount,
         aiUsed,
         themeLabel,
+        vinylTitle: finalVinylTitle,
         pushedTargetsJson: '[]',
         summary:
           insertedTracks.length > 0
@@ -2108,6 +2233,7 @@ export class DailyDiscoveryService {
       exploreArtistCount: exploreCount,
       aiUsed,
       themeLabel,
+      vinylTitle: finalVinylTitle,
       pushedTargets,
       summary: finalSummary,
       createdAt: now,
@@ -2467,6 +2593,7 @@ export class DailyDiscoveryService {
       exploreArtistCount: row.exploreArtistCount,
       aiUsed: Boolean(row.aiUsed),
       themeLabel: row.themeLabel ?? null,
+      vinylTitle: row.vinylTitle ?? null,
       pushedTargets: safeParseJson<DailyDiscoveryPushResultDto[]>(row.pushedTargetsJson, []),
       summary: row.summary,
       createdAt: row.createdAt,

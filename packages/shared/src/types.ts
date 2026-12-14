@@ -1627,6 +1627,7 @@ export interface DailyDiscoveryRunDto {
   exploreArtistCount: number;
   aiUsed: boolean;
   themeLabel?: string | null;
+  vinylTitle?: string | null;
   pushedTargets: DailyDiscoveryPushResultDto[];
   summary: string;
   createdAt: number;

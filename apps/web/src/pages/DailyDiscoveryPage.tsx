@@ -10,6 +10,7 @@ import {
   Disc3,
   EyeOff,
   Loader2,
+  MoreHorizontal,
   Pause,
   Pin,
   Play,
@@ -230,8 +231,27 @@ export function DailyDiscoveryPage({
   const [savedFilter, setSavedFilter] = useState<'all' | 'saved' | 'unsaved'>('all');
   const [showTuningDrawer, setShowTuningDrawer] = useState(false);
   const [showHistorySearch, setShowHistorySearch] = useState(false);
+  const [openTrackMenuId, setOpenTrackMenuId] = useState<string | null>(null);
   const [radarPreviewTracks, setRadarPreviewTracks] = useState<ReleaseRadarTrackDto[]>([]);
   const [radarTotalCount, setRadarTotalCount] = useState(0);
+
+  useEffect(() => {
+    if (!openTrackMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-track-menu]')) return;
+      setOpenTrackMenuId(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenTrackMenuId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [openTrackMenuId]);
 
   useEffect(() => {
     setSavedFilter('all');
@@ -846,28 +866,6 @@ export function DailyDiscoveryPage({
             </div>
           )}
 
-          {/* Low-frequency dislike & block icons revealed gently on hover */}
-          <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 transition-opacity">
-            <button
-              type="button"
-              onClick={() => void handleDislikeTrack(tr)}
-              title={t('dailyDiscovery.dislikeTrack')}
-              aria-label={t('dailyDiscovery.dislikeTrack')}
-              className="size-7 rounded-lg inline-grid place-items-center text-stone-400 hover:text-amber-700 hover:bg-stone-200/60 dark:text-zinc-500 dark:hover:text-amber-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <EyeOff className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBlockArtist(tr.artists[0] ?? tr.seedArtist, true)}
-              title={t('dailyDiscovery.blockArtist')}
-              aria-label={t('dailyDiscovery.blockArtist')}
-              className="size-7 rounded-lg inline-grid place-items-center text-stone-400 hover:text-rose-600 hover:bg-stone-200/60 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <Ban className="size-3.5" />
-            </button>
-          </div>
-
           <Button
             variant={isSaved ? 'ghost' : 'secondary'}
             size="xs"
@@ -887,6 +885,52 @@ export function DailyDiscoveryPage({
               </>
             )}
           </Button>
+
+          {/* Quiet Overflow Menu (···) for low-frequency dislike / block actions */}
+          <div className="relative" data-track-menu>
+            <button
+              type="button"
+              onClick={() => setOpenTrackMenuId((prev) => (prev === tr.id ? null : tr.id))}
+              title={t('recordRoom.moreTrackActions')}
+              aria-label={t('recordRoom.moreTrackActions')}
+              aria-expanded={openTrackMenuId === tr.id}
+              className={cn(
+                'size-7 rounded-lg inline-grid place-items-center border transition-colors cursor-pointer',
+                openTrackMenuId === tr.id
+                  ? 'bg-stone-100 dark:bg-zinc-800 border-stone-200 dark:border-zinc-700 text-stone-900 dark:text-zinc-100'
+                  : 'border-transparent text-stone-400 hover:text-stone-700 hover:bg-stone-100/80 dark:text-zinc-500 dark:hover:text-zinc-200 dark:hover:bg-zinc-800',
+              )}
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>
+
+            {openTrackMenuId === tr.id && (
+              <div className="absolute right-0 top-full mt-1.5 z-30 w-36 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700/90 shadow-lg p-1 animate-ts-popover-down">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenTrackMenuId(null);
+                    void handleDislikeTrack(tr);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <EyeOff className="size-3.5 text-stone-400 dark:text-zinc-500 shrink-0" />
+                  <span>{t('dailyDiscovery.dislikeTrack')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenTrackMenuId(null);
+                    void handleBlockArtist(tr.artists[0] ?? tr.seedArtist, true);
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Ban className="size-3.5 shrink-0" />
+                  <span>{t('dailyDiscovery.blockArtist')}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -1099,6 +1143,42 @@ export function DailyDiscoveryPage({
               .map((pt) => `${getPlatformLabel(pt.platform, isEn)}「${pt.playlistName}」`)
               .join(' · ');
 
+            const dynamicRunTitle = (() => {
+              if (!selectedRun) return t('dailyDiscovery.title');
+              if (selectedRun.vinylTitle?.trim()) return selectedRun.vinylTitle.trim();
+              // Dynamic fallback for archived runs created before server vinylTitle existed
+              const artistFreq = new Map<string, number>();
+              for (const tr of allRunTracks) {
+                const primary = tr.artists[0]?.trim();
+                if (primary) artistFreq.set(primary, (artistFreq.get(primary) ?? 0) + 1);
+              }
+              const topArtists = Array.from(artistFreq.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 2)
+                .map(([name]) => name);
+              const artistLabel = topArtists.join(isEn ? ', ' : '、');
+              if (artistLabel) {
+                if (selectedRun.exploreArtistCount > selectedRun.familiarArtistCount) {
+                  return t('recordRoom.dynamicPressExplore', {
+                    artists: artistLabel,
+                    count: selectedRun.trackCount,
+                  });
+                }
+                if (selectedRun.themeLabel) {
+                  return t('recordRoom.dynamicPressArtistsTheme', {
+                    theme: selectedRun.themeLabel,
+                    artists: artistLabel,
+                    count: selectedRun.trackCount,
+                  });
+                }
+                return t('recordRoom.dynamicPressArtists', {
+                  artists: artistLabel,
+                  count: selectedRun.trackCount,
+                });
+              }
+              return t('recordRoom.dailyPressTitle', { count: selectedRun.trackCount });
+            })();
+
             return (
             <>
               {/* Expandable History Archive Search Bar */}
@@ -1189,9 +1269,7 @@ export function DailyDiscoveryPage({
                       </div>
 
                       <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug">
-                        {selectedRun
-                          ? t('recordRoom.dailyPressTitle', { count: selectedRun.trackCount })
-                          : t('dailyDiscovery.title')}
+                        {dynamicRunTitle}
                       </h2>
 
                       <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-2xl">

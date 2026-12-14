@@ -308,6 +308,7 @@ CREATE TABLE IF NOT EXISTS daily_discovery_runs (
   explore_artist_count INTEGER NOT NULL DEFAULT 0,
   ai_used INTEGER NOT NULL DEFAULT 0,
   theme_label TEXT,
+  vinyl_title TEXT,
   pushed_targets_json TEXT NOT NULL DEFAULT '[]',
   summary TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
@@ -591,6 +592,9 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     .all() as Array<{ name: string }>;
   if (ddRunCols.length > 0 && !ddRunCols.some((c) => c.name === 'theme_label')) {
     sqlite.exec('ALTER TABLE daily_discovery_runs ADD COLUMN theme_label TEXT');
+  }
+  if (ddRunCols.length > 0 && !ddRunCols.some((c) => c.name === 'vinyl_title')) {
+    sqlite.exec('ALTER TABLE daily_discovery_runs ADD COLUMN vinyl_title TEXT');
   }
   const ruleColNames = new Set(ruleColumns.map((c) => c.name));
   if (!ruleColNames.has('notes')) {

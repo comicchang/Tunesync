@@ -304,6 +304,7 @@ export const dailyDiscoveryRuns = sqliteTable('daily_discovery_runs', {
   exploreArtistCount: integer('explore_artist_count').notNull().default(0),
   aiUsed: integer('ai_used', { mode: 'boolean' }).notNull().default(false),
   themeLabel: text('theme_label'),
+  vinylTitle: text('vinyl_title'),
   pushedTargetsJson: text('pushed_targets_json').notNull().default('[]'),
   summary: text('summary').notNull().default(''),
   createdAt: integer('created_at').notNull(),
