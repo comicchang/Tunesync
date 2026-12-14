@@ -63,7 +63,7 @@ function ArtistSpinningDisc({
     <div className="relative size-[66px] shrink-0">
       <div className="ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center shadow-[0_6px_14px_rgba(0,0,0,0.22)]">
         <div
-          className="relative size-[36px] rounded-full overflow-hidden ring-1 ring-black/65 grid place-items-center"
+          className="relative size-[40px] rounded-full overflow-hidden ring-1 ring-black/65 grid place-items-center"
           style={showCover ? undefined : { background: getVinylLabelBackground(name) }}
         >
           {showCover ? (
@@ -77,12 +77,10 @@ function ArtistSpinningDisc({
               className="size-full object-cover"
             />
           ) : (
-            <span className="text-[13px] font-bold text-white/95 tracking-tight select-none">
+            <span className="text-[14px] font-bold text-white/95 tracking-tight select-none">
               {initial}
             </span>
           )}
-          {/* Center spindle hole */}
-          <span className="pointer-events-none absolute size-[6px] rounded-full bg-stone-950/90 ring-1 ring-white/40" />
         </div>
       </div>
     </div>
