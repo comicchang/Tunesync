@@ -543,8 +543,8 @@ export function DeadTracksPage({
   }, [stopPreviewAudio]);
 
   const togglePreviewAudio = useCallback(
-    (previewUrl: string) => {
-      if (playingPreviewUrl === previewUrl) {
+    (previewUrl: string, forcePlay = false) => {
+      if (!forcePlay && playingPreviewUrl === previewUrl) {
         stopPreviewAudio();
         return;
       }
@@ -1300,7 +1300,7 @@ export function DeadTracksPage({
       }
       if (tr.previewUrl) {
         setAuditPreviewKey(tr.cacheKey);
-        togglePreviewAudio(tr.previewUrl);
+        togglePreviewAudio(tr.previewUrl, true);
         return;
       }
       setAuditPreviewLoadingKey(tr.cacheKey);
@@ -1313,7 +1313,7 @@ export function DeadTracksPage({
         });
         if (res.previewUrl) {
           setAuditPreviewKey(tr.cacheKey);
-          togglePreviewAudio(res.previewUrl);
+          togglePreviewAudio(res.previewUrl, true);
         } else {
           onNotify(t('library.no30sAudioPreview'), true);
         }
