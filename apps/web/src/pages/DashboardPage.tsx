@@ -813,53 +813,63 @@ export function DashboardPage({
 
   return (
     <div className={cn('space-y-6', playerTrack && 'pb-24')}>
-      {/* 1. Silent Ops Strip */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* 1. Editorial Masthead Strip */}
+      <header className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-1.5">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-zinc-100 leading-tight">
-            {t(getTimeGreetingKey())}
-          </h1>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 leading-none">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h1 className="text-[22px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
+              {t(getTimeGreetingKey())}
+            </h1>
+            <span className="text-xs font-mono text-stone-400 dark:text-zinc-500 leading-none">
               {formattedToday}
             </span>
+          </div>
 
-            {accounts.length > 0 && (
-              <>
-                <span className="text-slate-300 dark:text-zinc-700 text-xs leading-none">·</span>
+          {(accounts.length > 0 || expiredAccounts.length > 0 || reviews.length > 0) && (
+            <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-xs text-stone-500 dark:text-zinc-400">
+              {accounts.length > 0 && (
                 <button
                   type="button"
                   onClick={() => onNavigate('accounts')}
-                  className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] leading-none text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 transition-colors cursor-pointer"
+                  className="hover:text-stone-900 dark:hover:text-zinc-100 hover:underline underline-offset-4 decoration-stone-300 dark:decoration-zinc-600 transition-colors cursor-pointer"
                 >
-                  <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span>{t('home.platformsOnline', { count: activeAccountsCount })}</span>
+                  {t('home.platformsOnline', { count: activeAccountsCount })}
                 </button>
-              </>
-            )}
+              )}
 
-            {expiredAccounts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onNavigate('accounts')}
-                className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11.5px] leading-none font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 hover:bg-amber-100/70 transition-colors cursor-pointer"
-              >
-                <AlertTriangle className="size-3 shrink-0" />
-                <span>{t('home.expiredAlertChip', { count: expiredAccounts.length })}</span>
-              </button>
-            )}
+              {expiredAccounts.length > 0 && (
+                <>
+                  {accounts.length > 0 && (
+                    <span className="text-stone-300 dark:text-zinc-700 select-none">/</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('accounts')}
+                    className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 font-medium transition-colors cursor-pointer"
+                  >
+                    <AlertTriangle className="size-3 shrink-0" />
+                    <span>{t('home.expiredAlertChip', { count: expiredAccounts.length })}</span>
+                  </button>
+                </>
+              )}
 
-            {reviews.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onNavigate('reviews')}
-                className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11.5px] leading-none font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:border-slate-300 dark:hover:border-zinc-600 transition-colors cursor-pointer"
-              >
-                <span className="size-1.5 rounded-full bg-blue-500 shrink-0" />
-                <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
-              </button>
-            )}
-          </div>
+              {reviews.length > 0 && (
+                <>
+                  {(accounts.length > 0 || expiredAccounts.length > 0) && (
+                    <span className="text-stone-300 dark:text-zinc-700 select-none">/</span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('reviews')}
+                    className="inline-flex items-center gap-1 text-stone-700 dark:text-zinc-200 hover:text-stone-950 dark:hover:text-white font-medium hover:underline underline-offset-4 decoration-stone-400 transition-colors cursor-pointer"
+                  >
+                    <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
+                    <ArrowRight className="size-3 text-stone-400 dark:text-zinc-500" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -875,18 +885,18 @@ export function DashboardPage({
             </Button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Conditional Active Sync Bar (only visible while actively syncing) */}
       {isActivelySyncing && (
-        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
+        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2.5 min-w-0 text-xs">
-            <Loader2 className="size-3.5 animate-spin text-blue-600 dark:text-blue-400 shrink-0" />
-            <span className="font-medium text-slate-800 dark:text-zinc-200 shrink-0">
+            <Loader2 className="size-3.5 animate-spin text-stone-700 dark:text-zinc-300 shrink-0" />
+            <span className="font-medium text-stone-800 dark:text-zinc-200 shrink-0">
               {t('home.syncingNow', { count: Math.max(1, busyRuleIds.size) })}
             </span>
             {latestEvent && (
-              <span className="text-slate-500 dark:text-zinc-400 truncate font-mono">
+              <span className="text-stone-500 dark:text-zinc-400 truncate font-mono">
                 {localizeEventMessage(latestEvent.message, isEn)}
               </span>
             )}
