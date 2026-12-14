@@ -1040,7 +1040,7 @@ export function LibraryPage({
           onlyStarred: onlyStarred || undefined,
           showArchived: showArchived || undefined,
           page: 1,
-          pageSize: 120,
+          pageSize: 100,
         });
         if (expandedArtistReqIdRef.current !== reqId) return;
         expandedArtistCacheRef.current.set(cacheKey, res.items);
