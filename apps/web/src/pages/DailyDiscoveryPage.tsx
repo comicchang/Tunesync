@@ -200,6 +200,7 @@ export function DailyDiscoveryPage({
   // Audio preview player
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
+  const [previewProgress, setPreviewProgress] = useState(0);
 
   // Save-to-playlist modal state
   const [saveTargetTrack, setSaveTargetTrack] = useState<DailyDiscoveryTrackDto | null>(null);
@@ -276,27 +277,65 @@ export function DailyDiscoveryPage({
       audioRef.current.src = '';
     }
     setPlayingTrackId(null);
+    setPreviewProgress(0);
   }, []);
 
   useEffect(() => () => stopPreview(), [stopPreview]);
 
   const togglePreview = useCallback(
-    (track: DailyDiscoveryTrackDto) => {
+    (track: DailyDiscoveryTrackDto, startRatio?: number) => {
       if (!track.previewUrl) return;
-      if (playingTrackId === track.id) {
+      if (playingTrackId === track.id && startRatio === undefined) {
         stopPreview();
         return;
       }
       if (!audioRef.current) {
         audioRef.current = new Audio();
-        audioRef.current.onended = () => setPlayingTrackId(null);
+        audioRef.current.onended = () => {
+          setPlayingTrackId(null);
+          setPreviewProgress(0);
+        };
+        audioRef.current.ontimeupdate = () => {
+          const el = audioRef.current;
+          if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+          setPreviewProgress(Math.max(0, Math.min(1, el.currentTime / el.duration)));
+        };
       }
-      audioRef.current.src = track.previewUrl;
-      void audioRef.current.play().catch(() => setPlayingTrackId(null));
+      const audio = audioRef.current;
+      if (playingTrackId === track.id && startRatio !== undefined && Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = Math.max(0, Math.min(audio.duration - 0.1, startRatio * audio.duration));
+        setPreviewProgress(startRatio);
+        if (audio.paused) void audio.play().catch(() => {});
+        return;
+      }
+      audio.src = track.previewUrl;
+      setPreviewProgress(startRatio ?? 0);
+      if (startRatio !== undefined && startRatio > 0) {
+        audio.onloadedmetadata = () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            audio.currentTime = Math.max(0, Math.min(audio.duration - 0.1, startRatio * audio.duration));
+          }
+          audio.onloadedmetadata = null;
+        };
+      } else {
+        audio.onloadedmetadata = null;
+      }
+      void audio.play().catch(() => {
+        setPlayingTrackId(null);
+        setPreviewProgress(0);
+      });
       setPlayingTrackId(track.id);
     },
     [playingTrackId, stopPreview],
   );
+
+  const nudgePreviewByDeg = useCallback((deltaDeg: number) => {
+    const audio = audioRef.current;
+    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    const nextSec = Math.max(0, Math.min(audio.duration - 0.1, audio.currentTime + (deltaDeg / 360) * 2.4));
+    audio.currentTime = nextSec;
+    setPreviewProgress(nextSec / audio.duration);
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -1235,6 +1274,7 @@ export function DailyDiscoveryPage({
                   <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
                     <TurntablePlatter
                       isPlaying={Boolean(playingTrackId)}
+                      progress={previewProgress}
                       coverUrl={platterCover}
                       seed={selectedRun?.runDate ?? 'daily-vinyl'}
                       ariaLabel={
@@ -1249,6 +1289,26 @@ export function DailyDiscoveryPage({
                             ? () => togglePreview(firstPreviewable)
                             : undefined
                       }
+                      onNeedleDrop={(grooveRatio) => {
+                        if (activePlayingTrack) {
+                          togglePreview(activePlayingTrack, grooveRatio);
+                          return;
+                        }
+                        const previewables = allRunTracks.filter((tr) => Boolean(tr.previewUrl));
+                        if (previewables.length > 0) {
+                          const idx = Math.min(
+                            previewables.length - 1,
+                            Math.floor(grooveRatio * previewables.length),
+                          );
+                          togglePreview(previewables[idx]!);
+                        }
+                      }}
+                      onNeedleLift={() => {
+                        if (playingTrackId) stopPreview();
+                      }}
+                      onScrubDelta={(deltaDeg) => {
+                        if (playingTrackId) nudgePreviewByDeg(deltaDeg);
+                      }}
                     />
 
                     <div className="min-w-0 flex-1 space-y-2">

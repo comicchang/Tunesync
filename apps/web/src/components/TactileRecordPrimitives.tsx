@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Check, Music2 } from 'lucide-react';
 import { cn } from './ui';
 
@@ -44,65 +44,301 @@ export function getSleeveFallbackGradient(seed: string): string {
   return SLEEVE_FALLBACK_GRADIENTS[hashSeed(seed || 'tunesync') % SLEEVE_FALLBACK_GRADIENTS.length]!;
 }
 
+const TONEARM_PARK_DEG = -18;
+const TONEARM_OUTER_DEG = 0;
+const TONEARM_INNER_DEG = 23;
+const TONEARM_DROP_THRESHOLD_DEG = -3;
+const TONEARM_BASE_VECTOR_DEG = (Math.atan2(107 - 33, 116 - 161) * 180) / Math.PI; // ~121.3 deg
+
+function normalizeAngleDelta(delta: number): number {
+  let d = delta;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+
 /**
- * Brushed-aluminum plinth turntable with grooved spinning vinyl,
- * optional album cover center label, and animated metallic S-tonearm.
+ * Tactile brushed-aluminum plinth turntable with:
+ * - Inertial 33⅓ RPM spinning platter (rAF physics with smooth spin-up & coast-down)
+ * - Direct pointer-draggable vinyl platter (manual spin / scratch)
+ * - Direct pointer-draggable metallic S-tonearm (drag onto grooves to drop needle & play/seek,
+ *   drag off record to lift needle & stop)
+ * - Recessed brushed-metal Start/Stop hardware button
  */
 export function TurntablePlatter({
   isPlaying,
+  progress = 0,
   coverUrl,
   seed = 'daily-vinyl',
   onToggle,
+  onNeedleDrop,
+  onNeedleLift,
+  onScrubDelta,
   ariaLabel,
   className,
 }: {
   isPlaying: boolean;
+  progress?: number;
   coverUrl?: string | null;
   seed?: string;
   onToggle?: () => void;
+  onNeedleDrop?: (grooveRatio: number) => void;
+  onNeedleLift?: () => void;
+  onScrubDelta?: (deltaDeg: number) => void;
   ariaLabel?: string;
   className?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  // Fallback ambient spin so the turntable always physically responds even when tracks lack preview URLs
+  const [ambientSpin, setAmbientSpin] = useState(false);
+  const [ambientGroove, setAmbientGroove] = useState(0);
+  const [dragArmAngle, setDragArmAngle] = useState<number | null>(null);
+  const [isDraggingDisc, setIsDraggingDisc] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rotorRef = useRef<HTMLDivElement | null>(null);
+  const discAngleRef = useRef(0);
+  const discVelocityRef = useRef(0); // deg/sec
+  const draggingDiscRef = useRef(false);
+  const lastDiscPointerDegRef = useRef(0);
+  const discDragMovedRef = useRef(0);
+  const lastMoveTsRef = useRef(0);
+  const dragArmAngleRef = useRef<number | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
   }, [coverUrl]);
 
+  // Keep ambient spin synced off when controlled playback stops externally
+  useEffect(() => {
+    if (isPlaying) setAmbientSpin(false);
+  }, [isPlaying]);
+
+  const effectivePlaying = isPlaying || ambientSpin;
+  const effectivePlayingRef = useRef(effectivePlaying);
+  effectivePlayingRef.current = effectivePlaying;
+
+  // Smooth inertial 33⅓ RPM rotation loop (spin-up, coast-down, and seamless blend with manual drag)
+  useEffect(() => {
+    let rafId = 0;
+    let prevTs = performance.now();
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
+      prevTs = now;
+
+      if (!draggingDiscRef.current) {
+        const targetVel = !reducedMotion && effectivePlayingRef.current ? 58 : 0;
+        if (targetVel > 0) {
+          discVelocityRef.current += (targetVel - discVelocityRef.current) * Math.min(1, dt * 4.5);
+        } else {
+          discVelocityRef.current *= Math.pow(0.06, dt);
+          if (Math.abs(discVelocityRef.current) < 0.2) {
+            discVelocityRef.current = 0;
+          }
+        }
+        if (discVelocityRef.current !== 0) {
+          discAngleRef.current = (discAngleRef.current + discVelocityRef.current * dt) % 360;
+          if (rotorRef.current) {
+            rotorRef.current.style.transform = `rotate(${discAngleRef.current.toFixed(2)}deg)`;
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const toSvgCoords = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+    return {
+      x: ((clientX - rect.left) / rect.width) * 192,
+      y: ((clientY - rect.top) / rect.height) * 142,
+    };
+  };
+
+  // Manual vinyl platter drag / scratch handlers
+  const handleDiscPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
+    draggingDiscRef.current = true;
+    setIsDraggingDisc(true);
+    lastDiscPointerDegRef.current = (Math.atan2(y - 71, x - 74) * 180) / Math.PI;
+    discDragMovedRef.current = 0;
+    lastMoveTsRef.current = performance.now();
+  };
+
+  const handleDiscPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingDiscRef.current) return;
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
+    const curDeg = (Math.atan2(y - 71, x - 74) * 180) / Math.PI;
+    const delta = normalizeAngleDelta(curDeg - lastDiscPointerDegRef.current);
+    lastDiscPointerDegRef.current = curDeg;
+    discDragMovedRef.current += Math.abs(delta);
+
+    const now = performance.now();
+    const dt = Math.max(0.008, (now - lastMoveTsRef.current) / 1000);
+    lastMoveTsRef.current = now;
+
+    discAngleRef.current = (discAngleRef.current + delta) % 360;
+    discVelocityRef.current = Math.max(-420, Math.min(420, delta / dt));
+    if (rotorRef.current) {
+      rotorRef.current.style.transform = `rotate(${discAngleRef.current.toFixed(2)}deg)`;
+    }
+    if (Math.abs(delta) > 0.25) {
+      onScrubDelta?.(delta);
+    }
+  };
+
+  const handleDiscPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingDiscRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    draggingDiscRef.current = false;
+    setIsDraggingDisc(false);
+
+    // Quick click on platter without drag acts as Play/Pause
+    if (discDragMovedRef.current < 5) {
+      handleStartStop();
+    }
+  };
+
+  // Draggable S-tonearm handlers (pivot around gimbal at 161, 33)
+  const computeArmAngleFromPointer = (clientX: number, clientY: number) => {
+    const { x, y } = toSvgCoords(clientX, clientY);
+    const vecDeg = (Math.atan2(y - 33, x - 161) * 180) / Math.PI;
+    const rawRot = normalizeAngleDelta(vecDeg - TONEARM_BASE_VECTOR_DEG);
+    return Math.max(-22, Math.min(25, rawRot));
+  };
+
+  const handleArmPointerDown = (e: ReactPointerEvent<SVGGElement>) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const nextAngle = computeArmAngleFromPointer(e.clientX, e.clientY);
+    dragArmAngleRef.current = nextAngle;
+    setDragArmAngle(nextAngle);
+  };
+
+  const handleArmPointerMove = (e: ReactPointerEvent<SVGGElement>) => {
+    if (dragArmAngleRef.current === null) return;
+    const nextAngle = computeArmAngleFromPointer(e.clientX, e.clientY);
+    dragArmAngleRef.current = nextAngle;
+    setDragArmAngle(nextAngle);
+  };
+
+  const handleArmPointerUp = (e: ReactPointerEvent<SVGGElement>) => {
+    if (dragArmAngleRef.current === null) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalAngle = dragArmAngleRef.current;
+    dragArmAngleRef.current = null;
+    setDragArmAngle(null);
+
+    if (finalAngle >= TONEARM_DROP_THRESHOLD_DEG) {
+      const ratio = Math.max(
+        0,
+        Math.min(1, (finalAngle - TONEARM_OUTER_DEG) / (TONEARM_INNER_DEG - TONEARM_OUTER_DEG)),
+      );
+      setAmbientGroove(ratio);
+      if (onNeedleDrop) {
+        onNeedleDrop(ratio);
+        if (!isPlaying) setAmbientSpin(true);
+      } else {
+        setAmbientSpin(true);
+        if (!isPlaying) onToggle?.();
+      }
+    } else {
+      setAmbientSpin(false);
+      setAmbientGroove(0);
+      if (onNeedleLift) {
+        onNeedleLift();
+      } else if (isPlaying) {
+        onToggle?.();
+      }
+    }
+  };
+
+  const handleStartStop = () => {
+    if (effectivePlaying) {
+      setAmbientSpin(false);
+      if (isPlaying) {
+        onToggle?.();
+      } else {
+        onNeedleLift?.();
+      }
+    } else {
+      if (onToggle) {
+        onToggle();
+      } else {
+        setAmbientSpin(true);
+      }
+    }
+  };
+
   const showCover = Boolean(coverUrl && !imgFailed);
+  const clampedProgress = Math.max(0, Math.min(1, isPlaying ? progress : ambientGroove));
+  const restingArmDeg = effectivePlaying
+    ? TONEARM_OUTER_DEG + clampedProgress * (TONEARM_INNER_DEG - TONEARM_OUTER_DEG)
+    : TONEARM_PARK_DEG;
+  const activeArmDeg = dragArmAngle ?? restingArmDeg;
+  const needleOverGroove = activeArmDeg >= TONEARM_DROP_THRESHOLD_DEG;
 
   return (
     <div
-      role={onToggle ? 'button' : undefined}
-      tabIndex={onToggle ? 0 : undefined}
+      ref={containerRef}
       aria-label={ariaLabel}
-      onClick={onToggle}
-      onKeyDown={
-        onToggle
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onToggle();
-              }
-            }
-          : undefined
-      }
       className={cn(
-        'relative w-[192px] h-[142px] rounded-[14px] shrink-0 select-none',
+        'relative w-[192px] h-[142px] rounded-[14px] shrink-0 select-none touch-none',
         'bg-gradient-to-br from-[#282624] to-[#171514] border border-[#3c3834]',
         'shadow-[inset_0_2px_6px_rgba(0,0,0,0.62),0_4px_12px_rgba(28,25,23,0.18)]',
-        onToggle && 'cursor-pointer transition-transform duration-200 hover:scale-[1.015] active:scale-[0.99]',
         className,
       )}
     >
-      {/* Recessed aluminum platter rim */}
-      <div className="absolute left-[13px] top-[10px] w-[122px] h-[122px] rounded-full bg-gradient-to-br from-[#524e4a] to-[#24211f] p-[4px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.65)]">
+      {/* Recessed aluminum platter rim + interactive draggable vinyl disc */}
+      <div
+        onPointerDown={handleDiscPointerDown}
+        onPointerMove={handleDiscPointerMove}
+        onPointerUp={handleDiscPointerUp}
+        onPointerCancel={handleDiscPointerUp}
+        className={cn(
+          'absolute left-[13px] top-[10px] w-[122px] h-[122px] rounded-full bg-gradient-to-br from-[#524e4a] to-[#24211f] p-[4px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.65)]',
+          isDraggingDisc ? 'cursor-grabbing' : 'cursor-grab',
+        )}
+      >
         <div
-          className={cn(
-            'ts-vinyl-disc w-full h-full grid place-items-center',
-            isPlaying && 'animate-ts-vinyl-spin',
-          )}
+          ref={rotorRef}
+          className="ts-vinyl-disc relative w-full h-full grid place-items-center will-change-transform"
         >
+          {/* Subtle machined rim strobe dots rotating with the platter */}
+          <svg
+            viewBox="0 0 114 114"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-45"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 24 }).map((_, i) => {
+              const rad = ((i * 15) * Math.PI) / 180;
+              return (
+                <circle
+                  key={i}
+                  cx={57 + Math.cos(rad) * 54.6}
+                  cy={57 + Math.sin(rad) * 54.6}
+                  r={i % 6 === 0 ? 1.1 : 0.7}
+                  fill="#d6d3d1"
+                />
+              );
+            })}
+          </svg>
+
           {/* Center record paper label */}
           <div
             className="w-[44px] h-[44px] rounded-full overflow-hidden grid place-items-center relative shadow-[inset_0_0_0_1px_rgba(0,0,0,0.28),0_0_0_2px_#111]"
@@ -112,9 +348,10 @@ export function TurntablePlatter({
               <img
                 src={coverUrl!}
                 alt=""
+                draggable={false}
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               />
             )}
             <span className="relative z-10 w-[7px] h-[7px] rounded-full bg-gradient-to-br from-stone-100 to-stone-500 shadow-[inset_0_1px_1px_rgba(0,0,0,0.5)] ring-1 ring-black/40" />
@@ -122,11 +359,10 @@ export function TurntablePlatter({
         </div>
       </div>
 
-      {/* Metallic S-Shaped Tonearm SVG that drops onto the disc when playing */}
+      {/* Interactive Tonearm + Hardware Start/Stop Button SVG */}
       <svg
         viewBox="0 0 192 142"
         className="absolute inset-0 w-full h-full pointer-events-none"
-        aria-hidden="true"
       >
         <defs>
           <linearGradient id="ts-turntable-metal" x1="0" y1="0" x2="1" y2="1">
@@ -141,19 +377,43 @@ export function TurntablePlatter({
           </linearGradient>
         </defs>
 
+        {/* Subtle Tonearm Rest Clip */}
+        <rect x="137" y="88" width="5" height="9" rx="1.5" fill="#2c2826" stroke="#57534e" strokeWidth="0.8" />
+
         {/* Gimbal Base */}
         <circle cx="161" cy="33" r="15.5" fill="#3b3734" stroke="#6b6560" strokeWidth="1.2" />
         <circle cx="161" cy="33" r="9.5" fill="url(#ts-turntable-metal)" stroke="#1c1917" strokeWidth="1" />
         <circle cx="161" cy="33" r="3.8" fill="#1c1917" />
 
-        {/* Pivoting Tonearm Group */}
+        {/* Draggable Pivoting Tonearm Group */}
         <g
+          onPointerDown={handleArmPointerDown}
+          onPointerMove={handleArmPointerMove}
+          onPointerUp={handleArmPointerUp}
+          onPointerCancel={handleArmPointerUp}
           style={{
             transformOrigin: '161px 33px',
-            transform: isPlaying ? 'rotate(0deg)' : 'rotate(-16deg)',
-            transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `rotate(${activeArmDeg.toFixed(2)}deg)`,
+            transition:
+              dragArmAngle !== null
+                ? 'none'
+                : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
+          className={cn(
+            'pointer-events-auto',
+            dragArmAngle !== null ? 'cursor-grabbing' : 'cursor-grab',
+          )}
         >
+          {/* Generous invisible hit zone along the arm & headshell for effortless dragging */}
+          <path
+            d="M161 33 L151 75 Q146 92 130 103 L112 110"
+            fill="none"
+            stroke="transparent"
+            strokeWidth="22"
+            strokeLinecap="round"
+          />
+
+          {/* Counterweight */}
           <rect
             x="157"
             y="10"
@@ -163,6 +423,7 @@ export function TurntablePlatter({
             fill="url(#ts-turntable-metal)"
             transform="rotate(18 161 33)"
           />
+          {/* Cast Shadow */}
           <path
             d="M161 33 L151 75 Q146 92 130 103 L119 108"
             fill="none"
@@ -171,6 +432,7 @@ export function TurntablePlatter({
             strokeLinecap="round"
             transform="translate(2,3)"
           />
+          {/* Brushed Metallic S-Tube */}
           <path
             d="M161 33 L151 75 Q146 92 130 103 L119 108"
             fill="none"
@@ -178,31 +440,56 @@ export function TurntablePlatter({
             strokeWidth="3.5"
             strokeLinecap="round"
           />
-          <rect
-            x="108"
-            y="103"
-            width="15"
-            height="7.5"
-            rx="2"
-            fill="#292524"
-            stroke="#a8a29e"
-            strokeWidth="0.8"
-            transform="rotate(-26 116 107)"
-          />
+          {/* Cartridge Headshell + Tactile Finger Lift */}
+          <g transform="rotate(-26 116 107)">
+            <rect
+              x="108"
+              y="103"
+              width="15"
+              height="7.5"
+              rx="2"
+              fill="#292524"
+              stroke={dragArmAngle !== null && needleOverGroove ? '#f59e0b' : '#b8b2ac'}
+              strokeWidth={dragArmAngle !== null ? '1.15' : '0.85'}
+            />
+            {/* Finger lift lever */}
+            <path
+              d="M119 110.5 L122 114.5"
+              stroke="#d6d3d1"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          </g>
         </g>
 
         {/* Recessed Brushed-Metal Start/Stop Turntable Button */}
-        <g transform="translate(167, 118)">
+        <g
+          role="button"
+          tabIndex={0}
+          aria-label={ariaLabel}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleStartStop();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStartStop();
+            }
+          }}
+          transform="translate(167, 118)"
+          className="pointer-events-auto cursor-pointer focus:outline-none"
+        >
           <circle
             cx="0"
             cy="0"
             r="10.5"
             fill="#141312"
-            stroke={isPlaying ? '#f59e0b' : '#44403c'}
+            stroke={effectivePlaying ? '#f59e0b' : '#44403c'}
             strokeWidth="1.2"
           />
           <circle cx="0" cy="0" r="8" fill="url(#ts-turntable-metal)" />
-          {isPlaying ? (
+          {effectivePlaying ? (
             <g fill="#1c1917">
               <rect x="-2.6" y="-3" width="1.9" height="6" rx="0.5" />
               <rect x="0.7" y="-3" width="1.9" height="6" rx="0.5" />
