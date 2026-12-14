@@ -1092,11 +1092,6 @@ html.dark .ts-lp-jacket {
   );
 }
 
-.ts-gatefold-stage {
-  perspective: 2400px;
-  transform-style: preserve-3d;
-}
-
 .ts-gatefold-panel-left {
   background: #ffffff;
   border: 1px solid #deded8;
@@ -1139,200 +1134,76 @@ html.dark .ts-gatefold-panel-right {
     5px 0 0 #323238;
 }
 
-/* Real 3D Hinged Gatefold Flap (Front = Inner Liner Notes, Back = Outside LP Album Cover!) */
-.ts-gatefold-flap {
-  transform-origin: right center;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-@keyframes ts-gatefold-flap-close {
+/* Smooth, zero-flicker physical gatefold sleeve glide & vinyl pocket slide */
+@keyframes ts-gatefold-settle {
   0% {
-    transform: rotateY(0deg);
-  }
-  25% {
-    transform: rotateY(42deg);
-  }
-  75% {
-    transform: rotateY(156deg);
+    opacity: 0.84;
+    transform: translate3d(0, 6px, 0) scale(0.992);
   }
   100% {
-    transform: rotateY(178deg);
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-@keyframes ts-gatefold-flap-open {
-  0% {
-    transform: rotateY(178deg);
-  }
-  18% {
-    transform: rotateY(164deg);
-  }
-  62% {
-    transform: rotateY(48deg);
-  }
-  88% {
-    transform: rotateY(5deg);
-  }
-  100% {
-    transform: rotateY(0deg);
-  }
-}
-
-@keyframes ts-gatefold-body-close-next {
+@keyframes ts-gatefold-glide-out-next {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
-  }
-  52% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(0.995);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-48px, 34px, -40px) rotateZ(-3.2deg) scale(0.92);
+    transform: translate3d(-44px, 16px, 0) rotate(-1.35deg) scale(0.985);
   }
 }
 
-@keyframes ts-gatefold-body-close-prev {
+@keyframes ts-gatefold-glide-out-prev {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
-  }
-  52% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(0.995);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(48px, 34px, -40px) rotateZ(3.2deg) scale(0.92);
+    transform: translate3d(44px, 16px, 0) rotate(1.35deg) scale(0.985);
   }
 }
 
-@keyframes ts-gatefold-body-enter-next {
+@keyframes ts-vinyl-glide-out {
   0% {
-    opacity: 0;
-    transform: translate3d(42px, 36px, -30px) rotateZ(2.8deg) scale(0.93);
-  }
-  28% {
-    opacity: 1;
-    transform: translate3d(4px, 4px, 0) rotateZ(0.3deg) scale(0.992);
+    transform: translate3d(-118px, 0, 0) rotate(-14deg);
   }
   100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
-  }
-}
-
-@keyframes ts-gatefold-body-enter-prev {
-  0% {
-    opacity: 0;
-    transform: translate3d(-42px, 36px, -30px) rotateZ(-2.8deg) scale(0.93);
-  }
-  28% {
-    opacity: 1;
-    transform: translate3d(-4px, 4px, 0) rotateZ(-0.3deg) scale(0.992);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
-  }
-}
-
-@keyframes ts-gatefold-cast-open {
-  0% {
-    opacity: 0.42;
-  }
-  45% {
-    opacity: 0.24;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes ts-gatefold-cast-close {
-  0% {
-    opacity: 0;
-  }
-  55% {
-    opacity: 0.34;
-  }
-  100% {
-    opacity: 0.48;
-  }
-}
-
-@keyframes ts-vinyl-slide-out {
-  0% {
-    opacity: 0;
-    transform: translate3d(-154px, 0, 0) rotate(-26deg);
-  }
-  34% {
-    opacity: 0.92;
-    transform: translate3d(-146px, 0, 0) rotate(-22deg);
-  }
-  100% {
-    opacity: 1;
     transform: translate3d(0, 0, 0) rotate(0deg);
   }
 }
 
-@keyframes ts-vinyl-slide-in {
+@keyframes ts-vinyl-glide-in {
   0% {
-    opacity: 1;
     transform: translate3d(0, 0, 0) rotate(0deg);
   }
-  65% {
-    opacity: 0.95;
-    transform: translate3d(-150px, 0, 0) rotate(-20deg);
-  }
   100% {
-    opacity: 0;
-    transform: translate3d(-162px, 0, 0) rotate(-24deg);
+    transform: translate3d(-126px, 0, 0) rotate(-16deg);
   }
 }
 
-@media (min-width: 1024px) {
-  .animate-ts-flap-close {
-    animation: ts-gatefold-flap-close 310ms cubic-bezier(0.45, 0.05, 0.25, 1) forwards;
-  }
-
-  .animate-ts-flap-open {
-    animation: ts-gatefold-flap-open 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
+.animate-ts-gatefold-settle {
+  animation: ts-gatefold-settle 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-ts-body-close-next {
-  animation: ts-gatefold-body-close-next 360ms cubic-bezier(0.4, 0.06, 0.24, 1) forwards;
+.animate-ts-gatefold-out-next {
+  animation: ts-gatefold-glide-out-next 300ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
 }
 
-.animate-ts-body-close-prev {
-  animation: ts-gatefold-body-close-prev 360ms cubic-bezier(0.4, 0.06, 0.24, 1) forwards;
+.animate-ts-gatefold-out-prev {
+  animation: ts-gatefold-glide-out-prev 300ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
 }
 
-.animate-ts-body-enter-next {
-  animation: ts-gatefold-body-enter-next 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.animate-ts-vinyl-glide-out {
+  animation: ts-vinyl-glide-out 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-ts-body-enter-prev {
-  animation: ts-gatefold-body-enter-prev 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-ts-cast-open {
-  animation: ts-gatefold-cast-open 460ms ease-out forwards;
-}
-
-.animate-ts-cast-close {
-  animation: ts-gatefold-cast-close 310ms ease-in forwards;
-}
-
-.animate-ts-vinyl-slide-out {
-  animation: ts-vinyl-slide-out 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-ts-vinyl-slide-in {
-  animation: ts-vinyl-slide-in 300ms cubic-bezier(0.4, 0.08, 0.24, 1) forwards;
+.animate-ts-vinyl-glide-in {
+  animation: ts-vinyl-glide-in 260ms cubic-bezier(0.4, 0.08, 0.24, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1342,16 +1213,11 @@ html.dark .ts-gatefold-panel-right {
   .animate-ts-book-turn-next,
   .animate-ts-book-turn-prev,
   .animate-ts-book-tear-sideways,
-  .animate-ts-flap-close,
-  .animate-ts-flap-open,
-  .animate-ts-body-close-next,
-  .animate-ts-body-close-prev,
-  .animate-ts-body-enter-next,
-  .animate-ts-body-enter-prev,
-  .animate-ts-cast-open,
-  .animate-ts-cast-close,
-  .animate-ts-vinyl-slide-out,
-  .animate-ts-vinyl-slide-in {
+  .animate-ts-gatefold-settle,
+  .animate-ts-gatefold-out-next,
+  .animate-ts-gatefold-out-prev,
+  .animate-ts-vinyl-glide-out,
+  .animate-ts-vinyl-glide-in {
     animation: none !important;
   }
 }
