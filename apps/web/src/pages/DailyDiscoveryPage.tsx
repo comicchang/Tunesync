@@ -7,12 +7,9 @@ import {
   Check,
   ChevronDown,
   Clock,
-  Compass,
   Disc3,
-  ExternalLink,
   EyeOff,
   Loader2,
-  Music2,
   Pause,
   Pin,
   Play,
@@ -63,8 +60,6 @@ import {
   EmptyState,
   Input,
   Modal,
-  PageHeader,
-  PageTabs,
   Pill,
   SegmentedControl,
   Select,
@@ -695,18 +690,22 @@ export function DailyDiscoveryPage({
   };
 
   const renderSourceBadge = (kind: DailyDiscoveryTrackDto['sourceKind']) => {
+    // Only mark non-default exploration / AI tracks with a subtle archival kraft tag
     if (kind === 'FAVORITE_ARTIST') {
-      return <Pill tone="info">{t('dailyDiscovery.sourceFavorite')}</Pill>;
+      return null;
     }
     if (kind === 'AI_EXPLORE') {
       return (
-        <Pill tone="warning">
-          <Sparkles className="size-3" />
+        <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0">
           {t('dailyDiscovery.sourceAi')}
-        </Pill>
+        </span>
       );
     }
-    return <Pill tone="success">{t('dailyDiscovery.sourceSimilar')}</Pill>;
+    return (
+      <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0">
+        {t('dailyDiscovery.sourceSimilar')}
+      </span>
+    );
   };
 
   const renderTrackRow = (tr: DailyDiscoveryTrackDto, showDate = false, sideLabel?: string) => {
@@ -736,10 +735,10 @@ export function DailyDiscoveryPage({
       <div
         key={tr.id}
         className={cn(
-          'px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
+          'group/row px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
           isPlaying
-            ? 'bg-[#faf8f4] dark:bg-amber-950/20'
-            : 'hover:bg-stone-50/80 dark:hover:bg-zinc-800/40',
+            ? 'bg-[#f6f1e6] dark:bg-amber-950/25'
+            : 'hover:bg-[#f8f5ef]/85 dark:hover:bg-zinc-800/40',
         )}
       >
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
@@ -775,38 +774,36 @@ export function DailyDiscoveryPage({
           />
 
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+            <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+              <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate max-w-[260px]">
                 {tr.title}
               </span>
+              <span className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                {tr.artists.join(' / ')}
+                {tr.album ? ` · ${tr.album}` : ''}
+              </span>
+              {tr.durationMs ? (
+                <span className="text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
+                  {formatDuration(tr.durationMs)}
+                </span>
+              ) : null}
               {isPlaying && (
-                <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none">
+                <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none shrink-0">
                   {t('recordRoom.needleOn')}
                 </span>
               )}
               {renderSourceBadge(tr.sourceKind)}
             </div>
-            <div className="text-xs text-stone-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
-              <span className="font-medium">{tr.artists.join(' / ')}</span>
-              {tr.album && (
-                <>
-                  <span className="text-stone-300 dark:text-zinc-600">·</span>
-                  <span className="truncate max-w-[220px] text-stone-500 dark:text-zinc-400">
-                    {tr.album}
-                  </span>
-                </>
-              )}
-              {tr.durationMs ? (
-                <>
-                  <span className="text-stone-300 dark:text-zinc-600">·</span>
-                  <span className="font-mono text-stone-400 dark:text-zinc-500">
-                    {formatDuration(tr.durationMs)}
-                  </span>
-                </>
-              ) : null}
-            </div>
-            <div className="text-[11px] text-stone-500 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
-              <span className="line-clamp-1">{tr.reason}</span>
+            <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate leading-relaxed">
+              {tr.reason}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 justify-end">
+          {/* Quiet compact external platform icon links */}
+          {linkEntries.length > 0 && (
+            <div className="flex items-center gap-1">
               {linkEntries.map(([plat, link]) => {
                 const href = getPlatformExternalUrl(plat, link.trackId, link.url);
                 if (!href) return null;
@@ -816,23 +813,19 @@ export function DailyDiscoveryPage({
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-0.5 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline"
+                    title={getPlatformLabel(plat, isEn)}
+                    className="size-6 rounded-full inline-grid place-items-center bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80 hover:border-stone-400 dark:hover:border-zinc-500 transition-colors"
                   >
-                    <PlatformBadge platform={plat} />
-                    <ExternalLink className="size-2.5" />
+                    <PlatformLogo platform={plat} className="size-3.5" />
                   </a>
                 );
               })}
             </div>
-          </div>
-        </div>
+          )}
 
-        {savedByPlatform.length > 0 && (
-          <div className="flex items-center gap-2 shrink-0 sm:pr-2">
-            <span className="text-[11px] text-slate-400 dark:text-zinc-500 whitespace-nowrap">
-              {t('dailyDiscovery.savedOnLabel')}
-            </span>
-            <div className="flex items-center -space-x-1.5">
+          {/* Overlapping saved platform dots when already saved */}
+          {savedByPlatform.length > 0 && (
+            <div className="flex items-center -space-x-1.5 pl-0.5">
               {savedByPlatform.map((entry) => {
                 const platLabel = getPlatformLabel(entry.platform, isEn);
                 const plSummary =
@@ -844,26 +837,47 @@ export function DailyDiscoveryPage({
                   <span
                     key={entry.platform}
                     title={tooltip}
-                    className="relative inline-flex items-center justify-center size-6 rounded-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-700/90 ring-2 ring-white dark:ring-zinc-900 hover:z-10 hover:scale-110 transition-transform"
+                    className="relative inline-flex items-center justify-center size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700/90 ring-2 ring-[#fdfcf9] dark:ring-zinc-900 hover:z-10 hover:scale-110 transition-transform"
                   >
                     <PlatformLogo platform={entry.platform} className="size-3.5" />
                   </span>
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="flex items-center gap-1.5 shrink-0 sm:pl-2">
+          {/* Low-frequency dislike & block icons revealed gently on hover */}
+          <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+            <button
+              type="button"
+              onClick={() => void handleDislikeTrack(tr)}
+              title={t('dailyDiscovery.dislikeTrack')}
+              aria-label={t('dailyDiscovery.dislikeTrack')}
+              className="size-7 rounded-lg inline-grid place-items-center text-stone-400 hover:text-amber-700 hover:bg-stone-200/60 dark:text-zinc-500 dark:hover:text-amber-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <EyeOff className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleBlockArtist(tr.artists[0] ?? tr.seedArtist, true)}
+              title={t('dailyDiscovery.blockArtist')}
+              aria-label={t('dailyDiscovery.blockArtist')}
+              className="size-7 rounded-lg inline-grid place-items-center text-stone-400 hover:text-rose-600 hover:bg-stone-200/60 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <Ban className="size-3.5" />
+            </button>
+          </div>
+
           <Button
-            variant="secondary"
-            size="sm"
+            variant={isSaved ? 'ghost' : 'secondary'}
+            size="xs"
             onClick={() => setSaveTargetTrack(tr)}
             title={isSaved ? t('dailyDiscovery.savedBtnTitle') : undefined}
+            className="h-7 px-2.5"
           >
             {isSaved ? (
               <>
-                <BookmarkCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <BookmarkCheck className="size-3.5 text-emerald-700 dark:text-emerald-400" />
                 {t('dailyDiscovery.savedBtnLabel')}
               </>
             ) : (
@@ -872,26 +886,6 @@ export function DailyDiscoveryPage({
                 {t('dailyDiscovery.saveToPlaylist')}
               </>
             )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void handleDislikeTrack(tr)}
-            title={t('dailyDiscovery.dislikeTrack')}
-            className="text-slate-500 dark:text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400"
-          >
-            <EyeOff className="size-3.5" />
-            <span className="hidden xl:inline">{t('dailyDiscovery.dislikeTrack')}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void handleBlockArtist(tr.artists[0] ?? tr.seedArtist, true)}
-            title={t('dailyDiscovery.blockArtist')}
-            className="text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400"
-          >
-            <Ban className="size-3.5" />
-            <span className="hidden xl:inline">{t('dailyDiscovery.blockArtist')}</span>
           </Button>
         </div>
       </div>
@@ -907,209 +901,174 @@ export function DailyDiscoveryPage({
     return base;
   }, [config?.trackCount]);
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('dailyDiscovery.title')}
-        description={t('dailyDiscovery.subtitle')}
-        actions={
-          subTab === 'today' ? undefined : (
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="w-[96px] shrink-0" title={t('dailyDiscovery.trackCount')}>
-                <Select
-                  size="sm"
-                  value={String(manualTrackCount)}
-                  disabled={generating}
-                  onChange={(e) => setManualTrackCount(Number(e.target.value))}
-                >
-                  {manualTrackCountOptions.map((n) => (
-                    <option key={n} value={String(n)}>
-                      {t('dailyDiscovery.trackCountOption', { count: n })}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={generating}
-                onClick={() => void handleGenerate(false)}
-              >
-                <Sparkles className="size-3.5" />
-                {t('dailyDiscovery.generateLocalOnly')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={generating}
-                onClick={() => void handleGenerate(true)}
-              >
-                {generating ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-                {generating
-                  ? t('dailyDiscovery.generating')
-                  : runs.length > 0
-                    ? t('dailyDiscovery.refreshToday')
-                    : t('dailyDiscovery.generateNow')}
-              </Button>
-            </div>
-          )
-        }
-      />
+  const activeNavKey =
+    subTab === 'today' ? (todayView === 'official' ? 'official' : 'vinyl') : subTab;
 
-      <PageTabs<DiscoveryTab>
-        value={subTab}
-        onChange={setSubTab}
-        ariaLabel={t('dailyDiscovery.title')}
-        options={[
-          {
-            value: 'today',
-            label: t('dailyDiscovery.tabToday'),
-            icon: Compass,
-            badge: runs.length || undefined,
-          },
-          {
-            value: 'radar',
-            label: t('dailyDiscovery.tabRadar'),
-            icon: Radio,
-          },
-          {
-            value: 'curator',
-            label: t('dailyDiscovery.tabCurator'),
-            icon: Wand2,
-          },
-          {
-            value: 'settings',
-            label: t('dailyDiscovery.tabPreferences'),
-            icon: Settings2,
-            badge: config?.targets.length || undefined,
-          },
-        ]}
-      />
+  return (
+    <div className="space-y-5">
+      {/* Unified Single-Row Top Bar: Mode Tabs (left) + Inline Time-Machine (right) */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div
+          role="tablist"
+          aria-label={t('dailyDiscovery.title')}
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#efefed] dark:bg-zinc-900 border border-[#e2dfda] dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] max-w-full overflow-x-auto"
+        >
+          {(
+            [
+              {
+                key: 'vinyl',
+                label: t('recordRoom.todayVinyl'),
+                icon: Disc3,
+                onClick: () => {
+                  setSubTab('today');
+                  setTodayView('ai');
+                },
+              },
+              {
+                key: 'official',
+                label: t('dailyMix.modeOfficial'),
+                icon: Radio,
+                onClick: () => {
+                  setSubTab('today');
+                  setTodayView('official');
+                },
+              },
+              {
+                key: 'radar',
+                label: t('dailyDiscovery.tabRadar'),
+                icon: Sparkles,
+                onClick: () => setSubTab('radar'),
+              },
+              {
+                key: 'curator',
+                label: t('dailyDiscovery.tabCurator'),
+                icon: Wand2,
+                onClick: () => setSubTab('curator'),
+              },
+              {
+                key: 'settings',
+                label: t('dailyDiscovery.tabPreferences'),
+                icon: Settings2,
+                onClick: () => setSubTab('settings'),
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeNavKey === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={tab.onClick}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer',
+                  active
+                    ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
+                    : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
+                )}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {!loading && subTab === 'today' && todayView === 'ai' && (
+          <div className="flex items-center gap-1.5 flex-wrap max-w-full">
+            {runs.length > 0 && (() => {
+              const dateCounts = new Map<string, number>();
+              for (const r of runs) {
+                dateCounts.set(r.runDate, (dateCounts.get(r.runDate) ?? 0) + 1);
+              }
+              const recentRuns = runs.slice(0, 5);
+              return (
+                <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
+                  <span className="text-[11px] text-stone-400 dark:text-zinc-500 mr-0.5 shrink-0 inline-flex items-center gap-1">
+                    <Calendar className="size-3" />
+                    {t('recordRoom.timeMachine')}
+                  </span>
+                  {recentRuns.map((r) => {
+                    const active = !matchedTracks && selectedRun?.id === r.id;
+                    const showTime = (dateCounts.get(r.runDate) ?? 0) > 1;
+                    const shortDate = r.runDate.slice(5);
+                    const timeStr = showTime
+                      ? new Date(r.createdAt).toLocaleTimeString(undefined, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '';
+                    return (
+                      <div
+                        key={r.id}
+                        className={cn(
+                          'inline-flex items-center h-7 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
+                          active
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMatchedTracks(null);
+                            void handleSelectRun(r.id);
+                          }}
+                          className="inline-flex items-center gap-1 pl-2.5 pr-1.5 h-full leading-none cursor-pointer font-mono tabular-nums"
+                        >
+                          <span>
+                            {shortDate}
+                            {timeStr ? ` ${timeStr}` : ''}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteRun(r);
+                          }}
+                          title={t('dailyDiscovery.deleteRunTitle')}
+                          aria-label={t('dailyDiscovery.deleteRunTitle')}
+                          className={cn(
+                            'pr-2 pl-0.5 h-full inline-flex items-center justify-center transition-colors cursor-pointer',
+                            active
+                              ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
+                              : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400',
+                          )}
+                        >
+                          <X className="size-2.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            <Button
+              variant={showHistorySearch || matchedTracks ? 'primary' : 'secondary'}
+              size="xs"
+              onClick={() => setShowHistorySearch((prev) => !prev)}
+              className="h-7 rounded-full px-2.5"
+            >
+              <Search className="size-3" />
+              {t('recordRoom.searchArchive')}
+            </Button>
+          </div>
+        )}
+      </div>
 
       {loading ? (
         <Card>
-          <CardBody className="py-16 flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
+          <CardBody className="py-16 flex items-center justify-center gap-2 text-sm text-stone-500 dark:text-zinc-400">
             <Loader2 className="size-4 animate-spin" />
             {t('common.loading')}
           </CardBody>
         </Card>
       ) : subTab === 'today' ? (
         <div className="space-y-5">
-          {/* Top Compact Mode Switcher + Inline Time-Machine Strip */}
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl<'ai' | 'official'>
-              value={todayView}
-              onChange={setTodayView}
-              options={[
-                {
-                  value: 'ai',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Disc3 className="size-3.5" />
-                      {t('recordRoom.todayVinyl')}
-                    </span>
-                  ),
-                },
-                {
-                  value: 'official',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Radio className="size-3.5" />
-                      {t('dailyMix.modeOfficial')}
-                    </span>
-                  ),
-                },
-              ]}
-            />
-
-            {todayView === 'ai' && (
-              <div className="flex items-center gap-1.5 flex-wrap max-w-full">
-                {runs.length > 0 && (() => {
-                  const dateCounts = new Map<string, number>();
-                  for (const r of runs) {
-                    dateCounts.set(r.runDate, (dateCounts.get(r.runDate) ?? 0) + 1);
-                  }
-                  const recentRuns = runs.slice(0, 6);
-                  return (
-                    <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
-                      <span className="text-[11px] text-stone-400 dark:text-zinc-500 mr-0.5 shrink-0 inline-flex items-center gap-1">
-                        <Calendar className="size-3" />
-                        {t('recordRoom.timeMachine')}
-                      </span>
-                      {recentRuns.map((r) => {
-                        const active = !matchedTracks && selectedRun?.id === r.id;
-                        const showTime = (dateCounts.get(r.runDate) ?? 0) > 1;
-                        const shortDate = r.runDate.slice(5);
-                        const timeStr = showTime
-                          ? new Date(r.createdAt).toLocaleTimeString(undefined, {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : '';
-                        return (
-                          <div
-                            key={r.id}
-                            className={cn(
-                              'inline-flex items-center rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
-                              active
-                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                            )}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMatchedTracks(null);
-                                void handleSelectRun(r.id);
-                              }}
-                              className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 leading-none cursor-pointer font-mono tabular-nums"
-                            >
-                              <span>
-                                {shortDate}
-                                {timeStr ? ` ${timeStr}` : ''}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleDeleteRun(r);
-                              }}
-                              title={t('dailyDiscovery.deleteRunTitle')}
-                              aria-label={t('dailyDiscovery.deleteRunTitle')}
-                              className={cn(
-                                'pr-2 pl-0.5 py-1 inline-flex items-center justify-center transition-colors cursor-pointer',
-                                active
-                                  ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
-                                  : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400',
-                              )}
-                            >
-                              <X className="size-2.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-
-                <Button
-                  variant={showHistorySearch || matchedTracks ? 'primary' : 'secondary'}
-                  size="xs"
-                  onClick={() => setShowHistorySearch((prev) => !prev)}
-                  className="rounded-full"
-                >
-                  <Search className="size-3" />
-                  {t('recordRoom.searchArchive')}
-                </Button>
-              </div>
-            )}
-          </div>
-
           {todayView === 'official' ? (
             <DailyMixPanel accounts={accounts} onNotify={onNotify} />
           ) : (() => {
@@ -1135,6 +1094,10 @@ export function DailyDiscoveryPage({
               (config?.focusPrompt?.trim() ? 1 : 0) +
               (config?.weeklyRotation ? 1 : 0);
             const sideSplitIdx = Math.ceil(visibleTracks.length / 2);
+            const pushedLabel = selectedRun?.pushedTargets
+              .filter((pt) => pt.status !== 'FAILED')
+              .map((pt) => `${getPlatformLabel(pt.platform, isEn)}「${pt.playlistName}」`)
+              .join(' · ');
 
             return (
             <>
@@ -1188,7 +1151,7 @@ export function DailyDiscoveryPage({
 
               {/* HERO: Brushed-Aluminum Turntable Deck (精工黑胶唱片机) */}
               <section className="ts-hifi-deck rounded-2xl p-4 sm:p-5 relative overflow-hidden">
-                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
                     <TurntablePlatter
                       isPlaying={Boolean(playingTrackId)}
@@ -1218,12 +1181,6 @@ export function DailyDiscoveryPage({
                             {selectedRun.themeLabel}
                           </span>
                         )}
-                        {selectedRun?.aiUsed && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/8 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-700 dark:text-zinc-300">
-                            <Sparkles className="size-2.5" />
-                            {t('dailyDiscovery.aiBadge')}
-                          </span>
-                        )}
                         {savedCount > 0 && (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
                             {t('dailyDiscovery.statSaved', { count: savedCount })}
@@ -1251,8 +1208,8 @@ export function DailyDiscoveryPage({
                     </div>
                   </div>
 
-                  {/* Right Hardware Controls: Rotary Tuning Knob + Generate Actions */}
-                  <div className="flex flex-col xl:items-end gap-2.5 shrink-0">
+                  {/* Right Hardware Controls: Strictly 2 equal-height (h-10) buttons */}
+                  <div className="flex flex-col lg:items-end gap-2.5 shrink-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       {config && (
                         <button
@@ -1260,73 +1217,43 @@ export function DailyDiscoveryPage({
                           onClick={() => setShowTuningDrawer((prev) => !prev)}
                           aria-expanded={showTuningDrawer}
                           className={cn(
-                            'inline-flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer',
+                            'h-10 inline-flex items-center gap-2.5 pl-2.5 pr-3.5 rounded-xl border text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/60 dark:focus-visible:ring-zinc-500/60',
                             showTuningDrawer
                               ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-sm'
-                              : 'bg-white/75 dark:bg-zinc-900/75 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none',
+                              : 'bg-white/80 dark:bg-zinc-900/80 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(28,25,23,0.05)] dark:shadow-none',
                           )}
                         >
                           <span className="ts-metal-knob w-6 h-6 shrink-0" aria-hidden="true" />
-                          <span className="leading-tight">
-                            <span className="flex items-center gap-1 text-xs font-semibold">
-                              {t('recordRoom.tuningDeck')}
-                              {activeTuningCount > 0 && (
-                                <span className="px-1 rounded text-[10px] font-mono bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                                  {activeTuningCount}
-                                </span>
-                              )}
-                              <ChevronDown
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+                            {t('recordRoom.tuningDeck')}
+                            {activeTuningCount > 0 && (
+                              <span
                                 className={cn(
-                                  'size-3 transition-transform duration-200',
-                                  showTuningDrawer && 'rotate-180',
+                                  'px-1.5 py-0.5 rounded text-[10px] font-mono leading-none',
+                                  showTuningDrawer
+                                    ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
+                                    : 'ts-kraft-tag',
                                 )}
-                              />
-                            </span>
-                            <span
+                              >
+                                {activeTuningCount}
+                              </span>
+                            )}
+                            <ChevronDown
                               className={cn(
-                                'block text-[10px]',
-                                showTuningDrawer
-                                  ? 'text-stone-300 dark:text-zinc-600'
-                                  : 'text-stone-500 dark:text-zinc-400',
+                                'size-3.5 transition-transform duration-200',
+                                showTuningDrawer && 'rotate-180',
                               )}
-                            >
-                              {t('recordRoom.tuningDeckHint')}
-                            </span>
+                            />
                           </span>
                         </button>
                       )}
 
-                      <div className="w-[88px] shrink-0" title={t('dailyDiscovery.trackCount')}>
-                        <Select
-                          size="sm"
-                          value={String(manualTrackCount)}
-                          disabled={generating}
-                          onChange={(e) => setManualTrackCount(Number(e.target.value))}
-                        >
-                          {manualTrackCountOptions.map((n) => (
-                            <option key={n} value={String(n)}>
-                              {t('dailyDiscovery.trackCountOption', { count: n })}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={generating}
-                        onClick={() => void handleGenerate(false)}
-                        title={t('dailyDiscovery.generateLocalOnly')}
-                      >
-                        <Sparkles className="size-3.5" />
-                        <span className="hidden sm:inline">{t('dailyDiscovery.generateLocalOnly')}</span>
-                      </Button>
-
                       <Button
                         variant="primary"
-                        size="sm"
+                        size="md"
                         disabled={generating}
                         onClick={() => void handleGenerate(true)}
+                        className="h-10 px-4 rounded-xl text-xs"
                       >
                         {generating ? (
                           <Loader2 className="size-3.5 animate-spin" />
@@ -1343,21 +1270,18 @@ export function DailyDiscoveryPage({
 
                     {selectedRun && (
                       <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400 flex-wrap">
-                        <span>
-                          {t('dailyDiscovery.statFamiliar', { count: selectedRun.familiarArtistCount })}
-                        </span>
-                        <span>·</span>
-                        <span>
-                          {t('dailyDiscovery.statExplore', { count: selectedRun.exploreArtistCount })}
-                        </span>
-                        {totalDurationMs > 0 && (
+                        {pushedLabel && (
                           <>
-                            <span>·</span>
-                            <span className="font-mono tabular-nums">
-                              {Math.round(totalDurationMs / 60000)} min
+                            <span className="truncate max-w-[240px]">
+                              {t('dailyDiscovery.pushSummary')} {pushedLabel}
                             </span>
+                            <span>·</span>
                           </>
                         )}
+                        <span className="font-mono tabular-nums">
+                          {t('recordRoom.trackCountUnit', { count: selectedRun.trackCount })}
+                          {totalDurationMs > 0 ? ` / ${Math.round(totalDurationMs / 60000)} min` : ''}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1563,6 +1487,38 @@ export function DailyDiscoveryPage({
                         );
                       })()}
                     </div>
+
+                    {/* Pressing Options Row inside Tuning Drawer: Track Count + Local Preview */}
+                    <div className="flex items-center justify-between gap-3 flex-wrap pt-2.5 border-t border-stone-100 dark:border-zinc-800">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-stone-500 dark:text-zinc-400">
+                          {t('dailyDiscovery.trackCount')}:
+                        </span>
+                        <div className="w-[96px]">
+                          <Select
+                            size="sm"
+                            value={String(manualTrackCount)}
+                            disabled={generating}
+                            onChange={(e) => setManualTrackCount(Number(e.target.value))}
+                          >
+                            {manualTrackCountOptions.map((n) => (
+                              <option key={n} value={String(n)}>
+                                {t('dailyDiscovery.trackCountOption', { count: n })}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={generating}
+                        onClick={() => void handleGenerate(false)}
+                      >
+                        <Sparkles className="size-3.5" />
+                        {t('dailyDiscovery.generateLocalOnly')}
+                      </Button>
+                    </div>
                   </CardBody>
                 </Card>
               )}
@@ -1625,9 +1581,9 @@ export function DailyDiscoveryPage({
                 </Card>
               ) : (
                 <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.72fr)_minmax(310px,1fr)] gap-5 items-start">
-                  {/* Left: Vinyl Liner-Notes Tracklist */}
-                  <Card>
-                    <div className="px-5 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-3 flex-wrap bg-[#fcfcfb] dark:bg-zinc-900/50 rounded-t-2xl">
+                  {/* Left: Archival Paper Vinyl Liner-Notes Tracklist */}
+                  <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e7e2d9] dark:border-zinc-800 shadow-[0_1px_3px_rgba(28,25,23,0.03)] overflow-hidden">
+                    <div className="px-5 py-3.5 border-b border-dashed border-[#e7e2d9] dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap bg-[#faf8f3]/80 dark:bg-zinc-900/60">
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
                           {t('recordRoom.linerTracklist')}
@@ -1701,34 +1657,6 @@ export function DailyDiscoveryPage({
                       </div>
                     </div>
 
-                    {selectedRun.pushedTargets.length > 0 && (
-                      <div className="px-5 py-2.5 bg-stone-50/70 dark:bg-zinc-950/50 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-2 flex-wrap text-xs">
-                        <span className="text-stone-500 dark:text-zinc-400">
-                          {t('dailyDiscovery.pushSummary')}
-                        </span>
-                        {selectedRun.pushedTargets.map((pt, idx) => (
-                          <span
-                            key={`${pt.accountId}:${pt.playlistId}:${idx}`}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-                          >
-                            <PlatformBadge platform={pt.platform} />
-                            <span className="font-medium text-stone-800 dark:text-zinc-200">
-                              {pt.playlistName}
-                            </span>
-                            {pt.status === 'FAILED' ? (
-                              <span className="text-rose-600 dark:text-rose-400" title={pt.error}>
-                                {t('dailyDiscovery.pushFailed')}
-                              </span>
-                            ) : (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-mono">
-                                {t('dailyDiscovery.pushAdded', { count: pt.addedCount })}
-                              </span>
-                            )}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
                     {loadingRunId === selectedRun.id ? (
                       <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-stone-500">
                         <Loader2 className="size-4 animate-spin" />
@@ -1739,7 +1667,7 @@ export function DailyDiscoveryPage({
                         {t('dailyDiscovery.filterSavedEmpty')}
                       </CardBody>
                     ) : (
-                      <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
+                      <div className="divide-y divide-dashed divide-[#ebe6dd] dark:divide-zinc-800/80">
                         {visibleTracks.map((tr, idx) => {
                           const sideLabel =
                             idx < sideSplitIdx
@@ -1749,7 +1677,7 @@ export function DailyDiscoveryPage({
                         })}
                       </div>
                     )}
-                  </Card>
+                  </section>
 
                   {/* Right: Warm Walnut New-Release Display Shelf (新碟上架 · 实木陈列架) */}
                   <aside className="ts-wood-wall rounded-2xl p-4 sm:p-5 space-y-4 xl:sticky xl:top-5">

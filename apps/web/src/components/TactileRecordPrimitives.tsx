@@ -191,18 +191,26 @@ export function TurntablePlatter({
           />
         </g>
 
-        {/* Strobe Amber LED & 33⅓ Speed Marking */}
-        <circle cx="164" cy="123" r="3" fill={isPlaying ? '#f59e0b' : '#78716c'} />
-        {isPlaying && <circle cx="164" cy="123" r="6" fill="rgba(245,158,11,0.26)" />}
-        <text
-          x="145"
-          y="126"
-          fill="#a8a29e"
-          fontSize="7.5"
-          fontFamily="ui-monospace, SFMono-Regular, monospace"
-        >
-          33⅓
-        </text>
+        {/* Recessed Brushed-Metal Start/Stop Turntable Button */}
+        <g transform="translate(167, 118)">
+          <circle
+            cx="0"
+            cy="0"
+            r="10.5"
+            fill="#141312"
+            stroke={isPlaying ? '#f59e0b' : '#44403c'}
+            strokeWidth="1.2"
+          />
+          <circle cx="0" cy="0" r="8" fill="url(#ts-turntable-metal)" />
+          {isPlaying ? (
+            <g fill="#1c1917">
+              <rect x="-2.6" y="-3" width="1.9" height="6" rx="0.5" />
+              <rect x="0.7" y="-3" width="1.9" height="6" rx="0.5" />
+            </g>
+          ) : (
+            <polygon points="-1.8,-3.2 3.6,0 -1.8,3.2" fill="#1c1917" />
+          )}
+        </g>
       </svg>
     </div>
   );

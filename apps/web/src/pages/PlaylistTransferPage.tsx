@@ -95,7 +95,6 @@ import {
   FormField,
   Input,
   Modal,
-  PageHeader,
   Pill,
   SegmentedControl,
   Select,
@@ -1421,42 +1420,52 @@ export function PlaylistTransferPage({
   }, [fileContent]);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('transfer.playlistImportExport')}
-        description={t('transfer.importM3u8CsvPlain')}
-      />
-
-      {/* Top 2-Tab Switcher (matching SettingsPage & DeadTracksPage tab style) */}
+    <div className="space-y-5">
+      {/* Unified Single-Row 4-Tab Switcher (matching skeuo-04-inbox-crate mockup) */}
       <div>
         <div
           role="tablist"
           aria-label={t('transfer.playlistImportAndExport')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 w-full sm:w-auto"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#efefed] dark:bg-zinc-900 border border-[#e2dfda] dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] w-full sm:w-auto"
         >
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'import'}
-            onClick={() => setActiveTab('import')}
+            aria-selected={activeTab === 'import' && importSubView === 'inbox'}
+            onClick={() => {
+              setActiveTab('import');
+              setImportSubView('inbox');
+            }}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
-              activeTab === 'import'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
+              activeTab === 'import' && importSubView === 'inbox'
+                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
+                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
             )}
           >
-            <Upload
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'import'
-                  ? 'text-stone-900 dark:text-zinc-100'
-                  : 'text-stone-400 dark:text-zinc-500',
-              )}
-            />
-            <span>{t('inbox.tabCaptureImport')}</span>
-            {parseResult && importSubView === 'batch' && (
-              <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
+            <Inbox className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('inbox.modeInboxTitle')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'import' && importSubView === 'batch'}
+            onClick={() => {
+              setActiveTab('import');
+              setImportSubView('batch');
+            }}
+            className={cn(
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
+              activeTab === 'import' && importSubView === 'batch'
+                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
+                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
+            )}
+          >
+            <Upload className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('inbox.modeBatchTitle')}</span>
+            {parseResult && (
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
                 {parseResult.tracks.length}
               </span>
             )}
@@ -1471,20 +1480,13 @@ export function PlaylistTransferPage({
               setActiveTab('export');
             }}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
               activeTab === 'export'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
+                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
             )}
           >
-            <Download
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'export'
-                  ? 'text-stone-900 dark:text-zinc-100'
-                  : 'text-stone-400 dark:text-zinc-500',
-              )}
-            />
+            <Download className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t('transfer.exportPlaylist')}</span>
           </button>
 
@@ -1497,20 +1499,13 @@ export function PlaylistTransferPage({
               setActiveTab('local_folders');
             }}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
               activeTab === 'local_folders'
-                ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
+                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
             )}
           >
-            <HardDrive
-              className={cn(
-                'size-4 shrink-0',
-                activeTab === 'local_folders'
-                  ? 'text-stone-900 dark:text-zinc-100'
-                  : 'text-stone-400 dark:text-zinc-500',
-              )}
-            />
+            <HardDrive className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{t('transfer.tabLocalFolders')}</span>
           </button>
         </div>
@@ -1529,17 +1524,6 @@ export function PlaylistTransferPage({
          ==================================================================== */}
       {activeTab === 'import' && (
         <div className="space-y-5">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl<'inbox' | 'batch'>
-              value={importSubView}
-              onChange={setImportSubView}
-              options={[
-                { value: 'inbox', label: t('inbox.modeInboxTitle') },
-                { value: 'batch', label: t('inbox.modeBatchTitle') },
-              ]}
-            />
-          </div>
-
           {importSubView === 'inbox' ? (
             <MusicInboxPanel
               accounts={accounts}

@@ -82,7 +82,6 @@ import {
   EmptyState,
   Input,
   Modal,
-  PageHeader,
   PageTabs,
   Pill,
   SegmentedControl,
@@ -1546,19 +1545,25 @@ export function LibraryPage({
             : undefined,
       )}
     >
-      <PageHeader
-        title={
-          <span className="inline-flex items-center gap-2.5 flex-wrap">
-            <span>{t('common.myLibrary')}</span>
-            <Pill tone="info" mono>
-              {t('library.tracks', { total })}
-            </Pill>
-          </span>
-        }
-        description={t('library.browseCachedCrossPlatform')}
-        actions={
+      <PageTabs<LibrarySubTab>
+        value={section}
+        onChange={setSection}
+        ariaLabel={t('common.myLibrary')}
+        options={[
+          {
+            value: 'browse',
+            label: t('library.tabMusic'),
+            icon: Music2,
+            badge: total > 0 ? total : undefined,
+          },
+          { value: 'videos', label: t('library.tabVideos'), icon: Video },
+          { value: 'smart', label: t('library.tabSmart'), icon: Sparkles },
+          { value: 'stats', label: t('library.tabStats'), icon: BarChart3 },
+          { value: 'scrobble', label: t('library.tabScrobble'), icon: Headphones },
+        ]}
+        right={
           section === 'browse' ? (
-            <>
+            <div className="flex items-center gap-2 flex-wrap">
               <Button
                 variant="secondary"
                 size="sm"
@@ -1576,48 +1581,33 @@ export function LibraryPage({
                 {!loading && <RefreshCw className="size-3.5" aria-hidden="true" />}
                 {t('common.refresh')}
               </Button>
-            </>
-          ) : undefined
-        }
-      />
-
-      <PageTabs<LibrarySubTab>
-        value={section}
-        onChange={setSection}
-        ariaLabel={t('common.myLibrary')}
-        options={[
-          { value: 'browse', label: t('library.tabMusic'), icon: Music2 },
-          { value: 'videos', label: t('library.tabVideos'), icon: Video },
-          { value: 'smart', label: t('library.tabSmart'), icon: Sparkles },
-          { value: 'stats', label: t('library.tabStats'), icon: BarChart3 },
-          { value: 'scrobble', label: t('library.tabScrobble'), icon: Headphones },
-        ]}
-        right={
-          section === 'browse' && dimension === 'tracks' ? (
-            <SegmentedControl<ViewMode>
-              value={viewMode}
-              onChange={handleViewModeChange}
-              options={[
-                {
-                  value: 'grid',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <LayoutGrid className="size-3.5" aria-hidden="true" />
-                      {t('library.grid')}
-                    </span>
-                  ),
-                },
-                {
-                  value: 'list',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <List className="size-3.5" aria-hidden="true" />
-                      {t('library.list')}
-                    </span>
-                  ),
-                },
-              ]}
-            />
+              {dimension === 'tracks' && (
+                <SegmentedControl<ViewMode>
+                  value={viewMode}
+                  onChange={handleViewModeChange}
+                  options={[
+                    {
+                      value: 'grid',
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <LayoutGrid className="size-3.5" aria-hidden="true" />
+                          {t('library.grid')}
+                        </span>
+                      ),
+                    },
+                    {
+                      value: 'list',
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <List className="size-3.5" aria-hidden="true" />
+                          {t('library.list')}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              )}
+            </div>
           ) : undefined
         }
       />
