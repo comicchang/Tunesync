@@ -58,7 +58,13 @@ interface ArchiveAnimState {
   groupKey: string;
   reviewId: string;
   kind: 'approved' | 'ignored';
-  phase: 'retract' | 'fold';
+  phase: 'stamp' | 'fold';
+}
+
+interface GatefoldMotionState {
+  phase: 'idle' | 'closing' | 'opening';
+  dir: 'next' | 'prev';
+  nonce: number;
 }
 
 interface ArchivedLedgerEntry {
@@ -401,9 +407,15 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const lastClickedIndexRef = useRef<number | null>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  // Gatefold vinyl retract & fold archive animation state
+  // Gatefold vinyl close / unfold & archive 3D choreography state
   const [archiveAnim, setArchiveAnim] = useState<ArchiveAnimState | null>(null);
-  const [openNonce, setOpenNonce] = useState(0);
+  const [gatefoldMotion, setGatefoldMotion] = useState<GatefoldMotionState>({
+    phase: 'idle',
+    dir: 'next',
+    nonce: 0,
+  });
+  const switchCloseTimerRef = useRef<number | null>(null);
+  const switchSettleTimerRef = useRef<number | null>(null);
   const [sessionArchived, setSessionArchived] = useState<ArchivedLedgerEntry[]>([]);
   const [hoveredCandidateIdx, setHoveredCandidateIdx] = useState<number | null>(null);
   const [hoveredJacketIdx, setHoveredJacketIdx] = useState<number | null>(null);
@@ -464,11 +476,23 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setPlayingAudioKey(null);
   }, []);
 
+  const clearMotionTimers = useCallback(() => {
+    if (switchCloseTimerRef.current !== null) {
+      window.clearTimeout(switchCloseTimerRef.current);
+      switchCloseTimerRef.current = null;
+    }
+    if (switchSettleTimerRef.current !== null) {
+      window.clearTimeout(switchSettleTimerRef.current);
+      switchSettleTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       stopAudio();
+      clearMotionTimers();
     };
-  }, [stopAudio]);
+  }, [stopAudio, clearMotionTimers]);
 
   const loadList = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -650,21 +674,45 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
+  const triggerGatefoldOpen = useCallback(
+    (dir: 'next' | 'prev') => {
+      if (switchSettleTimerRef.current !== null) {
+        window.clearTimeout(switchSettleTimerRef.current);
+        switchSettleTimerRef.current = null;
+      }
+      setGatefoldMotion((prev) => ({ phase: 'opening', dir, nonce: prev.nonce + 1 }));
+      switchSettleTimerRef.current = window.setTimeout(() => {
+        setGatefoldMotion((prev) => (prev.phase === 'opening' ? { ...prev, phase: 'idle' } : prev));
+        switchSettleTimerRef.current = null;
+      }, 560);
+    },
+    [],
+  );
+
+  // Real physical 3D gatefold switch: retract black vinyl -> fold cover shut -> arrive closed -> unfold open & slide new vinyl out
   const openVinylRecord = useCallback(
     (nextIndex: number) => {
       if (reviewGroups.length === 0) return;
       const clamped = Math.max(0, Math.min(reviewGroups.length - 1, nextIndex));
-      if (clamped === focusedIndex) return;
+      if (clamped === focusedIndex && gatefoldMotion.phase === 'idle') return;
+      const dir: 'next' | 'prev' = clamped >= focusedIndex ? 'next' : 'prev';
+
       stopAudio();
-      setFocusedIndex(clamped);
-      setOpenNonce((n) => n + 1);
+      clearMotionTimers();
       setOpenEmbedKey(null);
       setSearchOpenFor(null);
+      setGatefoldMotion((prev) => ({ phase: 'closing', dir, nonce: prev.nonce + 1 }));
+
+      switchCloseTimerRef.current = window.setTimeout(() => {
+        switchCloseTimerRef.current = null;
+        setFocusedIndex(clamped);
+        triggerGatefoldOpen(dir);
+      }, 330);
     },
-    [reviewGroups.length, focusedIndex, stopAudio],
+    [reviewGroups.length, focusedIndex, gatefoldMotion.phase, stopAudio, clearMotionTimers, triggerGatefoldOpen],
   );
 
-  // Slide peeking vinyl back into cardboard pocket -> fold/archive gatefold -> unfold next disc
+  // Stamp -> slide vinyl into pocket -> fold gatefold shut revealing front cover -> unfold next disc
   const performVinylArchive = useCallback(
     async (
       groupKey: string,
@@ -674,12 +722,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       successMsg: string,
     ) => {
       stopAudio();
+      clearMotionTimers();
       setOpenEmbedKey(null);
       setBusyId(item.id);
-      setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'retract' });
+      setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'stamp' });
       try {
-        await Promise.all([mutation(), sleep(260)]);
+        await Promise.all([mutation(), sleep(220)]);
         setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'fold' });
+        setGatefoldMotion((prev) => ({ phase: 'closing', dir: 'next', nonce: prev.nonce + 1 }));
         setSessionArchived((prev) => [
           {
             id: `${item.id}-${Date.now()}`,
@@ -691,17 +741,18 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         ]);
         await sleep(360);
         setArchiveAnim(null);
-        setOpenNonce((n) => n + 1);
         await refreshBoth();
+        triggerGatefoldOpen('next');
         onNotify(successMsg);
       } catch (err) {
         setArchiveAnim(null);
+        setGatefoldMotion((prev) => ({ ...prev, phase: 'idle' }));
         onNotify(err instanceof Error ? err.message : String(err), true);
       } finally {
         setBusyId(null);
       }
     },
-    [stopAudio, refreshBoth, onNotify],
+    [stopAudio, clearMotionTimers, refreshBoth, triggerGatefoldOpen, onNotify],
   );
 
   const runBatchResolve = async (
@@ -735,7 +786,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         }
         return remaining;
       });
-      setOpenNonce((n) => n + 1);
+      triggerGatefoldOpen('next');
       await refreshBoth();
       if (totalFailed === 0) {
         onNotify(messages.success(totalSucceeded));
@@ -856,7 +907,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         archiveUnmatched: true,
       });
       setTriagePreview(null);
-      setOpenNonce((n) => n + 1);
+      triggerGatefoldOpen('next');
       await refreshBoth();
       onNotify(
         t('reviews.triageAppliedToast', {
@@ -1180,13 +1231,27 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     if (hasNextStackInPage) {
       openVinylRecord(stackStart + STACK_SIZE);
     } else if (hasNextServerPage) {
-      setFocusedIndex(0);
-      setPage((p) => p + 1);
+      stopAudio();
+      clearMotionTimers();
+      setGatefoldMotion((prev) => ({ phase: 'closing', dir: 'next', nonce: prev.nonce + 1 }));
+      switchCloseTimerRef.current = window.setTimeout(() => {
+        switchCloseTimerRef.current = null;
+        setFocusedIndex(0);
+        setPage((p) => p + 1);
+        triggerGatefoldOpen('next');
+      }, 320);
     } else if (stackStart > 0) {
       openVinylRecord(0);
     } else if (page > 1) {
-      setFocusedIndex(0);
-      setPage(1);
+      stopAudio();
+      clearMotionTimers();
+      setGatefoldMotion((prev) => ({ phase: 'closing', dir: 'prev', nonce: prev.nonce + 1 }));
+      switchCloseTimerRef.current = window.setTimeout(() => {
+        switchCloseTimerRef.current = null;
+        setFocusedIndex(0);
+        setPage(1);
+        triggerGatefoldOpen('prev');
+      }, 320);
     } else {
       setCatalogOpen((v) => !v);
     }
@@ -1196,8 +1261,15 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     if (hasPrevStackInPage) {
       openVinylRecord(Math.max(0, stackStart - STACK_SIZE));
     } else if (hasPrevServerPage) {
-      setFocusedIndex(0);
-      setPage((p) => Math.max(1, p - 1));
+      stopAudio();
+      clearMotionTimers();
+      setGatefoldMotion((prev) => ({ phase: 'closing', dir: 'prev', nonce: prev.nonce + 1 }));
+      switchCloseTimerRef.current = window.setTimeout(() => {
+        switchCloseTimerRef.current = null;
+        setFocusedIndex(0);
+        setPage((p) => Math.max(1, p - 1));
+        triggerGatefoldOpen('prev');
+      }, 320);
     }
   };
 
@@ -1892,315 +1964,414 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               : t('reviews.unknown');
           const releaseYear = item.sourceTrack.releaseDate?.slice(0, 4);
           const isDiscSpinning = Boolean(playingAudioKey !== null || hoveredCandidateIdx !== null);
+          const isClosingMotion = gatefoldMotion.phase === 'closing';
+          const isOpeningMotion = gatefoldMotion.phase === 'opening';
           const isVinylRetracting =
-            isArchivingCurrent &&
-            (archiveAnim?.phase === 'retract' || archiveAnim?.phase === 'fold');
-          const isGatefoldFolding = isArchivingCurrent && archiveAnim?.phase === 'fold';
+            isClosingMotion || (isArchivingCurrent && archiveAnim?.phase === 'stamp');
+          const topScoreForCover =
+            item.candidates.length > 0
+              ? `${Math.round((item.candidates[0]?.score ?? 0) * 100)}%`
+              : '33⅓';
 
           return (
             <div className={cn('space-y-7 transition-opacity', loadingList && 'opacity-70')}>
               {/* =============================================================
-                  HERO: OPENED 12" GATEFOLD VINYL INNER SLEEVE (扉页) + PEEKING DISC
+                  HERO: REAL 3D HINGED 12" GATEFOLD VINYL INNER SLEEVE + PEEKING DISC
                  ============================================================= */}
-              <div className="relative flex items-center justify-center lg:pr-[124px] xl:pr-[140px]">
-                {/* Peeking 12-inch Matte-Black Vinyl Disc emerging from right pocket slit */}
+              <div className="ts-gatefold-stage relative flex items-center justify-center lg:pr-[124px] xl:pr-[140px]">
+                {/* Animated Physical Gatefold Assembly (Sleeve + Right Pocket + Peeking Disc travel together!) */}
                 <div
-                  aria-hidden="true"
+                  key={`gatefold-${group.key}-${gatefoldMotion.nonce}`}
                   className={cn(
-                    'hidden lg:block pointer-events-none absolute right-[4px] xl:right-[6px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] z-[1] ts-gatefold-vinyl',
-                    isVinylRetracting && '-translate-x-[132px] opacity-90',
+                    'relative w-full max-w-[1084px] lg:h-[552px]',
+                    isClosingMotion &&
+                      (gatefoldMotion.dir === 'next'
+                        ? 'animate-ts-body-close-next pointer-events-none'
+                        : 'animate-ts-body-close-prev pointer-events-none'),
+                    isOpeningMotion &&
+                      (gatefoldMotion.dir === 'next'
+                        ? 'animate-ts-body-enter-next'
+                        : 'animate-ts-body-enter-prev'),
                   )}
+                  style={{ transformStyle: 'preserve-3d' }}
                 >
-                  {/* Grooves + Studio Specular Sheen (rotates smoothly when previewing!) */}
+                  {/* Peeking 12-inch Matte-Black Vinyl Disc sliding smoothly out of / into the right cardboard pocket */}
                   <div
+                    aria-hidden="true"
                     className={cn(
-                      'absolute inset-[2px] ts-gatefold-vinyl-grooves ts-vinyl-rotor',
-                      isDiscSpinning && 'ts-vinyl-playing',
+                      'hidden lg:block pointer-events-none absolute -right-[124px] xl:-right-[136px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] z-[1] ts-gatefold-vinyl',
+                      isVinylRetracting && 'animate-ts-vinyl-slide-in',
+                      isOpeningMotion && 'animate-ts-vinyl-slide-out',
                     )}
-                  />
-                  {/* Recessed cast shadow from right cardboard pocket lip onto vinyl surface */}
-                  <div
-                    className="absolute inset-y-0 left-[50%] w-9 pointer-events-none"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, rgba(10,10,9,0.55) 0%, rgba(10,10,9,0.18) 42%, transparent 100%)',
-                    }}
-                  />
-                  {/* Archival Minimal LP Center Label */}
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[144px] rounded-full border border-[#d8d8d2] flex flex-col items-center justify-between py-4 px-3 font-mono text-[8px] tracking-[0.16em] text-[#52524e] text-center">
-                    <span>TUNESYNC ARCHIVE</span>
-                    <strong className="text-[#c94a22] text-[9px]">SIDE A · 33⅓</strong>
-                    <span>CAT. TS-{sheetOrderNum}</span>
-                  </div>
-                </div>
-
-                {/* OPENED DOUBLE-PANEL GATEFOLD INNER SLEEVE (Pure Archival White Cardboard) */}
-                <div
-                  key={`gatefold-${group.key}-${openNonce}`}
-                  className={cn(
-                    'ts-gatefold-sleeve relative z-[3] w-full max-w-[1084px] lg:h-[552px] grid grid-cols-1 lg:grid-cols-2',
-                    isGatefoldFolding ? 'animate-ts-gatefold-archive' : 'animate-ts-gatefold-open',
-                  )}
-                >
-                  {/* Twin-scored cardboard center spine crease */}
-                  <div
-                    aria-hidden="true"
-                    className="hidden lg:block pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-7 z-[5] ts-gatefold-spine"
-                  />
-
-                  {/* Subtle matte archival paper dot grain */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-[4] opacity-30 dark:opacity-15"
-                    style={{
-                      backgroundImage:
-                        'radial-gradient(rgba(20,20,19,0.04) 0.5px, transparent 0.5px)',
-                      backgroundSize: '6px 6px',
-                    }}
-                  />
-
-                  {/* Archival confirmation ink stamp overlay when folding/archiving */}
-                  {isArchivingCurrent && archiveAnim && (
+                  >
+                    {/* Grooves + Studio Specular Sheen (rotates smoothly when previewing!) */}
                     <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-white/30 dark:bg-black/30"
-                    >
-                      <div
-                        className={cn(
-                          'animate-ts-stamp-slam border-[2px] px-5 py-2 font-mono text-sm sm:text-base font-bold tracking-[0.2em] uppercase bg-white/95 dark:bg-zinc-950/95',
-                          archiveAnim.kind === 'approved'
-                            ? 'border-[#c94a22] text-[#c94a22]'
-                            : 'border-[#141413] text-[#141413] dark:border-zinc-200 dark:text-zinc-200',
-                        )}
-                      >
-                        {archiveAnim.kind === 'approved'
-                          ? t('reviews.vinylResolvedStamp')
-                          : t('reviews.vinylIgnoredStamp')}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* =========================================================
-                      LEFT INNER PANEL: ARCHIVAL LP LINER NOTES / 扉页
-                     ========================================================= */}
-                  <div className="relative px-6 py-6 sm:px-9 sm:py-7 lg:pr-10 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
-                    <div className="min-w-0">
-                      {/* Archival Catalog Top Hairline */}
-                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-400">
-                        <span className="truncate">CAT. TS-{sheetOrderNum} · 33⅓ RPM · STEREO</span>
-                        <span className="text-[#c94a22] font-bold tracking-[0.12em] shrink-0">
-                          {isResolvedBucket ? t('reviews.bucket.resolved') : reasonLabel}
-                        </span>
-                      </div>
-
-                      {/* Mounted Square Album Plate + Editorial Credits Ledger */}
-                      <div className="mt-6 grid grid-cols-1 sm:grid-cols-[172px_minmax(0,1fr)] xl:grid-cols-[192px_minmax(0,1fr)] gap-6 items-start">
-                        <div className="flex flex-col gap-1.5">
-                          <div
-                            onClick={() => {
-                              if (item.sourceTrack.previewUrl) {
-                                toggleAudioPreview(`src-${item.id}`, item.sourceTrack.previewUrl);
-                              }
-                            }}
-                            className={cn(
-                              'group/plate relative size-[172px] xl:size-[192px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
-                              item.sourceTrack.previewUrl && 'cursor-pointer',
-                            )}
-                          >
-                            {item.sourceTrack.coverUrl ? (
-                              <img
-                                src={item.sourceTrack.coverUrl}
-                                alt={item.sourceTrack.title}
-                                referrerPolicy="no-referrer"
-                                className="size-full object-cover block"
-                              />
-                            ) : (
-                              <ArchivalSleeveFallback
-                                seed={group.key}
-                                title={item.sourceTrack.title}
-                                orderCode={sheetOrderNum}
-                              />
-                            )}
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_rgba(20,20,19,0.1)]"
-                            />
-                            {item.sourceTrack.previewUrl && (
-                              <div
-                                className={cn(
-                                  'absolute inset-0 bg-black/35 flex items-center justify-center transition-opacity',
-                                  playingAudioKey === `src-${item.id}`
-                                    ? 'opacity-100'
-                                    : 'opacity-0 group-hover/plate:opacity-100',
-                                )}
-                              >
-                                <span className="size-10 rounded-full bg-white/95 text-[#141413] flex items-center justify-center shadow-md">
-                                  {playingAudioKey === `src-${item.id}` ? (
-                                    <Pause className="size-4 text-[#c94a22]" />
-                                  ) : (
-                                    <Play className="size-4 translate-x-[1px]" />
-                                  )}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <div className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 truncate">
-                            {t('reviews.vinylPlateCaption', { platform: sourcePlatformLabel })}
-                          </div>
-                        </div>
-
-                        <div className="min-w-0 flex flex-col gap-3">
-                          <div className="min-w-0">
-                            <h2 className="text-[24px] xl:text-[26px] font-bold tracking-[-0.025em] leading-[1.14] text-[#141413] dark:text-zinc-100 line-clamp-2 break-words">
-                              {item.sourceTrack.title}
-                            </h2>
-                            <p className="mt-1.5 text-[13px] text-[#52524e] dark:text-zinc-400 truncate">
-                              {item.sourceTrack.artists.join(' / ')}
-                              {item.sourceTrack.album ? ` · ${item.sourceTrack.album}` : ''}
-                            </p>
-                          </div>
-
-                          <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 space-y-1.5 text-[11px]">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
-                                ROUTE
-                              </span>
-                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
-                                {sourcePlatformLabel}
-                                {targetPlatformLabel ? ` → ${targetPlatformLabel}` : ''}
-                              </span>
-                            </div>
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
-                                EDITION
-                              </span>
-                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
-                                {versionLabel}
-                                {releaseYear ? ` · ${releaseYear}` : ''}
-                              </span>
-                            </div>
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
-                                RUNTIME
-                              </span>
-                              <span className="font-mono text-[#1f1f1d] dark:text-zinc-200 font-medium tabular-nums">
-                                {formatDuration(item.sourceTrack.durationMs)}
-                              </span>
-                            </div>
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
-                                RULE
-                              </span>
-                              <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
-                                {targetPlaylistName || item.ruleName}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Editorial Liner Note Prose + Archival Colophon Barcode */}
-                      <div className="mt-5 pt-4 border-t border-[#eaeae5] dark:border-zinc-800 space-y-4">
-                        <div className="pl-3.5 border-l-[1.5px] border-[#141413] dark:border-zinc-200">
-                          <div className="font-mono text-[9px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500 mb-1.5">
-                            {t('reviews.vinylLinerNoteLabel')}
-                          </div>
-                          <p className="font-serif text-[12.5px] leading-[1.7] text-[#363633] dark:text-zinc-300 line-clamp-3">
-                            {item.matchReason
-                              ? localizeMatchReason(item.matchReason, isEn)
-                              : t('reviews.vinylLinerNoteFallback')}
-                          </p>
-                        </div>
-
-                        <div className="pt-3 border-t border-dotted border-[#d8d8d2] dark:border-zinc-800 flex items-end justify-between gap-3 font-mono text-[8.5px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="truncate">PRESSING SHEET · ARCHIVAL REVIEW EDITION</div>
-                            <div className="truncate">
-                              MATRIX NO. TS-{sheetOrderNum}A · HAND VERIFIED
-                            </div>
-                          </div>
-                          <MiniMatrixBarcode seed={`${group.key}-${sheetOrderNum}`} />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Left Panel Pure Print Footer */}
-                    <div className="pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 text-[11px]">
-                      <div className="flex items-baseline gap-5 flex-wrap">
-                        {!isResolvedBucket && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (isSearchOpen) {
-                                  setSearchOpenFor(null);
-                                  setManualSearchedFor(null);
-                                  setManualError(null);
-                                } else {
-                                  setSearchOpenFor(item.id);
-                                  setManualQuery(
-                                    `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
-                                  );
-                                  setManualResults([]);
-                                  setManualSearchedFor(null);
-                                  setManualError(null);
-                                }
-                              }}
-                              className="text-[#141413] dark:text-zinc-100 font-medium border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer"
-                            >
-                              {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => {
-                                if (isMerged) {
-                                  void handleIgnoreGroup(group.key, group.items);
-                                } else {
-                                  void handleIgnore(group.key, item);
-                                }
-                              }}
-                              className="text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
-                            >
-                              {isMerged
-                                ? t('reviews.ignoreAllTargets', { count: group.items.length })
-                                : t('reviews.vinylIgnoreDisc')}
-                            </button>
-                          </>
-                        )}
-                        {item.sourceTrack.externalUrl && (
-                          <a
-                            href={item.sourceTrack.externalUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-baseline gap-0.5 text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors"
-                          >
-                            <span>{t('reviews.vinylOpenSource')}</span>
-                            <ArrowUpRight className="size-3 self-center" />
-                          </a>
-                        )}
-                      </div>
-                      <span className="font-mono text-[#6b6b66] dark:text-zinc-400 shrink-0">
-                        NO. {sheetOrderNum} / {Math.max(total, reviewGroups.length)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* =========================================================
-                      RIGHT INNER PANEL: CLASSIC LP SIDE-A TRACKLIST SHEET
-                     ========================================================= */}
-                  <div className="relative px-6 py-6 sm:px-9 sm:py-7 lg:pl-11 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
-                    {/* Subtle vertical shadow along right pocket opening */}
+                      className={cn(
+                        'absolute inset-[2px] ts-gatefold-vinyl-grooves ts-vinyl-rotor',
+                        isDiscSpinning && !isVinylRetracting && 'ts-vinyl-playing',
+                      )}
+                    />
+                    {/* Recessed cast shadow from right cardboard pocket lip onto vinyl surface */}
                     <div
-                      aria-hidden="true"
-                      className="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-2.5"
+                      className="absolute inset-y-0 left-[50%] w-9 pointer-events-none"
                       style={{
                         background:
-                          'linear-gradient(270deg, rgba(20,20,19,0.085), transparent)',
+                          'linear-gradient(90deg, rgba(10,10,9,0.55) 0%, rgba(10,10,9,0.18) 42%, transparent 100%)',
                       }}
                     />
+                    {/* Archival Minimal LP Center Label */}
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[144px] rounded-full border border-[#d8d8d2] flex flex-col items-center justify-between py-4 px-3 font-mono text-[8px] tracking-[0.16em] text-[#52524e] text-center">
+                      <span>TUNESYNC ARCHIVE</span>
+                      <strong className="text-[#c94a22] text-[9px]">SIDE A · 33⅓</strong>
+                      <span>CAT. TS-{sheetOrderNum}</span>
+                    </div>
+                  </div>
 
-                    <div className="flex-1 min-h-0 flex flex-col">
+                  {/* Double-Panel 3D Gatefold Spread (Left Flap Hinges 3D Over Right Pocket!) */}
+                  <div
+                    className="relative z-[3] w-full h-full grid grid-cols-1 lg:grid-cols-2"
+                    style={{ transformStyle: 'preserve-3d' }}
+                  >
+                    {/* Twin-scored cardboard center spine crease (visible when gatefold is open) */}
+                    <div
+                      aria-hidden="true"
+                      className={cn(
+                        'hidden lg:block pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-7 z-[8] ts-gatefold-spine transition-opacity duration-200',
+                        isClosingMotion ? 'opacity-0' : 'opacity-100',
+                      )}
+                    />
+
+                    {/* Archival confirmation ink stamp overlay when approving/ignoring */}
+                    {isArchivingCurrent && archiveAnim && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+                      >
+                        <div
+                          className={cn(
+                            'animate-ts-stamp-slam border-[2px] px-5 py-2 font-mono text-sm sm:text-base font-bold tracking-[0.2em] uppercase bg-white/95 dark:bg-zinc-950/95 shadow-sm',
+                            archiveAnim.kind === 'approved'
+                              ? 'border-[#c94a22] text-[#c94a22]'
+                              : 'border-[#141413] text-[#141413] dark:border-zinc-200 dark:text-zinc-200',
+                          )}
+                        >
+                          {archiveAnim.kind === 'approved'
+                            ? t('reviews.vinylResolvedStamp')
+                            : t('reviews.vinylIgnoredStamp')}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* =========================================================
+                        LEFT HINGED CARDBOARD FLAP (Front = Inner Liner Notes 扉页, Back = Outside Full-Bleed LP Cover!)
+                       ========================================================= */}
+                    <div
+                      className={cn(
+                        'ts-gatefold-flap relative z-[6] lg:h-full',
+                        isClosingMotion && 'animate-ts-flap-close',
+                        isOpeningMotion && 'animate-ts-flap-open',
+                      )}
+                    >
+                      {/* REVERSE FACE (rotateY 180deg): REAL OUTSIDE 12" LP FRONT ALBUM COVER! */}
+                      <div
+                        aria-hidden="true"
+                        className="hidden lg:block absolute inset-0 overflow-hidden bg-[#141413] border border-[#deded8] dark:border-zinc-700 shadow-[0_24px_48px_-14px_rgba(18,18,16,0.38)]"
+                        style={{
+                          transform: 'rotateY(180deg) translateZ(1.5px)',
+                          backfaceVisibility: 'hidden',
+                        }}
+                      >
+                        <div className="ts-lp-jacket-face relative size-full overflow-hidden">
+                          {item.sourceTrack.coverUrl ? (
+                            <img
+                              src={item.sourceTrack.coverUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover block"
+                            />
+                          ) : (
+                            <ArchivalSleeveFallback
+                              seed={group.key}
+                              title={item.sourceTrack.title}
+                              orderCode={sheetOrderNum}
+                            />
+                          )}
+                          {/* Archival Record-Shop Sticker on Outside Cover */}
+                          <div className="absolute left-6 bottom-6 z-[6] bg-white/95 text-[#141413] px-4 py-3 max-w-[75%] shadow-[0_6px_16px_rgba(0,0,0,0.28)] border-l-[3px] border-l-[#c94a22]">
+                            <div className="flex items-baseline justify-between gap-4 font-mono text-[10px] tracking-[0.14em] text-[#787872]">
+                              <span>CAT. TS-{sheetOrderNum}</span>
+                              <span className="text-[#c94a22] font-bold">{topScoreForCover}</span>
+                            </div>
+                            <div className="text-lg font-bold tracking-tight text-[#141413] truncate mt-1">
+                              {item.sourceTrack.title}
+                            </div>
+                            <div className="text-xs text-[#6b6b66] truncate mt-0.5">
+                              {item.sourceTrack.artists.join(' / ')}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* FRONT FACE (rotateY 0deg): INNER LINER NOTES / 扉页 */}
+                      <div
+                        className="ts-gatefold-panel-left relative h-full px-6 py-6 sm:px-9 sm:py-7 lg:pr-10 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800"
+                        style={{ backfaceVisibility: 'hidden' }}
+                      >
+                        {/* Subtle archival paper dot grain */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-[1] opacity-30 dark:opacity-15"
+                          style={{
+                            backgroundImage:
+                              'radial-gradient(rgba(20,20,19,0.04) 0.5px, transparent 0.5px)',
+                            backgroundSize: '6px 6px',
+                          }}
+                        />
+
+                        <div className="relative z-[2] min-w-0">
+                          {/* Archival Catalog Top Hairline */}
+                          <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[9.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-400">
+                            <span className="truncate">CAT. TS-{sheetOrderNum} · 33⅓ RPM · STEREO</span>
+                            <span className="text-[#c94a22] font-bold tracking-[0.12em] shrink-0">
+                              {isResolvedBucket ? t('reviews.bucket.resolved') : reasonLabel}
+                            </span>
+                          </div>
+
+                          {/* Mounted Square Album Plate + Editorial Credits Ledger */}
+                          <div className="mt-6 grid grid-cols-1 sm:grid-cols-[172px_minmax(0,1fr)] xl:grid-cols-[192px_minmax(0,1fr)] gap-6 items-start">
+                            <div className="flex flex-col gap-1.5">
+                              <div
+                                onClick={() => {
+                                  if (item.sourceTrack.previewUrl) {
+                                    toggleAudioPreview(`src-${item.id}`, item.sourceTrack.previewUrl);
+                                  }
+                                }}
+                                className={cn(
+                                  'group/plate relative size-[172px] xl:size-[192px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
+                                  item.sourceTrack.previewUrl && 'cursor-pointer',
+                                )}
+                              >
+                                {item.sourceTrack.coverUrl ? (
+                                  <img
+                                    src={item.sourceTrack.coverUrl}
+                                    alt={item.sourceTrack.title}
+                                    referrerPolicy="no-referrer"
+                                    className="size-full object-cover block"
+                                  />
+                                ) : (
+                                  <ArchivalSleeveFallback
+                                    seed={group.key}
+                                    title={item.sourceTrack.title}
+                                    orderCode={sheetOrderNum}
+                                  />
+                                )}
+                                <div
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_rgba(20,20,19,0.1)]"
+                                />
+                                {item.sourceTrack.previewUrl && (
+                                  <div
+                                    className={cn(
+                                      'absolute inset-0 bg-black/35 flex items-center justify-center transition-opacity',
+                                      playingAudioKey === `src-${item.id}`
+                                        ? 'opacity-100'
+                                        : 'opacity-0 group-hover/plate:opacity-100',
+                                    )}
+                                  >
+                                    <span className="size-10 rounded-full bg-white/95 text-[#141413] flex items-center justify-center shadow-md">
+                                      {playingAudioKey === `src-${item.id}` ? (
+                                        <Pause className="size-4 text-[#c94a22]" />
+                                      ) : (
+                                        <Play className="size-4 translate-x-[1px]" />
+                                      )}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                              <div className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 truncate">
+                                {t('reviews.vinylPlateCaption', { platform: sourcePlatformLabel })}
+                              </div>
+                            </div>
+
+                            <div className="min-w-0 flex flex-col gap-3">
+                              <div className="min-w-0">
+                                <h2 className="text-[24px] xl:text-[26px] font-bold tracking-[-0.025em] leading-[1.14] text-[#141413] dark:text-zinc-100 line-clamp-2 break-words">
+                                  {item.sourceTrack.title}
+                                </h2>
+                                <p className="mt-1.5 text-[13px] text-[#52524e] dark:text-zinc-400 truncate">
+                                  {item.sourceTrack.artists.join(' / ')}
+                                  {item.sourceTrack.album ? ` · ${item.sourceTrack.album}` : ''}
+                                </p>
+                              </div>
+
+                              <div className="pt-2.5 border-t border-[#eaeae5] dark:border-zinc-800 space-y-1.5 text-[11px]">
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                    ROUTE
+                                  </span>
+                                  <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                    {sourcePlatformLabel}
+                                    {targetPlatformLabel ? ` → ${targetPlatformLabel}` : ''}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                    EDITION
+                                  </span>
+                                  <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                    {versionLabel}
+                                    {releaseYear ? ` · ${releaseYear}` : ''}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                    RUNTIME
+                                  </span>
+                                  <span className="font-mono text-[#1f1f1d] dark:text-zinc-200 font-medium tabular-nums">
+                                    {formatDuration(item.sourceTrack.durationMs)}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <span className="font-mono text-[9px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500 shrink-0">
+                                    RULE
+                                  </span>
+                                  <span className="text-[#1f1f1d] dark:text-zinc-200 font-medium text-right truncate">
+                                    {targetPlaylistName || item.ruleName}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Editorial Liner Note Prose + Archival Colophon Barcode */}
+                          <div className="mt-5 pt-4 border-t border-[#eaeae5] dark:border-zinc-800 space-y-4">
+                            <div className="pl-3.5 border-l-[1.5px] border-[#141413] dark:border-zinc-200">
+                              <div className="font-mono text-[9px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500 mb-1.5">
+                                {t('reviews.vinylLinerNoteLabel')}
+                              </div>
+                              <p className="font-serif text-[12.5px] leading-[1.7] text-[#363633] dark:text-zinc-300 line-clamp-3">
+                                {item.matchReason
+                                  ? localizeMatchReason(item.matchReason, isEn)
+                                  : t('reviews.vinylLinerNoteFallback')}
+                              </p>
+                            </div>
+
+                            <div className="pt-3 border-t border-dotted border-[#d8d8d2] dark:border-zinc-800 flex items-end justify-between gap-3 font-mono text-[8.5px] tracking-[0.12em] text-[#9a9a94] dark:text-zinc-500">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="truncate">PRESSING SHEET · ARCHIVAL REVIEW EDITION</div>
+                                <div className="truncate">
+                                  MATRIX NO. TS-{sheetOrderNum}A · HAND VERIFIED
+                                </div>
+                              </div>
+                              <MiniMatrixBarcode seed={`${group.key}-${sheetOrderNum}`} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Left Panel Pure Print Footer */}
+                        <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 text-[11px]">
+                          <div className="flex items-baseline gap-5 flex-wrap">
+                            {!isResolvedBucket && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSearchOpen) {
+                                      setSearchOpenFor(null);
+                                      setManualSearchedFor(null);
+                                      setManualError(null);
+                                    } else {
+                                      setSearchOpenFor(item.id);
+                                      setManualQuery(
+                                        `${item.sourceTrack.title} ${item.sourceTrack.artists[0] ?? ''}`,
+                                      );
+                                      setManualResults([]);
+                                      setManualSearchedFor(null);
+                                      setManualError(null);
+                                    }
+                                  }}
+                                  className="text-[#141413] dark:text-zinc-100 font-medium border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer"
+                                >
+                                  {isSearchOpen ? t('reviews.hideSearch') : t('reviews.searchTarget')}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (isMerged) {
+                                      void handleIgnoreGroup(group.key, group.items);
+                                    } else {
+                                      void handleIgnore(group.key, item);
+                                    }
+                                  }}
+                                  className="text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                                >
+                                  {isMerged
+                                    ? t('reviews.ignoreAllTargets', { count: group.items.length })
+                                    : t('reviews.vinylIgnoreDisc')}
+                                </button>
+                              </>
+                            )}
+                            {item.sourceTrack.externalUrl && (
+                              <a
+                                href={item.sourceTrack.externalUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-baseline gap-0.5 text-[#73736e] dark:text-zinc-400 border-b border-[#d4d4ce] dark:border-zinc-700 pb-0.5 hover:text-[#141413] dark:hover:text-zinc-100 transition-colors"
+                              >
+                                <span>{t('reviews.vinylOpenSource')}</span>
+                                <ArrowUpRight className="size-3 self-center" />
+                              </a>
+                            )}
+                          </div>
+                          <span className="font-mono text-[#6b6b66] dark:text-zinc-400 shrink-0">
+                            NO. {sheetOrderNum} / {Math.max(total, reviewGroups.length)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* =========================================================
+                        RIGHT POCKET PANEL: CLASSIC LP SIDE-A TRACKLIST SHEET
+                       ========================================================= */}
+                    <div className="ts-gatefold-panel-right relative z-[2] px-6 py-6 sm:px-9 sm:py-7 lg:pl-11 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
+                      {/* Dynamic cast shadow from hinged cardboard flap while opening/closing */}
+                      {(isOpeningMotion || isClosingMotion) && (
+                        <div
+                          aria-hidden="true"
+                          className={cn(
+                            'hidden lg:block pointer-events-none absolute inset-0 z-[15]',
+                            isOpeningMotion ? 'animate-ts-cast-open' : 'animate-ts-cast-close',
+                          )}
+                          style={{
+                            background:
+                              'linear-gradient(90deg, rgba(18,18,16,0.45) 0%, rgba(18,18,16,0.18) 55%, rgba(18,18,16,0.06) 100%)',
+                          }}
+                        />
+                      )}
+
+                      {/* Subtle archival paper dot grain */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 z-[1] opacity-30 dark:opacity-15"
+                        style={{
+                          backgroundImage:
+                            'radial-gradient(rgba(20,20,19,0.04) 0.5px, transparent 0.5px)',
+                          backgroundSize: '6px 6px',
+                        }}
+                      />
+
+                      {/* Subtle vertical shadow along right pocket opening */}
+                      <div
+                        aria-hidden="true"
+                        className="hidden lg:block pointer-events-none absolute inset-y-0 right-0 w-2.5 z-[3]"
+                        style={{
+                          background:
+                            'linear-gradient(270deg, rgba(20,20,19,0.085), transparent)',
+                        }}
+                      />
+
+                      <div className="relative z-[2] flex-1 min-h-0 flex flex-col">
                       {/* Side A Header + Merged Pressing Target Switcher */}
                       <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-wrap shrink-0">
                         <span className="font-mono text-[10px] font-bold tracking-[0.16em] text-[#141413] dark:text-zinc-100">
@@ -2615,7 +2786,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     </div>
 
                     {/* Right Panel Pure Print Footer */}
-                    <div className="pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[10px] tracking-[0.06em] text-[#8c8c87] dark:text-zinc-500 shrink-0">
+                    <div className="relative z-[2] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 font-mono text-[10px] tracking-[0.06em] text-[#8c8c87] dark:text-zinc-500 shrink-0">
                       <span className="truncate">{t('reviews.vinylFooterArchiveHint')}</span>
                       <span className="hidden sm:inline shrink-0 text-[#52524e] dark:text-zinc-400">
                         {t('reviews.vinylFooterShortcuts')}
@@ -2623,6 +2794,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
 
               {/* =============================================================
