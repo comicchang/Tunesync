@@ -5,7 +5,6 @@ import {
   Archive,
   ArchiveRestore,
   BarChart3,
-  Check,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
@@ -2576,11 +2575,16 @@ export function LibraryPage({
                           {/* Top cover strip: selected check badge + year/dead/version + star */}
                           <div className="flex items-start justify-between gap-1">
                             <div className="flex items-center gap-1 flex-wrap">
-                              {isSelected && (
-                                <span className="inline-flex items-center justify-center size-5 rounded-full bg-[#c94a22] text-white shadow-sm ring-2 ring-white/90">
-                                  <Check className="size-3 stroke-[2.75]" aria-hidden="true" />
-                                </span>
-                              )}
+                              <VinylCheckButton
+                                checked={isSelected}
+                                selectionActive={selectedKeys.size > 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleTrackSelection(track.cacheKey, trackIdx, e);
+                                }}
+                                ariaLabel={t('library.selectPageAll')}
+                                className="pointer-events-auto"
+                              />
                               {releaseYear && /^\d{4}$/.test(releaseYear) && (
                                 <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-[9.5px] font-mono text-white/95 leading-none">
                                   {releaseYear}
