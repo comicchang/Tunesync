@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  Clock,
+  Disc3,
   Eye,
   Filter,
+  Loader2,
   Pencil,
   Play,
   Plus,
   RefreshCw,
-  Sparkles,
   Star,
   Tag,
   Trash2,
@@ -33,7 +37,7 @@ import {
 } from '@tunesync/shared';
 import { api } from '../api';
 import { useI18n, type TranslationKey } from '../lib/i18n';
-import { getPlatformLabel, VersionBadge } from './Badges';
+import { formatDuration, getPlatformLabel } from './Badges';
 import { SmartFilterEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
@@ -43,9 +47,6 @@ import {
 import {
   AlertBanner,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   FormField,
   Input,
@@ -89,6 +90,8 @@ const DURATION_OPTIONS: Array<{ value: DurationBucket; key: TranslationKey }> = 
   { value: 'long', key: 'smartPlaylists.durationLong' },
 ];
 
+const MAX_TRACK_PRESETS = [30, 50, 100, 200];
+
 function isPublicOnlyAccount(acc?: PlatformAccountDto): boolean {
   if (!acc) return false;
   return acc.authMode === 'public_only';
@@ -105,6 +108,14 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
   const [loading, setLoading] = useState(true);
   const [libraryFilters, setLibraryFilters] = useState<LibraryFiltersDto | null>(null);
 
+  // Inline crate track preview state
+  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
+  const [rulePreviewCache, setRulePreviewCache] = useState<
+    Record<string, SmartPlaylistPreviewDto>
+  >({});
+  const [loadingRulePreviewId, setLoadingRulePreviewId] = useState<string | null>(null);
+
+  // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -131,6 +142,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
 
   const [preview, setPreview] = useState<SmartPlaylistPreviewDto | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const previewReqRef = useRef(0);
 
   const [runningRuleId, setRunningRuleId] = useState<string | null>(null);
   const [runModalResult, setRunModalResult] = useState<SmartPlaylistRunResultDto | null>(null);
@@ -203,19 +215,58 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
 
   const runLivePreview = useCallback(
     async (f: SmartPlaylistFilter, artistsInput: string) => {
+      previewReqRef.current += 1;
+      const reqId = previewReqRef.current;
       setPreviewLoading(true);
       try {
         const eff = buildEffectiveFilters(f, artistsInput);
         const res = await api.previewSmartPlaylist(eff, eff.maxTracks ?? 100);
-        setPreview(res);
+        if (previewReqRef.current === reqId) {
+          setPreview(res);
+        }
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : String(err), true);
+        if (previewReqRef.current === reqId) {
+          onNotify(err instanceof Error ? err.message : String(err), true);
+        }
       } finally {
-        setPreviewLoading(false);
+        if (previewReqRef.current === reqId) {
+          setPreviewLoading(false);
+        }
       }
     },
     [buildEffectiveFilters, onNotify],
   );
+
+  // Auto-refresh live preview whenever filter criteria change inside the modal (320ms debounce)
+  useEffect(() => {
+    if (!modalOpen) return;
+    const timer = window.setTimeout(() => {
+      void runLivePreview(filters, artistsDraft);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [modalOpen, filters, artistsDraft, runLivePreview]);
+
+  const handleToggleInspectRule = async (rule: SmartPlaylistRuleDto) => {
+    if (expandedRuleId === rule.id) {
+      setExpandedRuleId(null);
+      return;
+    }
+    setExpandedRuleId(rule.id);
+    if (rulePreviewCache[rule.id]) return;
+
+    setLoadingRulePreviewId(rule.id);
+    try {
+      const res = await api.previewSmartPlaylist(
+        rule.filters,
+        Math.min(rule.filters.maxTracks ?? 100, 40),
+      );
+      setRulePreviewCache((prev) => ({ ...prev, [rule.id]: res }));
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setLoadingRulePreviewId((cur) => (cur === rule.id ? null : cur));
+    }
+  };
 
   const openCreateModal = (preset?: {
     name: string;
@@ -255,8 +306,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     setTargetAccountId(preferredAcc?.id ?? '');
     setTargetPlaylistId(CREATE_NEW_PLAYLIST_VALUE);
     setNewPlaylistName(preset?.name ?? '');
+    setPreview(null);
     setModalOpen(true);
-    void runLivePreview(defaultFilters, (defaultFilters.artists ?? []).join(', '));
   };
 
   const openEditModal = (rule: SmartPlaylistRuleDto) => {
@@ -273,8 +324,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     setVersionPolicy(rule.versionPolicy);
     setPollIntervalMinutes(rule.pollIntervalMinutes);
     setVideoOptions(rule.videoOptions ?? DEFAULT_VIDEO_MATCH_OPTIONS);
+    setPreview(null);
     setModalOpen(true);
-    void runLivePreview(rule.filters, (rule.filters.artists ?? []).join(', '));
   };
 
   const handleAddTag = (rawTag: string) => {
@@ -313,6 +364,11 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
           versionPolicy,
           videoOptions: includeVideo ? videoOptions : null,
           pollIntervalMinutes,
+        });
+        setRulePreviewCache((prev) => {
+          const next = { ...prev };
+          delete next[editingRuleId];
+          return next;
         });
         await loadRules();
         setModalOpen(false);
@@ -359,6 +415,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     if (!confirm(t('smartPlaylists.deleteConfirm', { name: rule.name }))) return;
     try {
       await api.deleteSmartPlaylist(rule.id);
+      if (expandedRuleId === rule.id) setExpandedRuleId(null);
       await loadRules();
       onNotify(t('smartPlaylists.deletedMsg', { name: rule.name }));
     } catch (err) {
@@ -426,20 +483,177 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     return Array.from(set);
   }, [accounts, libraryFilters]);
 
+  const presets = useMemo(
+    () => [
+      {
+        code: '01',
+        accent: 'bg-[#c84d20]',
+        title: t('smartPlaylists.presetLive'),
+        hint: t('smartPlaylists.presetLiveHint'),
+        config: {
+          name: t('smartPlaylists.presetLive'),
+          description: t('smartPlaylists.descPlaceholder'),
+          filters: {
+            versionTypes: ['LIVE'] as TrackVersionType[],
+            excludeDead: true,
+            excludeArchived: true,
+            maxTracks: 100,
+            sort: 'recent' as SmartPlaylistSort,
+          },
+          versionPolicy: 'PREFER_LIVE' as VersionPolicy,
+          preferVideoAccount: true,
+        },
+      },
+      {
+        code: '02',
+        accent: 'bg-[#c28a36]',
+        title: t('smartPlaylists.presetStarred'),
+        hint: t('smartPlaylists.presetStarredHint'),
+        config: {
+          name: t('smartPlaylists.presetStarred'),
+          description: '',
+          filters: {
+            onlyStarred: true,
+            excludeDead: true,
+            excludeArchived: true,
+            maxTracks: 150,
+            sort: 'starred' as SmartPlaylistSort,
+          },
+        },
+      },
+      {
+        code: '03',
+        accent: 'bg-[#356354]',
+        title: t('smartPlaylists.preset90sCanto'),
+        hint: t('smartPlaylists.preset90sCantoHint'),
+        config: {
+          name: t('smartPlaylists.preset90sCanto'),
+          description: '',
+          filters: {
+            languages: ['zh', 'yue'] as TrackLanguage[],
+            decades: ['1990s'] as TrackDecade[],
+            excludeDead: true,
+            excludeArchived: true,
+            maxTracks: 120,
+            sort: 'recent' as SmartPlaylistSort,
+          },
+        },
+      },
+      {
+        code: '04',
+        accent: 'bg-stone-700 dark:bg-zinc-400',
+        title: t('smartPlaylists.presetMultiPlatform'),
+        hint: t('smartPlaylists.presetMultiPlatformHint'),
+        config: {
+          name: t('smartPlaylists.presetMultiPlatform'),
+          description: '',
+          filters: {
+            excludeDead: true,
+            excludeArchived: true,
+            maxTracks: 80,
+            sort: 'platforms' as SmartPlaylistSort,
+          },
+        },
+      },
+    ],
+    [t],
+  );
+
+  const getScheduleShortLabel = (mins: number): string => {
+    if (!mins || mins <= 0) return t('smartPlaylists.scheduleManual');
+    if (mins <= 60) return t('smartPlaylists.schedule1h');
+    if (mins <= 360) return t('smartPlaylists.schedule6h');
+    if (mins <= 1440) return t('smartPlaylists.schedule24h');
+    return t('smartPlaylists.scheduleWeekly');
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Header + Quick Presets */}
-      <Card>
-        <CardHeader
-          icon={<Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
-          title={t('smartPlaylists.title')}
-          description={t('smartPlaylists.desc')}
-          action={
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void loadRules()} loading={loading}>
-                {!loading && <RefreshCw className="size-3.5" />}
-                {t('common.refresh')}
-              </Button>
+    <div className="space-y-5 animate-ts-page">
+      {/* Top Studio Header & Recipe Starter Cards */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 leading-tight">
+                {t('smartPlaylists.title')}
+              </h2>
+              {rules.length > 0 && (
+                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[11px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+                  {t('smartPlaylists.rulesCount', { count: rules.length })}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
+              {t('smartPlaylists.desc')}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadRules()}
+              loading={loading}
+              className="h-8.5 rounded-xl"
+            >
+              {!loading && <RefreshCw className="size-3.5" />}
+              {t('common.refresh')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={writableAccounts.length === 0}
+              onClick={() => openCreateModal()}
+              className="h-8.5 px-3.5 rounded-xl"
+            >
+              <Plus className="size-3.5" />
+              {t('smartPlaylists.createBtn')}
+            </Button>
+          </div>
+        </div>
+
+        {/* 4 Tactile Smart Crate Recipe Cards */}
+        <div className="p-4 sm:p-5 bg-stone-50/55 dark:bg-zinc-950/35">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {presets.map((preset) => (
+              <button
+                key={preset.code}
+                type="button"
+                disabled={writableAccounts.length === 0}
+                onClick={() => openCreateModal(preset.config)}
+                className="group text-left rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 hover:border-stone-400/90 dark:hover:border-zinc-600 shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-[0_6px_18px_rgba(0,0,0,0.055)] hover:-translate-y-0.5 transition-all duration-150 overflow-hidden cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
+              >
+                <div className={cn('h-[3px] w-full', preset.accent)} />
+                <div className="px-3.5 py-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 tracking-wider">
+                      RECIPE {preset.code}
+                    </span>
+                    <span className="size-5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400 group-hover:bg-stone-900 group-hover:text-white dark:group-hover:bg-zinc-100 dark:group-hover:text-zinc-900 grid place-items-center transition-colors">
+                      <Plus className="size-3" />
+                    </span>
+                  </div>
+                  <div className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                    {preset.title}
+                  </div>
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400 line-clamp-1">
+                    {preset.hint}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Active Smart Record Crates */}
+      {!loading && rules.length === 0 ? (
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(0,0,0,0.025)]">
+          <EmptyState
+            illustration={<SmartFilterEmblem />}
+            title={t('smartPlaylists.emptyTitle')}
+            description={t('smartPlaylists.emptyDesc')}
+            action={
               <Button
                 variant="primary"
                 size="sm"
@@ -449,745 +663,906 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                 <Plus className="size-3.5" />
                 {t('smartPlaylists.createBtn')}
               </Button>
-            </div>
-          }
-        />
-        <CardBody className="pt-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-slate-500 dark:text-zinc-400">
-              {t('smartPlaylists.quickPresets')}
-            </span>
-            <button
-              type="button"
-              disabled={writableAccounts.length === 0}
-              onClick={() =>
-                openCreateModal({
-                  name: t('smartPlaylists.presetLive'),
-                  description: t('smartPlaylists.descPlaceholder'),
-                  filters: {
-                    versionTypes: ['LIVE'],
-                    excludeDead: true,
-                    excludeArchived: true,
-                    maxTracks: 100,
-                    sort: 'recent',
-                  },
-                  versionPolicy: 'PREFER_LIVE',
-                  preferVideoAccount: true,
-                })
-              }
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/60 border border-amber-200/70 dark:border-amber-800/50 cursor-pointer disabled:opacity-40"
-            >
-              {t('smartPlaylists.presetLive')}
-            </button>
-            <button
-              type="button"
-              disabled={writableAccounts.length === 0}
-              onClick={() =>
-                openCreateModal({
-                  name: t('smartPlaylists.presetStarred'),
-                  description: '',
-                  filters: {
-                    onlyStarred: true,
-                    excludeDead: true,
-                    excludeArchived: true,
-                    maxTracks: 150,
-                    sort: 'starred',
-                  },
-                })
-              }
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-stone-100 text-[#b9481d] hover:bg-stone-200/80 dark:bg-zinc-800/40 dark:text-[#f09a75] dark:hover:bg-zinc-800/60 border border-stone-200/70 dark:border-zinc-700/50 cursor-pointer disabled:opacity-40"
-            >
-              {t('smartPlaylists.presetStarred')}
-            </button>
-            <button
-              type="button"
-              disabled={writableAccounts.length === 0}
-              onClick={() =>
-                openCreateModal({
-                  name: t('smartPlaylists.preset90sCanto'),
-                  description: '',
-                  filters: {
-                    languages: ['zh', 'yue'],
-                    decades: ['1990s'],
-                    excludeDead: true,
-                    excludeArchived: true,
-                    maxTracks: 120,
-                    sort: 'recent',
-                  },
-                })
-              }
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/50 cursor-pointer disabled:opacity-40"
-            >
-              {t('smartPlaylists.preset90sCanto')}
-            </button>
-            <button
-              type="button"
-              disabled={writableAccounts.length === 0}
-              onClick={() =>
-                openCreateModal({
-                  name: t('smartPlaylists.presetMultiPlatform'),
-                  description: '',
-                  filters: {
-                    excludeDead: true,
-                    excludeArchived: true,
-                    maxTracks: 80,
-                    sort: 'platforms',
-                  },
-                })
-              }
-              className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700 cursor-pointer disabled:opacity-40"
-            >
-              {t('smartPlaylists.presetMultiPlatform')}
-            </button>
-          </div>
-        </CardBody>
-      </Card>
-
-      {/* Rules List */}
-      {!loading && rules.length === 0 ? (
-        <EmptyState
-          illustration={<SmartFilterEmblem />}
-          title={t('smartPlaylists.emptyTitle')}
-          description={t('smartPlaylists.emptyDesc')}
-          action={
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={writableAccounts.length === 0}
-              onClick={() => openCreateModal()}
-            >
-              <Plus className="size-3.5" />
-              {t('smartPlaylists.createBtn')}
-            </Button>
-          }
-        />
+            }
+          />
+        </section>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           {rules.map((rule) => {
             const busy = runningRuleId === rule.id;
+            const isExpanded = expandedRuleId === rule.id;
+            const cachedPreview = rulePreviewCache[rule.id];
+            const isPreviewLoading = loadingRulePreviewId === rule.id;
+            const matchedCount = rule.matchedCountPreview ?? rule.lastMatchedCount;
+            const hasExplicitFilters = Boolean(
+              rule.filters.onlyStarred ||
+                (rule.filters.versionTypes?.length ?? 0) > 0 ||
+                (rule.filters.tags?.length ?? 0) > 0 ||
+                (rule.filters.languages?.length ?? 0) > 0 ||
+                (rule.filters.decades?.length ?? 0) > 0 ||
+                (rule.filters.artists?.length ?? 0) > 0 ||
+                rule.filters.q,
+            );
+
             return (
-              <Card key={rule.id}>
-                <CardBody className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-[14.5px] text-slate-900 dark:text-zinc-100 truncate">
-                        {rule.name}
-                      </span>
-                      <Pill tone="info" mono>
-                        {t('smartPlaylists.matchedCount', {
-                          count: rule.matchedCountPreview ?? rule.lastMatchedCount,
-                        })}
-                      </Pill>
-                      <Pill tone={rule.syncMode === 'MIRROR' ? 'warning' : 'neutral'}>
-                        {rule.syncMode}
-                      </Pill>
-                      {rule.lastStatus === 'SUCCESS' && (
-                        <Pill tone="success">
-                          {t('smartPlaylists.lastRunStats', {
-                            added: rule.lastAddedCount,
-                            matched: rule.lastMatchedCount,
-                          })}
-                        </Pill>
-                      )}
-                      {rule.lastStatus === 'FAILED' && <Pill tone="error">FAILED</Pill>}
-                    </div>
+              <article
+                key={rule.id}
+                className={cn(
+                  'rounded-2xl bg-white dark:bg-zinc-900 border overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.03)] transition-colors',
+                  rule.enabled
+                    ? 'border-stone-200/90 dark:border-zinc-800'
+                    : 'border-stone-200/70 dark:border-zinc-800/70 opacity-85',
+                )}
+              >
+                {/* Top Status Spine */}
+                <div
+                  className={cn(
+                    'h-[3px] w-full transition-colors',
+                    rule.lastStatus === 'FAILED'
+                      ? 'bg-rose-500'
+                      : rule.enabled
+                        ? 'bg-stone-900 dark:bg-zinc-200'
+                        : 'bg-stone-200 dark:bg-zinc-800',
+                  )}
+                />
 
-                    {rule.description && (
-                      <p className="text-[12.5px] text-slate-500 dark:text-zinc-400">
-                        {rule.description}
-                      </p>
-                    )}
-
-                    {/* Filter badges */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                      {rule.filters.onlyStarred && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                          <Star className="size-3 fill-current" />
-                          {t('smartPlaylists.onlyStarred')}
+                <div className="p-5 space-y-4">
+                  {/* Crate Header: Title + Matched Count + Hardware Switch */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 truncate">
+                          {rule.name}
+                        </h3>
+                        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300 leading-none">
+                          {rule.syncMode === 'MIRROR'
+                            ? t('smartPlaylists.modeMirrorShort')
+                            : t('smartPlaylists.modeAppendShort')}
                         </span>
+                        {rule.lastStatus === 'FAILED' && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-[10.5px] font-medium leading-none">
+                            FAILED
+                          </span>
+                        )}
+                      </div>
+                      {rule.description && (
+                        <p className="text-xs text-stone-500 dark:text-zinc-400 line-clamp-1">
+                          {rule.description}
+                        </p>
                       )}
-                      {(rule.filters.versionTypes ?? []).map((vt) => (
-                        <VersionBadge key={vt} version={vt} />
-                      ))}
-                      {(rule.filters.tags ?? []).map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-100 text-[#b9481d] dark:bg-zinc-800/40 dark:text-[#f09a75]"
-                        >
-                          <Tag className="size-2.5" />
-                          {tag}
-                        </span>
-                      ))}
-                      {(rule.filters.languages ?? []).map((lang) => (
-                        <Pill key={lang} tone="neutral">
-                          {lang.toUpperCase()}
-                        </Pill>
-                      ))}
-                      {(rule.filters.decades ?? []).map((dec) => (
-                        <Pill key={dec} tone="neutral" mono>
-                          {dec}
-                        </Pill>
-                      ))}
-                      {(rule.filters.artists ?? []).map((art) => (
-                        <Pill key={art} tone="neutral">
-                          {art}
-                        </Pill>
-                      ))}
                     </div>
 
-                    {/* Target info */}
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500 dark:text-zinc-400">
-                      <PlatformLogo platform={rule.targetPlatform} className="size-4" />
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">
-                        {rule.targetAccountName}
-                      </span>
-                      <span>-&gt;</span>
-                      <span className="text-slate-800 dark:text-zinc-200 font-medium">
-                        {rule.targetPlaylistName || rule.targetPlaylistId}
-                      </span>
-                      <span className="text-slate-400 dark:text-zinc-500">
-                        {rule.lastRunAt
-                          ? new Date(rule.lastRunAt).toLocaleString()
-                          : t('smartPlaylists.neverRun')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <div
-                      className="inline-flex items-center pr-2.5 mr-0.5 border-r border-slate-200/80 dark:border-zinc-800"
-                      title={
-                        rule.enabled
-                          ? t('rules.clickToPauseScheduled')
-                          : t('rules.clickToEnableScheduled')
-                      }
-                    >
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <div className="text-lg font-mono font-bold text-stone-900 dark:text-zinc-100 leading-none tabular-nums">
+                          {matchedCount}
+                        </div>
+                        <div className="text-[10px] text-stone-400 dark:text-zinc-500 mt-0.5">
+                          {t('smartPlaylists.matchedCount', { count: matchedCount })}
+                        </div>
+                      </div>
                       <Switch
                         size="sm"
                         checked={rule.enabled}
                         onChange={() => void handleToggleEnabled(rule)}
-                        aria-label={
+                        ariaLabel={
                           rule.enabled
                             ? t('rules.clickToPauseScheduled')
                             : t('rules.clickToEnableScheduled')
                         }
                       />
                     </div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={busy}
-                      onClick={() => void handleRunRule(rule.id, true)}
-                    >
-                      {!busy && <Eye className="size-3.5" />}
-                      {t('smartPlaylists.dryRunBtn')}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={busy}
-                      onClick={() => void handleRunRule(rule.id, false)}
-                    >
-                      {!busy && (
-                        <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                      )}
-                      {t('smartPlaylists.runNowBtn')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => openEditModal(rule)}
-                      aria-label={t('rules.editRule', { ruleName: rule.name })}
-                      title={t('rules.editRule2')}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => void handleDelete(rule)}
-                      aria-label={t('rules.deleteRule', { ruleName: rule.name })}
-                      title={t('rules.deleteRule2')}
-                      className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
                   </div>
-                </CardBody>
-              </Card>
+
+                  {/* Recipe Criteria Tags */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {!hasExplicitFilters ? (
+                      <span className="px-2 py-0.5 rounded-md bg-stone-100/90 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">
+                        {t('smartPlaylists.noFiltersAllLibrary')}
+                      </span>
+                    ) : (
+                      <>
+                        {rule.filters.onlyStarred && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50 font-medium">
+                            <Star className="size-2.5 fill-current" />
+                            {t('smartPlaylists.onlyStarred')}
+                          </span>
+                        )}
+                        {(rule.filters.versionTypes ?? []).map((vt) => (
+                          <span
+                            key={vt}
+                            className="ts-kraft-tag px-2 py-0.5 rounded-md font-medium"
+                          >
+                            {t(`badges.version.${vt}` as TranslationKey)}
+                          </span>
+                        ))}
+                        {(rule.filters.languages ?? []).map((lang) => (
+                          <span
+                            key={lang}
+                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-mono uppercase"
+                          >
+                            {lang}
+                          </span>
+                        ))}
+                        {(rule.filters.decades ?? []).map((dec) => (
+                          <span
+                            key={dec}
+                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-mono"
+                          >
+                            {dec}
+                          </span>
+                        ))}
+                        {(rule.filters.tags ?? []).map((tag) => (
+                          <span
+                            key={tag}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[#b9481d] dark:text-[#ee8358] font-medium"
+                          >
+                            <Tag className="size-2.5" />
+                            {tag}
+                          </span>
+                        ))}
+                        {(rule.filters.artists ?? []).map((art) => (
+                          <span
+                            key={art}
+                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300"
+                          >
+                            {art}
+                          </span>
+                        ))}
+                        {rule.filters.q && (
+                          <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-mono">
+                            “{rule.filters.q}”
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Output Patch Strip */}
+                  <div className="rounded-xl bg-stone-50/90 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="inline-grid place-items-center size-5.5 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700 shrink-0">
+                        <PlatformLogo platform={rule.targetPlatform} className="size-3.5" />
+                      </span>
+                      <span className="text-stone-500 dark:text-zinc-400 truncate max-w-[110px]">
+                        {rule.targetAccountName}
+                      </span>
+                      <ArrowRight className="size-3 text-stone-300 dark:text-zinc-600 shrink-0" />
+                      <span className="font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                        {rule.targetPlaylistName || rule.targetPlaylistId}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-[11px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3" />
+                        {getScheduleShortLabel(rule.pollIntervalMinutes)}
+                      </span>
+                      {rule.lastStatus === 'SUCCESS' && (
+                        <>
+                          <span>·</span>
+                          <span className="text-stone-600 dark:text-zinc-300">
+                            +{rule.lastAddedCount} / {rule.lastMatchedCount}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleInspectRule(rule)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                        isExpanded
+                          ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                          : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/90 dark:border-zinc-800 hover:border-stone-400',
+                      )}
+                    >
+                      <ChevronDown
+                        className={cn(
+                          'size-3.5 transition-transform duration-200',
+                          isExpanded && 'rotate-180',
+                        )}
+                      />
+                      <span>
+                        {isExpanded
+                          ? t('smartPlaylists.hideTracksBtn')
+                          : t('smartPlaylists.inspectTracksBtn')}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={busy}
+                        onClick={() => void handleRunRule(rule.id, true)}
+                        className="h-8 rounded-lg"
+                      >
+                        {!busy && <Eye className="size-3.5" />}
+                        {t('smartPlaylists.dryRunBtn')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={busy}
+                        onClick={() => void handleRunRule(rule.id, false)}
+                        className="h-8 rounded-lg"
+                      >
+                        {!busy && (
+                          <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
+                        )}
+                        {t('smartPlaylists.runNowBtn')}
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(rule)}
+                        aria-label={t('rules.editRule', { ruleName: rule.name })}
+                        title={t('rules.editRule2')}
+                        className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(rule)}
+                        aria-label={t('rules.deleteRule', { ruleName: rule.name })}
+                        title={t('rules.deleteRule2')}
+                        className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Smooth Inline Matched Tracks Preview Drawer */}
+                <div data-open={isExpanded ? 'true' : 'false'} className="ts-album-unfold">
+                  <div className="ts-album-unfold-inner">
+                    <div className="border-t border-stone-100 dark:border-zinc-800 bg-stone-50/75 dark:bg-zinc-950/45 px-5 py-3.5">
+                      {isPreviewLoading && !cachedPreview ? (
+                        <div className="py-6 flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                          <Loader2 className="size-4 animate-spin" />
+                          <span>{t('common.loading')}</span>
+                        </div>
+                      ) : !cachedPreview || cachedPreview.tracks.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-stone-400 dark:text-zinc-500">
+                          {t('smartPlaylists.previewEmpty')}
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                            <span>
+                              {t('smartPlaylists.previewSummary', {
+                                total: cachedPreview.totalMatched,
+                                capped: cachedPreview.cappedCount,
+                              })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRulePreviewCache((prev) => {
+                                  const next = { ...prev };
+                                  delete next[rule.id];
+                                  return next;
+                                });
+                                void (async () => {
+                                  setLoadingRulePreviewId(rule.id);
+                                  try {
+                                    const res = await api.previewSmartPlaylist(
+                                      rule.filters,
+                                      Math.min(rule.filters.maxTracks ?? 100, 40),
+                                    );
+                                    setRulePreviewCache((prev) => ({ ...prev, [rule.id]: res }));
+                                  } finally {
+                                    setLoadingRulePreviewId(null);
+                                  }
+                                })();
+                              }}
+                              className="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-zinc-200 cursor-pointer"
+                            >
+                              <RefreshCw className="size-3" />
+                              {t('common.refresh')}
+                            </button>
+                          </div>
+
+                          <div className="rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800">
+                            {cachedPreview.tracks.slice(0, 10).map((tr, idx) => (
+                              <div
+                                key={tr.cacheKey}
+                                className="px-3 py-2 flex items-center gap-2.5 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0"
+                              >
+                                <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 w-5 text-right tabular-nums shrink-0">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span className="size-7 rounded-md overflow-hidden bg-stone-100 dark:bg-zinc-800 shrink-0 grid place-items-center">
+                                  {tr.coverUrl ? (
+                                    <img
+                                      src={tr.coverUrl}
+                                      alt=""
+                                      loading="lazy"
+                                      referrerPolicy="no-referrer"
+                                      className="size-full object-cover"
+                                    />
+                                  ) : (
+                                    <Disc3 className="size-3.5 text-stone-400" />
+                                  )}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate">
+                                      {tr.title}
+                                    </span>
+                                    {tr.versionType &&
+                                      tr.versionType !== 'UNKNOWN' &&
+                                      tr.versionType !== 'STUDIO' && (
+                                        <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[9.5px] font-medium leading-none shrink-0">
+                                          {t(`badges.version.${tr.versionType}` as TranslationKey)}
+                                        </span>
+                                      )}
+                                  </div>
+                                  <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
+                                    {tr.artists.join(' / ')}
+                                    {tr.album ? ` · ${tr.album}` : ''}
+                                  </div>
+                                </div>
+                                <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                                  {formatDuration(tr.durationMs)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      {/* Create / Edit Modal */}
+      {/* 2-Column Live Recipe Builder Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingRuleId ? t('smartPlaylists.editTitle') : t('smartPlaylists.createTitle')}
-        size="lg"
+        size="xl"
       >
         <form onSubmit={handleSave} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <FormField label={t('smartPlaylists.nameLabel')}>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('smartPlaylists.namePlaceholder')}
-                required
-              />
-            </FormField>
-            <FormField label={t('smartPlaylists.descLabel')}>
-              <Input
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t('smartPlaylists.descPlaceholder')}
-              />
-            </FormField>
-          </div>
-
-          {/* Filter Builder */}
-          <div className="rounded-xl border border-slate-200 dark:border-zinc-800 p-4 space-y-4 bg-slate-50/50 dark:bg-zinc-900/40">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-zinc-200">
-                <Filter className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                {t('smartPlaylists.filterSection')}
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                loading={previewLoading}
-                onClick={() => void runLivePreview(filters, artistsDraft)}
-              >
-                {!previewLoading && <RefreshCw className="size-3.5" />}
-                {t('smartPlaylists.previewBtn')}
-              </Button>
-            </div>
-
-            {/* Version Types */}
-            <div className="space-y-1.5">
-              <div className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                {t('smartPlaylists.versionTypes')}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {VERSION_OPTIONS.map((vt) => {
-                  const active = (filters.versionTypes ?? []).includes(vt);
-                  return (
-                    <button
-                      key={vt}
-                      type="button"
-                      onClick={() =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          versionTypes: toggleArrayItem(prev.versionTypes, vt),
-                        }))
-                      }
-                      className={cn(
-                        'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
-                        active
-                          ? 'bg-stone-900 text-white border-stone-900'
-                          : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
-                      )}
-                    >
-                      {t(`badges.version.${vt}` as TranslationKey)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Languages & Decades */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div className="space-y-1.5">
-                <div className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                  {t('smartPlaylists.languages')}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {LANGUAGE_OPTIONS.map((opt) => {
-                    const active = (filters.languages ?? []).includes(opt.value);
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            languages: toggleArrayItem(prev.languages, opt.value),
-                          }))
-                        }
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
-                          active
-                            ? 'bg-stone-900 text-white border-stone-900'
-                            : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
-                        )}
-                      >
-                        {t(opt.key)}
-                      </button>
-                    );
-                  })}
-                </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT 7 COLS: Recipe Criteria & Output Settings */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FormField label={t('smartPlaylists.nameLabel')}>
+                  <Input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t('smartPlaylists.namePlaceholder')}
+                    required
+                  />
+                </FormField>
+                <FormField label={t('smartPlaylists.descLabel')}>
+                  <Input
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t('smartPlaylists.descPlaceholder')}
+                  />
+                </FormField>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                  {t('smartPlaylists.decades')}
+              {/* Filter Criteria Workbench */}
+              <div className="rounded-xl border border-stone-200/90 dark:border-zinc-800 p-4 space-y-4 bg-stone-50/60 dark:bg-zinc-950/40">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.06em] text-stone-500 dark:text-zinc-400">
+                  <Filter className="size-3.5 text-[#c84d20] dark:text-[#ee8358]" />
+                  {t('smartPlaylists.filterSection')}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {DECADE_OPTIONS.map((dec) => {
-                    const active = (filters.decades ?? []).includes(dec);
-                    return (
-                      <button
-                        key={dec}
-                        type="button"
-                        onClick={() =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            decades: toggleArrayItem(prev.decades, dec),
-                          }))
-                        }
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg text-[12px] font-medium font-mono border cursor-pointer',
-                          active
-                            ? 'bg-stone-900 text-white border-stone-900'
-                            : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
-                        )}
-                      >
-                        {dec}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
 
-            {/* Duration & Source Platforms */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div className="space-y-1.5">
-                <div className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                  {t('smartPlaylists.durationBuckets')}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {DURATION_OPTIONS.map((opt) => {
-                    const active = (filters.durationBuckets ?? []).includes(opt.value);
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            durationBuckets: toggleArrayItem(prev.durationBuckets, opt.value),
-                          }))
-                        }
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg text-[12px] font-medium border cursor-pointer',
-                          active
-                            ? 'bg-stone-900 text-white border-stone-900'
-                            : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
-                        )}
-                      >
-                        {t(opt.key)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {availablePlatforms.length > 0 && (
+                {/* Version Types */}
                 <div className="space-y-1.5">
-                  <div className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                    {t('smartPlaylists.platforms')}
+                  <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                    {t('smartPlaylists.versionTypes')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {availablePlatforms.map((p) => {
-                      const active = (filters.platforms ?? []).includes(p);
+                    {VERSION_OPTIONS.map((vt) => {
+                      const active = (filters.versionTypes ?? []).includes(vt);
                       return (
                         <button
-                          key={p}
+                          key={vt}
                           type="button"
                           onClick={() =>
                             setFilters((prev) => ({
                               ...prev,
-                              platforms: toggleArrayItem(prev.platforms, p),
+                              versionTypes: toggleArrayItem(prev.versionTypes, vt),
                             }))
                           }
                           className={cn(
-                            'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11.5px] font-medium border cursor-pointer',
+                            'h-7 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                             active
-                              ? 'bg-stone-900 text-white border-stone-900'
-                              : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                              : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
                           )}
                         >
-                          <PlatformLogo platform={p} className="size-3.5" />
-                          {getPlatformLabel(p, isEn)}
+                          {t(`badges.version.${vt}` as TranslationKey)}
                         </button>
                       );
                     })}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Custom Tags */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-slate-600 dark:text-zinc-400">
-                  {t('smartPlaylists.tags')}
-                </span>
-                {(filters.tags?.length ?? 0) > 1 && (
-                  <div className="flex items-center gap-2 text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => setFilters((p) => ({ ...p, tagMatchMode: 'any' }))}
-                      className={cn(
-                        'px-2 py-0.5 rounded cursor-pointer',
-                        (filters.tagMatchMode ?? 'any') === 'any'
-                          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/60 dark:text-[#f09a75] font-medium'
-                          : 'text-slate-500 dark:text-zinc-400',
-                      )}
-                    >
-                      {t('smartPlaylists.tagMatchAny')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFilters((p) => ({ ...p, tagMatchMode: 'all' }))}
-                      className={cn(
-                        'px-2 py-0.5 rounded cursor-pointer',
-                        filters.tagMatchMode === 'all'
-                          ? 'bg-stone-200/80 text-[#b9481d] dark:bg-zinc-800/60 dark:text-[#f09a75] font-medium'
-                          : 'text-slate-500 dark:text-zinc-400',
-                      )}
-                    >
-                      {t('smartPlaylists.tagMatchAll')}
-                    </button>
+                {/* Languages & Decades */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                      {t('smartPlaylists.languages')}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {LANGUAGE_OPTIONS.map((opt) => {
+                        const active = (filters.languages ?? []).includes(opt.value);
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() =>
+                              setFilters((prev) => ({
+                                ...prev,
+                                languages: toggleArrayItem(prev.languages, opt.value),
+                              }))
+                            }
+                            className={cn(
+                              'h-7 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
+                            )}
+                          >
+                            {t(opt.key)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  value={tagDraft}
-                  onChange={(e) => setTagDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddTag(tagDraft);
-                    }
-                  }}
-                  placeholder={t('smartPlaylists.tagsPlaceholder')}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => handleAddTag(tagDraft)}
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              </div>
-              {(filters.tags?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {(filters.tags ?? []).map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-stone-200/80 text-stone-900 dark:bg-zinc-800/60 dark:text-[#f09a75]"
+
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                      {t('smartPlaylists.decades')}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DECADE_OPTIONS.map((dec) => {
+                        const active = (filters.decades ?? []).includes(dec);
+                        return (
+                          <button
+                            key={dec}
+                            type="button"
+                            onClick={() =>
+                              setFilters((prev) => ({
+                                ...prev,
+                                decades: toggleArrayItem(prev.decades, dec),
+                              }))
+                            }
+                            className={cn(
+                              'h-7 px-2.5 rounded-lg text-xs font-medium font-mono border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
+                            )}
+                          >
+                            {dec}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Duration & Source Platforms */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                      {t('smartPlaylists.durationBuckets')}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DURATION_OPTIONS.map((opt) => {
+                        const active = (filters.durationBuckets ?? []).includes(opt.value);
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() =>
+                              setFilters((prev) => ({
+                                ...prev,
+                                durationBuckets: toggleArrayItem(prev.durationBuckets, opt.value),
+                              }))
+                            }
+                            className={cn(
+                              'h-7 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
+                            )}
+                          >
+                            {t(opt.key)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {availablePlatforms.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                        {t('smartPlaylists.platforms')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availablePlatforms.map((p) => {
+                          const active = (filters.platforms ?? []).includes(p);
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() =>
+                                setFilters((prev) => ({
+                                  ...prev,
+                                  platforms: toggleArrayItem(prev.platforms, p),
+                                }))
+                              }
+                              className={cn(
+                                'inline-flex items-center gap-1.5 h-7 px-2 rounded-lg text-[11.5px] font-medium border transition-colors cursor-pointer',
+                                active
+                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
+                              )}
+                            >
+                              <PlatformLogo platform={p} className="size-3.5" />
+                              {getPlatformLabel(p, isEn)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Custom Tags */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                      {t('smartPlaylists.tags')}
+                    </span>
+                    {(filters.tags?.length ?? 0) > 1 && (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setFilters((p) => ({ ...p, tagMatchMode: 'any' }))}
+                          className={cn(
+                            'px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors',
+                            (filters.tagMatchMode ?? 'any') === 'any'
+                              ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900',
+                          )}
+                        >
+                          {t('smartPlaylists.tagMatchAny')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFilters((p) => ({ ...p, tagMatchMode: 'all' }))}
+                          className={cn(
+                            'px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors',
+                            filters.tagMatchMode === 'all'
+                              ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900',
+                          )}
+                        >
+                          {t('smartPlaylists.tagMatchAll')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={tagDraft}
+                      onChange={(e) => setTagDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddTag(tagDraft);
+                        }
+                      }}
+                      placeholder={t('smartPlaylists.tagsPlaceholder')}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleAddTag(tagDraft)}
                     >
-                      {tag}
-                      <button
-                        type="button"
-                        onClick={() =>
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </div>
+                  {(filters.tags?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(filters.tags ?? []).map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs bg-stone-200/80 text-stone-900 dark:bg-zinc-800 dark:text-zinc-100"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFilters((p) => ({
+                                ...p,
+                                tags: (p.tags ?? []).filter((x) => x !== tag),
+                              }))
+                            }
+                            className="hover:text-rose-500 cursor-pointer"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {(libraryFilters?.tags?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(libraryFilters?.tags ?? []).slice(0, 12).map((tItem) => (
+                        <button
+                          key={tItem.tag}
+                          type="button"
+                          onClick={() => handleAddTag(tItem.tag)}
+                          className="px-2 py-0.5 rounded-md text-[11px] bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-stone-400 cursor-pointer"
+                        >
+                          +{tItem.tag} ({tItem.count})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Artists, Keyword, Sort, Max Cap */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <FormField label={t('smartPlaylists.artists')}>
+                    <Input
+                      value={artistsDraft}
+                      onChange={(e) => setArtistsDraft(e.target.value)}
+                      placeholder={t('smartPlaylists.artistsPlaceholder')}
+                    />
+                  </FormField>
+                  <FormField label={t('smartPlaylists.keyword')}>
+                    <Input
+                      value={filters.q ?? ''}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, q: e.target.value || undefined }))
+                      }
+                      placeholder={t('smartPlaylists.keywordPlaceholder')}
+                    />
+                  </FormField>
+                  <FormField label={t('smartPlaylists.sortOrder')}>
+                    <Select
+                      value={filters.sort ?? 'recent'}
+                      options={sortOptions}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, sort: e.target.value as SmartPlaylistSort }))
+                      }
+                    />
+                  </FormField>
+                  <FormField label={t('smartPlaylists.maxTracks')}>
+                    <div className="space-y-1.5">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={filters.maxTracks ?? 100}
+                        onChange={(e) =>
                           setFilters((p) => ({
                             ...p,
-                            tags: (p.tags ?? []).filter((x) => x !== tag),
+                            maxTracks: Math.max(1, Math.min(500, Number(e.target.value) || 100)),
                           }))
                         }
-                        className="hover:text-rose-500 cursor-pointer"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </span>
-                  ))}
+                      />
+                      <div className="flex items-center gap-1">
+                        {MAX_TRACK_PRESETS.map((cap) => (
+                          <button
+                            key={cap}
+                            type="button"
+                            onClick={() => setFilters((p) => ({ ...p, maxTracks: cap }))}
+                            className={cn(
+                              'h-5.5 px-2 rounded text-[10.5px] font-mono tabular-nums transition-colors cursor-pointer',
+                              (filters.maxTracks ?? 100) === cap
+                                ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                : 'bg-stone-200/70 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400 hover:bg-stone-300/70',
+                            )}
+                          >
+                            {cap}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </FormField>
                 </div>
-              )}
-              {(libraryFilters?.tags?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {(libraryFilters?.tags ?? []).slice(0, 14).map((tItem) => (
-                    <button
-                      key={tItem.tag}
-                      type="button"
-                      onClick={() => handleAddTag(tItem.tag)}
-                      className="px-2 py-0.5 rounded text-[11.5px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-stone-400 cursor-pointer"
-                    >
-                      +{tItem.tag} ({tItem.count})
-                    </button>
-                  ))}
+
+                {/* Hardware Switches */}
+                <div className="flex flex-wrap items-center gap-5 pt-1">
+                  <Switch
+                    size="sm"
+                    labelPosition="right"
+                    label={t('smartPlaylists.onlyStarred')}
+                    checked={Boolean(filters.onlyStarred)}
+                    onChange={(v) => setFilters((p) => ({ ...p, onlyStarred: v }))}
+                  />
+                  <Switch
+                    size="sm"
+                    labelPosition="right"
+                    label={t('smartPlaylists.excludeDead')}
+                    checked={filters.excludeDead !== false}
+                    onChange={(v) => setFilters((p) => ({ ...p, excludeDead: v }))}
+                  />
                 </div>
-              )}
+              </div>
+
+              {/* Target Output Settings */}
+              <div className="rounded-xl border border-stone-200/90 dark:border-zinc-800 p-4 space-y-3.5 bg-white dark:bg-zinc-900">
+                <div className="text-xs font-semibold uppercase tracking-[0.06em] text-stone-500 dark:text-zinc-400">
+                  {t('smartPlaylists.targetSection')}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <FormField label={t('smartPlaylists.targetAccount')}>
+                    <Select
+                      value={targetAccountId}
+                      options={accountSelectOptions}
+                      onChange={(e) => {
+                        setTargetAccountId(e.target.value);
+                        if (!editingRuleId) setTargetPlaylistId(CREATE_NEW_PLAYLIST_VALUE);
+                      }}
+                    />
+                  </FormField>
+
+                  <FormField label={t('smartPlaylists.targetPlaylist')}>
+                    <Select
+                      value={targetPlaylistId}
+                      options={playlistSelectOptions}
+                      disabled={loadingPlaylists}
+                      onChange={(e) => setTargetPlaylistId(e.target.value)}
+                    />
+                  </FormField>
+
+                  {!editingRuleId && targetPlaylistId === CREATE_NEW_PLAYLIST_VALUE && (
+                    <FormField label={t('smartPlaylists.newPlaylistName')}>
+                      <Input
+                        value={newPlaylistName}
+                        onChange={(e) => setNewPlaylistName(e.target.value)}
+                        placeholder={name || t('smartPlaylists.namePlaceholder')}
+                        required
+                      />
+                    </FormField>
+                  )}
+
+                  <FormField label={t('smartPlaylists.syncMode')}>
+                    <Select
+                      value={syncMode}
+                      options={syncModeOptions}
+                      onChange={(e) => setSyncMode(e.target.value as 'APPEND_ONLY' | 'MIRROR')}
+                    />
+                  </FormField>
+
+                  <FormField label={t('smartPlaylists.scheduleLabel')}>
+                    <Select
+                      value={String(pollIntervalMinutes)}
+                      options={scheduleOptions}
+                      onChange={(e) => setPollIntervalMinutes(Number(e.target.value) || 0)}
+                    />
+                  </FormField>
+                </div>
+
+                {selectedTargetAccount && isVideoPlatform(selectedTargetAccount.platform) && (
+                  <VideoMatchOptionsPanel
+                    targetPlatform={selectedTargetAccount.platform}
+                    value={videoOptions}
+                    onChange={setVideoOptions}
+                    targetAccountId={selectedTargetAccount.id}
+                  />
+                )}
+              </div>
             </div>
 
-            {/* Artists, Keyword, Sort, Max */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <FormField label={t('smartPlaylists.artists')}>
-                <Input
-                  value={artistsDraft}
-                  onChange={(e) => setArtistsDraft(e.target.value)}
-                  placeholder={t('smartPlaylists.artistsPlaceholder')}
-                />
-              </FormField>
-              <FormField label={t('smartPlaylists.keyword')}>
-                <Input
-                  value={filters.q ?? ''}
-                  onChange={(e) => setFilters((p) => ({ ...p, q: e.target.value || undefined }))}
-                  placeholder={t('smartPlaylists.keywordPlaceholder')}
-                />
-              </FormField>
-              <FormField label={t('smartPlaylists.sortOrder')}>
-                <Select
-                  value={filters.sort ?? 'recent'}
-                  options={sortOptions}
-                  onChange={(e) =>
-                    setFilters((p) => ({ ...p, sort: e.target.value as SmartPlaylistSort }))
-                  }
-                />
-              </FormField>
-              <FormField label={t('smartPlaylists.maxTracks')}>
-                <Input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={filters.maxTracks ?? 100}
-                  onChange={(e) =>
-                    setFilters((p) => ({
-                      ...p,
-                      maxTracks: Math.max(1, Math.min(500, Number(e.target.value) || 100)),
-                    }))
-                  }
-                />
-              </FormField>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-6 pt-1">
-              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-zinc-300 cursor-pointer">
-                <Switch
-                  checked={Boolean(filters.onlyStarred)}
-                  onChange={(v) => setFilters((p) => ({ ...p, onlyStarred: v }))}
-                />
-                {t('smartPlaylists.onlyStarred')}
-              </label>
-              <label className="inline-flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-zinc-300 cursor-pointer">
-                <Switch
-                  checked={filters.excludeDead !== false}
-                  onChange={(v) => setFilters((p) => ({ ...p, excludeDead: v }))}
-                />
-                {t('smartPlaylists.excludeDead')}
-              </label>
-            </div>
-
-            {/* Live Preview Box */}
-            {preview && (
-              <div className="rounded-lg border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-zinc-900 p-3 space-y-2">
-                <div className="text-[12px] font-medium text-slate-700 dark:text-zinc-200">
-                  {t('smartPlaylists.previewSummary', {
-                    total: preview.totalMatched,
-                    capped: preview.cappedCount,
-                  })}
+            {/* RIGHT 5 COLS: Sticky Real-Time Match Preview Column */}
+            <aside className="lg:col-span-5 lg:sticky lg:top-0 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-stone-50/85 dark:bg-zinc-950/65 overflow-hidden">
+              <div className="px-4 py-3.5 border-b border-stone-200/75 dark:border-zinc-800 flex items-center justify-between gap-2 bg-white/80 dark:bg-zinc-900/80">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+                    {t('smartPlaylists.livePreviewTitle')}
+                  </div>
+                  <div className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                    {preview
+                      ? t('smartPlaylists.previewSummary', {
+                          total: preview.totalMatched,
+                          capped: preview.cappedCount,
+                        })
+                      : t('common.loading')}
+                  </div>
                 </div>
-                {preview.tracks.length === 0 ? (
-                  <p className="text-[12px] text-slate-500 dark:text-zinc-400">
+                <button
+                  type="button"
+                  disabled={previewLoading}
+                  onClick={() => void runLivePreview(filters, artistsDraft)}
+                  title={t('smartPlaylists.previewBtn')}
+                  className="inline-grid place-items-center size-7 rounded-lg border border-stone-200/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-500 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                >
+                  <RefreshCw className={cn('size-3.5', previewLoading && 'animate-spin')} />
+                </button>
+              </div>
+
+              <div className="p-3">
+                {previewLoading && !preview ? (
+                  <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                    <Loader2 className="size-5 animate-spin" />
+                    <span>{t('common.loading')}</span>
+                  </div>
+                ) : !preview || preview.tracks.length === 0 ? (
+                  <div className="py-14 px-4 text-center text-xs text-stone-400 dark:text-zinc-500 leading-relaxed">
                     {t('smartPlaylists.previewEmpty')}
-                  </p>
+                  </div>
                 ) : (
-                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800 text-[12px]">
-                    {preview.tracks.slice(0, 12).map((tr) => (
+                  <div
+                    className={cn(
+                      'rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 max-h-[520px] overflow-y-auto ts-scrollbar-none transition-opacity',
+                      previewLoading && 'opacity-60',
+                    )}
+                  >
+                    {preview.tracks.slice(0, 24).map((tr, idx) => (
                       <div
                         key={tr.cacheKey}
-                        className="py-1.5 flex items-center justify-between gap-2"
+                        className="px-3 py-2 flex items-center gap-2.5 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0"
                       >
-                        <div className="min-w-0 truncate">
-                          <span className="font-medium text-slate-800 dark:text-zinc-100">
-                            {tr.title}
-                          </span>
-                          <span className="text-slate-400 dark:text-zinc-500 ml-2">
+                        <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 w-5 text-right tabular-nums shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="size-8 rounded-md overflow-hidden bg-stone-100 dark:bg-zinc-800 shrink-0 grid place-items-center">
+                          {tr.coverUrl ? (
+                            <img
+                              src={tr.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <Disc3 className="size-3.5 text-stone-400" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate">
+                              {tr.title}
+                            </span>
+                            {tr.versionType &&
+                              tr.versionType !== 'UNKNOWN' &&
+                              tr.versionType !== 'STUDIO' && (
+                                <span className="ts-kraft-tag px-1 py-0.5 rounded text-[9px] font-medium leading-none shrink-0">
+                                  {t(`badges.version.${tr.versionType}` as TranslationKey)}
+                                </span>
+                              )}
+                          </div>
+                          <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
                             {tr.artists.join(' / ')}
-                          </span>
+                          </div>
                         </div>
-                        <VersionBadge version={tr.versionType} />
+                        <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                          {formatDuration(tr.durationMs)}
+                        </span>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            )}
+            </aside>
           </div>
 
-          {/* Target Section */}
-          <div className="space-y-3.5">
-            <div className="text-[13px] font-semibold text-slate-800 dark:text-zinc-200">
-              {t('smartPlaylists.targetSection')}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <FormField label={t('smartPlaylists.targetAccount')}>
-                <Select
-                  value={targetAccountId}
-                  options={accountSelectOptions}
-                  onChange={(e) => {
-                    setTargetAccountId(e.target.value);
-                    if (!editingRuleId) setTargetPlaylistId(CREATE_NEW_PLAYLIST_VALUE);
-                  }}
-                />
-              </FormField>
-
-              <FormField label={t('smartPlaylists.targetPlaylist')}>
-                <Select
-                  value={targetPlaylistId}
-                  options={playlistSelectOptions}
-                  disabled={loadingPlaylists}
-                  onChange={(e) => setTargetPlaylistId(e.target.value)}
-                />
-              </FormField>
-
-              {!editingRuleId && targetPlaylistId === CREATE_NEW_PLAYLIST_VALUE && (
-                <FormField label={t('smartPlaylists.newPlaylistName')}>
-                  <Input
-                    value={newPlaylistName}
-                    onChange={(e) => setNewPlaylistName(e.target.value)}
-                    placeholder={name || t('smartPlaylists.namePlaceholder')}
-                    required
-                  />
-                </FormField>
-              )}
-
-              <FormField label={t('smartPlaylists.syncMode')}>
-                <Select
-                  value={syncMode}
-                  options={syncModeOptions}
-                  onChange={(e) => setSyncMode(e.target.value as 'APPEND_ONLY' | 'MIRROR')}
-                />
-              </FormField>
-
-              <FormField label={t('smartPlaylists.scheduleLabel')}>
-                <Select
-                  value={String(pollIntervalMinutes)}
-                  options={scheduleOptions}
-                  onChange={(e) => setPollIntervalMinutes(Number(e.target.value) || 0)}
-                />
-              </FormField>
-            </div>
-
-            {selectedTargetAccount && isVideoPlatform(selectedTargetAccount.platform) && (
-              <VideoMatchOptionsPanel
-                targetPlatform={selectedTargetAccount.platform}
-                value={videoOptions}
-                onChange={setVideoOptions}
-                targetAccountId={selectedTargetAccount.id}
-              />
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+          <div className="flex justify-end gap-2 pt-3 border-t border-stone-100 dark:border-zinc-800">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               {t('common.cancel')}
             </Button>
@@ -1217,19 +1592,19 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
               title={runModalResult.ruleName}
               description={runModalResult.message}
             />
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800 text-[12.5px]">
+            <div className="rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 max-h-80 overflow-y-auto text-[12.5px]">
               {runModalResult.items.map((item, idx) => (
                 <div
                   key={`${item.sourceCacheKey}-${idx}`}
-                  className="py-2 flex items-center justify-between gap-3"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-slate-800 dark:text-zinc-100 truncate">
+                    <div className="font-medium text-stone-900 dark:text-zinc-100 truncate">
                       {item.title}
                     </div>
-                    <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate">
+                    <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
                       {item.artists.join(' / ')}
-                      {item.targetTrack ? ` -> ${item.targetTrack.title}` : ''}
+                      {item.targetTrack ? ` · ${item.targetTrack.title}` : ''}
                     </div>
                   </div>
                   <Pill
@@ -1254,7 +1629,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                 </div>
               ))}
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+            <div className="flex justify-end gap-2 pt-2 border-t border-stone-100 dark:border-zinc-800">
               <Button variant="secondary" onClick={() => setRunModalResult(null)}>
                 {t('common.close')}
               </Button>
