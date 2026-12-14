@@ -575,20 +575,66 @@ function CassetteTapeCard({
         </div>
       </div>
 
-      {/* Center Smoked Acrylic Tape Viewing Window (clean spacing, zero squishing) */}
-      <div className="relative z-10 mx-[14px] my-[7px] h-[54px] rounded-[27px] bg-[#0b0c0f] border border-white/[0.11] px-4 shadow-[inset_0_4px_12px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-between gap-4 overflow-hidden">
-        {/* Left Magnetic Tape Pack (fuller supply reel) + Rotating 6-tooth Hub */}
-        <div className="relative shrink-0 size-[32px] ml-1.5 grid place-items-center">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-[9px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
+      {/* Center Translucent Smoked-Acrylic Viewing Window with Full-Scale Magnetic Tape Reels */}
+      <div className="relative z-10 mx-[12px] my-[6px] h-[52px] rounded-[26px] bg-gradient-to-b from-[#17191e] via-[#1d2027] to-[#121318] border border-white/[0.15] shadow-[inset_0_3px_10px_rgba(0,0,0,0.75),0_1px_0_rgba(255,255,255,0.09)] overflow-hidden">
+        {/* Translucent Smoked-Glass Window Cavity (lets diffused light pass through between the two tape coils) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-[5px] left-[72px] right-[72px] rounded-[5px] bg-gradient-to-b from-[#d8dde6]/28 via-[#f1f3f6]/22 to-[#aeb6c2]/24 dark:from-zinc-500/22 dark:via-zinc-400/14 dark:to-zinc-700/24 shadow-[inset_0_2px_7px_rgba(0,0,0,0.55)]"
+        />
+
+        {/* Subtle Internal Cassette Deck Guide Pins visible through transparent window */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[11px] left-1/2 -translate-x-1/2 w-[54%] h-[2px] rounded-full bg-black/25"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[11px] left-1/2 -translate-x-1/2 w-[54%] h-[2px] rounded-full bg-black/25"
+        />
+
+        {/* LEFT FULL-SCALE FERRIC TAPE SPOOL (large supply reel extending behind window edges) */}
+        <div
+          className={cn(
+            'pointer-events-none absolute top-1/2 left-[42px] -translate-x-1/2 -translate-y-1/2 size-[116px] rounded-full z-10',
+          )}
+        >
+          <div
+            className={cn(
+              'size-full rounded-full border border-[#4a3226]/75 shadow-[0_0_12px_rgba(0,0,0,0.75)]',
+              isJammed && 'animate-ts-cassette-jam-spool',
+            )}
             style={{
               background:
-                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
+                'conic-gradient(from 25deg, rgba(255,255,255,0.09) 0deg, transparent 55deg, rgba(0,0,0,0.22) 140deg, rgba(255,255,255,0.07) 210deg, transparent 275deg, rgba(255,255,255,0.09) 360deg), repeating-radial-gradient(circle, #2f1f18 0px, #2f1f18 1.6px, #1d130f 1.6px, #1d130f 3.2px)',
+              ...(isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : {}),
             }}
           />
+        </div>
+
+        {/* RIGHT FULL-SCALE FERRIC TAPE SPOOL (medium take-up reel extending behind window edges) */}
+        <div className="pointer-events-none absolute top-1/2 right-[42px] translate-x-1/2 -translate-y-1/2 size-[84px] rounded-full z-10">
           <div
-            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
+            className={cn(
+              'size-full rounded-full border border-[#4a3226]/75 shadow-[0_0_12px_rgba(0,0,0,0.75)]',
+              isJammed && 'animate-ts-cassette-jam-spool',
+            )}
+            style={{
+              background:
+                'conic-gradient(from 110deg, rgba(255,255,255,0.09) 0deg, transparent 55deg, rgba(0,0,0,0.22) 140deg, rgba(255,255,255,0.07) 210deg, transparent 275deg, rgba(255,255,255,0.09) 360deg), repeating-radial-gradient(circle, #2f1f18 0px, #2f1f18 1.6px, #1d130f 1.6px, #1d130f 3.2px)',
+              ...(isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : {}),
+            }}
+          />
+        </div>
+
+        {/* LEFT 6-TOOTH SPINDLE HUB (inside molded hub ring) */}
+        <div className="absolute top-1/2 left-[42px] -translate-x-1/2 -translate-y-1/2 z-20 size-[38px] rounded-full bg-[#0c0d10]/85 ring-1 ring-white/15 grid place-items-center shadow-[0_2px_6px_rgba(0,0,0,0.65)]">
+          <div
+            className={cn('size-[34px] grid place-items-center', isJammed && 'animate-ts-cassette-jam-spool')}
             style={
               isPlaying
                 ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
@@ -599,60 +645,48 @@ function CassetteTapeCard({
           </div>
         </div>
 
-        {/* Center Transparent Window Scale + Tensioned Magnetic Ribbon */}
-        <div className="relative z-10 flex-1 max-w-[116px] h-[30px] rounded-[5px] bg-[#14161b]/95 border border-white/[0.08] px-2.5 flex flex-col items-center justify-center gap-1.5 overflow-hidden shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]">
-          <div className="w-full h-[3px] rounded-full bg-[#241b17] overflow-hidden flex items-center">
-            <span
-              className={cn(
-                'h-full rounded-full transition-all duration-300',
-                isOpen
-                  ? 'w-[62%] bg-gradient-to-r from-[#8f3f24] via-[#d95326] to-[#f0764a]'
-                  : isResolved
-                    ? 'w-full bg-gradient-to-r from-[#1f5741] to-emerald-400'
-                    : 'w-[40%] bg-zinc-600',
-              )}
-            />
+        {/* RIGHT 6-TOOTH SPINDLE HUB (inside molded hub ring) */}
+        <div className="absolute top-1/2 right-[42px] translate-x-1/2 -translate-y-1/2 z-20 size-[38px] rounded-full bg-[#0c0d10]/85 ring-1 ring-white/15 grid place-items-center shadow-[0_2px_6px_rgba(0,0,0,0.65)]">
+          <div
+            className={cn('size-[34px] grid place-items-center', isJammed && 'animate-ts-cassette-jam-spool')}
+            style={
+              isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : undefined
+            }
+          >
+            {spoolHubSvg}
           </div>
-          <div aria-hidden="true" className="w-full flex items-center justify-between px-0.5">
-            {[0, 1, 2, 3, 4, 5, 6].map((tick) => (
+        </div>
+
+        {/* CLEAR ACRYLIC WINDOWPANE OVERLAY (Silk-screened scale markings + glass thickness + diagonal specular reflection) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-[5px] left-[72px] right-[72px] z-30 rounded-[5px] border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_2px_rgba(0,0,0,0.45)] flex flex-col justify-between px-2.5 py-1 overflow-hidden"
+        >
+          {/* Top silk-screened cassette tape gauge markings */}
+          <div className="flex items-center justify-between text-[7.5px] font-mono tracking-wider text-white/65 drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]">
+            <span>100</span>
+            <span>50</span>
+            <span>0</span>
+          </div>
+
+          {/* Bottom silk-screened scale ticks */}
+          <div className="flex items-end justify-between px-0.5">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((tick) => (
               <span
                 key={tick}
                 className={cn(
-                  'w-px bg-white/25',
-                  tick === 0 || tick === 3 || tick === 6 ? 'h-2 bg-white/45' : 'h-1',
+                  'w-px bg-white/50 shadow-[0_1px_1px_rgba(0,0,0,0.6)]',
+                  tick === 0 || tick === 4 || tick === 8 ? 'h-[7px] bg-white/75' : 'h-[4px]',
                 )}
               />
             ))}
           </div>
-        </div>
 
-        {/* Right Magnetic Tape Pack (smaller take-up reel) + Rotating 6-tooth Hub */}
-        <div className="relative shrink-0 size-[32px] mr-1.5 grid place-items-center">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-[5.5px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
-            style={{
-              background:
-                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
-            }}
-          />
-          <div
-            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
-            style={
-              isPlaying
-                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
-                : undefined
-            }
-          >
-            {spoolHubSvg}
-          </div>
+          {/* Crisp diagonal glossy acrylic glass glare */}
+          <span className="absolute inset-0 bg-[linear-gradient(124deg,rgba(255,255,255,0.22)_0%,rgba(255,255,255,0.06)_26%,transparent_27%,transparent_58%,rgba(255,255,255,0.1)_59%,transparent_72%)]" />
         </div>
-
-        {/* Window Glass Reflection Glint */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.1)_0%,transparent_35%,transparent_65%,rgba(255,255,255,0.04)_100%)]"
-        />
       </div>
 
       {/* Bottom Protruding Trapezoidal Head / Capstan Bridge */}
