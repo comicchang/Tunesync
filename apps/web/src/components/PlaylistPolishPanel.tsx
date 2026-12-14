@@ -61,19 +61,19 @@ function getVinylSideCode(pageIdx: number): string {
   return `${first}${second}`;
 }
 
-function formatTotalRuntime(totalMs: number, isEn: boolean): string {
+function formatTotalRuntime(totalMs: number): string {
   if (!totalMs || totalMs <= 0) return '0m';
   const totalMin = Math.round(totalMs / 60000);
   if (totalMin < 60) {
-    return isEn ? `${totalMin} MIN` : `${totalMin}m`;
+    return `${totalMin}m`;
   }
   const hours = totalMin / 60;
   if (hours >= 10) {
-    return isEn ? `${hours.toFixed(1)} HOURS` : `${hours.toFixed(1)}h`;
+    return `${hours.toFixed(1)}h`;
   }
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
-  return isEn ? `${h}H ${m}M` : `${h}h ${m}m`;
+  return `${h}h ${m}m`;
 }
 
 /** Deterministic Swiss studio 1D barcode SVG for album back-cover imprint */
@@ -516,10 +516,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
     const currentSideCode = getVinylSideCode(safeSidePage);
     const showReleaseYear = sortBy === 'release_date_desc' || sortBy === 'release_date_asc';
 
-    // Show a sliding window of up to 6 side tabs for large playlists
+    // Show a compact sliding window of up to 4 side tabs so they always fit with zero scrollbar
     const visibleSideIndices: number[] = [];
-    const maxVisibleTabs = 5;
-    let startTab = Math.max(0, safeSidePage - 2);
+    const maxVisibleTabs = 4;
+    let startTab = Math.max(0, safeSidePage - 1);
     const endTab = Math.min(totalSides - 1, startTab + maxVisibleTabs - 1);
     startTab = Math.max(0, endTab - maxVisibleTabs + 1);
     for (let i = startTab; i <= endTab; i += 1) {
@@ -684,7 +684,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   <div className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 flex items-center gap-2 flex-wrap">
                     <span>
                       {t('playlistPolish.cueTotalDuration', {
-                        duration: formatTotalRuntime(totalPreviewDurationMs, isEn),
+                        duration: formatTotalRuntime(totalPreviewDurationMs),
                       })}
                     </span>
                     <span>·</span>
@@ -756,7 +756,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     <h3 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#141413] dark:text-zinc-100 leading-tight truncate">
                       {preview.playlistName || currentPlaylist?.name || t('playlistPolish.sortTitle')}
                     </h3>
-                    <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono uppercase tracking-[0.04em] text-stone-500 dark:text-zinc-400">
+                    <div className="flex items-center gap-2 flex-wrap text-[11.5px] font-mono text-stone-500 dark:text-zinc-400">
                       <span className="inline-flex items-center gap-1.5">
                         <PlatformLogo
                           platform={preview.platform ?? currentAccount?.platform ?? 'spotify'}
@@ -771,7 +771,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       {totalPreviewDurationMs > 0 && (
                         <>
                           <span className="text-stone-300 dark:text-zinc-700">·</span>
-                          <span>{formatTotalRuntime(totalPreviewDurationMs, isEn)}</span>
+                          <span>{formatTotalRuntime(totalPreviewDurationMs)}</span>
                         </>
                       )}
                       {loadingPreview && (
@@ -780,9 +780,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     </div>
                   </div>
 
-                  {/* Side A / Side B / Side C... Pagination Strip */}
+                  {/* Side A / Side B / Side C... Pagination Strip (strictly zero scrollbar) */}
                   <div className="border-b border-stone-200/80 dark:border-zinc-800 flex items-center justify-between gap-2 pt-1">
-                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
                       {visibleSideIndices.map((idx) => {
                         const active = idx === safeSidePage;
                         const sCode = getVinylSideCode(idx);
@@ -794,7 +794,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                             type="button"
                             onClick={() => setSidePage(idx)}
                             className={cn(
-                              'relative pb-2.5 px-2.5 text-[11.5px] font-mono whitespace-nowrap transition-colors cursor-pointer',
+                              'relative pb-2.5 px-2 text-[11px] font-mono whitespace-nowrap transition-colors cursor-pointer shrink-0',
                               active
                                 ? 'font-bold text-[#141413] dark:text-zinc-100'
                                 : 'text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-300',
