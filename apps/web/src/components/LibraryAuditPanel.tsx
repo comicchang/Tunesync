@@ -247,7 +247,7 @@ function resolveGroupDecks(
   };
 }
 
-/** Dark anodized DJ turntable platter + brushed silver S-tonearm (no floating mini cover) */
+/** Dark anodized DJ turntable platter + brushed silver S-tonearm with physical disc-swap animation */
 function TurntablePlatter({
   side,
   slot,
@@ -255,6 +255,7 @@ function TurntablePlatter({
   isSpinning,
   isLoading,
   isEjected,
+  isSwapping,
   onClickPlatter,
   playTooltip,
 }: {
@@ -264,6 +265,7 @@ function TurntablePlatter({
   isSpinning: boolean;
   isLoading: boolean;
   isEjected: boolean;
+  isSwapping: boolean;
   onClickPlatter: () => void;
   playTooltip: string;
 }) {
@@ -273,7 +275,8 @@ function TurntablePlatter({
     setImgFailed(false);
   }, [slot?.coverUrl]);
 
-  const armAngle = isSpinning ? 15 : isEjected ? -13 : -7;
+  // Tonearm lifts smoothly outward whenever swapping discs or ejected, drops into groove when playing
+  const armAngle = isSwapping ? -17 : isSpinning ? 15 : isEjected ? -13 : -7;
   const accentGlow =
     side === 'A'
       ? 'shadow-[0_0_0_1px_rgba(52,211,153,0.3),0_14px_34px_rgba(0,0,0,0.58)]'
@@ -281,7 +284,7 @@ function TurntablePlatter({
 
   return (
     <div className="relative mx-auto w-[224px] sm:w-[244px] h-[212px] sm:h-[232px] flex items-center justify-center select-none">
-      {/* Main Recessed DJ Platter */}
+      {/* Stationary Recessed DJ Platter Bed */}
       <button
         type="button"
         disabled={!slot}
@@ -312,48 +315,56 @@ function TurntablePlatter({
           }}
         />
 
-        {/* Spinning Grooved Matte-Black Vinyl Disc (uses global @keyframes ts-vinyl-spin) */}
+        {/* Swappable Vinyl Disc Wrapper (re-mounts cleanly on slot.key to play drop-onto-platter animation) */}
         <div
-          className="relative size-full rounded-full overflow-hidden shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)]"
-          style={{
-            background:
-              'repeating-radial-gradient(circle at 50% 50%, #111113 0px, #111113 2.1px, #1e1e21 2.9px, #0b0b0c 4.1px)',
-            animation: 'ts-vinyl-spin 6.8s linear infinite',
-            animationPlayState: isSpinning ? 'running' : 'paused',
-            willChange: 'transform',
-          }}
+          key={slot?.key ?? `empty-${side}`}
+          className={cn(
+            'size-full rounded-full',
+            slot && (side === 'A' ? 'animate-ts-deck-load-a' : 'animate-ts-deck-load-b'),
+          )}
         >
-          {/* Specular light sheen across grooves so rotation is immediately visible */}
+          {/* Spinning Grooved Matte-Black Vinyl Disc (uses global @keyframes ts-vinyl-spin) */}
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full"
+            className="relative size-full rounded-full overflow-hidden shadow-[inset_0_2px_12px_rgba(0,0,0,0.85)]"
             style={{
               background:
-                'conic-gradient(from 25deg, rgba(255,255,255,0.16) 0deg, transparent 48deg, transparent 168deg, rgba(255,255,255,0.12) 208deg, transparent 262deg, rgba(255,255,255,0.16) 360deg)',
+                'repeating-radial-gradient(circle at 50% 50%, #111113 0px, #111113 2.1px, #1e1e21 2.9px, #0b0b0c 4.1px)',
+              animation: 'ts-vinyl-spin 6.8s linear infinite',
+              animationPlayState: isSpinning ? 'running' : 'paused',
+              willChange: 'transform',
             }}
-          />
+          >
+            {/* Specular light sheen across grooves so rotation is immediately visible */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full"
+              style={{
+                background:
+                  'conic-gradient(from 25deg, rgba(255,255,255,0.16) 0deg, transparent 48deg, transparent 168deg, rgba(255,255,255,0.12) 208deg, transparent 262deg, rgba(255,255,255,0.16) 360deg)',
+              }}
+            />
 
-          {/* Center Circular Album Label (intact artwork, zero artificial hole) */}
-          <div className="absolute inset-0 m-auto size-[84px] sm:size-[94px] rounded-full overflow-hidden ring-[3px] ring-[#0c0c0e] bg-[#242429] shadow-[0_3px_14px_rgba(0,0,0,0.65)] grid place-items-center">
-            {slot?.coverUrl && !imgFailed ? (
-              <img
-                src={slot.coverUrl}
-                alt={slot.title}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="size-full object-cover"
-              />
-            ) : slot ? (
-              /* Vintage promo white-label vinyl center when source metadata lacks artwork */
-              <div className="size-full flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-zinc-100 to-zinc-300 text-zinc-800 px-2">
-                <PlatformLogo platform={slot.platform} className="size-6" />
-                <span className="text-[8.5px] font-mono uppercase tracking-wider text-zinc-500 truncate max-w-full">
-                  33⅓ RPM
-                </span>
-              </div>
-            ) : (
-              <Disc3 className="size-6 text-zinc-600" />
-            )}
+            {/* Center Circular Album Label (intact artwork, zero artificial hole) */}
+            <div className="absolute inset-0 m-auto size-[84px] sm:size-[94px] rounded-full overflow-hidden ring-[3px] ring-[#0c0c0e] bg-[#242429] shadow-[0_3px_14px_rgba(0,0,0,0.65)] grid place-items-center">
+              {slot?.coverUrl && !imgFailed ? (
+                <img
+                  src={slot.coverUrl}
+                  alt={slot.title}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="size-full object-cover"
+                />
+              ) : slot ? (
+                <div className="size-full flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-zinc-100 to-zinc-300 text-zinc-800 px-2">
+                  <PlatformLogo platform={slot.platform} className="size-6" />
+                  <span className="text-[8.5px] font-mono uppercase tracking-wider text-zinc-500 truncate max-w-full">
+                    33⅓ RPM
+                  </span>
+                </div>
+              ) : (
+                <Disc3 className="size-6 text-zinc-600" />
+              )}
+            </div>
           </div>
         </div>
 
@@ -509,13 +520,19 @@ export function LibraryAuditPanel({
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [deckBIndex, setDeckBIndex] = useState(0);
   const [activeDeckSide, setActiveDeckSide] = useState<'A' | 'B'>('A');
+  const [isSwappingDiscs, setIsSwappingDiscs] = useState(false);
   const queueItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const swapTimerRef = useRef<number | null>(null);
+  const prevLoadedGroupIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (autoAdvanceTimerRef.current !== null) {
         window.clearTimeout(autoAdvanceTimerRef.current);
+      }
+      if (swapTimerRef.current !== null) {
+        window.clearTimeout(swapTimerRef.current);
       }
     };
   }, []);
@@ -679,6 +696,16 @@ export function LibraryAuditPanel({
 
   useEffect(() => {
     setDeckBIndex(0);
+    if (activeGroup?.id && prevLoadedGroupIdRef.current && prevLoadedGroupIdRef.current !== activeGroup.id) {
+      setIsSwappingDiscs(true);
+      if (swapTimerRef.current !== null) {
+        window.clearTimeout(swapTimerRef.current);
+      }
+      swapTimerRef.current = window.setTimeout(() => {
+        setIsSwappingDiscs(false);
+      }, 320);
+    }
+    prevLoadedGroupIdRef.current = activeGroup?.id ?? null;
   }, [activeGroup?.id]);
 
   // Keep bottom queue card scrolled into view smoothly
@@ -1483,6 +1510,7 @@ export function LibraryAuditPanel({
                   isSpinning={deckAPlaying}
                   isLoading={deckALoading}
                   isEjected={deckAEjected}
+                  isSwapping={isSwappingDiscs}
                   onClickPlatter={() => handlePlaySide('A')}
                   playTooltip={t('library.play')}
                 />
@@ -1801,6 +1829,7 @@ export function LibraryAuditPanel({
                   isSpinning={deckBPlaying}
                   isLoading={deckBLoading}
                   isEjected={deckBEjected}
+                  isSwapping={isSwappingDiscs}
                   onClickPlatter={() => handlePlaySide('B')}
                   playTooltip={t('library.play')}
                 />
@@ -1894,7 +1923,7 @@ export function LibraryAuditPanel({
             </div>
           </section>
 
-          {/* Bottom Horizontal Record Pair Queue Strip */}
+          {/* Bottom Horizontal Sandwiched Vinyl Pair Queue Strip */}
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -1906,11 +1935,13 @@ export function LibraryAuditPanel({
               <ChevronLeft className="size-4" />
             </button>
 
-            <div className="flex-1 flex items-center gap-2.5 overflow-x-auto py-1 px-0.5 ts-scrollbar-none">
+            <div className="flex-1 flex items-center gap-2 overflow-x-auto py-2 px-1 ts-scrollbar-none">
               {visibleGroups.map((group) => {
                 const isActive = group.id === activeGroup.id;
                 const { deckA, deckB } = resolveGroupDecks(group, 0);
                 const hasQueuedRemoval = group.tracks.some((tr) => selectedKeys.has(tr.key));
+                const deckAQueued = Boolean(deckA && selectedKeys.has(deckA.key));
+                const deckBQueued = Boolean(deckB && selectedKeys.has(deckB.key));
 
                 return (
                   <button
@@ -1922,53 +1953,116 @@ export function LibraryAuditPanel({
                     type="button"
                     onClick={() => setActiveGroupId(group.id)}
                     className={cn(
-                      'relative w-[134px] shrink-0 rounded-2xl border p-2.5 text-left transition-all duration-150 cursor-pointer',
+                      'group/pair relative w-[124px] shrink-0 rounded-2xl px-2 pt-2.5 pb-2 text-center transition-all duration-200 cursor-pointer flex flex-col items-center',
                       isActive
-                        ? 'bg-white dark:bg-zinc-900 border-[#141413] dark:border-zinc-200 shadow-[0_6px_16px_rgba(20,20,19,0.09)] -translate-y-0.5'
-                        : 'bg-white/80 dark:bg-zinc-900/75 border-stone-200/80 dark:border-zinc-800 hover:bg-white hover:border-stone-400 dark:hover:border-zinc-600',
+                        ? 'bg-stone-200/65 dark:bg-zinc-800/80'
+                        : 'bg-transparent hover:bg-stone-100/80 dark:hover:bg-zinc-900/70',
                     )}
                   >
-                    {/* Queued-for-removal vermilion indicator dot */}
-                    {hasQueuedRemoval && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-2 right-2 size-2 rounded-full bg-[#c94a22] ring-2 ring-white dark:ring-zinc-900"
-                      />
-                    )}
-
-                    {/* Mini Twin Covers */}
-                    <div className="grid grid-cols-2 gap-1.5 mb-2">
-                      {[deckA, deckB].map((slot, idx) => (
-                        <div
-                          key={idx}
-                          className={cn(
-                            'aspect-square rounded-[6px] overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 grid place-items-center',
-                            slot && selectedKeys.has(slot.key) && 'opacity-50 grayscale',
-                          )}
-                        >
-                          {slot?.coverUrl ? (
+                    {/* Sandwiched Pair of Matte-Black 12" Vinyl Discs */}
+                    <div
+                      className={cn(
+                        'relative w-[98px] h-[66px] mb-2 transition-transform duration-250 ease-out',
+                        isActive ? '-translate-y-1' : 'group-hover/pair:-translate-y-0.5',
+                      )}
+                    >
+                      {/* Back / Left Vinyl Disc (Deck A) */}
+                      <div
+                        className={cn(
+                          'absolute left-0.5 top-0.5 size-[62px] rounded-full shadow-[0_5px_12px_rgba(20,20,19,0.28)] ring-1 ring-black/60 grid place-items-center transition-transform duration-300 ease-out',
+                          isActive
+                            ? '-translate-x-1 -rotate-[8deg]'
+                            : 'group-hover/pair:-translate-x-1.5 group-hover/pair:-rotate-[10deg]',
+                          deckAQueued && 'opacity-55 grayscale',
+                        )}
+                        style={{
+                          background:
+                            'repeating-radial-gradient(circle at 50% 50%, #121214 0px, #121214 1.8px, #212125 2.5px, #0c0c0e 3.4px)',
+                        }}
+                      >
+                        <div className="size-[28px] rounded-full overflow-hidden ring-2 ring-[#0c0c0e] bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
+                          {deckA?.coverUrl ? (
                             <img
-                              src={slot.coverUrl}
+                              src={deckA.coverUrl}
                               alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
                               className="size-full object-cover"
                             />
-                          ) : slot ? (
-                            <PlatformLogo platform={slot.platform} className="size-4 opacity-75" />
+                          ) : deckA ? (
+                            <PlatformLogo platform={deckA.platform} className="size-3.5" />
                           ) : (
-                            <Disc3 className="size-3.5 text-stone-300 dark:text-zinc-600" />
+                            <Disc3 className="size-3 text-zinc-400" />
                           )}
                         </div>
-                      ))}
+                      </div>
+
+                      {/* Front / Right Vinyl Disc (Deck B, sandwiched overlapping Deck A) */}
+                      <div
+                        className={cn(
+                          'absolute right-0.5 top-0.5 size-[62px] rounded-full shadow-[-4px_5px_14px_rgba(0,0,0,0.42)] ring-1 ring-white/15 grid place-items-center transition-transform duration-300 ease-out',
+                          isActive
+                            ? 'translate-x-1 rotate-[8deg]'
+                            : 'group-hover/pair:translate-x-1.5 group-hover/pair:rotate-[10deg]',
+                          deckBQueued && 'opacity-55 grayscale',
+                        )}
+                        style={{
+                          background:
+                            'repeating-radial-gradient(circle at 50% 50%, #141416 0px, #141416 1.8px, #252529 2.5px, #0d0d0f 3.4px)',
+                        }}
+                      >
+                        <div className="size-[28px] rounded-full overflow-hidden ring-2 ring-[#0c0c0e] bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
+                          {deckB?.coverUrl ? (
+                            <img
+                              src={deckB.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover"
+                            />
+                          ) : deckB ? (
+                            <PlatformLogo platform={deckB.platform} className="size-3.5" />
+                          ) : (
+                            <Disc3 className="size-3 text-zinc-400" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Queued-for-removal vermilion badge */}
+                      {hasQueuedRemoval && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-0.5 right-0 size-4 rounded-full bg-[#c94a22] text-white ring-2 ring-[#f7f7f5] dark:ring-zinc-950 grid place-items-center shadow-xs"
+                        >
+                          <X className="size-2.5 stroke-[2.75]" />
+                        </span>
+                      )}
                     </div>
 
-                    <div className="text-[12px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                    <div
+                      className={cn(
+                        'w-full text-[12px] truncate transition-colors',
+                        isActive
+                          ? 'font-bold text-[#141413] dark:text-zinc-100'
+                          : 'font-medium text-stone-700 dark:text-zinc-300',
+                      )}
+                    >
                       {group.title}
                     </div>
-                    <div className="text-[10.5px] text-stone-400 dark:text-zinc-500 truncate mt-0.5">
+                    <div className="w-full text-[10.5px] text-stone-400 dark:text-zinc-500 truncate mt-0.5">
                       {deckB?.artists[0] || deckA?.artists[0] || group.playlistName || ''}
                     </div>
+
+                    {/* Subtle active indicator pill dot under loaded pair */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'mt-1.5 h-[3px] rounded-full transition-all duration-200',
+                        isActive
+                          ? 'w-5 bg-[#141413] dark:bg-zinc-100 opacity-100'
+                          : 'w-1.5 bg-transparent opacity-0',
+                      )}
+                    />
                   </button>
                 );
               })}
