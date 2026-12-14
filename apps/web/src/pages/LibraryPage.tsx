@@ -2382,10 +2382,7 @@ export function LibraryPage({
                           title={track.title}
                           seed={`${track.title}:${track.artists[0] ?? ''}`}
                           isPlaying={isTrackPlaying}
-                          className={cn(
-                            isSelected &&
-                              'rounded-lg ring-2 ring-stone-900 dark:ring-zinc-100 ring-offset-2 ring-offset-[#f4f2ee] dark:ring-offset-[#151311]',
-                          )}
+                          selected={isSelected}
                           overlay={
                             <div className="absolute inset-0 z-10 flex flex-col justify-between p-2.5 bg-gradient-to-t from-black/75 via-black/15 to-black/35">
                               {/* Top sleeve strip: select + year/dead/version + star */}
@@ -2396,9 +2393,9 @@ export function LibraryPage({
                                     onClick={(e) => toggleTrackSelection(track.cacheKey, trackIdx, e)}
                                     aria-label={t('library.selectPageAll')}
                                     className={cn(
-                                      'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
+                                      'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
                                       isSelected
-                                        ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
+                                        ? 'w-5 bg-stone-900/95 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 shadow-xs'
                                         : selectedKeys.size > 0
                                           ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
                                           : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-stone-900',

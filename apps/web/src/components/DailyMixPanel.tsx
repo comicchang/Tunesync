@@ -1382,19 +1382,14 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
 
             return (
               <div key={grp.groupKey} className="group flex flex-col min-w-0">
-                {/* Tactile Vinyl Sleeve (slides out & spins on card hover or playback) */}
+                {/* Tactile Vinyl Sleeve (slides out & spins on hover; hinges open when selected) */}
                 <VinylSleeveThumb
                   size="lg"
                   coverUrl={grp.coverUrl}
                   title={grp.title}
                   seed={`${grp.title}:${grp.artists[0] ?? ''}`}
                   isPlaying={isTrackPlaying}
-                  className={cn(
-                    checked
-                      ? 'rounded-lg ring-2 ring-stone-900 dark:ring-zinc-100 ring-offset-2 ring-offset-[#F4F4F3] dark:ring-offset-zinc-950'
-                      : showOverlap &&
-                          'rounded-lg ring-2 ring-[#e85d26]/70 ring-offset-2 ring-offset-[#F4F4F3] dark:ring-offset-zinc-950',
-                  )}
+                  selected={checked}
                   overlay={
                     <div className="absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/70 via-black/5 to-black/35">
                       {/* Top Strip: Select + Resonance / Rank + Duration */}
@@ -1408,9 +1403,9 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                             }}
                             aria-label={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
                             className={cn(
-                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
+                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
                               checked
-                                ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
+                                ? 'w-5 bg-stone-900/95 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 shadow-xs'
                                 : selectedKeys.size > 0
                                   ? 'w-5 bg-black/60 text-white/90 opacity-100 hover:bg-stone-900'
                                   : 'w-0 -mr-1 opacity-0 bg-black/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 hover:bg-stone-900',

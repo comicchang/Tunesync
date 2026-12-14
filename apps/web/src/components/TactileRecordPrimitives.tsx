@@ -227,6 +227,7 @@ export function VinylSleeveThumb({
   seed,
   size = 'md',
   isPlaying = false,
+  selected = false,
   labelBackground,
   overlay,
   className,
@@ -236,6 +237,7 @@ export function VinylSleeveThumb({
   seed?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   isPlaying?: boolean;
+  selected?: boolean;
   labelBackground?: string;
   overlay?: ReactNode;
   className?: string;
@@ -389,15 +391,23 @@ export function VinylSleeveThumb({
   }
 
   // size === 'lg': full responsive vinyl sleeve with slide-out hover-spin disc
+  // and physical hinged gatefold opening when `selected` is true
   return (
-    <div className={cn('relative w-full pr-[22px] sm:pr-[26px] group/vinyl', className)}>
+    <div
+      className={cn(
+        'relative w-full pr-[22px] sm:pr-[26px] group/vinyl [perspective:900px]',
+        className,
+      )}
+    >
       {/* Outer wrapper handles smooth slide-out; inner disc handles continuous spin without snap-back */}
       <div
         className={cn(
           'absolute right-0 top-[6%] bottom-[6%] aspect-square transition-transform duration-300 ease-out',
-          isPlaying
-            ? 'translate-x-[6px]'
-            : 'group-hover:translate-x-[7px] group-hover/vinyl:translate-x-[7px]',
+          selected
+            ? 'translate-x-[13px]'
+            : isPlaying
+              ? 'translate-x-[6px]'
+              : 'group-hover:translate-x-[7px] group-hover/vinyl:translate-x-[7px]',
         )}
       >
         <div
@@ -415,11 +425,25 @@ export function VinylSleeveThumb({
         </div>
       </div>
 
-      {/* Square paper record sleeve */}
+      {/* Inner archival paper sleeve revealed when front gatefold cover hinges slightly open */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute top-0 left-0 right-[22px] sm:right-[26px] aspect-square rounded-[6px] z-[5] transition-all duration-300 ease-out',
+          'bg-gradient-to-br from-[#f6f1e6] to-[#e6decb] dark:from-zinc-800 dark:to-zinc-900 border border-[#ded5c3] dark:border-zinc-700',
+          selected
+            ? 'opacity-100 translate-x-[3px] -translate-y-0.5 shadow-[0_6px_14px_rgba(28,25,23,0.14)]'
+            : 'opacity-0 translate-x-0 translate-y-0',
+        )}
+      />
+
+      {/* Square front paper record sleeve (hinges open along left spine when selected) */}
       <div
         className={cn(
-          'ts-sleeve relative z-10 aspect-square w-full transition-transform duration-300 ease-out',
-          isPlaying && '-translate-y-1',
+          'ts-sleeve relative z-10 aspect-square w-full origin-left transition-all duration-300 ease-out',
+          selected
+            ? '[transform:rotateY(-16deg)_translateY(-3px)] shadow-[8px_12px_22px_rgba(28,25,23,0.28)]'
+            : isPlaying && '-translate-y-1',
         )}
         style={showImg ? undefined : { background: getSleeveFallbackGradient(seed ?? title) }}
       >
