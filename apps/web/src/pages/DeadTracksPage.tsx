@@ -326,11 +326,29 @@ function SignalBreakGlyph({ active = false }: { active?: boolean }) {
   );
 }
 
-/** Frosted translucent acrylic compact cassette tape card (Scheme A: Walkman / Braun silver-white) */
+/** Miniature Phillips-head cassette shell screw */
+function CassetteScrew({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 12 12"
+      aria-hidden="true"
+      className={cn('pointer-events-none size-[8px]', className)}
+    >
+      <circle cx="6" cy="6" r="5" fill="#111216" stroke="rgba(255,255,255,0.16)" strokeWidth="0.9" />
+      <circle cx="6" cy="6" r="3.4" fill="#2c2f36" />
+      <path d="M4.1 6h3.8M6 4.1v3.8" stroke="#0c0d10" strokeWidth="1.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Dark smoked polycarbonate compact cassette (exact 100.4 x 63.8 mm = 1.57:1 proportions) */
 function CassetteTapeCard({
   finding,
+  indexNumber,
   reasonLabel,
   platformLabel,
+  jammedLabel,
+  playingLabel,
   isActive,
   isPlaying,
   isSelected,
@@ -341,8 +359,11 @@ function CassetteTapeCard({
   selectAriaLabel,
 }: {
   finding: DeadTrackFindingDto;
+  indexNumber: number;
   reasonLabel: string;
   platformLabel: string;
+  jammedLabel: string;
+  playingLabel: string;
   isActive: boolean;
   isPlaying: boolean;
   isSelected: boolean;
@@ -361,28 +382,29 @@ function CassetteTapeCard({
   const isOpen = finding.status === 'OPEN';
   const isResolved = finding.status === 'REPLACED' || finding.status === 'RECOVERED';
   const isIgnored = finding.status === 'IGNORED';
+  const isJammed = isActive && isOpen && !isPlaying;
 
-  const stripeClass = isOpen
-    ? 'bg-[#c94a22]'
+  const accentBarClass = isOpen
+    ? 'bg-[#d95326]'
     : isResolved
-      ? 'bg-[#26664c]'
-      : 'bg-stone-400 dark:bg-zinc-600';
+      ? 'bg-[#2f8562]'
+      : 'bg-zinc-600';
 
-  const spoolSvg = (
-    <svg viewBox="0 0 36 36" className="size-8" aria-hidden="true">
-      <circle cx="18" cy="18" r="15.5" fill="#e5e7eb" stroke="#9ca3af" strokeWidth="1" />
-      <circle cx="18" cy="18" r="10.5" fill="#d1d5db" stroke="#9ca3af" strokeWidth="0.8" />
-      <circle cx="18" cy="18" r="5.2" fill="#27272a" />
+  const spoolHubSvg = (
+    <svg viewBox="0 0 40 40" className="size-[34px] relative z-10" aria-hidden="true">
+      <circle cx="20" cy="20" r="16.5" fill="#e4e4e7" stroke="#52525b" strokeWidth="1.1" />
+      <circle cx="20" cy="20" r="12.2" fill="#d4d4d8" stroke="#71717a" strokeWidth="0.7" />
+      <circle cx="20" cy="20" r="6.6" fill="#111215" />
       {[0, 60, 120, 180, 240, 300].map((deg) => (
         <rect
           key={deg}
-          x="16.8"
+          x="18.6"
           y="7.8"
-          width="2.4"
-          height="4.4"
-          rx="0.8"
-          fill="#52525b"
-          transform={`rotate(${deg} 18 18)`}
+          width="2.8"
+          height="5.2"
+          rx="0.7"
+          fill="#27272a"
+          transform={`rotate(${deg} 20 20)`}
         />
       ))}
     </svg>
@@ -400,32 +422,46 @@ function CassetteTapeCard({
         }
       }}
       className={cn(
-        'group/cassette relative w-full rounded-[15px] p-[9px] pb-[7px] text-left transition-all duration-200 cursor-pointer select-none focus:outline-none',
-        // Frosted translucent clear acrylic cassette shell
-        'bg-gradient-to-b from-[#eef0f3] via-[#e5e8ec] to-[#dadde3] dark:from-zinc-800 dark:via-zinc-850 dark:to-zinc-900',
+        'group/cassette relative w-full aspect-[100/64] rounded-[13px] p-[10px] pb-0 text-left transition-all duration-200 cursor-pointer select-none focus:outline-none flex flex-col justify-between overflow-hidden',
+        // Smoked dark polycarbonate cassette shell (TDK SA / Sony UX-Pro)
+        'bg-gradient-to-b from-[#2a2c32] via-[#1c1e23] to-[#121317]',
         isActive
-          ? 'ring-2 ring-[#141413]/85 dark:ring-zinc-200 border border-white/80 dark:border-zinc-700 shadow-[0_12px_28px_rgba(20,20,19,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] -translate-y-0.5'
-          : 'border border-stone-300/75 dark:border-zinc-700/80 shadow-[0_3px_10px_rgba(20,20,19,0.06),inset_0_1px_0_rgba(255,255,255,0.85)] opacity-90 hover:opacity-100 hover:border-stone-400/90 hover:-translate-y-0.5',
-        isIgnored && !isActive && 'opacity-65 grayscale-[40%]',
+          ? isOpen
+            ? 'ring-2 ring-[#d95326]/90 border border-white/15 shadow-[0_14px_30px_rgba(15,15,18,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] -translate-y-0.5'
+            : 'ring-2 ring-[#2f8562]/85 border border-white/15 shadow-[0_14px_30px_rgba(15,15,18,0.26),inset_0_1px_0_rgba(255,255,255,0.2)] -translate-y-0.5'
+          : 'border border-white/[0.1] shadow-[0_6px_16px_rgba(15,15,18,0.18),inset_0_1px_0_rgba(255,255,255,0.12)] opacity-88 hover:opacity-100 hover:border-white/20 hover:-translate-y-0.5',
+        isIgnored && !isActive && 'opacity-60 grayscale-[35%]',
       )}
     >
-      {/* 4 Tiny Frosted Shell Corner Screws */}
+      {/* Subtle diagonal smoked acrylic sheen */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-[5px] left-[5px] size-[5.5px] rounded-full bg-stone-400/50 dark:bg-zinc-600 shadow-[inset_0_1px_1px_rgba(0,0,0,0.28)]"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(128deg,rgba(255,255,255,0.09)_0%,rgba(255,255,255,0.015)_36%,transparent_54%,rgba(255,255,255,0.03)_100%)]"
       />
+
+      {/* Molded side grip ribs */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-[5px] right-[5px] size-[5.5px] rounded-full bg-stone-400/50 dark:bg-zinc-600 shadow-[inset_0_1px_1px_rgba(0,0,0,0.28)]"
-      />
+        className="pointer-events-none absolute left-[3px] top-1/2 -translate-y-1/2 flex flex-col gap-[3px] opacity-35"
+      >
+        {[0, 1, 2, 3, 4].map((r) => (
+          <span key={r} className="w-[2.5px] h-[5px] rounded-full bg-white/30" />
+        ))}
+      </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-[5px] left-[5px] size-[5.5px] rounded-full bg-stone-400/50 dark:bg-zinc-600 shadow-[inset_0_1px_1px_rgba(0,0,0,0.28)]"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-[5px] right-[5px] size-[5.5px] rounded-full bg-stone-400/50 dark:bg-zinc-600 shadow-[inset_0_1px_1px_rgba(0,0,0,0.28)]"
-      />
+        className="pointer-events-none absolute right-[3px] top-1/2 -translate-y-1/2 flex flex-col gap-[3px] opacity-35"
+      >
+        {[0, 1, 2, 3, 4].map((r) => (
+          <span key={r} className="w-[2.5px] h-[5px] rounded-full bg-white/30" />
+        ))}
+      </span>
+
+      {/* 4 Corner Phillips Screws */}
+      <CassetteScrew className="absolute top-[5px] left-[5px]" />
+      <CassetteScrew className="absolute top-[5px] right-[5px]" />
+      <CassetteScrew className="absolute bottom-[5px] left-[5px]" />
+      <CassetteScrew className="absolute bottom-[5px] right-[5px]" />
 
       {/* Subtle Hover / Active Batch Selection Checkbox */}
       <span
@@ -434,7 +470,7 @@ function CassetteTapeCard({
           onToggleBatch();
         }}
         className={cn(
-          'absolute top-2 left-2 z-10 transition-opacity',
+          'absolute top-2 left-2 z-20 transition-opacity',
           isSelected || batchActive
             ? 'opacity-100'
             : 'opacity-0 group-hover/cassette:opacity-100',
@@ -448,131 +484,189 @@ function CassetteTapeCard({
         />
       </span>
 
-      {/* Printed Matte-White Cassette Paper J-Card Label */}
-      <div className="relative rounded-[9px] bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] overflow-hidden">
-        {/* Left Vertical Color Coding Stripe */}
-        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[5px]', stripeClass)} />
+      {/* Upper Recessed Dark Studio J-Card Label (~58% height) */}
+      <div className="relative z-10 mx-[5px] mt-[3px] rounded-[7px] bg-gradient-to-b from-[#17181d] to-[#121318] border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
+        {/* Left Vertical Color Coding Index Stripe */}
+        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[4px]', accentBarClass)} />
 
-        <div className="pl-3.5 pr-2.5 pt-2.5 pb-2.5 space-y-2.5">
-          {/* Top Label Header: Cover + Title/Meta + Fault Stamp */}
-          <div className="flex items-start gap-2.5">
-            <div className="size-9 rounded-[5px] overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 grid place-items-center">
-              {finding.track.coverUrl && !imgFailed ? (
-                <img
-                  src={finding.track.coverUrl}
-                  alt={finding.track.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className={cn(
-                    'size-full object-cover transition-all duration-300',
-                    isOpen && !isActive && 'grayscale-[65%] opacity-90',
-                    isIgnored && 'grayscale opacity-55',
-                  )}
-                />
-              ) : (
-                <PlatformLogo platform={finding.platform} className="size-4" />
-              )}
-            </div>
+        {/* Micro Index Strip (SIDE A + Mechanical Status) */}
+        <div className="pl-3 pr-2.5 pt-1.5 pb-1 border-b border-white/[0.07] flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-[0.06em] uppercase">
+          <span className="text-zinc-400">
+            SIDE A · {String(indexNumber).padStart(2, '0')}
+          </span>
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            {isJammed ? (
+              <>
+                <span className="size-[6px] rounded-full bg-[#f06438] shadow-[0_0_8px_#f06438] animate-ts-cassette-jam-led" />
+                <span className="text-[#f4744a] font-semibold truncate">{jammedLabel}</span>
+              </>
+            ) : isPlaying ? (
+              <>
+                <span className="size-[6px] rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                <span className="text-emerald-400 font-semibold truncate">{playingLabel}</span>
+              </>
+            ) : (
+              <span
+                className={cn(
+                  'truncate font-medium',
+                  isOpen
+                    ? 'text-[#e86b3c]'
+                    : isResolved
+                      ? 'text-emerald-400'
+                      : 'text-zinc-500',
+                )}
+              >
+                {reasonLabel}
+              </span>
+            )}
+          </span>
+        </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-1.5">
-                <span
-                  className={cn(
-                    'text-[13px] font-bold leading-snug truncate',
-                    isIgnored
-                      ? 'text-stone-400 dark:text-zinc-500 line-through'
-                      : 'text-[#141413] dark:text-zinc-100',
-                  )}
-                >
-                  {finding.track.title}
-                </span>
-
-                <span
-                  className={cn(
-                    'px-1.5 py-[1px] rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0',
-                    isOpen
-                      ? 'bg-[#c94a22] text-white'
-                      : isResolved
-                        ? 'bg-[#26664c] text-white'
-                        : 'bg-stone-200 text-stone-600 dark:bg-zinc-700 dark:text-zinc-300',
-                  )}
-                >
-                  {reasonLabel}
-                </span>
-              </div>
-
-              <div className="mt-0.5 text-[11px] text-stone-500 dark:text-zinc-400 truncate">
-                <span>{finding.track.artists.join(' / ')}</span>
-                {finding.track.durationMs ? (
-                  <span className="font-mono tabular-nums">
-                    {' '}
-                    · {formatDuration(finding.track.durationMs)}
-                  </span>
-                ) : null}
-                <span> · {platformLabel}</span>
-              </div>
-            </div>
+        {/* Track Cover + Title + Artist/Duration Metadata */}
+        <div className="pl-3 pr-2.5 py-2 flex items-center gap-2.5">
+          <div className="size-10 rounded-[5px] overflow-hidden bg-[#22242b] ring-1 ring-white/15 shrink-0 grid place-items-center shadow-[0_2px_6px_rgba(0,0,0,0.4)]">
+            {finding.track.coverUrl && !imgFailed ? (
+              <img
+                src={finding.track.coverUrl}
+                alt={finding.track.title}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className={cn(
+                  'size-full object-cover transition-all duration-300',
+                  isOpen && !isActive && 'grayscale-[55%] brightness-90',
+                  isIgnored && 'grayscale opacity-50',
+                )}
+              />
+            ) : (
+              <PlatformLogo platform={finding.platform} className="size-4" />
+            )}
           </div>
 
-          {/* Center Dark Translucent Tape Reel Window */}
-          <div className="mx-1 rounded-full bg-gradient-to-b from-[#3d4046] to-[#2c2f34] border border-stone-300/90 dark:border-zinc-700 px-3.5 py-1.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2">
-            {/* Left Spool */}
+          <div className="min-w-0 flex-1 space-y-0.5">
             <div
-              className="shrink-0"
-              style={{
-                animation: 'ts-vinyl-spin 5.5s linear infinite',
-                animationPlayState: isPlaying ? 'running' : 'paused',
-                willChange: 'transform',
-              }}
+              className={cn(
+                'text-[13.5px] font-semibold leading-tight truncate',
+                isIgnored ? 'text-zinc-500 line-through' : 'text-zinc-100',
+              )}
             >
-              {spoolSvg}
+              {finding.track.title}
             </div>
-
-            {/* Center Magnetic Tape Ribbon & Fine Gauge Ticks */}
-            <div className="flex-1 h-7 rounded bg-[#1f2125] border border-white/[0.08] px-2 flex flex-col items-center justify-center gap-1 overflow-hidden">
-              <div className="w-full h-[3px] rounded-full bg-[#3f3a36] overflow-hidden flex items-center">
-                <span
-                  className={cn(
-                    'h-full rounded-full transition-all duration-300',
-                    isOpen ? 'w-[58%] bg-[#c94a22]/75' : isResolved ? 'w-full bg-emerald-400/80' : 'w-[40%] bg-zinc-500',
-                  )}
-                />
-              </div>
-              <div aria-hidden="true" className="w-full flex items-center justify-between px-0.5">
-                {[0, 1, 2, 3, 4, 5, 6].map((tick) => (
-                  <span
-                    key={tick}
-                    className={cn(
-                      'w-px bg-white/25',
-                      tick === 3 ? 'h-2 bg-white/45' : 'h-1',
-                    )}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Right Spool */}
-            <div
-              className="shrink-0"
-              style={{
-                animation: 'ts-vinyl-spin 5.5s linear infinite',
-                animationPlayState: isPlaying ? 'running' : 'paused',
-                willChange: 'transform',
-              }}
-            >
-              {spoolSvg}
+            <div className="text-[11px] text-zinc-400 truncate">
+              <span>{finding.track.artists.join(' / ')}</span>
+              {finding.track.durationMs ? (
+                <span className="font-mono tabular-nums text-zinc-500">
+                  {' '}
+                  · {formatDuration(finding.track.durationMs)}
+                </span>
+              ) : null}
+              <span className="text-zinc-500"> · {platformLabel}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Translucent Trapezoid Tape-Head Bridge */}
-      <div className="mx-auto mt-[6px] w-[72%] h-[15px] rounded-t-[6px] rounded-b-[3px] bg-gradient-to-b from-[#d4d8de] to-[#c7ccd4] dark:from-zinc-700/80 dark:to-zinc-800 border border-stone-300/80 dark:border-zinc-700 shadow-[inset_0_1px_2px_rgba(255,255,255,0.65)] flex items-center justify-around px-4">
-        <span className="size-[6px] rounded-full bg-[#52555c]/55 shadow-[inset_0_1px_1px_rgba(0,0,0,0.4)]" />
-        <span className="w-3.5 h-[5px] rounded-[1.5px] bg-[#52555c]/45 shadow-[inset_0_1px_1px_rgba(0,0,0,0.35)]" />
-        <span className="w-3.5 h-[5px] rounded-[1.5px] bg-[#52555c]/45 shadow-[inset_0_1px_1px_rgba(0,0,0,0.35)]" />
-        <span className="size-[6px] rounded-full bg-[#52555c]/55 shadow-[inset_0_1px_1px_rgba(0,0,0,0.4)]" />
+      {/* Center Smoked Acrylic Tape Viewing Window (with real ferric tape packs & twin reels) */}
+      <div
+        className={cn(
+          'relative z-10 mx-[16px] my-[7px] h-[54px] rounded-[27px] bg-[#0b0c0f] border border-white/[0.11] px-4 shadow-[inset_0_4px_12px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-between gap-2.5 overflow-hidden',
+          isJammed && 'animate-ts-cassette-jam-shudder',
+        )}
+      >
+        {/* Left Magnetic Tape Pack (fuller supply reel) + Rotating 6-tooth Hub */}
+        <div className="relative shrink-0 size-[34px] grid place-items-center">
+          {/* Concentric coiled dark ferric tape pack */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-[17px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
+            style={{
+              background:
+                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
+            }}
+          />
+          <div
+            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
+            style={
+              isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : undefined
+            }
+          >
+            {spoolHubSvg}
+          </div>
+        </div>
+
+        {/* Center Transparent Window Scale + Tensioned Magnetic Ribbon */}
+        <div className="relative z-10 flex-1 h-[34px] rounded-[5px] bg-[#14161b]/95 border border-white/[0.08] px-2 flex flex-col items-center justify-center gap-1.5 overflow-hidden shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]">
+          {/* Tensioned ferric ribbon across window */}
+          <div className="w-full h-[3.5px] rounded-full bg-[#241b17] overflow-hidden flex items-center">
+            <span
+              className={cn(
+                'h-full rounded-full transition-all duration-300',
+                isJammed && 'animate-ts-cassette-jam-tape',
+                isOpen
+                  ? 'w-[62%] bg-gradient-to-r from-[#8f3f24] via-[#d95326] to-[#f0764a]'
+                  : isResolved
+                    ? 'w-full bg-gradient-to-r from-[#1f5741] to-emerald-400'
+                    : 'w-[40%] bg-zinc-600',
+              )}
+            />
+          </div>
+          {/* Printed window ticks */}
+          <div aria-hidden="true" className="w-full flex items-center justify-between px-0.5">
+            {[0, 1, 2, 3, 4, 5, 6].map((tick) => (
+              <span
+                key={tick}
+                className={cn(
+                  'w-px bg-white/25',
+                  tick === 0 || tick === 3 || tick === 6 ? 'h-2 bg-white/45' : 'h-1',
+                )}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Right Magnetic Tape Pack (smaller take-up reel) + Rotating 6-tooth Hub */}
+        <div className="relative shrink-0 size-[34px] grid place-items-center">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-[9px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
+            style={{
+              background:
+                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
+            }}
+          />
+          <div
+            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
+            style={
+              isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : undefined
+            }
+          >
+            {spoolHubSvg}
+          </div>
+        </div>
+
+        {/* Window Glass Reflection Glint */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.11)_0%,transparent_35%,transparent_65%,rgba(255,255,255,0.05)_100%)]"
+        />
+      </div>
+
+      {/* Bottom Protruding Trapezoidal Head / Capstan Bridge */}
+      <div className="relative z-10 mx-auto w-[72%] h-[23px] rounded-t-[8px] bg-gradient-to-b from-[#23252b] to-[#16171c] border-x border-t border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_-2px_6px_rgba(0,0,0,0.35)] flex items-center justify-between px-5">
+        <span className="size-[7px] rounded-full bg-[#090a0d] border border-white/15 shadow-[inset_0_1px_2px_rgba(0,0,0,0.9)]" />
+        <span className="w-[14px] h-[6px] rounded-[1.5px] bg-[#090a0d] border border-white/10" />
+        <CassetteScrew className="size-[7px] opacity-80" />
+        <span className="w-[14px] h-[6px] rounded-[1.5px] bg-[#090a0d] border border-white/10" />
+        <span className="size-[7px] rounded-full bg-[#090a0d] border border-white/15 shadow-[inset_0_1px_2px_rgba(0,0,0,0.9)]" />
+        {/* Tiny exposed ferric magnetic tape along bottom head slot */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 inset-x-10 h-[2px] bg-[#4a2e22]/85"
+        />
       </div>
     </div>
   );
@@ -580,11 +674,11 @@ function CassetteTapeCard({
 
 function FindingsSkeleton() {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-4 animate-pulse">
-      <div className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-4 space-y-3.5">
-        <div className="h-4 w-32 rounded bg-stone-200/80 dark:bg-zinc-800" />
-        <div className="h-[148px] rounded-[15px] bg-stone-100 dark:bg-zinc-800/70" />
-        <div className="h-[148px] rounded-[15px] bg-stone-100 dark:bg-zinc-800/70" />
+    <div className="grid grid-cols-1 lg:grid-cols-[356px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-4 animate-pulse">
+      <div className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-4 space-y-4">
+        <div className="h-4 w-28 rounded bg-stone-200/80 dark:bg-zinc-800" />
+        <div className="aspect-[100/64] rounded-[13px] bg-stone-200/75 dark:bg-zinc-800/70" />
+        <div className="aspect-[100/64] rounded-[13px] bg-stone-200/75 dark:bg-zinc-800/70" />
       </div>
       <div className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-6 space-y-4">
         <div className="space-y-2">
@@ -596,9 +690,9 @@ function FindingsSkeleton() {
             <div key={i} className="h-8 w-24 rounded-full bg-stone-100 dark:bg-zinc-800/70" />
           ))}
         </div>
-        <div className="space-y-3 pt-2">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-20 rounded-2xl bg-stone-100/90 dark:bg-zinc-800/50" />
+        <div className="space-y-2 pt-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-14 rounded-xl bg-stone-100/90 dark:bg-zinc-800/50" />
           ))}
         </div>
       </div>
@@ -1832,138 +1926,157 @@ export function DeadTracksPage({
 
         return (
           <div className="space-y-4 animate-ts-page">
-            {/* 1. Compact Pure-White Health Telemetry + Filter Strip */}
-            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] px-4 py-2.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-              {/* Left: Crisp Inline Health Telemetry */}
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-stone-500 dark:text-zinc-400">
-                <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[14px] tabular-nums text-[#26664c] dark:text-emerald-400">
-                  {healthRateFormatted}
-                </span>
-                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                <span className="tabular-nums">
-                  {tracksScanned > 0
-                    ? t('deadTracks.healthRateLabel', { scanned: tracksScanned.toLocaleString() })
-                    : t('deadTracks.healthRateUnscanned')}
-                </span>
-                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter('OPEN')}
-                  className="inline-flex items-center gap-1 hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <span>{t('deadTracks.gaugePending')}</span>
-                  <span
-                    className={cn(
-                      'font-mono font-semibold tabular-nums',
-                      summary.open > 0 ? 'text-[#c94a22]' : 'text-[#141413] dark:text-zinc-200',
+            {/* 1. Clean Two-Tier Status Summary & Filter Strip */}
+            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
+              {/* Row 1: Structured Health Metrics + Auto-Scan Control (zero middot clutter) */}
+              <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <div className="inline-flex items-baseline gap-2">
+                    <span className="font-mono font-bold text-[15px] tabular-nums text-[#26664c] dark:text-emerald-400">
+                      {healthRateFormatted}
+                    </span>
+                    <span className="text-stone-500 dark:text-zinc-400">
+                      {t('deadTracks.healthShortLabel')}
+                    </span>
+                    {tracksScanned > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500">
+                        ({t('deadTracks.scannedCountShort', { scanned: tracksScanned.toLocaleString() })})
+                      </span>
                     )}
-                  >
-                    {summary.open}
-                  </span>
-                </button>
-                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter(summary.replaced > 0 ? 'REPLACED' : 'RECOVERED')}
-                  className="inline-flex items-center gap-1 hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <span>{t('deadTracks.gaugeRepaired')}</span>
-                  <span className="font-mono font-semibold tabular-nums text-[#141413] dark:text-zinc-200">
-                    {repairedTotal}
-                  </span>
-                </button>
-                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                <button
-                  type="button"
-                  onClick={() => openScheduleModal('history')}
-                  className="inline-flex items-center gap-1 hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
-                  title={t('deadTracks.recentScanHistory')}
-                >
-                  <span>{t('deadTracks.gaugeLastScan')}</span>
-                  <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300">
-                    {isScanning
-                      ? t('deadTracks.scanning')
-                      : status?.lastScan
-                        ? formatCompactTime(status.lastScan.finishedAt)
-                        : '—'}
-                  </span>
-                </button>
-                <span className="text-stone-300 dark:text-zinc-700">·</span>
-                <div className="inline-flex items-center gap-1.5">
+                  </div>
+
+                  <span className="hidden sm:block h-3.5 w-px bg-stone-200 dark:bg-zinc-800" aria-hidden="true" />
+
                   <button
                     type="button"
-                    onClick={() => openScheduleModal('settings')}
-                    className="hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                    onClick={() => setStatusFilter('OPEN')}
+                    className="inline-flex items-baseline gap-1.5 text-stone-500 hover:text-[#141413] dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                   >
-                    {t('deadTracks.gaugeAutoScan')}
+                    <span>{t('deadTracks.gaugePending')}</span>
+                    <span
+                      className={cn(
+                        'font-mono font-bold text-[13px] tabular-nums',
+                        summary.open > 0 ? 'text-[#c94a22]' : 'text-[#141413] dark:text-zinc-200',
+                      )}
+                    >
+                      {summary.open}
+                    </span>
                   </button>
-                  <Switch
-                    checked={Boolean(status?.settings.enabled)}
-                    onChange={(next) => void handleQuickToggleSchedule(next)}
-                    disabled={togglingQuickSchedule || loading}
-                    ariaLabel={t('deadTracks.enableScheduledScans')}
-                  />
+
+                  <span className="hidden sm:block h-3.5 w-px bg-stone-200 dark:bg-zinc-800" aria-hidden="true" />
+
                   <button
                     type="button"
-                    onClick={() => openScheduleModal('settings')}
-                    className="font-mono text-[11px] text-stone-500 dark:text-zinc-400 hover:text-[#141413] cursor-pointer"
+                    onClick={() => setStatusFilter(summary.replaced > 0 ? 'REPLACED' : 'RECOVERED')}
+                    className="inline-flex items-baseline gap-1.5 text-stone-500 hover:text-[#141413] dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                   >
-                    {status?.settings.enabled ? status.settings.timeOfDay : 'OFF'}
+                    <span>{t('deadTracks.gaugeRepaired')}</span>
+                    <span className="font-mono font-bold text-[13px] tabular-nums text-[#141413] dark:text-zinc-200">
+                      {repairedTotal}
+                    </span>
                   </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs text-stone-500 dark:text-zinc-400">
+                  <button
+                    type="button"
+                    onClick={() => openScheduleModal('history')}
+                    className="inline-flex items-center gap-1.5 hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                    title={t('deadTracks.recentScanHistory')}
+                  >
+                    <History className="size-3.5 text-stone-400" aria-hidden="true" />
+                    <span>{t('deadTracks.gaugeLastScan')}</span>
+                    <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300">
+                      {isScanning
+                        ? t('deadTracks.scanning')
+                        : status?.lastScan
+                          ? formatCompactTime(status.lastScan.finishedAt)
+                          : '—'}
+                    </span>
+                  </button>
+
+                  <span className="hidden sm:block h-3.5 w-px bg-stone-200 dark:bg-zinc-800" aria-hidden="true" />
+
+                  <div className="inline-flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openScheduleModal('settings')}
+                      className="hover:text-[#141413] dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      {t('deadTracks.gaugeAutoScan')}
+                    </button>
+                    <Switch
+                      checked={Boolean(status?.settings.enabled)}
+                      onChange={(next) => void handleQuickToggleSchedule(next)}
+                      disabled={togglingQuickSchedule || loading}
+                      ariaLabel={t('deadTracks.enableScheduledScans')}
+                    />
+                    {status?.settings.enabled && (
+                      <button
+                        type="button"
+                        onClick={() => openScheduleModal('settings')}
+                        className="font-mono text-[11px] text-[#26664c] dark:text-emerald-400 cursor-pointer"
+                      >
+                        {status.settings.timeOfDay}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Right: Status Filter Pills + Platform Select + Search */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-full bg-stone-100/90 dark:bg-zinc-950 border border-stone-200/70 dark:border-zinc-800">
-                  {STATUS_FILTERS.map((sf) => {
-                    const active = statusFilter === sf.value;
-                    const count = statusCounts[sf.value];
-                    const showCount = sf.value === 'OPEN' ? count > 0 : count > 0 && active;
-                    return (
-                      <button
-                        key={sf.value}
-                        type="button"
-                        onClick={() => setStatusFilter(sf.value)}
-                        className={cn(
-                          'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium cursor-pointer transition-all',
-                          active
-                            ? 'bg-white dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 shadow-2xs font-semibold'
-                            : 'text-stone-500 dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-200',
-                        )}
-                      >
-                        <span>{t(sf.key)}</span>
-                        {showCount && (
-                          <span
-                            className={cn(
-                              'inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-mono font-semibold tabular-nums leading-none',
-                              sf.value === 'OPEN'
-                                ? 'bg-[#c94a22] text-white'
-                                : 'bg-stone-200/80 dark:bg-zinc-700 text-stone-600 dark:text-zinc-300',
-                            )}
-                          >
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+              {/* Row 2: Status Filter Tabs + Platform Select + Search */}
+              <div className="px-4 py-2 border-t border-stone-100 dark:border-zinc-800/80 bg-stone-50/45 dark:bg-zinc-950/30 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-full bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/75 dark:border-zinc-800">
+                    {STATUS_FILTERS.map((sf) => {
+                      const active = statusFilter === sf.value;
+                      const count = statusCounts[sf.value];
+                      const showCount = sf.value === 'OPEN' ? count > 0 : count > 0 && active;
+                      return (
+                        <button
+                          key={sf.value}
+                          type="button"
+                          onClick={() => setStatusFilter(sf.value)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium cursor-pointer transition-all',
+                            active
+                              ? 'bg-white dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 shadow-2xs font-semibold'
+                              : 'text-stone-500 dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-200',
+                          )}
+                        >
+                          <span>{t(sf.key)}</span>
+                          {showCount && (
+                            <span
+                              className={cn(
+                                'inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-mono font-semibold tabular-nums leading-none',
+                                sf.value === 'OPEN'
+                                  ? 'bg-[#c94a22] text-white'
+                                  : 'bg-stone-200/80 dark:bg-zinc-700 text-stone-600 dark:text-zinc-300',
+                              )}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {visiblePlatforms.length > 1 && (
+                    <div className="w-[144px]">
+                      <Select
+                        size="sm"
+                        value={platformFilter}
+                        options={platformSelectOptions}
+                        onValueChange={(val) => setPlatformFilter(val as Platform | 'ALL')}
+                        aria-label={t('common.allPlatforms')}
+                        className="rounded-full bg-white dark:bg-zinc-900 border-stone-200/85 dark:border-zinc-800"
+                      />
+                    </div>
+                  )}
                 </div>
 
-                {visiblePlatforms.length > 1 && (
-                  <div className="w-[144px]">
-                    <Select
-                      size="sm"
-                      value={platformFilter}
-                      options={platformSelectOptions}
-                      onValueChange={(val) => setPlatformFilter(val as Platform | 'ALL')}
-                      aria-label={t('common.allPlatforms')}
-                      className="rounded-full bg-white dark:bg-zinc-900 border-stone-200/85 dark:border-zinc-800"
-                    />
-                  </div>
-                )}
-
-                <div className="relative w-full sm:w-48">
+                <div className="relative w-full sm:w-60">
                   <Search
                     className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
@@ -2114,8 +2227,8 @@ export function DeadTracksPage({
                 />
               </section>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-[372px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] gap-4 items-stretch">
-                {/* LEFT COLUMN: Frosted Translucent Cassette Rack */}
+              <div className="grid grid-cols-1 lg:grid-cols-[356px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] gap-4 items-stretch">
+                {/* LEFT COLUMN: Smoked Dark Cassette Rack */}
                 <section className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_4px_20px_rgba(20,20,19,0.035)] flex flex-col overflow-hidden">
                   <div className="px-4 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
                     <h2 className="text-[13.5px] font-bold text-[#141413] dark:text-zinc-100">
@@ -2128,8 +2241,8 @@ export function DeadTracksPage({
                     </span>
                   </div>
 
-                  <div className="p-4 space-y-4 overflow-y-auto max-h-[660px]">
-                    {filteredFindings.map((finding) => {
+                  <div className="p-4 space-y-4 overflow-y-auto max-h-[680px]">
+                    {filteredFindings.map((finding, fIdx) => {
                       const reasonEntry = REASON_META[finding.reason];
                       const reasonLabel = reasonEntry ? t(reasonEntry.key) : finding.reason;
                       const isActiveCard = activeFinding.id === finding.id;
@@ -2145,8 +2258,11 @@ export function DeadTracksPage({
                         >
                           <CassetteTapeCard
                             finding={finding}
+                            indexNumber={fIdx + 1}
                             reasonLabel={reasonLabel}
                             platformLabel={getPlatformLabel(finding.platform, isEn)}
+                            jammedLabel={t('deadTracks.cassetteJammed')}
+                            playingLabel={t('deadTracks.cassettePlaying')}
                             isActive={isActiveCard}
                             isPlaying={isActiveCard && Boolean(playingPreviewUrl)}
                             isSelected={isCardSelected}
@@ -2164,13 +2280,13 @@ export function DeadTracksPage({
                   </div>
                 </section>
 
-                {/* RIGHT COLUMN: Brushed Silver-White Cross-Platform Cassette Rescue Bay */}
-                <section className="rounded-[24px] bg-gradient-to-b from-[#f8f9fb] via-[#ffffff] to-[#f4f6f8] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 border border-stone-200/90 dark:border-zinc-800 shadow-[0_4px_20px_rgba(20,20,19,0.035),inset_0_1px_0_rgba(255,255,255,0.95)] flex flex-col overflow-hidden min-h-[520px]">
-                  {/* Rescue Bay Header: Title + Artist/Album + Etched Cassette Waveform Emblem */}
-                  <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-stone-200/70 dark:border-zinc-800/80 flex items-start justify-between gap-4">
+                {/* RIGHT COLUMN: Pure-White Cross-Platform Rescue Catalog */}
+                <section className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_4px_20px_rgba(20,20,19,0.035)] flex flex-col overflow-hidden min-h-[540px]">
+                  {/* Rescue Bay Header: Clean Track Identity + Contextual Track Actions */}
+                  <div className="px-5 sm:px-6 pt-5 pb-4 border-b border-stone-100 dark:border-zinc-800/80 flex items-start justify-between gap-4 flex-wrap">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <h3 className="text-[20px] font-bold tracking-tight text-[#141413] dark:text-zinc-100 leading-tight truncate">
+                        <h3 className="text-[19px] font-bold tracking-tight text-[#141413] dark:text-zinc-100 leading-tight truncate">
                           {activeFinding.track.title}
                         </h3>
                         <span className="inline-flex items-center gap-1 text-xs text-stone-500 dark:text-zinc-400">
@@ -2199,53 +2315,40 @@ export function DeadTracksPage({
                       )}
                     </div>
 
-                    {/* Minimal Etched Cassette + Acoustic Waveform Emblem */}
-                    <div
-                      aria-hidden="true"
-                      className="hidden sm:flex items-center gap-2.5 shrink-0 text-stone-400 dark:text-zinc-500 pt-0.5"
-                    >
-                      <svg viewBox="0 0 42 28" className="w-10 h-7" fill="none">
-                        <rect
-                          x="1"
-                          y="1"
-                          width="40"
-                          height="26"
-                          rx="4"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                        />
-                        <rect
-                          x="5"
-                          y="4.5"
-                          width="32"
-                          height="13.5"
-                          rx="2"
-                          stroke="currentColor"
-                          strokeWidth="1.1"
-                          strokeOpacity="0.65"
-                        />
-                        <circle cx="14" cy="11.2" r="3" stroke="currentColor" strokeWidth="1.3" />
-                        <circle cx="28" cy="11.2" r="3" stroke="currentColor" strokeWidth="1.3" />
-                        <path
-                          d="M11 26.5L13.5 21.5H28.5L31 26.5"
-                          stroke="currentColor"
-                          strokeWidth="1.2"
-                        />
-                      </svg>
-                      <div className="flex items-center gap-[2.5px] h-6">
-                        {[8, 16, 22, 12, 18, 10].map((h, i) => (
-                          <span
-                            key={i}
-                            className={cn(
-                              'w-[2px] rounded-full transition-all duration-300',
-                              playingPreviewUrl
-                                ? 'bg-[#26664c] dark:bg-emerald-400 animate-pulse'
-                                : 'bg-stone-300 dark:bg-zinc-700',
-                            )}
-                            style={{ height: `${h}px`, animationDelay: `${i * 80}ms` }}
-                          />
-                        ))}
-                      </div>
+                    {/* Clean Contextual Track Controls (replaces decorative emblem & bottom footer clutter) */}
+                    <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                      <TrackOpenLinks track={activeFinding.track} compact />
+                      {activeFinding.status === 'OPEN' && (
+                        <button
+                          type="button"
+                          disabled={busyFindingId === activeFinding.id || batchBusy}
+                          onClick={() => void handleToggleStatus(activeFinding, 'IGNORED')}
+                          className="h-7 px-2.5 rounded-lg border border-stone-200/90 dark:border-zinc-700 text-xs font-medium text-stone-600 hover:text-[#141413] hover:border-stone-400 dark:text-zinc-300 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-45"
+                        >
+                          {t('deadTracks.ignore')}
+                        </button>
+                      )}
+                      {activeFinding.status === 'IGNORED' && (
+                        <button
+                          type="button"
+                          disabled={busyFindingId === activeFinding.id || batchBusy}
+                          onClick={() => void handleToggleStatus(activeFinding, 'OPEN')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-stone-200/90 dark:border-zinc-700 text-xs font-medium text-stone-600 hover:text-[#141413] dark:text-zinc-300 transition-colors cursor-pointer disabled:opacity-45"
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          <span>{t('deadTracks.reopen')}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyFindingId === activeFinding.id || batchBusy}
+                        onClick={() => void handleDeleteFinding(activeFinding)}
+                        title={t('deadTracks.deleteRecord')}
+                        aria-label={t('deadTracks.deleteRecord')}
+                        className="size-7 rounded-lg border border-stone-200/90 dark:border-zinc-700 grid place-items-center text-stone-400 hover:text-[#c94a22] hover:border-[#c94a22]/40 dark:text-zinc-500 dark:hover:text-[#f9734c] transition-colors cursor-pointer disabled:opacity-45"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
 
@@ -2393,11 +2496,11 @@ export function DeadTracksPage({
                     </div>
                   </div>
 
-                  {/* Rescue Bay Body: Playable Replacement Cards */}
-                  <div className="flex-1 p-5 sm:p-6 space-y-3 overflow-y-auto max-h-[420px]">
+                  {/* Rescue Bay Body: Clean Swiss Studio Candidate Catalog */}
+                  <div className="flex-1 px-5 sm:px-6 py-4 overflow-y-auto max-h-[500px] space-y-3">
                     {/* Resolved Replacement Banner (when already REPLACED) */}
                     {activeFinding.status === 'REPLACED' && activeFinding.replacementTrack && (
-                      <div className="rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-[#26664c]/20 px-4 py-3 flex items-center gap-2 flex-wrap text-xs text-[#26664c] dark:text-emerald-300">
+                      <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#26664c]/20 px-4 py-2.5 flex items-center gap-2 flex-wrap text-xs text-[#26664c] dark:text-emerald-300">
                         <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
                         <span className="font-medium">{t('deadTracks.replacedWith')}</span>
                         <span className="text-[#141413] dark:text-zinc-100 font-semibold">
@@ -2472,7 +2575,7 @@ export function DeadTracksPage({
                         </Button>
                       </div>
                     ) : altResult.candidates.length === 0 ? (
-                      <div className="rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-dashed border-stone-200 dark:border-zinc-800 px-5 py-8 text-center space-y-3.5">
+                      <div className="rounded-xl bg-stone-50/70 dark:bg-zinc-950/40 border border-dashed border-stone-200 dark:border-zinc-800 px-5 py-8 text-center space-y-3.5">
                         <div className="space-y-1">
                           <div className="text-xs font-semibold text-[#141413] dark:text-zinc-200">
                             {t('deadTracks.noPlayableAlternativesFound')}
@@ -2502,180 +2605,192 @@ export function DeadTracksPage({
                         )}
                       </div>
                     ) : (
-                      <div className="space-y-2.5">
-                        {altResult.candidates.slice(0, 10).map((cand, idx) => {
-                          const isCandPlaying =
-                            Boolean(cand.track.previewUrl) &&
-                            playingPreviewUrl === cand.track.previewUrl;
-                          const isThisReplacing = replacingTrackId === cand.track.trackId;
-                          const scorePct = Math.round(cand.score * 100);
-                          const isAlreadyInTarget = Boolean(cand.alreadyInTargetPlaylist);
-                          const deltaSec = getDurationDeltaSec(
-                            activeFinding.track.durationMs,
-                            cand.track.durationMs,
-                          );
+                      <div className="rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 overflow-hidden">
+                        {/* Crisp Swiss Column Header */}
+                        <div className="hidden sm:grid sm:grid-cols-[24px_minmax(0,1fr)_88px_48px_108px] items-center gap-3 px-3.5 py-2 border-b border-stone-100 dark:border-zinc-800/80 bg-stone-50/70 dark:bg-zinc-950/40 text-[11px] font-medium text-stone-400 dark:text-zinc-500">
+                          <span className="font-mono text-right">#</span>
+                          <span>{t('deadTracks.colTrack')}</span>
+                          <span className="text-right">{t('deadTracks.colDuration')}</span>
+                          <span className="text-right">{t('deadTracks.colMatch')}</span>
+                          <span />
+                        </div>
 
-                          return (
-                            <div
-                              key={`${cand.track.trackId}-${idx}`}
-                              className={cn(
-                                'rounded-2xl bg-white dark:bg-zinc-900 border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all shadow-[0_1px_4px_rgba(20,20,19,0.03)]',
-                                isCandPlaying
-                                  ? 'border-[#26664c]/40 ring-1 ring-[#26664c]/15'
-                                  : 'border-stone-200/80 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700',
-                              )}
-                            >
-                              <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                                {/* Vivid Album Art Cover */}
-                                <div className="size-[52px] rounded-xl overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 grid place-items-center shadow-[0_2px_6px_rgba(20,20,19,0.07)]">
-                                  {cand.track.coverUrl ? (
-                                    <img
-                                      src={cand.track.coverUrl}
-                                      alt={cand.track.title}
-                                      loading="lazy"
-                                      referrerPolicy="no-referrer"
-                                      className="size-full object-cover"
-                                    />
+                        <div className="divide-y divide-stone-100 dark:divide-zinc-800/70">
+                          {altResult.candidates.slice(0, 12).map((cand, idx) => {
+                            const isCandPlaying =
+                              Boolean(cand.track.previewUrl) &&
+                              playingPreviewUrl === cand.track.previewUrl;
+                            const isThisReplacing = replacingTrackId === cand.track.trackId;
+                            const scorePct = Math.round(cand.score * 100);
+                            const isAlreadyInTarget = Boolean(cand.alreadyInTargetPlaylist);
+                            const deltaSec = getDurationDeltaSec(
+                              activeFinding.track.durationMs,
+                              cand.track.durationMs,
+                            );
+
+                            return (
+                              <div
+                                key={`${cand.track.trackId}-${idx}`}
+                                className={cn(
+                                  'group/cand px-3.5 py-2.5 flex flex-wrap sm:grid sm:grid-cols-[24px_minmax(0,1fr)_88px_48px_108px] items-center gap-3 transition-colors',
+                                  isCandPlaying
+                                    ? 'bg-emerald-50/45 dark:bg-emerald-950/25'
+                                    : 'hover:bg-stone-50/85 dark:hover:bg-zinc-800/35',
+                                )}
+                              >
+                                {/* Index / Active Equalizer */}
+                                <div className="hidden sm:flex items-center justify-end text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500">
+                                  {isCandPlaying ? (
+                                    <AudioEqualizer className="text-[#26664c] dark:text-emerald-400" />
                                   ) : (
-                                    <PlatformLogo platform={cand.track.platform} className="size-5" />
+                                    String(idx + 1).padStart(2, '0')
                                   )}
                                 </div>
 
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="text-[14px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
-                                      {cand.track.title}
-                                    </span>
-                                    {isAlreadyInTarget && (
-                                      <Pill tone="success">
-                                        {t('deadTracks.alreadyInTargetPlaylist')}
-                                      </Pill>
-                                    )}
-                                  </div>
-
-                                  <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
-                                    <span>{cand.track.artists.join(' / ')}</span>
-                                    {cand.track.album && <span> · {cand.track.album}</span>}
-                                    <span className="font-mono tabular-nums text-stone-400 dark:text-zinc-500">
-                                      {' '}
-                                      · {formatDuration(cand.track.durationMs)}
-                                      {deltaSec !== null && Math.abs(deltaSec) >= 2
-                                        ? ` (${deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`})`
-                                        : ''}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-2">
-                                    <span
-                                      className={cn(
-                                        'inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold tabular-nums',
-                                        cand.score >= 0.8
-                                          ? 'bg-[#26664c]/[0.08] text-[#26664c] dark:bg-emerald-950/60 dark:text-emerald-300'
-                                          : 'bg-stone-100 text-stone-500 dark:bg-zinc-800 dark:text-zinc-400',
-                                      )}
-                                    >
-                                      {t('deadTracks.matchScorePct', { pct: scorePct })}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                                {cand.track.previewUrl && (
+                                {/* Cover + 2-Line Editorial Track Meta (ZERO Pills) */}
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
                                   <button
                                     type="button"
-                                    onClick={() => togglePreviewAudio(cand.track.previewUrl!)}
+                                    disabled={!cand.track.previewUrl}
+                                    onClick={() =>
+                                      cand.track.previewUrl &&
+                                      togglePreviewAudio(cand.track.previewUrl)
+                                    }
                                     title={
-                                      isCandPlaying
-                                        ? t('common.pausePreview')
-                                        : t('common.play30sPreview')
+                                      cand.track.previewUrl
+                                        ? isCandPlaying
+                                          ? t('common.pausePreview')
+                                          : t('common.play30sPreview')
+                                        : undefined
                                     }
                                     className={cn(
-                                      'size-9 rounded-full border inline-grid place-items-center transition-all cursor-pointer',
-                                      isCandPlaying
-                                        ? 'border-[#26664c] text-[#26664c] bg-emerald-50/70 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                        : 'border-stone-200/90 dark:border-zinc-700 text-stone-600 hover:text-[#141413] hover:border-stone-400 dark:text-zinc-300 dark:hover:text-white bg-white dark:bg-zinc-900',
+                                      'relative size-10 rounded-[7px] overflow-hidden shrink-0 ring-1 ring-black/8 dark:ring-white/10 grid place-items-center',
+                                      cand.track.coverUrl
+                                        ? 'bg-stone-100 dark:bg-zinc-800'
+                                        : 'bg-[#1a1c21] dark:bg-zinc-800',
+                                      cand.track.previewUrl
+                                        ? 'cursor-pointer'
+                                        : 'cursor-default',
                                     )}
                                   >
-                                    {isCandPlaying ? (
-                                      <Pause className="size-3.5 fill-current" />
+                                    {cand.track.coverUrl ? (
+                                      <img
+                                        src={cand.track.coverUrl}
+                                        alt={cand.track.title}
+                                        loading="lazy"
+                                        referrerPolicy="no-referrer"
+                                        className="size-full object-cover"
+                                      />
                                     ) : (
-                                      <Play className="size-3.5 fill-current ml-0.5" />
+                                      <div className="relative size-full grid place-items-center">
+                                        <span
+                                          aria-hidden="true"
+                                          className="size-7 rounded-full border border-white/15 bg-[repeating-radial-gradient(circle,#111215_0px,#111215_2px,#23252c_2px,#23252c_3.5px)] grid place-items-center"
+                                        >
+                                          <span className="size-2 rounded-full bg-zinc-300/80" />
+                                        </span>
+                                      </div>
+                                    )}
+                                    {cand.track.previewUrl && (
+                                      <span
+                                        className={cn(
+                                          'absolute inset-0 bg-black/45 text-white grid place-items-center transition-opacity',
+                                          isCandPlaying
+                                            ? 'opacity-100'
+                                            : 'opacity-0 group-hover/cand:opacity-100',
+                                        )}
+                                      >
+                                        {isCandPlaying ? (
+                                          <Pause className="size-3.5 fill-current" />
+                                        ) : (
+                                          <Play className="size-3.5 fill-current ml-0.5" />
+                                        )}
+                                      </span>
                                     )}
                                   </button>
-                                )}
 
-                                <button
-                                  type="button"
-                                  disabled={
-                                    (replacingTrackId !== null && !isThisReplacing) ||
-                                    (isCrossPlatformTarget && !altTargetPlaylistId)
-                                  }
-                                  onClick={() => void handleConfirmReplace(cand.track)}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-baseline gap-2 min-w-0">
+                                      <span className="text-[13.5px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
+                                        {cand.track.title}
+                                      </span>
+                                      {isAlreadyInTarget && (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#26664c] dark:text-emerald-400 whitespace-nowrap shrink-0">
+                                          <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
+                                          {t('deadTracks.inPlaylistShort')}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                                      <span>{cand.track.artists.join(' / ')}</span>
+                                      {cand.track.album && (
+                                        <span className="text-stone-400 dark:text-zinc-500">
+                                          {' '}
+                                          · {cand.track.album}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Tabular Duration & Delta */}
+                                <div className="text-right font-mono text-[11.5px] tabular-nums text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                                  <span>{formatDuration(cand.track.durationMs)}</span>
+                                  {deltaSec !== null && Math.abs(deltaSec) >= 2 && (
+                                    <span className="text-[10.5px] text-stone-400 dark:text-zinc-500 ml-1">
+                                      {deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Clean Tabular Match Score (ZERO Pills) */}
+                                <div
                                   className={cn(
-                                    'h-9 px-4 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 whitespace-nowrap',
-                                    idx === 0 && !isAlreadyInTarget
-                                      ? 'bg-[#141413] hover:bg-[#c94a22] text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white shadow-[0_2px_8px_rgba(20,20,19,0.14)]'
-                                      : 'bg-stone-100 hover:bg-[#141413] hover:text-white text-[#141413] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                                    'text-right font-mono text-[11.5px] tabular-nums font-semibold',
+                                    scorePct >= 90
+                                      ? 'text-[#26664c] dark:text-emerald-400'
+                                      : 'text-stone-400 dark:text-zinc-500',
                                   )}
                                 >
-                                  {isThisReplacing && <Loader2 className="size-3.5 animate-spin" />}
-                                  <span>
-                                    {isAlreadyInTarget
-                                      ? t('deadTracks.existsMarkResolved')
-                                      : isCrossPlatformTarget
-                                        ? t('deadTracks.rescueToPlaylist')
-                                        : t('deadTracks.inlineSwapOneClick')}
-                                  </span>
-                                </button>
+                                  {scorePct}%
+                                </div>
+
+                                {/* Compact Action Button */}
+                                <div className="flex items-center justify-end gap-1.5 ml-auto sm:ml-0">
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      (replacingTrackId !== null && !isThisReplacing) ||
+                                      (isCrossPlatformTarget && !altTargetPlaylistId)
+                                    }
+                                    onClick={() => void handleConfirmReplace(cand.track)}
+                                    className={cn(
+                                      'h-7 px-2.5 rounded-lg text-[11.5px] font-medium transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 whitespace-nowrap',
+                                      isAlreadyInTarget
+                                        ? 'border border-stone-200/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:border-[#141413] hover:text-[#141413] dark:hover:border-zinc-400 dark:hover:text-zinc-100'
+                                        : idx === 0
+                                          ? 'bg-[#141413] hover:bg-[#c94a22] text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white font-semibold'
+                                          : 'border border-stone-200/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[#141413] dark:text-zinc-200 hover:bg-[#141413] hover:text-white hover:border-[#141413] dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                                    )}
+                                  >
+                                    {isThisReplacing && (
+                                      <Loader2 className="size-3 animate-spin" />
+                                    )}
+                                    <span>
+                                      {isAlreadyInTarget
+                                        ? t('deadTracks.markResolvedShort')
+                                        : isCrossPlatformTarget
+                                          ? t('deadTracks.rescueToPlaylist')
+                                          : t('deadTracks.inlineSwapOneClick')}
+                                    </span>
+                                  </button>
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
-                  </div>
-
-                  {/* Subtle Brushed-Silver Footer: Links + Ignore / Delete */}
-                  <div className="px-5 sm:px-6 py-3 border-t border-stone-200/70 dark:border-zinc-800/80 bg-stone-50/75 dark:bg-zinc-950/40 flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 text-[11.5px] text-stone-400 dark:text-zinc-500">
-                      <TrackOpenLinks track={activeFinding.track} compact />
-                      <span className="font-mono tabular-nums">
-                        {formatShortDateTime(activeFinding.lastDetectedAt)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-4 text-xs font-medium">
-                      {activeFinding.status === 'OPEN' && (
-                        <button
-                          type="button"
-                          disabled={busyFindingId === activeFinding.id || batchBusy}
-                          onClick={() => void handleToggleStatus(activeFinding, 'IGNORED')}
-                          className="text-stone-500 hover:text-[#141413] dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-45"
-                        >
-                          {t('deadTracks.ignore')}
-                        </button>
-                      )}
-                      {activeFinding.status === 'IGNORED' && (
-                        <button
-                          type="button"
-                          disabled={busyFindingId === activeFinding.id || batchBusy}
-                          onClick={() => void handleToggleStatus(activeFinding, 'OPEN')}
-                          className="inline-flex items-center gap-1 text-stone-600 hover:text-[#141413] dark:text-zinc-300 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-45"
-                        >
-                          <RotateCcw className="size-3" aria-hidden="true" />
-                          <span>{t('deadTracks.reopen')}</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busyFindingId === activeFinding.id || batchBusy}
-                        onClick={() => void handleDeleteFinding(activeFinding)}
-                        className="text-stone-400 hover:text-[#c94a22] dark:text-zinc-500 dark:hover:text-[#f9734c] transition-colors cursor-pointer disabled:opacity-45"
-                      >
-                        {t('deadTracks.deleteRecord')}
-                      </button>
-                    </div>
                   </div>
                 </section>
               </div>
