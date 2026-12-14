@@ -1304,7 +1304,7 @@ export function DailyDiscoveryPage({
                         }
                       }}
                       onNeedleLift={() => {
-                        if (playingTrackId) stopPreview();
+                        stopPreview();
                       }}
                       onScrubDelta={(deltaDeg) => {
                         if (playingTrackId) nudgePreviewByDeg(deltaDeg);

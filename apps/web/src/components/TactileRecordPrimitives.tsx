@@ -44,10 +44,10 @@ export function getSleeveFallbackGradient(seed: string): string {
   return SLEEVE_FALLBACK_GRADIENTS[hashSeed(seed || 'tunesync') % SLEEVE_FALLBACK_GRADIENTS.length]!;
 }
 
-const TONEARM_PARK_DEG = -18;
-const TONEARM_OUTER_DEG = 0;
-const TONEARM_INNER_DEG = 23;
-const TONEARM_DROP_THRESHOLD_DEG = -3;
+const TONEARM_PARK_DEG = -14;
+const TONEARM_OUTER_DEG = 4;
+const TONEARM_INNER_DEG = 19;
+const TONEARM_DROP_THRESHOLD_DEG = 2;
 const TONEARM_BASE_VECTOR_DEG = (Math.atan2(107 - 33, 116 - 161) * 180) / Math.PI; // ~121.3 deg
 
 function normalizeAngleDelta(delta: number): number {
@@ -109,14 +109,24 @@ export function TurntablePlatter({
     setImgFailed(false);
   }, [coverUrl]);
 
-  // Keep ambient spin synced off when controlled playback stops externally
+  // Keep ambient spin synced off whenever controlled audio is playing or just finished
+  const prevIsPlayingRef = useRef(isPlaying);
   useEffect(() => {
-    if (isPlaying) setAmbientSpin(false);
-  }, [isPlaying]);
+    if (isPlaying && ambientSpin) {
+      setAmbientSpin(false);
+    } else if (prevIsPlayingRef.current && !isPlaying) {
+      setAmbientSpin(false);
+    }
+    prevIsPlayingRef.current = isPlaying;
+  }, [isPlaying, ambientSpin]);
 
   const effectivePlaying = isPlaying || ambientSpin;
-  const effectivePlayingRef = useRef(effectivePlaying);
-  effectivePlayingRef.current = effectivePlaying;
+  const motorEngaged =
+    dragArmAngle !== null
+      ? dragArmAngle >= TONEARM_DROP_THRESHOLD_DEG
+      : effectivePlaying;
+  const effectivePlayingRef = useRef(motorEngaged);
+  effectivePlayingRef.current = motorEngaged;
 
   // Smooth inertial 33⅓ RPM rotation loop (spin-up, coast-down, and seamless blend with manual drag)
   useEffect(() => {
@@ -217,7 +227,7 @@ export function TurntablePlatter({
     const { x, y } = toSvgCoords(clientX, clientY);
     const vecDeg = (Math.atan2(y - 33, x - 161) * 180) / Math.PI;
     const rawRot = normalizeAngleDelta(vecDeg - TONEARM_BASE_VECTOR_DEG);
-    return Math.max(-22, Math.min(25, rawRot));
+    return Math.max(-18, Math.min(20, rawRot));
   };
 
   const handleArmPointerDown = (e: ReactPointerEvent<SVGGElement>) => {
@@ -252,7 +262,7 @@ export function TurntablePlatter({
       setAmbientGroove(ratio);
       if (onNeedleDrop) {
         onNeedleDrop(ratio);
-        if (!isPlaying) setAmbientSpin(true);
+        setAmbientSpin(true);
       } else {
         setAmbientSpin(true);
         if (!isPlaying) onToggle?.();
@@ -377,8 +387,8 @@ export function TurntablePlatter({
           </linearGradient>
         </defs>
 
-        {/* Subtle Tonearm Rest Clip */}
-        <rect x="137" y="88" width="5" height="9" rx="1.5" fill="#2c2826" stroke="#57534e" strokeWidth="0.8" />
+        {/* Tonearm Rest Cradle precisely aligned under parked shaft (161.5, 76.2) */}
+        <rect x="158.5" y="72.5" width="6" height="7.5" rx="2" fill="#24211f" stroke="#57534e" strokeWidth="0.9" />
 
         {/* Gimbal Base */}
         <circle cx="161" cy="33" r="15.5" fill="#3b3734" stroke="#6b6560" strokeWidth="1.2" />
