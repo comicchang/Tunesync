@@ -1355,15 +1355,23 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   return (
     <div className="max-w-[1260px] mx-auto space-y-6 pb-8 overflow-x-clip">
       {/* =====================================================================
-          QUIET ARCHIVAL PRINT TOP BAR (Zero SaaS boxes, pure editorial hairlines)
+          SYMMETRICAL ARCHIVAL GALLERY HEADER (Unified 32px midline, zero floating lines)
          ===================================================================== */}
-      <div className="pb-3 border-b border-[#deded9] dark:border-zinc-800 flex flex-col lg:flex-row lg:items-baseline justify-between gap-4">
-        <div className="flex items-baseline gap-7 flex-wrap">
-          <h1 className="text-[19px] font-bold tracking-[-0.02em] text-[#141413] dark:text-zinc-100">
+      <div className="pb-4 border-b border-[#e4e4df] dark:border-zinc-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+        <div className="flex items-center gap-3.5 flex-wrap">
+          <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[#141413] dark:text-zinc-100 shrink-0">
             {t('common.reviewQueue')}
           </h1>
 
-          <div role="tablist" className="flex items-baseline gap-6 flex-wrap">
+          <span
+            aria-hidden="true"
+            className="hidden sm:block h-4 w-px bg-[#dcdcd6] dark:bg-zinc-800 shrink-0"
+          />
+
+          <div
+            role="tablist"
+            className="inline-flex items-center h-8 p-[3px] rounded-[4px] bg-[#ecece8] dark:bg-zinc-900 border border-[#e0e0da] dark:border-zinc-800"
+          >
             {bucketTabs.map((tab) => {
               const active = activeBucket === tab.id;
               return (
@@ -1374,17 +1382,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   aria-selected={active}
                   onClick={() => setActiveBucket(tab.id)}
                   className={cn(
-                    'relative inline-flex items-baseline gap-1.5 text-[12.5px] pb-3 -mb-[13px] transition-colors cursor-pointer whitespace-nowrap',
+                    'h-full px-3 rounded-[2px] inline-flex items-center gap-1.5 text-[12px] transition-all cursor-pointer whitespace-nowrap',
                     active
-                      ? 'font-semibold text-[#141413] dark:text-zinc-100 border-b-[1.5px] border-[#141413] dark:border-zinc-100'
-                      : 'text-[#8c8c87] dark:text-zinc-500 hover:text-[#141413] dark:hover:text-zinc-200 border-b-[1.5px] border-transparent',
+                      ? 'bg-white dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold shadow-[0_1px_2px_rgba(20,20,19,0.06)]'
+                      : 'text-[#73736e] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-200',
                   )}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={cn(
                       'font-mono text-[11px] tabular-nums',
-                      active ? 'text-[#c94a22] font-semibold' : 'text-[#a8a8a2] dark:text-zinc-600',
+                      active ? 'text-[#c94a22] font-semibold' : 'text-[#9a9a94] dark:text-zinc-500',
                     )}
                   >
                     {tab.count}
@@ -1395,21 +1403,25 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           </div>
         </div>
 
-        <div className="flex items-baseline gap-5 flex-wrap text-[12px] text-[#6b6b66] dark:text-zinc-400">
-          {/* Pure bottom-line archival search input */}
-          <div className="relative w-44">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Unified 32px Archival Search Input */}
+          <div className="relative w-44 sm:w-48 h-8">
+            <Search
+              aria-hidden="true"
+              className="size-3.5 text-[#9a9a94] dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('reviews.searchTitleArtistOr')}
-              className="w-full pb-1 pr-5 bg-transparent border-b border-[#d4d4ce] dark:border-zinc-700 focus:border-[#141413] dark:focus:border-zinc-200 focus:outline-none text-[11.5px] text-[#141413] dark:text-zinc-200 placeholder:text-[#a3a39d] dark:placeholder:text-zinc-500 transition-colors"
+              className="w-full h-full pl-8 pr-7 rounded-[4px] bg-white dark:bg-zinc-900 border border-[#deded8] dark:border-zinc-800 focus:border-[#141413] dark:focus:border-zinc-400 focus:outline-none text-[12px] text-[#141413] dark:text-zinc-200 placeholder:text-[#a3a39d] dark:placeholder:text-zinc-500 transition-colors"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
-                className="absolute right-0 top-0.5 text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 cursor-pointer"
                 aria-label={t('common.clearSelection')}
               >
                 <X className="size-3" />
@@ -1417,59 +1429,50 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((v) => !v)}
-            className={cn(
-              'transition-colors cursor-pointer whitespace-nowrap',
-              filtersOpen || hasActiveFilters
-                ? 'text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#c94a22] pb-0.5'
-                : 'hover:text-[#141413] dark:hover:text-zinc-200',
-            )}
-          >
-            {t('reviews.bookFilterBtn')}
-          </button>
-
-          {!isResolvedBucket && items.length > 0 && (
+          {/* Joined 32px Archival Utility Strip */}
+          <div className="inline-flex items-center h-8 rounded-[4px] bg-white dark:bg-zinc-900 border border-[#deded8] dark:border-zinc-800 divide-x divide-[#eaeae5] dark:divide-zinc-800 overflow-hidden">
             <button
               type="button"
-              onClick={() => {
-                setBatchMode((prev) => {
-                  if (prev) setSelectedIds([]);
-                  else setCatalogOpen(true);
-                  return !prev;
-                });
-              }}
+              onClick={() => setFiltersOpen((v) => !v)}
               className={cn(
-                'transition-colors cursor-pointer whitespace-nowrap',
-                batchMode || selectedInPage.length > 0
-                  ? 'text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#c94a22] pb-0.5'
-                  : 'hover:text-[#141413] dark:hover:text-zinc-200',
+                'h-full px-2.5 inline-flex items-center gap-1.5 text-[12px] transition-colors cursor-pointer whitespace-nowrap',
+                filtersOpen || hasActiveFilters
+                  ? 'bg-[#f5f5f2] dark:bg-zinc-800 text-[#141413] dark:text-zinc-100 font-semibold'
+                  : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60',
               )}
             >
-              {t('reviews.vinylBatchShort')}
+              <span>{t('reviews.bookFilterBtn')}</span>
+              {hasActiveFilters && <span className="size-1.5 rounded-full bg-[#c94a22]" />}
             </button>
-          )}
 
-          {totalUnresolved > 0 && (
-            <button
-              type="button"
-              disabled={triageLoading || triageApplying || clearing}
-              onClick={handleTriagePreview}
-              className="text-[#141413] dark:text-zinc-100 font-semibold border-b border-[#141413] dark:border-zinc-200 pb-0.5 hover:text-[#c94a22] hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
-            >
-              {triageLoading ? t('reviews.triageScanning') : t('reviews.vinylTriageShort')}
-            </button>
-          )}
+            {!isResolvedBucket && items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBatchMode((prev) => {
+                    if (prev) setSelectedIds([]);
+                    else setCatalogOpen(true);
+                    return !prev;
+                  });
+                }}
+                className={cn(
+                  'h-full px-2.5 inline-flex items-center text-[12px] transition-colors cursor-pointer whitespace-nowrap',
+                  batchMode || selectedInPage.length > 0
+                    ? 'bg-[#141413] text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
+                    : 'text-[#6b6b66] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60',
+                )}
+              >
+                {t('reviews.vinylBatchShort')}
+              </button>
+            )}
 
-          <div className="inline-flex items-center gap-2.5 self-center">
             {totalUnresolved > 0 && (
               <button
                 type="button"
                 disabled={triageLoading || triageApplying || clearing}
                 onClick={handleClearAll}
                 title={ruleFilter ? t('reviews.clearRuleReMatch') : t('reviews.clearQueueReMatch')}
-                className="text-[#9a9a94] hover:text-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                className="h-full w-8 inline-grid place-items-center text-[#8c8c87] hover:text-[#c94a22] hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
               >
                 {clearing ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -1478,16 +1481,32 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 )}
               </button>
             )}
+
             <button
               type="button"
               disabled={loadingList}
               onClick={() => void loadList()}
               title={t('common.refresh')}
-              className="text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-40"
+              className="h-full w-8 inline-grid place-items-center text-[#8c8c87] hover:text-[#141413] dark:hover:text-zinc-100 hover:bg-[#fafaf8] dark:hover:bg-zinc-800/60 transition-colors cursor-pointer disabled:opacity-40"
             >
               <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
             </button>
           </div>
+
+          {/* Primary 32px Archival Ink Action */}
+          {totalUnresolved > 0 && (
+            <button
+              type="button"
+              disabled={triageLoading || triageApplying || clearing}
+              onClick={handleTriagePreview}
+              className="h-8 px-3.5 rounded-[4px] bg-[#141413] hover:bg-[#c94a22] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-[#e05a2b] dark:hover:text-white text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            >
+              {triageLoading && <Loader2 className="size-3 animate-spin" />}
+              <span>
+                {triageLoading ? t('reviews.triageScanning') : t('reviews.vinylTriageShort')}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
