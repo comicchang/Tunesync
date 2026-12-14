@@ -1314,7 +1314,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   };
 
   return (
-    <div className="max-w-[1260px] mx-auto space-y-6 pb-8">
+    <div className="max-w-[1260px] mx-auto space-y-6 pb-8 overflow-x-clip">
       {/* =====================================================================
           QUIET ARCHIVAL PRINT TOP BAR (Zero SaaS boxes, pure editorial hairlines)
          ===================================================================== */}
@@ -1998,12 +1998,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   {/* Right-Pocket Spine Clip Container: disc emerges cleanly out the right slit and never pierces the glued center spine */}
                   <div
                     aria-hidden="true"
-                    className="hidden lg:block pointer-events-none absolute left-1/2 -right-[210px] -inset-y-12 overflow-hidden z-[1]"
+                    className="hidden lg:block pointer-events-none absolute left-1/2 -right-[148px] xl:-right-[160px] -inset-y-12 overflow-hidden z-[1]"
                   >
                     {/* Peeking 12-inch Matte-Black Vinyl Disc sliding smoothly out of / into the right cardboard pocket */}
                     <div
                       className={cn(
-                        'absolute right-[86px] xl:right-[74px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] ts-gatefold-vinyl',
+                        'absolute right-[28px] xl:right-[26px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] overflow-hidden ts-gatefold-vinyl',
                         isVinylRetracting && 'animate-ts-vinyl-slide-in',
                         isOpeningMotion && 'animate-ts-vinyl-slide-out',
                       )}
@@ -2975,7 +2975,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       type="button"
                       onClick={handleAdvanceStack}
                       style={{
-                        right: '1.2%',
+                        right: '2.6%',
                         top: '32px',
                         transform: 'rotateX(15deg) rotateY(-5deg) rotateZ(4deg)',
                         transformStyle: 'preserve-3d',
