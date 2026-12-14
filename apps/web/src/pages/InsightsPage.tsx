@@ -723,28 +723,30 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             </section>
           ) : data ? (
             <>
-              {/* 1. Architectural 4-Metric Studio Telemetry Strip */}
+              {/* 1. Architectural 4-Metric Studio Telemetry Strip (Unified 3-Row Baseline) */}
               {(() => {
                 const totalCached = data.summary.totalCachedTracks;
-                const healthPct =
+                const rawHealthPct =
                   totalCached > 0
                     ? Math.max(
                         0,
                         Math.min(100, ((totalCached - data.summary.openDeadTracks) / totalCached) * 100),
                       )
                     : 100;
+                const healthPct =
+                  data.summary.openDeadTracks > 0 ? Math.min(99.9, rawHealthPct) : rawHealthPct;
                 const matchPct = Math.max(0, Math.min(100, data.summary.overallMatchRate));
 
                 return (
                   <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden">
-                    <div className="p-5 border-b sm:border-r xl:border-b-0 border-stone-100 dark:border-zinc-800 space-y-1.5">
+                    <div className="p-5 border-b sm:border-r xl:border-b-0 border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
                       <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                         {t('insights.cachedLibraryTracks')}
                       </div>
                       <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
                         {totalCached.toLocaleString()}
                       </div>
-                      <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate pt-0.5">
+                      <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
                         {t('insights.activeAccountsRules', {
                           summaryActiveAccounts: data.summary.activeAccounts,
                           summaryTotalAccounts: data.summary.totalAccounts,
@@ -754,38 +756,36 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                       </div>
                     </div>
 
-                    <div className="p-5 border-b xl:border-b-0 xl:border-r border-stone-100 dark:border-zinc-800 space-y-2">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
-                          {t('insights.overallMatchRate')}
-                        </span>
-                        <span className="text-[22px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
-                          {matchPct.toFixed(1)}%
-                        </span>
+                    <div className="relative p-5 border-b xl:border-b-0 xl:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
+                      <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
+                        {t('insights.overallMatchRate')}
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#26664c] dark:bg-emerald-500 transition-all duration-500"
-                          style={{ width: `${matchPct}%` }}
-                        />
+                      <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
+                        {matchPct.toFixed(1)}%
                       </div>
-                      <div className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 truncate">
+                      <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
                         {t('insights.exactDegradedReview', {
                           summarySyncedMappings: data.summary.syncedMappings,
                           summaryDegradedMappings: data.summary.degradedMappings,
                           summaryReviewMappings: data.summary.reviewMappings,
                         })}
                       </div>
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
+                        <div
+                          className="h-full bg-[#26664c] dark:bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${matchPct}%` }}
+                        />
+                      </div>
                     </div>
 
-                    <div className="p-5 border-b sm:border-b-0 sm:border-r border-stone-100 dark:border-zinc-800 space-y-1.5">
+                    <div className="p-5 border-b sm:border-b-0 sm:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2">
                       <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
                         {t('insights.tracksAddedInRange')}
                       </div>
                       <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
                         +{data.summary.totalAddedInRange.toLocaleString()}
                       </div>
-                      <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate pt-0.5">
+                      <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
                         {t('insights.runsIn', {
                           summaryTotalRunsInRange: data.summary.totalRunsInRange,
                           rangeSubtitle,
@@ -794,30 +794,28 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                       </div>
                     </div>
 
-                    <div className="p-5 space-y-2">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
-                          {t('recordRoom.catalogHealth')}
-                        </span>
-                        <span className="text-[22px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
-                          {healthPct.toFixed(1)}%
-                        </span>
+                    <div className="relative p-5 flex flex-col justify-between gap-2">
+                      <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
+                        {t('recordRoom.catalogHealth')}
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
+                      <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
+                        {healthPct.toFixed(1)}%
+                      </div>
+                      <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
+                        {t('insights.openDeadTracks', {
+                          summaryOpenDeadTracks: data.summary.openDeadTracks,
+                        })}
+                      </div>
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
                         <div
                           className={cn(
-                            'h-full rounded-full transition-all duration-500',
+                            'h-full transition-all duration-500',
                             data.summary.openDeadTracks > 0
                               ? 'bg-[#c2842a]'
                               : 'bg-stone-900 dark:bg-zinc-200',
                           )}
                           style={{ width: `${healthPct}%` }}
                         />
-                      </div>
-                      <div className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 truncate">
-                        {t('insights.openDeadTracks', {
-                          summaryOpenDeadTracks: data.summary.openDeadTracks,
-                        })}
                       </div>
                     </div>
                   </section>
