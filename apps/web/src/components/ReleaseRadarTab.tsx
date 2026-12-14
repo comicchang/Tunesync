@@ -33,11 +33,7 @@ import type {
 import { api } from '../api';
 import { PlatformBadge, formatDuration, getPlatformLabel } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
-import {
-  VinylCheckButton,
-  VinylSleeveThumb,
-  getVinylLabelBackground,
-} from './TactileRecordPrimitives';
+import { VinylCheckButton, VinylSleeveThumb } from './TactileRecordPrimitives';
 import {
   Button,
   Card,
@@ -94,15 +90,6 @@ function daysSinceRelease(releaseDate: string): number | null {
   return Math.max(0, diffDays);
 }
 
-function hashAngleDeg(seed: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h) % 360;
-}
-
 const WEEKDAY_OPTIONS: Array<{ value: number; labelKey: TranslationKey }> = [
   { value: 5, labelKey: 'releaseRadar.weekdayFri' },
   { value: 6, labelKey: 'releaseRadar.weekdaySat' },
@@ -120,183 +107,108 @@ const WINDOW_OPTIONS = [
 ];
 
 /**
- * Machined mechanical radar dial plotting up to 6 real detected releases
- * as miniature circular album-art pins around fine concentric range rings.
+ * Real-data horizontal studio release signal timeline mapping actual artist drops
+ * across the scan window (oldest on left -> today on right).
  */
-function AnalogRadarScope({
+function ReleaseSignalTimeline({
   tracks,
   windowDays,
   isSweeping,
-  playingTrackId,
-  onSelectTrack,
 }: {
   tracks: ReleaseRadarTrackDto[];
   windowDays: number;
   isSweeping: boolean;
-  playingTrackId: string | null;
-  onSelectTrack: (tr: ReleaseRadarTrackDto) => void;
 }) {
-  const pins = useMemo(() => {
-    const seen = new Set<string>();
-    const unique: ReleaseRadarTrackDto[] = [];
-    for (const tr of tracks) {
-      const key = `${tr.seedArtist}:${tr.album || tr.title}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(tr);
-      if (unique.length >= 6) break;
-    }
-
-    const total = Math.max(1, unique.length);
-    const stepDeg = 360 / Math.max(4, total);
-
-    return unique.map((tr, idx) => {
-      const age = daysSinceRelease(tr.releaseDate);
-      const isFresh = (age !== null && age <= 7) || Boolean(tr.seedArtistPinned);
-      const ratio = age === null ? 0.6 : Math.min(1, age / Math.max(1, windowDays));
-      // Keep pins well separated from center cap (r>=28) and outer tick rim (r<=49)
-      const r = isFresh ? 29 + (idx % 2) * 8 : 38 + ratio * 11;
-      const jitter = (hashAngleDeg(tr.id) % 16) - 8;
-      const deg = -65 + idx * stepDeg + jitter;
-      const rad = (deg * Math.PI) / 180;
+  const buckets = useMemo(() => {
+    const slotCount = windowDays <= 14 ? 14 : 30;
+    const daysPerSlot = windowDays / slotCount;
+    const list: Array<{
+      index: number;
+      tracks: ReleaseRadarTrackDto[];
+      isFreshZone: boolean;
+      dateHint: string;
+    }> = Array.from({ length: slotCount }, (_, i) => {
+      const daysAgo = Math.round((slotCount - 1 - i) * daysPerSlot);
+      const d = new Date(Date.now() - daysAgo * 86_400_000);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
       return {
-        track: tr,
-        x: 72 + Math.cos(rad) * r,
-        y: 72 + Math.sin(rad) * r,
-        isFresh,
-        label: `${tr.title} · ${tr.artists.join(' / ')} (${tr.releaseDate})`,
+        index: i,
+        tracks: [],
+        isFreshZone: daysAgo <= 7,
+        dateHint: `${mm}-${dd}`,
       };
     });
+
+    for (const tr of tracks) {
+      const age = daysSinceRelease(tr.releaseDate);
+      if (age === null || age > windowDays) continue;
+      const fromRight = Math.min(slotCount - 1, Math.floor(age / daysPerSlot));
+      const idx = slotCount - 1 - fromRight;
+      list[idx]?.tracks.push(tr);
+    }
+    return list;
   }, [tracks, windowDays]);
 
+  const maxCount = Math.max(1, ...buckets.map((b) => b.tracks.length));
+
   return (
-    <div className="relative w-[156px] h-[156px] rounded-full shrink-0 select-none p-[6px] bg-gradient-to-br from-[#3a4742] via-[#242e2a] to-[#131917] shadow-[0_6px_18px_rgba(0,0,0,0.34),inset_0_1px_1px_rgba(255,255,255,0.16)]">
-      {/* Recessed matte-glass instrument face */}
-      <div className="relative w-full h-full rounded-full bg-gradient-to-b from-[#111916] to-[#0c1210] shadow-[inset_0_3px_10px_rgba(0,0,0,0.8)] overflow-hidden">
-        {/* Precision SVG dial face */}
-        <svg
-          viewBox="0 0 144 144"
-          className="absolute inset-0 w-full h-full pointer-events-none"
+    <div className="mx-5 mb-4 rounded-xl bg-[#0e1512] border border-[#24322c] shadow-[inset_0_2px_10px_rgba(0,0,0,0.72)] px-4 pt-3 pb-2.5 select-none">
+      {/* Vertical Signal Bars Strip */}
+      <div className="relative h-9 flex items-end gap-[3px] sm:gap-1">
+        {/* Subtle horizontal baseline */}
+        <div
           aria-hidden="true"
-        >
-          {/* Fine outer compass graduation ticks */}
-          {Array.from({ length: 36 }).map((_, idx) => {
-            const rad = ((idx * 10) * Math.PI) / 180;
-            const isMajor = idx % 9 === 0;
-            const isMid = idx % 3 === 0;
-            const inner = isMajor ? 62 : isMid ? 64.5 : 66.5;
-            const outer = 69.5;
-            return (
-              <line
-                key={idx}
-                x1={72 + Math.cos(rad) * inner}
-                y1={72 + Math.sin(rad) * inner}
-                x2={72 + Math.cos(rad) * outer}
-                y2={72 + Math.sin(rad) * outer}
-                stroke={isMajor ? 'rgba(229, 223, 211, 0.42)' : 'rgba(180, 198, 190, 0.2)'}
-                strokeWidth={isMajor ? 1.1 : 0.7}
-              />
-            );
-          })}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-white/[0.07]"
+        />
 
-          {/* Concentric range hairlines */}
-          <circle cx="72" cy="72" r="22" fill="none" stroke="rgba(180, 198, 190, 0.14)" strokeWidth="0.75" />
-          <circle cx="72" cy="72" r="42" fill="none" stroke="rgba(180, 198, 190, 0.16)" strokeWidth="0.75" />
-          <circle cx="72" cy="72" r="60" fill="none" stroke="rgba(180, 198, 190, 0.18)" strokeWidth="0.75" />
-
-          {/* Crosshair hairlines */}
-          <line x1="12" y1="72" x2="132" y2="72" stroke="rgba(180, 198, 190, 0.1)" strokeWidth="0.7" />
-          <line x1="72" y1="12" x2="72" y2="132" stroke="rgba(180, 198, 190, 0.1)" strokeWidth="0.7" />
-
-          {/* Subtle engraved range stamp at 6 o'clock */}
-          <text
-            x="72"
-            y="124"
-            textAnchor="middle"
-            fill="rgba(196, 206, 200, 0.36)"
-            fontSize="6.5"
-            fontFamily="ui-monospace, SFMono-Regular, monospace"
-            letterSpacing="1.2"
-          >
-            {windowDays}D
-          </text>
-        </svg>
-
-        {/* Crisp physical machined mechanical sweep hand (no fuzzy glowing wedge) */}
-        <svg
-          viewBox="0 0 144 144"
-          className={cn(
-            'absolute inset-0 w-full h-full pointer-events-none z-10',
-            isSweeping ? 'animate-ts-radar-fast' : 'animate-ts-radar-slow',
-          )}
-          aria-hidden="true"
-        >
-          {/* Main fine brass-vermilion sweep needle + short counterweight tail */}
-          <line
-            x1="72"
-            y1="83"
-            x2="72"
-            y2="16"
-            stroke="#e07443"
-            strokeWidth="1.25"
-            strokeLinecap="round"
-          />
-          <circle cx="72" cy="72" r="4.5" fill="#2c3531" stroke="#c8bfb0" strokeWidth="1" />
-          <circle cx="72" cy="72" r="1.8" fill="#e07443" />
-        </svg>
-
-        {/* Real miniature circular album-cover release pins */}
-        {pins.map((pin) => {
-          const isPlaying = playingTrackId === pin.track.id;
+        {buckets.map((bucket) => {
+          const count = bucket.tracks.length;
+          const heightPct =
+            count === 0 ? 14 : Math.max(36, Math.round((count / maxCount) * 100));
+          const summary =
+            count > 0
+              ? `${bucket.dateHint} · ${bucket.tracks
+                  .slice(0, 3)
+                  .map((tr) => `${tr.artists[0] ?? ''} - ${tr.title}`)
+                  .join(' / ')}`
+              : bucket.dateHint;
           return (
-            <button
-              key={pin.track.id}
-              type="button"
-              title={pin.label}
-              aria-label={pin.label}
-              onClick={() => onSelectTrack(pin.track)}
-              style={{
-                left: `${(pin.x / 144) * 100}%`,
-                top: `${(pin.y / 144) * 100}%`,
-              }}
-              className={cn(
-                'absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full overflow-hidden transition-transform duration-200 hover:scale-125 hover:z-30 cursor-pointer focus:outline-none',
-                'shadow-[0_2px_6px_rgba(0,0,0,0.65)]',
-                pin.isFresh
-                  ? 'size-[24px] ring-[1.5px] ring-[#e8a44b]'
-                  : 'size-[20px] ring-1 ring-[#c8d5ce]/75',
-                isPlaying && 'scale-125 ring-2 ring-white',
-              )}
+            <div
+              key={bucket.index}
+              title={summary}
+              className="flex-1 h-full flex items-end justify-center group/bar"
             >
-              {pin.track.coverUrl ? (
-                <img
-                  src={pin.track.coverUrl}
-                  alt={pin.track.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span
-                  className="w-full h-full grid place-items-center"
-                  style={{ background: getVinylLabelBackground(pin.track.title) }}
-                >
-                  <span className="size-1.5 rounded-full bg-stone-200" />
-                </span>
-              )}
-            </button>
+              <span
+                style={{ height: `${heightPct}%` }}
+                className={cn(
+                  'w-full max-w-[12px] rounded-t-[2px] transition-all duration-200',
+                  count === 0
+                    ? 'bg-[#26342e]/85'
+                    : bucket.isFreshZone
+                      ? 'bg-[#e07443] group-hover/bar:bg-[#f08b5a]'
+                      : 'bg-[#bfd3c8] group-hover/bar:bg-white',
+                )}
+              />
+            </div>
           );
         })}
 
-        {/* Subtle curved glass reflection sheen */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-full z-30"
-          style={{
-            background:
-              'linear-gradient(145deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.01) 38%, rgba(0,0,0,0) 60%)',
-          }}
-        />
+        {/* Active scanline (only visible while actively scanning) */}
+        {isSweeping && (
+          <div
+            aria-hidden="true"
+            className="animate-ts-scanline pointer-events-none absolute top-0 bottom-0 w-[2px] bg-[#e07443] shadow-[0_0_8px_rgba(224,116,67,0.85)]"
+          />
+        )}
+      </div>
+
+      {/* Engraved Time Axis Ruler */}
+      <div className="mt-2 pt-1.5 border-t border-white/[0.05] flex items-center justify-between text-[9.5px] font-mono tracking-wider text-[#6e877b] tabular-nums">
+        <span>-{windowDays}D</span>
+        <span className="hidden sm:inline">-{Math.round(windowDays / 2)}D</span>
+        <span className="text-[#c58e6d]">-7D</span>
+        <span className="text-[#c5d6ce]">TODAY</span>
       </div>
     </div>
   );
@@ -858,42 +770,28 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
   return (
     <div className="space-y-5">
-      {/* Precision Deep-Spruce Acoustic Radar Monitor Chassis */}
+      {/* Precision Deep-Spruce Studio Release Signal Monitor */}
       <section className="rounded-2xl bg-gradient-to-br from-[#1d2723] via-[#17201c] to-[#121916] text-[#f5f2eb] border border-[#2d3c36] shadow-[0_12px_28px_rgba(16,24,20,0.16),inset_0_1px_0_rgba(255,255,255,0.07)] overflow-hidden">
-        <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Left: Interactive Circular Analog Radar Scope + Telemetry */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
-            <AnalogRadarScope
-              tracks={visibleTracks}
-              windowDays={activeWindowDays}
-              isSweeping={isRunSweeping}
-              playingTrackId={playingTrackId}
-              onSelectTrack={(tr) => {
-                if (tr.previewUrl) {
-                  togglePreview(tr);
-                } else if (writableAccounts.length > 0) {
-                  setSaveTrack(tr);
-                }
-              }}
-            />
+        <div className="px-5 pt-4 pb-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Left: Title + Subtitle + Inline Telemetry */}
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-center gap-2 text-[10.5px] font-mono tracking-[0.12em] text-[#a7c4b5] flex-wrap">
+              <span>{t('releaseRadar.eyebrow')}</span>
+              <span className="text-[#455a51]">/</span>
+              <span>{t('releaseRadar.windowBadge', { days: activeWindowDays })}</span>
+              {config?.enabled && config.nextRunAt && (
+                <>
+                  <span className="text-[#455a51]">/</span>
+                  <span className="inline-flex items-center gap-1 tracking-normal text-[#c5d6ce]">
+                    <Clock className="size-3 text-[#88a898]" />
+                    {t('releaseRadar.nextRun', { time: formatDateTime(config.nextRunAt) })}
+                  </span>
+                </>
+              )}
+            </div>
 
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="flex items-center gap-2 text-[10.5px] font-mono tracking-[0.12em] text-[#a7c4b5] flex-wrap">
-                <span>{t('releaseRadar.eyebrow')}</span>
-                <span className="text-[#455a51]">/</span>
-                <span>{t('releaseRadar.windowBadge', { days: activeWindowDays })}</span>
-                {config?.enabled && config.nextRunAt && (
-                  <>
-                    <span className="text-[#455a51]">/</span>
-                    <span className="inline-flex items-center gap-1 tracking-normal text-[#c5d6ce]">
-                      <Clock className="size-3 text-[#88a898]" />
-                      {t('releaseRadar.nextRun', { time: formatDateTime(config.nextRunAt) })}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-white leading-snug">
+            <div className="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4">
+              <h2 className="text-lg sm:text-[20px] font-bold tracking-tight text-white leading-snug">
                 {selectedRun && selectedRun.status === 'COMPLETED'
                   ? t('releaseRadar.heroHeadlineCount', {
                       days: selectedRun.windowDays,
@@ -901,43 +799,35 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     })
                   : t('releaseRadar.latestTitle')}
               </h2>
-
-              <p className="text-xs text-[#9cb2a7] leading-relaxed max-w-xl">
-                {selectedRun?.status === 'RUNNING'
-                  ? selectedRun.progressMessage || t('releaseRadar.scanning')
-                  : t('releaseRadar.heroSubtitle')}
-              </p>
-
-              {/* Inline Monospace Telemetry Strip */}
-              <div className="pt-1 flex items-center gap-5 flex-wrap">
-                <div>
-                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
-                    {t('releaseRadar.statArtists')}
-                  </div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-white leading-tight mt-0.5">
+              <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#8da69a]">
+                <span>
+                  {t('releaseRadar.statArtists')}{' '}
+                  <strong className="text-stone-100">
                     {selectedRun ? selectedRun.scannedArtists : (config?.artistLimit ?? 30)}
-                  </div>
-                </div>
-                <div className="h-7 w-[1px] bg-white/10" aria-hidden="true" />
-                <div>
-                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
-                    {t('releaseRadar.statReleases')}
-                  </div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-[#f0b464] leading-tight mt-0.5">
+                  </strong>
+                </span>
+                <span className="text-[#3e524a]">·</span>
+                <span>
+                  {t('releaseRadar.statReleases')}{' '}
+                  <strong className="text-[#f0b464]">
                     {selectedRun ? selectedRun.releaseCount : 0}
-                  </div>
-                </div>
-                <div className="h-7 w-[1px] bg-white/10" aria-hidden="true" />
-                <div>
-                  <div className="text-[10px] font-mono text-[#7f988c] uppercase tracking-wider">
-                    {t('releaseRadar.statUncollected')}
-                  </div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-white leading-tight mt-0.5">
+                  </strong>
+                </span>
+                <span className="text-[#3e524a]">·</span>
+                <span>
+                  {t('releaseRadar.statUncollected')}{' '}
+                  <strong className="text-stone-100">
                     {selectedRun ? uncollectedCount : 0}
-                  </div>
-                </div>
+                  </strong>
+                </span>
               </div>
             </div>
+
+            <p className="text-xs text-[#9cb2a7] leading-relaxed max-w-2xl">
+              {selectedRun?.status === 'RUNNING'
+                ? selectedRun.progressMessage || t('releaseRadar.scanning')
+                : t('releaseRadar.heroSubtitle')}
+            </p>
           </div>
 
           {/* Right: Equal-Height Instrument Action Controls */}
@@ -1017,6 +907,13 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             ) : null}
           </div>
         </div>
+
+        {/* Real-Data Release Signal Timeline Window */}
+        <ReleaseSignalTimeline
+          tracks={visibleTracks}
+          windowDays={activeWindowDays}
+          isSweeping={isRunSweeping}
+        />
 
         {/* Bottom Integrated Radar Range & View Control Rail */}
         <div className="px-5 py-2.5 border-t border-white/[0.07] bg-black/20 flex items-center justify-between gap-3 flex-wrap">

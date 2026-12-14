@@ -386,12 +386,25 @@ html.theme-switching *::after {
   animation-play-state: running;
 }
 
-.animate-ts-radar-slow {
-  animation: ts-vinyl-spin 11s linear infinite;
+@keyframes ts-scanline-sweep {
+  0% {
+    left: 2%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    left: 98%;
+    opacity: 0;
+  }
 }
 
-.animate-ts-radar-fast {
-  animation: ts-vinyl-spin 2.2s linear infinite;
+.animate-ts-scanline {
+  animation: ts-scanline-sweep 2.2s linear infinite;
 }
 
 /* ==========================================================================
@@ -608,8 +621,7 @@ html.dark .ts-sleeve {
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-vinyl-spin,
   .ts-vinyl-rotor,
-  .animate-ts-radar-slow,
-  .animate-ts-radar-fast,
+  .animate-ts-scanline,
   .animate-lockscreen-a,
   .animate-lockscreen-b,
   .animate-lockscreen-c,
