@@ -790,6 +790,25 @@ html.dark .ts-emblem {
   animation: ts-sheet-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.ts-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 162, 158, 0.45) transparent;
+}
+.ts-thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.ts-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ts-thin-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(168, 162, 158, 0.4);
+  border-radius: 9999px;
+}
+.ts-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(120, 113, 108, 0.65);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,

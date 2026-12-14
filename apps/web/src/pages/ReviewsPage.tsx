@@ -25,10 +25,11 @@ import {
   type ReviewListResponseDto,
   type ReviewTriageDecision,
   type SyncRuleDto,
+  type TrackVersionType,
 } from '@tunesync/shared';
 import { api } from '../api';
 import { localizeMatchReason, useI18n, type TranslationKey } from '../lib/i18n';
-import { formatDuration, getPlatformLabel, VersionBadge } from '../components/Badges';
+import { formatDuration, getPlatformLabel } from '../components/Badges';
 import { QueueClearEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
@@ -180,6 +181,24 @@ function sleep(ms: number): Promise<void> {
 function getInitialChar(text: string): string {
   const trimmed = text.trim();
   return trimmed ? trimmed.charAt(0).toUpperCase() : '♪';
+}
+
+function PaperVersionTag({ version }: { version?: TrackVersionType }) {
+  const { t } = useI18n();
+  const v = version ?? 'UNKNOWN';
+  const isSpecial = v === 'LIVE' || v === 'REMIX' || v === 'ACOUSTIC';
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center px-1.5 py-0.5 text-[10.5px] font-medium rounded-[4px] border whitespace-nowrap shrink-0 leading-none',
+        isSpecial
+          ? 'border-[#e4c89b] bg-[#fbf5e8] text-[#9a6318] dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300'
+          : 'border-[#dcd5c7] bg-[#f5f1e8] text-stone-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300',
+      )}
+    >
+      {t(`badges.version.${v}` as TranslationKey)}
+    </span>
+  );
 }
 
 function HandwrittenCheck({ className }: { className?: string }) {
@@ -1093,9 +1112,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         }
       />
 
-      {/* Editorial Flat Hairline Filter Bar (Zero bubbly pills) */}
-      <div className="border-y border-[#e2dcd0] dark:border-zinc-800 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div role="tablist" className="flex items-center gap-6 overflow-x-auto pb-0.5 lg:pb-0">
+      {/* Tier 1: Bucket Tabs + Quick Utility Actions (Zero overflow/scrollbar!) */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div
+          role="tablist"
+          className="inline-flex items-center gap-1 rounded-xl bg-[#efebe2] dark:bg-zinc-900 border border-[#e3ddd2] dark:border-zinc-800 p-1 flex-wrap"
+        >
           {bucketTabs.map((tab) => {
             const active = activeBucket === tab.id;
             return (
@@ -1106,81 +1128,29 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 aria-selected={active}
                 onClick={() => setActiveBucket(tab.id)}
                 className={cn(
-                  'relative inline-flex items-baseline gap-1.5 text-[13px] pb-1 transition-colors cursor-pointer whitespace-nowrap',
+                  'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-[12.5px] transition-all cursor-pointer whitespace-nowrap',
                   active
-                    ? 'font-semibold text-stone-900 dark:text-zinc-100'
-                    : 'font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                    ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-2xs'
+                    : 'text-stone-600 dark:text-zinc-400 font-medium hover:text-stone-900 dark:hover:text-zinc-200',
                 )}
               >
                 <span>{tab.label}</span>
                 <span
                   className={cn(
-                    'font-mono text-[11.5px] tabular-nums',
+                    'font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded-md leading-none',
                     active
-                      ? 'text-[#d85a2b] font-semibold'
-                      : 'text-stone-400 dark:text-zinc-500',
+                      ? 'bg-[#d85a2b]/12 text-[#c84d20] dark:bg-[#e86b3c]/20 dark:text-[#f09a75] font-semibold'
+                      : 'bg-stone-200/70 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
                   )}
                 >
                   {tab.count}
                 </span>
-                {active && (
-                  <span className="absolute left-0 right-0 -bottom-[11px] h-[2px] bg-stone-900 dark:bg-zinc-100" />
-                )}
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="w-[155px]">
-            <Select
-              size="sm"
-              value={ruleFilter}
-              onChange={(e) => setRuleFilter(e.target.value)}
-            >
-              <option value="">{t('reviews.allSyncRulesShort')}</option>
-              {rules.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="w-[130px]">
-            <Select
-              size="sm"
-              value={reasonFilter}
-              onChange={(e) => setReasonFilter(e.target.value)}
-            >
-              <option value="">{t('reviews.allReasons')}</option>
-              <option value="LOW_CONFIDENCE">{t(REASON_CONFIG.LOW_CONFIDENCE.key)}</option>
-              <option value="VERSION_DEGRADED">{t(REASON_CONFIG.VERSION_DEGRADED.key)}</option>
-              <option value="STRICT_MISMATCH">{t(REASON_CONFIG.STRICT_MISMATCH.key)}</option>
-              <option value="NOT_FOUND">{t(REASON_CONFIG.NOT_FOUND.key)}</option>
-            </Select>
-          </div>
-          <div className="w-[132px]">
-            <Select
-              size="sm"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as ReviewSort)}
-            >
-              <option value="score_desc">{t('reviews.sort.scoreDesc')}</option>
-              <option value="score_asc">{t('reviews.sort.scoreAsc')}</option>
-              <option value="newest">{t('reviews.sort.createdDesc')}</option>
-              <option value="oldest">{t('reviews.sort.createdAsc')}</option>
-            </Select>
-          </div>
-          <div className="relative w-full sm:w-[205px]">
-            <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              size="sm"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={t('reviews.searchTitleArtistOr')}
-              className="pl-8"
-            />
-          </div>
+        <div className="flex items-center gap-2">
           {!isResolvedBucket && items.length > 0 && (
             <button
               type="button"
@@ -1191,10 +1161,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 });
               }}
               className={cn(
-                'h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                'h-8 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
                 batchMode || selectedInPage.length > 0
                   ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-[#dcd6ca] dark:border-zinc-700 hover:border-stone-400',
+                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-[#e2dcd0] dark:border-zinc-700 hover:border-stone-400',
               )}
             >
               {t('reviews.notepadBatchToggle')}
@@ -1205,10 +1175,58 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             disabled={loadingList}
             onClick={() => void loadList()}
             title={t('common.refresh')}
-            className="h-8 px-2.5 rounded-lg border border-[#dcd6ca] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5 text-xs"
+            className="h-8 px-2.5 rounded-lg border border-[#e2dcd0] dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5 text-xs"
           >
             <RefreshCw className={cn('size-3.5', loadingList && 'animate-spin')} />
+            <span className="hidden sm:inline">{t('common.refresh')}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Tier 2: Balanced Single-Row Filter Strip */}
+      <div className="rounded-xl border border-[#e4ded2] dark:border-zinc-800 bg-white dark:bg-zinc-900/90 p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_0.9fr_0.9fr_1.5fr] gap-2.5">
+        <Select
+          size="sm"
+          value={ruleFilter}
+          onChange={(e) => setRuleFilter(e.target.value)}
+        >
+          <option value="">{t('reviews.allSyncRulesShort')}</option>
+          {rules.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </Select>
+        <Select
+          size="sm"
+          value={reasonFilter}
+          onChange={(e) => setReasonFilter(e.target.value)}
+        >
+          <option value="">{t('reviews.allReasons')}</option>
+          <option value="LOW_CONFIDENCE">{t(REASON_CONFIG.LOW_CONFIDENCE.key)}</option>
+          <option value="VERSION_DEGRADED">{t(REASON_CONFIG.VERSION_DEGRADED.key)}</option>
+          <option value="STRICT_MISMATCH">{t(REASON_CONFIG.STRICT_MISMATCH.key)}</option>
+          <option value="NOT_FOUND">{t(REASON_CONFIG.NOT_FOUND.key)}</option>
+        </Select>
+        <Select
+          size="sm"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as ReviewSort)}
+        >
+          <option value="score_desc">{t('reviews.sort.scoreDesc')}</option>
+          <option value="score_asc">{t('reviews.sort.scoreAsc')}</option>
+          <option value="newest">{t('reviews.sort.createdDesc')}</option>
+          <option value="oldest">{t('reviews.sort.createdAsc')}</option>
+        </Select>
+        <div className="relative">
+          <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            size="sm"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t('reviews.searchTitleArtistOr')}
+            className="pl-8"
+          />
         </div>
       </div>
 
@@ -1684,14 +1702,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           return (
             <div
               className={cn(
-                'grid grid-cols-1 lg:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)] gap-7 items-start transition-opacity',
+                'grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-5 items-stretch transition-opacity',
                 loadingList && 'opacity-70',
               )}
             >
               {/* LEFT: Warm Linen Desk Surface & Brass-Rivet Cotton-Paper Notepad */}
-              <div className="rounded-2xl bg-[#ece6db] dark:bg-zinc-900/75 border border-[#dfd8ca] dark:border-zinc-800 px-4 py-6 sm:px-9 sm:py-8 shadow-[inset_0_2px_12px_rgba(28,25,23,0.05)] overflow-x-clip">
+              <div className="rounded-2xl bg-[#f1ece2] dark:bg-zinc-900/75 border border-[#e3ddd1] dark:border-zinc-800 px-4 py-5 sm:px-6 sm:py-6 shadow-[inset_0_1px_8px_rgba(28,25,23,0.04)] overflow-x-clip flex flex-col justify-between">
                 {/* Desk meta caption */}
-                <div className="max-w-[700px] mx-auto mb-4 flex items-center justify-between gap-3 flex-wrap text-[11.5px] text-stone-500 dark:text-zinc-400">
+                <div className="mb-3.5 flex items-center justify-between gap-3 flex-wrap text-[11.5px] text-stone-500 dark:text-zinc-400">
                   <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300 font-medium">
                     {t('reviews.notepadPageCounter', {
                       current: String(focusedIndex + 1).padStart(2, '0'),
@@ -1702,7 +1720,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 </div>
 
                 {/* Physical Stacked Paper Pad */}
-                <div className="relative max-w-[700px] mx-auto pb-4">
+                <div className="relative pb-3.5 flex-1">
                   {/* Dynamic stacked sheets underneath reflecting remaining queue thickness */}
                   {reviewGroups.length > 2 && (
                     <div
@@ -1892,15 +1910,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               <span className="font-mono tabular-nums">
                                 {formatDuration(item.sourceTrack.durationMs)}
                               </span>
-                              <VersionBadge version={item.sourceTrack.versionType} />
+                              <PaperVersionTag version={item.sourceTrack.versionType} />
                               {item.sourceTrack.releaseDate && (
                                 <span className="font-mono text-[11.5px] text-stone-400 dark:text-zinc-500">
                                   {item.sourceTrack.releaseDate.slice(0, 4)}
                                 </span>
                               )}
-                            </div>
-
-                            <div className="flex items-center gap-2 pt-1">
                               {item.sourceTrack.previewUrl && (
                                 <button
                                   type="button"
@@ -1972,13 +1987,13 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         <span className="font-mono">{t('reviews.notepadScoreCol')}</span>
                       </div>
 
-                      {/* Candidate Ruled Paper Rows (FLAT ON PAPER — ZERO nested cards!) */}
+                      {/* Candidate Ruled Paper Rows (FLAT ON PAPER — clean solid accent, zero dotted border bugs!) */}
                       {item.candidates.length === 0 ? (
                         <div className="py-8 text-center text-xs text-stone-500 dark:text-zinc-400 border-b border-dotted border-[#d8d1c4] dark:border-zinc-800">
                           {t('reviews.noAutomaticCandidatesFound')}
                         </div>
                       ) : (
-                        <div className="divide-y divide-dotted divide-[#d8d1c4] dark:divide-zinc-800">
+                        <div>
                           {item.candidates.map((cand, idx) => {
                             const audioKey = `cand-${item.id}-${idx}`;
                             const embedKey = `embed-${item.id}-${idx}`;
@@ -1998,19 +2013,23 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               Boolean(primaryArtist);
                             const isTopPick = idx === 0 && !isResolvedBucket && cand.score >= 0.72;
                             const scorePct = Math.round(cand.score * 100);
+                            const localizedReason = cand.reason
+                              ? localizeMatchReason(cand.reason, isEn)
+                              : null;
 
                             return (
                               <div
                                 key={`${cand.track.trackId}-${idx}`}
+                                style={isTopPick ? { borderLeftStyle: 'solid' } : undefined}
                                 className={cn(
-                                  'py-3.5 transition-colors space-y-2.5',
+                                  'py-3.5 transition-colors space-y-2.5 border-b border-dotted border-[#d8d1c4] dark:border-zinc-800 last:border-b-0',
                                   isTopPick
-                                    ? '-mx-3 px-3.5 border-l-2 border-[#d85a2b] bg-gradient-to-r from-[#d85a2b]/[0.055] via-[#d85a2b]/[0.015] to-transparent'
-                                    : 'px-0.5 hover:bg-stone-100/50 dark:hover:bg-zinc-800/30',
+                                    ? 'bg-[#faf4ea]/80 dark:bg-[#d85a2b]/[0.07] border-l-[2.5px] border-l-[#d85a2b] pl-3 pr-2'
+                                    : 'px-1 hover:bg-stone-100/50 dark:hover:bg-zinc-800/30',
                                 )}
                               >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                     {/* Printed Paper Checkbox */}
                                     <button
                                       type="button"
@@ -2034,21 +2053,21 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                           {cand.track.title}
                                         </span>
                                         {isTopPick && (
-                                          <span className="text-[11px] font-semibold text-[#d85a2b] border-b border-[#d85a2b]/45 leading-none pb-0.5">
+                                          <span className="text-[11px] font-semibold text-[#d85a2b]">
                                             {t('reviews.notepadTopPick')}
                                           </span>
                                         )}
-                                        <VersionBadge version={cand.versionType} />
+                                        <PaperVersionTag version={cand.versionType} />
                                       </div>
 
                                       <div className="text-xs text-stone-600 dark:text-zinc-400 flex items-center gap-x-2 gap-y-0.5 flex-wrap">
-                                        <span className="truncate max-w-[240px]">
+                                        <span className="truncate max-w-[220px]">
                                           {cand.track.artists.join(' / ')}
                                         </span>
                                         {cand.track.album && (
                                           <>
                                             <span className="text-stone-300 dark:text-zinc-700">·</span>
-                                            <span className="truncate max-w-[180px]">
+                                            <span className="truncate max-w-[160px]">
                                               {cand.track.album}
                                             </span>
                                           </>
@@ -2073,9 +2092,12 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                           : undefined,
                                       )}
 
-                                      {cand.reason && (
-                                        <div className="text-[11px] text-stone-400 dark:text-zinc-500 leading-relaxed">
-                                          {localizeMatchReason(cand.reason, isEn)}
+                                      {localizedReason && (
+                                        <div
+                                          title={localizedReason}
+                                          className="text-[11px] text-stone-400 dark:text-zinc-500 truncate"
+                                        >
+                                          {localizedReason}
                                         </div>
                                       )}
                                     </div>
@@ -2325,21 +2347,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 </div>
               </div>
 
-              {/* RIGHT: Flat Editorial Queue Ledger (ZERO nested white card boxes!) */}
-              <aside className="pt-1 min-w-0">
-                <div className="pb-2.5 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-bold tracking-wide text-stone-900 dark:text-zinc-100">
-                    {t('reviews.notepadIndexTitle')}
-                  </span>
-                  <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 tabular-nums">
-                    {t('reviews.notepadIndexProgress', {
-                      torn: sessionTorn.length,
-                      remaining: reviewGroups.length,
-                    })}
-                  </span>
-                </div>
+              {/* RIGHT: Cohesive Editorial Queue Ledger Card (Height-balanced with Left Desk) */}
+              <aside className="rounded-2xl bg-[#fffdf9] dark:bg-zinc-900/95 border border-[#e4ded2] dark:border-zinc-800 p-5 flex flex-col justify-between min-w-0">
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <div className="pb-3 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-bold tracking-wide text-stone-900 dark:text-zinc-100">
+                      {t('reviews.notepadIndexTitle')}
+                    </span>
+                    <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 tabular-nums">
+                      {t('reviews.notepadIndexProgress', {
+                        torn: sessionTorn.length,
+                        remaining: reviewGroups.length,
+                      })}
+                    </span>
+                  </div>
 
-                <div className="divide-y divide-[#e4ded2] dark:divide-zinc-800 max-h-[600px] overflow-y-auto">
+                  <div className="divide-y divide-[#ece6da] dark:divide-zinc-800 max-h-[560px] overflow-y-auto ts-thin-scroll pr-1">
                   {/* Recently Torn Entries (Red-ink strikethrough + handwritten check) */}
                   {!isResolvedBucket &&
                     sessionTorn.map((torn) => (
@@ -2395,8 +2418,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         className={cn(
                           'py-3 px-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
                           isCurrent
-                            ? 'bg-[#fffdf8] dark:bg-zinc-900 border-l-2 border-[#d85a2b] pl-3 -ml-[2px]'
-                            : 'hover:bg-[#faf8f4] dark:hover:bg-zinc-900/50',
+                            ? 'bg-[#faf4ea] dark:bg-zinc-800/80 border-l-2 border-[#d85a2b] pl-3'
+                            : 'hover:bg-[#faf8f4] dark:hover:bg-zinc-800/40',
                         )}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2465,16 +2488,18 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       </div>
                     );
                   })}
+                  </div>
                 </div>
 
                 {/* Pagination Bar (Only shown when totalPages > 1) */}
+                <div>
                 {totalPages > 1 && (
-                  <div className="mt-4 pt-3 border-t border-[#e2dcd0] dark:border-zinc-800 space-y-2.5">
+                  <div className="mt-4 pt-3 border-t border-[#e5dfd3] dark:border-zinc-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
                       <span className="font-mono tabular-nums">
                         {t('reviews.paginationSummary', { page, totalPages, total })}
                       </span>
-                      <div className="w-[96px]">
+                      <div className="w-[116px]">
                         <Select
                           size="sm"
                           value={String(pageSize)}
@@ -2555,9 +2580,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   </div>
                 )}
 
-                <p className="mt-4 text-[11.5px] leading-relaxed text-stone-400 dark:text-zinc-500">
+                <p className="mt-3.5 text-[11.5px] leading-relaxed text-stone-400 dark:text-zinc-500">
                   {t('reviews.notepadIndexHint')}
                 </p>
+                </div>
               </aside>
             </div>
           );
