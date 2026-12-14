@@ -33,7 +33,11 @@ import type {
 import { api } from '../api';
 import { PlatformBadge, formatDuration, getPlatformLabel } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
-import { VinylCheckButton, VinylSleeveThumb } from './TactileRecordPrimitives';
+import {
+  VinylCheckButton,
+  VinylSleeveThumb,
+  getVinylLabelBackground,
+} from './TactileRecordPrimitives';
 import {
   Button,
   Card,
@@ -116,127 +120,183 @@ const WINDOW_OPTIONS = [
 ];
 
 /**
- * Tactile analog acoustic radar scope plotting real detected new releases by recency.
+ * Machined mechanical radar dial plotting up to 6 real detected releases
+ * as miniature circular album-art pins around fine concentric range rings.
  */
 function AnalogRadarScope({
   tracks,
   windowDays,
   isSweeping,
-  statusLabel,
+  playingTrackId,
+  onSelectTrack,
 }: {
   tracks: ReleaseRadarTrackDto[];
   windowDays: number;
   isSweeping: boolean;
-  statusLabel: string;
+  playingTrackId: string | null;
+  onSelectTrack: (tr: ReleaseRadarTrackDto) => void;
 }) {
-  const blips = useMemo(() => {
+  const pins = useMemo(() => {
     const seen = new Set<string>();
-    const pts: Array<{
-      id: string;
-      x: number;
-      y: number;
-      isFresh: boolean;
-      label: string;
-    }> = [];
-
+    const unique: ReleaseRadarTrackDto[] = [];
     for (const tr of tracks) {
       const key = `${tr.seedArtist}:${tr.album || tr.title}`;
       if (seen.has(key)) continue;
       seen.add(key);
-
-      const age = daysSinceRelease(tr.releaseDate);
-      const ratio = age === null ? 0.55 : Math.min(1, age / Math.max(1, windowDays));
-      const r = 15 + ratio * 44;
-      const deg = (hashAngleDeg(key) + pts.length * 37) % 360;
-      const rad = (deg * Math.PI) / 180;
-      pts.push({
-        id: tr.id,
-        x: 74 + Math.cos(rad) * r,
-        y: 74 + Math.sin(rad) * r,
-        isFresh: (age !== null && age <= 7) || Boolean(tr.seedArtistPinned),
-        label: `${tr.title} · ${tr.artists.join(' / ')} (${tr.releaseDate})`,
-      });
-      if (pts.length >= 14) break;
+      unique.push(tr);
+      if (unique.length >= 6) break;
     }
-    return pts;
+
+    const total = Math.max(1, unique.length);
+    const stepDeg = 360 / Math.max(4, total);
+
+    return unique.map((tr, idx) => {
+      const age = daysSinceRelease(tr.releaseDate);
+      const isFresh = (age !== null && age <= 7) || Boolean(tr.seedArtistPinned);
+      const ratio = age === null ? 0.6 : Math.min(1, age / Math.max(1, windowDays));
+      // Keep pins well separated from center cap (r>=28) and outer tick rim (r<=49)
+      const r = isFresh ? 29 + (idx % 2) * 8 : 38 + ratio * 11;
+      const jitter = (hashAngleDeg(tr.id) % 16) - 8;
+      const deg = -65 + idx * stepDeg + jitter;
+      const rad = (deg * Math.PI) / 180;
+      return {
+        track: tr,
+        x: 72 + Math.cos(rad) * r,
+        y: 72 + Math.sin(rad) * r,
+        isFresh,
+        label: `${tr.title} · ${tr.artists.join(' / ')} (${tr.releaseDate})`,
+      };
+    });
   }, [tracks, windowDays]);
 
   return (
-    <div className="relative w-[148px] h-[148px] rounded-full shrink-0 select-none bg-[#0e1513] border-2 border-[#31413b] shadow-[inset_0_4px_14px_rgba(0,0,0,0.75),0_4px_14px_rgba(0,0,0,0.22)] overflow-hidden">
-      {/* Rotating acoustic sweep beam */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-0 rounded-full',
-          isSweeping ? 'animate-ts-radar-fast' : 'animate-ts-radar-slow',
-        )}
-        style={{
-          background:
-            'conic-gradient(from 0deg, rgba(167, 206, 186, 0.26) 0deg, rgba(167, 206, 186, 0.08) 34deg, rgba(167, 206, 186, 0) 76deg, transparent 360deg)',
-        }}
-      />
+    <div className="relative w-[156px] h-[156px] rounded-full shrink-0 select-none p-[6px] bg-gradient-to-br from-[#3a4742] via-[#242e2a] to-[#131917] shadow-[0_6px_18px_rgba(0,0,0,0.34),inset_0_1px_1px_rgba(255,255,255,0.16)]">
+      {/* Recessed matte-glass instrument face */}
+      <div className="relative w-full h-full rounded-full bg-gradient-to-b from-[#111916] to-[#0c1210] shadow-[inset_0_3px_10px_rgba(0,0,0,0.8)] overflow-hidden">
+        {/* Precision SVG dial face */}
+        <svg
+          viewBox="0 0 144 144"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          aria-hidden="true"
+        >
+          {/* Fine outer compass graduation ticks */}
+          {Array.from({ length: 36 }).map((_, idx) => {
+            const rad = ((idx * 10) * Math.PI) / 180;
+            const isMajor = idx % 9 === 0;
+            const isMid = idx % 3 === 0;
+            const inner = isMajor ? 62 : isMid ? 64.5 : 66.5;
+            const outer = 69.5;
+            return (
+              <line
+                key={idx}
+                x1={72 + Math.cos(rad) * inner}
+                y1={72 + Math.sin(rad) * inner}
+                x2={72 + Math.cos(rad) * outer}
+                y2={72 + Math.sin(rad) * outer}
+                stroke={isMajor ? 'rgba(229, 223, 211, 0.42)' : 'rgba(180, 198, 190, 0.2)'}
+                strokeWidth={isMajor ? 1.1 : 0.7}
+              />
+            );
+          })}
 
-      {/* Precision SVG reticle & plotted release targets */}
-      <svg viewBox="0 0 148 148" className="relative z-10 w-full h-full">
-        {/* Outer compass ticks */}
-        {Array.from({ length: 24 }).map((_, idx) => {
-          const rad = ((idx * 15) * Math.PI) / 180;
-          const inner = idx % 6 === 0 ? 63 : 66;
-          const outer = 70;
+          {/* Concentric range hairlines */}
+          <circle cx="72" cy="72" r="22" fill="none" stroke="rgba(180, 198, 190, 0.14)" strokeWidth="0.75" />
+          <circle cx="72" cy="72" r="42" fill="none" stroke="rgba(180, 198, 190, 0.16)" strokeWidth="0.75" />
+          <circle cx="72" cy="72" r="60" fill="none" stroke="rgba(180, 198, 190, 0.18)" strokeWidth="0.75" />
+
+          {/* Crosshair hairlines */}
+          <line x1="12" y1="72" x2="132" y2="72" stroke="rgba(180, 198, 190, 0.1)" strokeWidth="0.7" />
+          <line x1="72" y1="12" x2="72" y2="132" stroke="rgba(180, 198, 190, 0.1)" strokeWidth="0.7" />
+
+          {/* Subtle engraved range stamp at 6 o'clock */}
+          <text
+            x="72"
+            y="124"
+            textAnchor="middle"
+            fill="rgba(196, 206, 200, 0.36)"
+            fontSize="6.5"
+            fontFamily="ui-monospace, SFMono-Regular, monospace"
+            letterSpacing="1.2"
+          >
+            {windowDays}D
+          </text>
+        </svg>
+
+        {/* Crisp physical machined mechanical sweep hand (no fuzzy glowing wedge) */}
+        <svg
+          viewBox="0 0 144 144"
+          className={cn(
+            'absolute inset-0 w-full h-full pointer-events-none z-10',
+            isSweeping ? 'animate-ts-radar-fast' : 'animate-ts-radar-slow',
+          )}
+          aria-hidden="true"
+        >
+          {/* Main fine brass-vermilion sweep needle + short counterweight tail */}
+          <line
+            x1="72"
+            y1="83"
+            x2="72"
+            y2="16"
+            stroke="#e07443"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+          />
+          <circle cx="72" cy="72" r="4.5" fill="#2c3531" stroke="#c8bfb0" strokeWidth="1" />
+          <circle cx="72" cy="72" r="1.8" fill="#e07443" />
+        </svg>
+
+        {/* Real miniature circular album-cover release pins */}
+        {pins.map((pin) => {
+          const isPlaying = playingTrackId === pin.track.id;
           return (
-            <line
-              key={idx}
-              x1={74 + Math.cos(rad) * inner}
-              y1={74 + Math.sin(rad) * inner}
-              x2={74 + Math.cos(rad) * outer}
-              y2={74 + Math.sin(rad) * outer}
-              stroke="rgba(180, 204, 193, 0.28)"
-              strokeWidth={idx % 6 === 0 ? 1.2 : 0.7}
-            />
+            <button
+              key={pin.track.id}
+              type="button"
+              title={pin.label}
+              aria-label={pin.label}
+              onClick={() => onSelectTrack(pin.track)}
+              style={{
+                left: `${(pin.x / 144) * 100}%`,
+                top: `${(pin.y / 144) * 100}%`,
+              }}
+              className={cn(
+                'absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full overflow-hidden transition-transform duration-200 hover:scale-125 hover:z-30 cursor-pointer focus:outline-none',
+                'shadow-[0_2px_6px_rgba(0,0,0,0.65)]',
+                pin.isFresh
+                  ? 'size-[24px] ring-[1.5px] ring-[#e8a44b]'
+                  : 'size-[20px] ring-1 ring-[#c8d5ce]/75',
+                isPlaying && 'scale-125 ring-2 ring-white',
+              )}
+            >
+              {pin.track.coverUrl ? (
+                <img
+                  src={pin.track.coverUrl}
+                  alt={pin.track.title}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span
+                  className="w-full h-full grid place-items-center"
+                  style={{ background: getVinylLabelBackground(pin.track.title) }}
+                >
+                  <span className="size-1.5 rounded-full bg-stone-200" />
+                </span>
+              )}
+            </button>
           );
         })}
 
-        {/* Concentric range rings */}
-        <circle cx="74" cy="74" r="20" fill="none" stroke="rgba(167, 196, 181, 0.16)" strokeWidth="0.9" />
-        <circle cx="74" cy="74" r="40" fill="none" stroke="rgba(167, 196, 181, 0.16)" strokeWidth="0.9" />
-        <circle cx="74" cy="74" r="60" fill="none" stroke="rgba(167, 196, 181, 0.22)" strokeWidth="0.9" />
-
-        {/* Crosshair axes */}
-        <line x1="14" y1="74" x2="134" y2="74" stroke="rgba(167, 196, 181, 0.13)" strokeWidth="0.8" />
-        <line x1="74" y1="14" x2="74" y2="134" stroke="rgba(167, 196, 181, 0.13)" strokeWidth="0.8" />
-
-        {/* Center brass pivot */}
-        <circle cx="74" cy="74" r="2.6" fill="#d8a35d" />
-
-        {/* Plotted real release blips */}
-        {blips.map((pt) => (
-          <g key={pt.id}>
-            <title>{pt.label}</title>
-            {pt.isFresh && (
-              <circle
-                cx={pt.x}
-                cy={pt.y}
-                r="5.5"
-                fill="none"
-                stroke="rgba(232, 164, 75, 0.42)"
-                strokeWidth="0.9"
-              />
-            )}
-            <circle
-              cx={pt.x}
-              cy={pt.y}
-              r={pt.isFresh ? 2.7 : 2.1}
-              fill={pt.isFresh ? '#e8a44b' : '#a8cbb9'}
-            />
-          </g>
-        ))}
-      </svg>
-
-      {/* Bottom engraved bezel readout */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex justify-center">
-        <span className="px-2 py-0.5 rounded bg-[#0b110f]/85 border border-[#2c3b35] text-[9px] font-mono tracking-wider text-[#c5d9cf]">
-          {statusLabel}
-        </span>
+        {/* Subtle curved glass reflection sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full z-30"
+          style={{
+            background:
+              'linear-gradient(145deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.01) 38%, rgba(0,0,0,0) 60%)',
+          }}
+        />
       </div>
     </div>
   );
@@ -594,11 +654,6 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
   const isRunSweeping = scanning || selectedRun?.status === 'RUNNING';
   const activeWindowDays = selectedRun?.windowDays ?? config?.windowDays ?? 30;
-  const scopeStatusLabel = isRunSweeping
-    ? t('releaseRadar.radarScopeActive')
-    : selectedRun && selectedRun.releaseCount > 0
-      ? t('releaseRadar.radarScopeLocked', { count: selectedRun.releaseCount })
-      : t('releaseRadar.radarScopeStandby');
 
   const renderGalleryCard = (tr: ReleaseRadarTrackDto) => {
     const isPlaying = playingTrackId === tr.id;
@@ -812,7 +867,14 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               tracks={visibleTracks}
               windowDays={activeWindowDays}
               isSweeping={isRunSweeping}
-              statusLabel={scopeStatusLabel}
+              playingTrackId={playingTrackId}
+              onSelectTrack={(tr) => {
+                if (tr.previewUrl) {
+                  togglePreview(tr);
+                } else if (writableAccounts.length > 0) {
+                  setSaveTrack(tr);
+                }
+              }}
             />
 
             <div className="min-w-0 flex-1 space-y-2.5">
