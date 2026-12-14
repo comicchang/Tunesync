@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Disc3,
   FileText,
   Loader2,
@@ -128,6 +130,167 @@ function ArtistSpinningDisc({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Smooth horizontal album filter strip inside an expanded Artist Dossier:
+ * - Uniform border & font-weight in active/inactive states (0px width shift on click)
+ * - Clicking any album pill smoothly scrolls it toward center (revealing neighbors)
+ * - Subtle left/right chevron buttons appear automatically whenever overflow exists
+ */
+function ArtistAlbumFilterStrip({
+  totalTracks,
+  albums,
+  selectedAlbum,
+  onSelectAlbum,
+}: {
+  totalTracks: number;
+  albums: Array<{ album: string; coverUrl?: string; count: number }>;
+  selectedAlbum: string;
+  onSelectAlbum: (album: string) => void;
+}) {
+  const { t } = useI18n();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+
+  const syncScrollEdges = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setCanLeft(el.scrollLeft > 4);
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
+
+  useEffect(() => {
+    syncScrollEdges();
+    const el = scrollerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(syncScrollEdges);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [albums.length]);
+
+  const scrollByStep = (delta: number) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const scrollPillIntoComfortZone = (targetEl: HTMLElement) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const itemRect = targetEl.getBoundingClientRect();
+    const itemCenter = itemRect.left - scrollerRect.left + scroller.scrollLeft + itemRect.width / 2;
+    const desiredLeft = Math.max(0, itemCenter - scroller.clientWidth / 2);
+    scroller.scrollTo({ left: desiredLeft, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative bg-stone-50/90 dark:bg-zinc-950/65 border-b border-stone-100 dark:border-zinc-800">
+      <div
+        ref={scrollerRef}
+        onScroll={syncScrollEdges}
+        onWheel={(e) => {
+          const el = scrollerRef.current;
+          if (!el || el.scrollWidth <= el.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.preventDefault();
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+        className="ts-scrollbar-none px-5 py-2.5 flex items-center gap-2 overflow-x-auto"
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            onSelectAlbum('');
+            scrollPillIntoComfortZone(e.currentTarget);
+          }}
+          className={cn(
+            'inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30',
+            selectedAlbum === ''
+              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+              : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/90 dark:border-zinc-800 hover:border-stone-400',
+          )}
+        >
+          <Disc3 className="size-3.5" aria-hidden="true" />
+          <span>{t('library.trackCountShort', { count: totalTracks })}</span>
+        </button>
+
+        {albums.map((alb) => {
+          const active = selectedAlbum === alb.album;
+          return (
+            <button
+              key={alb.album}
+              type="button"
+              onClick={(e) => {
+                onSelectAlbum(active ? '' : alb.album);
+                scrollPillIntoComfortZone(e.currentTarget);
+              }}
+              className={cn(
+                'inline-flex items-center gap-2 h-8 pl-1 pr-2.5 rounded-xl text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30',
+                active
+                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                  : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200/90 dark:border-zinc-800 hover:border-stone-400',
+              )}
+            >
+              <span className="size-6 rounded-lg overflow-hidden bg-stone-200 dark:bg-zinc-800 shrink-0 grid place-items-center">
+                {alb.coverUrl ? (
+                  <img
+                    src={alb.coverUrl}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Disc3 className="size-3 text-stone-400" />
+                )}
+              </span>
+              <span className="max-w-[140px] truncate">{alb.album}</span>
+              <span
+                className={cn(
+                  'text-[10.5px] font-mono tabular-nums',
+                  active ? 'opacity-70' : 'text-stone-400 dark:text-zinc-500',
+                )}
+              >
+                {alb.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Left Scroll Nudge Button */}
+      {canLeft && (
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-stone-50 via-stone-50/85 to-transparent dark:from-zinc-950 dark:via-zinc-950/85 flex items-center pl-2">
+          <button
+            type="button"
+            onClick={() => scrollByStep(-260)}
+            aria-label="Scroll left"
+            className="pointer-events-auto size-6.5 rounded-full bg-white dark:bg-zinc-800 border border-stone-200/90 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white shadow-xs grid place-items-center cursor-pointer transition-colors"
+          >
+            <ChevronLeft className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Right Scroll Nudge Button */}
+      {canRight && (
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-stone-50 via-stone-50/85 to-transparent dark:from-zinc-950 dark:via-zinc-950/85 flex items-center justify-end pr-2">
+          <button
+            type="button"
+            onClick={() => scrollByStep(260)}
+            aria-label="Scroll right"
+            className="pointer-events-auto size-6.5 rounded-full bg-white dark:bg-zinc-800 border border-stone-200/90 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white shadow-xs grid place-items-center cursor-pointer transition-colors"
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -534,67 +697,12 @@ export function LibraryArtistsGrid({
 
                       {/* Horizontal Discography Album Filter Strip (when artist has 2+ albums) */}
                       {artistAlbums.length >= 2 && (
-                        <div className="ts-scrollbar-none px-5 py-2.5 bg-stone-50/90 dark:bg-zinc-950/65 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-2 overflow-x-auto">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedAlbumFilter('')}
-                            className={cn(
-                              'inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0',
-                              selectedAlbumFilter === ''
-                                ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
-                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border border-stone-200/85 dark:border-zinc-800 hover:border-stone-400',
-                            )}
-                          >
-                            <Disc3 className="size-3.5" aria-hidden="true" />
-                            <span>
-                              {t('library.trackCountShort', {
-                                count: expandedArtistTracks.length,
-                              })}
-                            </span>
-                          </button>
-
-                          {artistAlbums.map((alb) => {
-                            const active = selectedAlbumFilter === alb.album;
-                            return (
-                              <button
-                                key={alb.album}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedAlbumFilter(active ? '' : alb.album)
-                                }
-                                className={cn(
-                                  'inline-flex items-center gap-2 h-8 pl-1 pr-2.5 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer shrink-0',
-                                  active
-                                    ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold shadow-2xs'
-                                    : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border border-stone-200/85 dark:border-zinc-800 hover:border-stone-400',
-                                )}
-                              >
-                                <span className="size-6 rounded-lg overflow-hidden bg-stone-200 dark:bg-zinc-800 shrink-0 grid place-items-center">
-                                  {alb.coverUrl ? (
-                                    <img
-                                      src={alb.coverUrl}
-                                      alt=""
-                                      loading="lazy"
-                                      referrerPolicy="no-referrer"
-                                      className="size-full object-cover"
-                                    />
-                                  ) : (
-                                    <Disc3 className="size-3 text-stone-400" />
-                                  )}
-                                </span>
-                                <span className="max-w-[140px] truncate">{alb.album}</span>
-                                <span
-                                  className={cn(
-                                    'text-[10.5px] font-mono tabular-nums',
-                                    active ? 'opacity-70' : 'text-stone-400 dark:text-zinc-500',
-                                  )}
-                                >
-                                  {alb.count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        <ArtistAlbumFilterStrip
+                          totalTracks={expandedArtistTracks.length}
+                          albums={artistAlbums}
+                          selectedAlbum={selectedAlbumFilter}
+                          onSelectAlbum={setSelectedAlbumFilter}
+                        />
                       )}
 
                       {/* Unfolded Artist Tracks Ledger (natural height, zero nested scrollbar) */}
