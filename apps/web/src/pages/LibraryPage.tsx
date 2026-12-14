@@ -102,6 +102,7 @@ type PreviewSource = 'CACHE' | 'DEEZER' | 'ITUNES';
 const PAGE_SIZE_GRID = 30;
 const PAGE_SIZE_LIST = 30;
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'tunesync:library:viewMode';
+const LIBRARY_DIMENSION_STORAGE_KEY = 'tunesync:library:dimension';
 const LIBRARY_VOLUME_STORAGE_KEY = 'tunesync:library:volume';
 const LIBRARY_MUTED_STORAGE_KEY = 'tunesync:library:muted';
 
@@ -172,6 +173,20 @@ function readStoredViewMode(): ViewMode {
     // Ignore storage access errors
   }
   return 'grid';
+}
+
+function readStoredDimension(): LibraryDimension {
+  try {
+    if (typeof window !== 'undefined') {
+      const stored = window.localStorage.getItem(LIBRARY_DIMENSION_STORAGE_KEY);
+      if (stored === 'tracks' || stored === 'artists' || stored === 'albums') {
+        return stored;
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'tracks';
 }
 
 function toCanonicalTrack(track: LibraryTrackDto | LibraryTrackVariantDto): CanonicalTrack {
@@ -363,9 +378,18 @@ export function LibraryPage({
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== LIBRARY_VIEW_MODE_STORAGE_KEY) return;
-      if (event.newValue === 'grid' || event.newValue === 'list') {
-        setViewMode(event.newValue);
+      if (event.key === LIBRARY_VIEW_MODE_STORAGE_KEY) {
+        if (event.newValue === 'grid' || event.newValue === 'list') {
+          setViewMode(event.newValue);
+        }
+      } else if (event.key === LIBRARY_DIMENSION_STORAGE_KEY) {
+        if (
+          event.newValue === 'tracks' ||
+          event.newValue === 'artists' ||
+          event.newValue === 'albums'
+        ) {
+          setDimension(event.newValue);
+        }
       }
     };
     window.addEventListener('storage', onStorage);
@@ -373,7 +397,24 @@ export function LibraryPage({
   }, []);
 
   // Query state
-  const [dimension, setDimension] = useState<LibraryDimension>('tracks');
+  const [dimension, setDimension] = useState<LibraryDimension>(readStoredDimension);
+  const [expandedAlbum, setExpandedAlbum] = useState<LibraryAlbumSummaryDto | null>(null);
+  const [expandedAlbumTracks, setExpandedAlbumTracks] = useState<LibraryTrackDto[]>([]);
+  const [loadingExpandedAlbum, setLoadingExpandedAlbum] = useState(false);
+  const expandedAlbumReqIdRef = useRef(0);
+  const expandedAlbumCacheRef = useRef<Map<string, LibraryTrackDto[]>>(new Map());
+
+  const handleDimensionChange = useCallback((next: LibraryDimension) => {
+    setDimension(next);
+    setPage(1);
+    setExpandedAlbum(null);
+    if (next !== 'tracks') setSelectedKeys(new Set());
+    try {
+      window.localStorage.setItem(LIBRARY_DIMENSION_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
   const [searchLyrics, setSearchLyrics] = useState(false);
@@ -827,6 +868,19 @@ export function LibraryPage({
       setOrganizing(true);
       try {
         const res = await api.organizeLibraryTracks({ cacheKeys: keys, action, tags });
+        if (action === 'star' || action === 'unstar') {
+          const nextStarred = action === 'star';
+          const keySet = new Set(keys);
+          setExpandedAlbumTracks((prev) =>
+            prev.map((tr) => (keySet.has(tr.cacheKey) ? { ...tr, starred: nextStarred } : tr)),
+          );
+          expandedAlbumCacheRef.current.forEach((list, k) => {
+            expandedAlbumCacheRef.current.set(
+              k,
+              list.map((tr) => (keySet.has(tr.cacheKey) ? { ...tr, starred: nextStarred } : tr)),
+            );
+          });
+        }
         if (clearAfter) {
           setSelectedKeys(new Set());
         }
@@ -851,6 +905,86 @@ export function LibraryPage({
     },
     [loadFilters, loadTracks, onNotify, t],
   );
+
+  const handleToggleExpandAlbum = useCallback(
+    async (album: LibraryAlbumSummaryDto | null) => {
+      expandedAlbumReqIdRef.current += 1;
+      const reqId = expandedAlbumReqIdRef.current;
+
+      if (!album) {
+        setExpandedAlbum(null);
+        setLoadingExpandedAlbum(false);
+        return;
+      }
+
+      setExpandedAlbum(album);
+      const cacheKey = JSON.stringify({
+        album: album.album,
+        platform,
+        accountId,
+        ruleId,
+        tagFilter,
+        languageFilter,
+        decadeFilter,
+        onlyStarred,
+        showArchived,
+      });
+      const cached = expandedAlbumCacheRef.current.get(cacheKey);
+      if (cached) {
+        setExpandedAlbumTracks(cached);
+        setLoadingExpandedAlbum(false);
+        return;
+      }
+
+      setExpandedAlbumTracks([]);
+      setLoadingExpandedAlbum(true);
+      try {
+        const res = await api.getLibraryTracks({
+          album: album.album,
+          platform: (platform || undefined) as Platform | undefined,
+          accountId: accountId || undefined,
+          ruleId: ruleId || undefined,
+          tag: tagFilter || undefined,
+          language: languageFilter || undefined,
+          decade: decadeFilter || undefined,
+          onlyStarred: onlyStarred || undefined,
+          showArchived: showArchived || undefined,
+          page: 1,
+          pageSize: 100,
+        });
+        if (expandedAlbumReqIdRef.current !== reqId) return;
+        expandedAlbumCacheRef.current.set(cacheKey, res.items);
+        setExpandedAlbumTracks(res.items);
+      } catch (err) {
+        if (expandedAlbumReqIdRef.current !== reqId) return;
+        onNotify(
+          err instanceof Error ? err.message : t('library.failedToLoadLibrary2'),
+          true,
+        );
+      } finally {
+        if (expandedAlbumReqIdRef.current === reqId) {
+          setLoadingExpandedAlbum(false);
+        }
+      }
+    },
+    [
+      platform,
+      accountId,
+      ruleId,
+      tagFilter,
+      languageFilter,
+      decadeFilter,
+      onlyStarred,
+      showArchived,
+      onNotify,
+      t,
+    ],
+  );
+
+  // Fold expanded album drawer when paging or leaving album dimension
+  useEffect(() => {
+    setExpandedAlbum(null);
+  }, [dimension, page, platform, accountId, ruleId, debouncedQ]);
 
   const handleRunAutoTag = useCallback(
     async (useAi: boolean) => {
@@ -1646,11 +1780,7 @@ export function LibraryPage({
           <div className="shrink-0 flex items-center">
             <SegmentedControl<LibraryDimension>
               value={dimension}
-              onChange={(next) => {
-                setDimension(next);
-                setPage(1);
-                if (next !== 'tracks') setSelectedKeys(new Set());
-              }}
+              onChange={handleDimensionChange}
               options={[
                 {
                   value: 'tracks',
@@ -2245,11 +2375,21 @@ export function LibraryPage({
             items={albumsList}
             getPlatformName={getPlatformName}
             getDecadeLabel={getDecadeLabel}
-            onSelectAlbum={(albumName) => {
-              setAlbumDrilldown(albumName);
-              setDimension('tracks');
-              setPage(1);
-            }}
+            expandedAlbum={expandedAlbum}
+            expandedAlbumTracks={expandedAlbumTracks}
+            loadingExpandedAlbum={loadingExpandedAlbum}
+            onToggleExpandAlbum={(alb) => void handleToggleExpandAlbum(alb)}
+            playerTrackKey={playerTrack?.cacheKey ?? null}
+            isPlaying={isPlaying}
+            previewLoadingKey={previewLoadingKey}
+            onPreviewTrack={(tr) => void handlePreviewTrack(tr)}
+            onOpenLyrics={(tr) => void fetchLyricsForTrack(tr, false)}
+            onToggleStarTrack={(tr) =>
+              void handleOrganizeAction([tr.cacheKey], tr.starred ? 'unstar' : 'star')
+            }
+            organizing={organizing}
+            getVersionLabel={getVersionLabel}
+            toCanonicalTrack={toCanonicalTrack}
           />
         )
       ) : loading && tracks.length === 0 ? (
