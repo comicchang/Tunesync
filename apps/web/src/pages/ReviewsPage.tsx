@@ -1995,35 +1995,36 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   )}
                   style={{ transformStyle: 'preserve-3d' }}
                 >
-                  {/* Peeking 12-inch Matte-Black Vinyl Disc sliding smoothly out of / into the right cardboard pocket */}
+                  {/* Right-Pocket Spine Clip Container: disc emerges cleanly out the right slit and never pierces the glued center spine */}
                   <div
                     aria-hidden="true"
-                    className={cn(
-                      'hidden lg:block pointer-events-none absolute -right-[124px] xl:-right-[136px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] z-[1] ts-gatefold-vinyl',
-                      isVinylRetracting && 'animate-ts-vinyl-slide-in',
-                      isOpeningMotion && 'animate-ts-vinyl-slide-out',
-                    )}
+                    className="hidden lg:block pointer-events-none absolute left-1/2 -right-[210px] -inset-y-12 overflow-hidden z-[1]"
                   >
-                    {/* Grooves + Studio Specular Sheen (rotates smoothly when previewing!) */}
+                    {/* Peeking 12-inch Matte-Black Vinyl Disc sliding smoothly out of / into the right cardboard pocket */}
                     <div
                       className={cn(
-                        'absolute inset-[2px] ts-gatefold-vinyl-grooves ts-vinyl-rotor',
-                        isDiscSpinning && !isVinylRetracting && 'ts-vinyl-playing',
+                        'absolute right-[86px] xl:right-[74px] top-1/2 -translate-y-1/2 size-[488px] xl:size-[512px] ts-gatefold-vinyl',
+                        isVinylRetracting && 'animate-ts-vinyl-slide-in',
+                        isOpeningMotion && 'animate-ts-vinyl-slide-out',
                       )}
-                    />
-                    {/* Recessed cast shadow from right cardboard pocket lip onto vinyl surface */}
-                    <div
-                      className="absolute inset-y-0 left-[50%] w-9 pointer-events-none"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, rgba(10,10,9,0.55) 0%, rgba(10,10,9,0.18) 42%, transparent 100%)',
-                      }}
-                    />
-                    {/* Archival Minimal LP Center Label */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[144px] rounded-full border border-[#d8d8d2] flex flex-col items-center justify-between py-4 px-3 font-mono text-[8px] tracking-[0.16em] text-[#52524e] text-center">
-                      <span>TUNESYNC ARCHIVE</span>
-                      <strong className="text-[#c94a22] text-[9px]">SIDE A · 33⅓</strong>
-                      <span>CAT. TS-{sheetOrderNum}</span>
+                    >
+                      {/* Grooves + Studio Specular Sheen (rotates smoothly when previewing!) */}
+                      <div
+                        className={cn(
+                          'absolute inset-[2px] ts-gatefold-vinyl-grooves ts-vinyl-rotor',
+                          isDiscSpinning && !isVinylRetracting && 'ts-vinyl-playing',
+                        )}
+                      />
+                      {/* Recessed cast shadow from right cardboard pocket lip onto vinyl surface */}
+                      <div
+                        className="absolute inset-y-0 left-[50%] w-9 pointer-events-none"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, rgba(10,10,9,0.55) 0%, rgba(10,10,9,0.18) 42%, transparent 100%)',
+                        }}
+                      />
+                      {/* Pure minimalist pressed label ring (zero floating text!) */}
+                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[144px] rounded-full border border-[#d8d8d2]/80" />
                     </div>
                   </div>
 
