@@ -1403,7 +1403,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                             }}
                             aria-label={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
                             className={cn(
-                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
+                              'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0 focus:outline-none',
                               checked
                                 ? 'w-5 bg-stone-900/95 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 shadow-xs'
                                 : selectedKeys.size > 0

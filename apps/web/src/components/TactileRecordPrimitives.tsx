@@ -391,7 +391,11 @@ export function VinylSleeveThumb({
   }
 
   // size === 'lg': full responsive vinyl sleeve with slide-out hover-spin disc
-  // and physical hinged gatefold opening when `selected` is true
+  // and physical hinged gatefold opening when `selected` is true.
+  // Layer order (back -> front):
+  //   z-[2] Back cover board (forms the inner sleeve pocket)
+  //   z-[6] Grooved vinyl disc (sandwiched INSIDE between back board and front cover)
+  //   z-10  Front cover (hinges open along left spine, casting shadow onto the disc inside)
   return (
     <div
       className={cn(
@@ -399,12 +403,24 @@ export function VinylSleeveThumb({
         className,
       )}
     >
-      {/* Outer wrapper handles smooth slide-out; inner disc handles continuous spin without snap-back */}
+      {/* z-[2] Back board of record jacket (behind the vinyl so the disc sits INSIDE the pocket) */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute top-0 left-0 right-[22px] sm:right-[26px] aspect-square rounded-[6px] z-[2] transition-all duration-300 ease-out',
+          'bg-gradient-to-br from-[#ece5d7] to-[#ddd4c1] dark:from-zinc-800 dark:to-zinc-900 border border-[#d6ccb7] dark:border-zinc-700',
+          selected
+            ? 'opacity-100 translate-x-[2px] shadow-[0_6px_14px_rgba(28,25,23,0.14)]'
+            : 'opacity-0 translate-x-0',
+        )}
+      />
+
+      {/* z-[6] Grooved vinyl disc — sandwiched BETWEEN back board (z-2) and front cover (z-10) */}
       <div
         className={cn(
-          'absolute right-0 top-[6%] bottom-[6%] aspect-square transition-transform duration-300 ease-out',
+          'absolute right-0 top-[6%] bottom-[6%] aspect-square z-[6] transition-transform duration-300 ease-out',
           selected
-            ? 'translate-x-[13px]'
+            ? 'translate-x-[11px]'
             : isPlaying
               ? 'translate-x-[6px]'
               : 'group-hover:translate-x-[7px] group-hover/vinyl:translate-x-[7px]',
@@ -425,24 +441,12 @@ export function VinylSleeveThumb({
         </div>
       </div>
 
-      {/* Inner archival paper sleeve revealed when front gatefold cover hinges slightly open */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute top-0 left-0 right-[22px] sm:right-[26px] aspect-square rounded-[6px] z-[5] transition-all duration-300 ease-out',
-          'bg-gradient-to-br from-[#f6f1e6] to-[#e6decb] dark:from-zinc-800 dark:to-zinc-900 border border-[#ded5c3] dark:border-zinc-700',
-          selected
-            ? 'opacity-100 translate-x-[3px] -translate-y-0.5 shadow-[0_6px_14px_rgba(28,25,23,0.14)]'
-            : 'opacity-0 translate-x-0 translate-y-0',
-        )}
-      />
-
-      {/* Square front paper record sleeve (hinges open along left spine when selected) */}
+      {/* z-10 Front paper record cover (hinges open along left spine when selected) */}
       <div
         className={cn(
           'ts-sleeve relative z-10 aspect-square w-full origin-left transition-all duration-300 ease-out',
           selected
-            ? '[transform:rotateY(-16deg)_translateY(-3px)] shadow-[8px_12px_22px_rgba(28,25,23,0.28)]'
+            ? '[transform:rotateY(-20deg)_translateY(-2px)] shadow-[10px_10px_20px_rgba(0,0,0,0.34)]'
             : isPlaying && '-translate-y-1',
         )}
         style={showImg ? undefined : { background: getSleeveFallbackGradient(seed ?? title) }}
