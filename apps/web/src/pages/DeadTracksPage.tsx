@@ -347,7 +347,6 @@ function CassetteTapeCard({
   indexNumber,
   reasonLabel,
   platformLabel,
-  jammedLabel,
   playingLabel,
   isActive,
   isPlaying,
@@ -362,7 +361,6 @@ function CassetteTapeCard({
   indexNumber: number;
   reasonLabel: string;
   platformLabel: string;
-  jammedLabel: string;
   playingLabel: string;
   isActive: boolean;
   isPlaying: boolean;
@@ -484,36 +482,63 @@ function CassetteTapeCard({
         />
       </span>
 
-      {/* Upper Recessed Dark Studio J-Card Label (~58% height) */}
-      <div className="relative z-10 mx-[5px] mt-[3px] rounded-[7px] bg-gradient-to-b from-[#17181d] to-[#121318] border border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] overflow-hidden">
-        {/* Left Vertical Color Coding Index Stripe */}
-        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-[4px]', accentBarClass)} />
+      {/* Upper Recessed Full-Bleed Cover Art J-Card Label (~58% height) */}
+      <div className="relative z-10 mx-[5px] mt-[3px] flex-1 min-h-[82px] rounded-[7px] bg-[#14151a] border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] overflow-hidden flex flex-col justify-between">
+        {/* Full-Bleed Album Cover Art Background OR Bespoke Studio Pattern */}
+        {finding.track.coverUrl && !imgFailed ? (
+          <>
+            <img
+              src={finding.track.coverUrl}
+              alt={finding.track.title}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className={cn(
+                'pointer-events-none absolute inset-0 size-full object-cover object-center transition-all duration-500',
+                isActive ? 'scale-[1.03] brightness-95' : 'scale-100 brightness-75 grayscale-[35%]',
+                isIgnored && 'grayscale opacity-45',
+              )}
+            />
+            {/* Editorial Dark Gradient Scrim for Crisp Typography Over Any Cover */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(12,13,16,0.68)_0%,rgba(12,13,16,0.28)_40%,rgba(10,11,14,0.88)_100%)]"
+            />
+          </>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-60"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(0deg, rgba(255,255,255,0.045) 0px, rgba(255,255,255,0.045) 1px, transparent 1px, transparent 14px)',
+            }}
+          />
+        )}
 
-        {/* Micro Index Strip (SIDE A + Mechanical Status) */}
-        <div className="pl-3 pr-2.5 pt-1.5 pb-1 border-b border-white/[0.07] flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-[0.06em] uppercase">
-          <span className="text-zinc-400">
+        {/* Left Vertical Color Coding Index Stripe */}
+        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 z-20 w-[4px]', accentBarClass)} />
+
+        {/* Micro Index Strip Over Cover Top Edge */}
+        <div className="relative z-10 pl-3 pr-2.5 pt-1.5 pb-1 border-b border-white/[0.12] bg-black/25 backdrop-blur-[2px] flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-[0.06em] uppercase">
+          <span className="text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
             SIDE A · {String(indexNumber).padStart(2, '0')}
           </span>
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            {isJammed ? (
-              <>
-                <span className="size-[6px] rounded-full bg-[#f06438] shadow-[0_0_8px_#f06438] animate-ts-cassette-jam-led" />
-                <span className="text-[#f4744a] font-semibold truncate">{jammedLabel}</span>
-              </>
-            ) : isPlaying ? (
+          <span className="inline-flex items-center gap-1.5 min-w-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
+            {isPlaying ? (
               <>
                 <span className="size-[6px] rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-                <span className="text-emerald-400 font-semibold truncate">{playingLabel}</span>
+                <span className="text-emerald-300 font-semibold truncate">{playingLabel}</span>
               </>
             ) : (
               <span
                 className={cn(
                   'truncate font-medium',
                   isOpen
-                    ? 'text-[#e86b3c]'
+                    ? 'text-[#ff9b7a]'
                     : isResolved
-                      ? 'text-emerald-400'
-                      : 'text-zinc-500',
+                      ? 'text-emerald-300'
+                      : 'text-zinc-300',
                 )}
               >
                 {reasonLabel}
@@ -522,112 +547,38 @@ function CassetteTapeCard({
           </span>
         </div>
 
-        {/* Track Cover + Title + Artist/Duration Metadata */}
-        <div className="pl-3 pr-2.5 py-2 flex items-center gap-2.5">
-          <div className="size-10 rounded-[5px] overflow-hidden bg-[#22242b] ring-1 ring-white/15 shrink-0 grid place-items-center shadow-[0_2px_6px_rgba(0,0,0,0.4)]">
-            {finding.track.coverUrl && !imgFailed ? (
-              <img
-                src={finding.track.coverUrl}
-                alt={finding.track.title}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className={cn(
-                  'size-full object-cover transition-all duration-300',
-                  isOpen && !isActive && 'grayscale-[55%] brightness-90',
-                  isIgnored && 'grayscale opacity-50',
-                )}
-              />
-            ) : (
-              <PlatformLogo platform={finding.platform} className="size-4" />
-            )}
-          </div>
-
+        {/* Full-Bleed Editorial Track Credits (Title + Artist / Album + Duration / Platform) */}
+        <div className="relative z-10 pl-3 pr-2.5 pb-2 pt-3 flex items-end justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <div
               className={cn(
-                'text-[13.5px] font-semibold leading-tight truncate',
-                isIgnored ? 'text-zinc-500 line-through' : 'text-zinc-100',
+                'text-[14.5px] font-bold leading-tight truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]',
+                isIgnored ? 'text-zinc-300/70 line-through' : 'text-white',
               )}
             >
               {finding.track.title}
             </div>
-            <div className="text-[11px] text-zinc-400 truncate">
+            <div className="text-[11px] text-white/80 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <span>{finding.track.artists.join(' / ')}</span>
-              {finding.track.durationMs ? (
-                <span className="font-mono tabular-nums text-zinc-500">
-                  {' '}
-                  · {formatDuration(finding.track.durationMs)}
-                </span>
-              ) : null}
-              <span className="text-zinc-500"> · {platformLabel}</span>
+              {finding.track.album && (
+                <span className="text-white/65"> · {finding.track.album}</span>
+              )}
             </div>
+          </div>
+
+          <div className="shrink-0 flex flex-col items-end gap-0.5 text-[10px] font-mono tabular-nums text-white/75 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+            {finding.track.durationMs ? (
+              <span>{formatDuration(finding.track.durationMs)}</span>
+            ) : null}
+            <span className="text-[9.5px] text-white/65">{platformLabel}</span>
           </div>
         </div>
       </div>
 
-      {/* Center Smoked Acrylic Tape Viewing Window (with real ferric tape packs & twin reels) */}
-      <div
-        className={cn(
-          'relative z-10 mx-[16px] my-[7px] h-[54px] rounded-[27px] bg-[#0b0c0f] border border-white/[0.11] px-4 shadow-[inset_0_4px_12px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-between gap-2.5 overflow-hidden',
-          isJammed && 'animate-ts-cassette-jam-shudder',
-        )}
-      >
+      {/* Center Smoked Acrylic Tape Viewing Window (clean spacing, zero squishing) */}
+      <div className="relative z-10 mx-[14px] my-[7px] h-[54px] rounded-[27px] bg-[#0b0c0f] border border-white/[0.11] px-4 shadow-[inset_0_4px_12px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)] flex items-center justify-between gap-4 overflow-hidden">
         {/* Left Magnetic Tape Pack (fuller supply reel) + Rotating 6-tooth Hub */}
-        <div className="relative shrink-0 size-[34px] grid place-items-center">
-          {/* Concentric coiled dark ferric tape pack */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-[17px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
-            style={{
-              background:
-                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
-            }}
-          />
-          <div
-            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
-            style={
-              isPlaying
-                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
-                : undefined
-            }
-          >
-            {spoolHubSvg}
-          </div>
-        </div>
-
-        {/* Center Transparent Window Scale + Tensioned Magnetic Ribbon */}
-        <div className="relative z-10 flex-1 h-[34px] rounded-[5px] bg-[#14161b]/95 border border-white/[0.08] px-2 flex flex-col items-center justify-center gap-1.5 overflow-hidden shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]">
-          {/* Tensioned ferric ribbon across window */}
-          <div className="w-full h-[3.5px] rounded-full bg-[#241b17] overflow-hidden flex items-center">
-            <span
-              className={cn(
-                'h-full rounded-full transition-all duration-300',
-                isJammed && 'animate-ts-cassette-jam-tape',
-                isOpen
-                  ? 'w-[62%] bg-gradient-to-r from-[#8f3f24] via-[#d95326] to-[#f0764a]'
-                  : isResolved
-                    ? 'w-full bg-gradient-to-r from-[#1f5741] to-emerald-400'
-                    : 'w-[40%] bg-zinc-600',
-              )}
-            />
-          </div>
-          {/* Printed window ticks */}
-          <div aria-hidden="true" className="w-full flex items-center justify-between px-0.5">
-            {[0, 1, 2, 3, 4, 5, 6].map((tick) => (
-              <span
-                key={tick}
-                className={cn(
-                  'w-px bg-white/25',
-                  tick === 0 || tick === 3 || tick === 6 ? 'h-2 bg-white/45' : 'h-1',
-                )}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Right Magnetic Tape Pack (smaller take-up reel) + Rotating 6-tooth Hub */}
-        <div className="relative shrink-0 size-[34px] grid place-items-center">
+        <div className="relative shrink-0 size-[32px] ml-1.5 grid place-items-center">
           <span
             aria-hidden="true"
             className="pointer-events-none absolute -inset-[9px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
@@ -648,10 +599,59 @@ function CassetteTapeCard({
           </div>
         </div>
 
+        {/* Center Transparent Window Scale + Tensioned Magnetic Ribbon */}
+        <div className="relative z-10 flex-1 max-w-[116px] h-[30px] rounded-[5px] bg-[#14161b]/95 border border-white/[0.08] px-2.5 flex flex-col items-center justify-center gap-1.5 overflow-hidden shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]">
+          <div className="w-full h-[3px] rounded-full bg-[#241b17] overflow-hidden flex items-center">
+            <span
+              className={cn(
+                'h-full rounded-full transition-all duration-300',
+                isOpen
+                  ? 'w-[62%] bg-gradient-to-r from-[#8f3f24] via-[#d95326] to-[#f0764a]'
+                  : isResolved
+                    ? 'w-full bg-gradient-to-r from-[#1f5741] to-emerald-400'
+                    : 'w-[40%] bg-zinc-600',
+              )}
+            />
+          </div>
+          <div aria-hidden="true" className="w-full flex items-center justify-between px-0.5">
+            {[0, 1, 2, 3, 4, 5, 6].map((tick) => (
+              <span
+                key={tick}
+                className={cn(
+                  'w-px bg-white/25',
+                  tick === 0 || tick === 3 || tick === 6 ? 'h-2 bg-white/45' : 'h-1',
+                )}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Right Magnetic Tape Pack (smaller take-up reel) + Rotating 6-tooth Hub */}
+        <div className="relative shrink-0 size-[32px] mr-1.5 grid place-items-center">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-[5.5px] rounded-full border border-[#3c2b23]/80 shadow-[inset_0_0_8px_rgba(0,0,0,0.85)]"
+            style={{
+              background:
+                'repeating-radial-gradient(circle, #2a1e18 0px, #2a1e18 1.5px, #1b1310 1.5px, #1b1310 3px)',
+            }}
+          />
+          <div
+            className={cn('relative z-10', isJammed && 'animate-ts-cassette-jam-spool')}
+            style={
+              isPlaying
+                ? { animation: 'ts-vinyl-spin 4s linear infinite', willChange: 'transform' }
+                : undefined
+            }
+          >
+            {spoolHubSvg}
+          </div>
+        </div>
+
         {/* Window Glass Reflection Glint */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.11)_0%,transparent_35%,transparent_65%,rgba(255,255,255,0.05)_100%)]"
+          className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(255,255,255,0.1)_0%,transparent_35%,transparent_65%,rgba(255,255,255,0.04)_100%)]"
         />
       </div>
 
@@ -2261,7 +2261,6 @@ export function DeadTracksPage({
                             indexNumber={fIdx + 1}
                             reasonLabel={reasonLabel}
                             platformLabel={getPlatformLabel(finding.platform, isEn)}
-                            jammedLabel={t('deadTracks.cassetteJammed')}
                             playingLabel={t('deadTracks.cassettePlaying')}
                             isActive={isActiveCard}
                             isPlaying={isActiveCard && Boolean(playingPreviewUrl)}

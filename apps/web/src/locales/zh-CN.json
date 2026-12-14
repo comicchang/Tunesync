@@ -3972,5 +3972,14 @@
   "playlistPolish.emptySortHintTitle": "预览歌单排序",
   "playlistPolish.emptySortHintDesc": "选择歌单与排序方式，预览顺序变动。",
   "playlistPolish.sortChangedCount": "{{changed}} / {{total}} 首顺序变动",
-  "playlistPolish.sortUnchangedHint": "当前歌单已符合所选排序规则"
+  "playlistPolish.sortUnchangedHint": "当前歌单已符合所选排序规则",
+  "playlistPolish.cueSelectionHeader": "歌单选择",
+  "playlistPolish.cueCriteriaHeader": "排序算法",
+  "playlistPolish.cueSheetStamp": "母带排片单",
+  "playlistPolish.cueOrderMovedLabel": "首顺位变动",
+  "playlistPolish.cueTotalDuration": "总时长 {{duration}}",
+  "playlistPolish.cueWriteSortBtn": "写入新排序",
+  "playlistPolish.cueSideLabel": "SIDE {{side}}",
+  "playlistPolish.cueTracksCount": "{{count}} 首",
+  "playlistPolish.cueReadOnlyHint": "当前平台暂不支持远端重排写入"
 }

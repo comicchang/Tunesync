@@ -3972,5 +3972,14 @@
   "playlistPolish.emptySortHintTitle": "Preview Playlist Sort",
   "playlistPolish.emptySortHintDesc": "Choose a playlist and sort strategy to preview order changes.",
   "playlistPolish.sortChangedCount": "{{changed}} / {{total}} reordered",
-  "playlistPolish.sortUnchangedHint": "Playlist is already in the selected order"
+  "playlistPolish.sortUnchangedHint": "Playlist is already in the selected order",
+  "playlistPolish.cueSelectionHeader": "PLAYLIST / SELECTION",
+  "playlistPolish.cueCriteriaHeader": "SORTING CRITERIA",
+  "playlistPolish.cueSheetStamp": "MASTERING CUE SHEET",
+  "playlistPolish.cueOrderMovedLabel": "positions shifted",
+  "playlistPolish.cueTotalDuration": "Total {{duration}}",
+  "playlistPolish.cueWriteSortBtn": "Write New Order",
+  "playlistPolish.cueSideLabel": "SIDE {{side}}",
+  "playlistPolish.cueTracksCount": "{{count}} TRACKS",
+  "playlistPolish.cueReadOnlyHint": "Remote reordering is not supported on this platform"
 }
