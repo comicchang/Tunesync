@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Check, Music2 } from 'lucide-react';
+import { vinylAudioFoley } from '../lib/vinylAudioFoley';
 import { cn } from './ui';
 
 /**
@@ -174,6 +175,8 @@ export function TurntablePlatter({
     };
   };
 
+  useEffect(() => () => vinylAudioFoley.stopScratch(), []);
+
   // Manual vinyl platter drag / scratch handlers
   const handleDiscPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -184,6 +187,7 @@ export function TurntablePlatter({
     lastDiscPointerDegRef.current = (Math.atan2(y - 71, x - 74) * 180) / Math.PI;
     discDragMovedRef.current = 0;
     lastMoveTsRef.current = performance.now();
+    vinylAudioFoley.startScratch();
   };
 
   const handleDiscPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -199,9 +203,13 @@ export function TurntablePlatter({
     lastMoveTsRef.current = now;
 
     discAngleRef.current = (discAngleRef.current + delta) % 360;
-    discVelocityRef.current = Math.max(-420, Math.min(420, delta / dt));
+    const vel = Math.max(-420, Math.min(420, delta / dt));
+    discVelocityRef.current = vel;
     if (rotorRef.current) {
       rotorRef.current.style.transform = `rotate(${discAngleRef.current.toFixed(2)}deg)`;
+    }
+    if (discDragMovedRef.current > 2.5) {
+      vinylAudioFoley.updateScratch(vel);
     }
     if (Math.abs(delta) > 0.25) {
       onScrubDelta?.(delta);
@@ -215,6 +223,7 @@ export function TurntablePlatter({
     }
     draggingDiscRef.current = false;
     setIsDraggingDisc(false);
+    vinylAudioFoley.stopScratch();
 
     // Quick click on platter without drag acts as Play/Pause
     if (discDragMovedRef.current < 5) {
@@ -259,6 +268,7 @@ export function TurntablePlatter({
         0,
         Math.min(1, (finalAngle - TONEARM_OUTER_DEG) / (TONEARM_INNER_DEG - TONEARM_OUTER_DEG)),
       );
+      vinylAudioFoley.playNeedleDrop();
       setAmbientGroove(ratio);
       if (onNeedleDrop) {
         onNeedleDrop(ratio);
@@ -268,6 +278,7 @@ export function TurntablePlatter({
         if (!isPlaying) onToggle?.();
       }
     } else {
+      vinylAudioFoley.playNeedleLift();
       setAmbientSpin(false);
       setAmbientGroove(0);
       if (onNeedleLift) {
@@ -280,6 +291,7 @@ export function TurntablePlatter({
 
   const handleStartStop = () => {
     if (effectivePlaying) {
+      vinylAudioFoley.playNeedleLift();
       setAmbientSpin(false);
       if (isPlaying) {
         onToggle?.();
@@ -287,6 +299,7 @@ export function TurntablePlatter({
         onNeedleLift?.();
       }
     } else {
+      vinylAudioFoley.playNeedleDrop();
       if (onToggle) {
         onToggle();
       } else {
