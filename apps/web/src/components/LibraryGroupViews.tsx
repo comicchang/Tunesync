@@ -192,6 +192,7 @@ export function LibraryArtistsGrid({
     Record<number, { artist: LibraryArtistSummaryDto; colIdx: number }>
   >({});
   const [selectedAlbumFilter, setSelectedAlbumFilter] = useState<string>('');
+  const [showAllArtistTracks, setShowAllArtistTracks] = useState(false);
 
   const rows = useMemo(() => {
     const out: LibraryArtistSummaryDto[][] = [];
@@ -211,9 +212,10 @@ export function LibraryArtistsGrid({
     };
   }, [items, expandedArtist, cols]);
 
-  // Reset per-artist album filter whenever switching expanded artist
+  // Reset per-artist album filter & expand toggle whenever switching expanded artist
   useEffect(() => {
     setSelectedAlbumFilter('');
+    setShowAllArtistTracks(false);
   }, [expandedArtist?.artist]);
 
   useEffect(() => {
@@ -222,12 +224,6 @@ export function LibraryArtistsGrid({
       ...prev,
       [expandedPos.rowIdx]: { artist: expandedArtist, colIdx: expandedPos.colIdx },
     }));
-    const el = drawerRefs.current[expandedPos.rowIdx];
-    if (el) {
-      window.setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
-    }
   }, [expandedArtist, expandedPos]);
 
   useEffect(() => {
@@ -292,8 +288,14 @@ export function LibraryArtistsGrid({
         const bannerHeroImg =
           panelSnapshot?.artist.avatarUrl || panelSnapshot?.artist.coverUrl;
 
+        const displayedTracks =
+          selectedAlbumFilter || showAllArtistTracks
+            ? visibleTracks
+            : visibleTracks.slice(0, 12);
+        const hiddenTrackCount = Math.max(0, visibleTracks.length - displayedTracks.length);
+
         return (
-          <div key={`artist-row-${rowIdx}`} className="space-y-3">
+          <div key={`artist-row-${rowIdx}`}>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {rowItems.map((item) => {
                 const isSelected = expandedArtist?.artist === item.artist;
@@ -435,11 +437,11 @@ export function LibraryArtistsGrid({
             >
               <div className="ts-album-unfold-inner">
                 {panelSnapshot && (
-                  <div className="relative pt-3">
+                  <div className="relative pt-4">
                     {/* Pointer notch aligned straight below the selected artist card */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-[7px] -translate-x-1/2 size-3 rotate-45 bg-[#1b1a19] border-l border-t border-white/10 z-20 transition-[left] duration-300 ease-out"
+                      className="pointer-events-none absolute top-[11px] -translate-x-1/2 size-3 rotate-45 bg-[#1b1a19] border-l border-t border-white/10 z-20 transition-[left] duration-300 ease-out"
                       style={{ left: `${notchPercent}%` }}
                     />
 
@@ -538,7 +540,7 @@ export function LibraryArtistsGrid({
 
                       {/* Horizontal Discography Album Filter Strip (when artist has 2+ albums) */}
                       {artistAlbums.length >= 2 && (
-                        <div className="px-5 py-2.5 bg-stone-50/90 dark:bg-zinc-950/65 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-2 overflow-x-auto">
+                        <div className="ts-scrollbar-none px-5 py-2.5 bg-stone-50/90 dark:bg-zinc-950/65 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-2 overflow-x-auto">
                           <button
                             type="button"
                             onClick={() => setSelectedAlbumFilter('')}
@@ -601,16 +603,17 @@ export function LibraryArtistsGrid({
                         </div>
                       )}
 
-                      {/* Unfolded Artist Tracks Ledger */}
+                      {/* Unfolded Artist Tracks Ledger (natural height, zero nested scrollbar) */}
                       <div className="animate-ts-gatefold-body">
                         {loadingExpandedArtist && isRowOpen && expandedArtistTracks.length === 0 ? (
-                          <div className="py-12 flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                          <div className="min-h-[180px] flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
                             <Loader2 className="size-4 animate-spin" />
                             <span>{t('common.loading')}</span>
                           </div>
                         ) : (
-                          <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 max-h-[340px] overflow-y-auto">
-                            {visibleTracks.map((tr, idx) => {
+                          <>
+                            <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
+                              {displayedTracks.map((tr, idx) => {
                               const isCur = playerTrackKey === tr.cacheKey;
                               const isTrPlaying = isCur && isPlaying;
                               const isTrLoading = previewLoadingKey === tr.cacheKey;
@@ -757,7 +760,29 @@ export function LibraryArtistsGrid({
                                 </div>
                               );
                             })}
-                          </div>
+                            </div>
+                            {!selectedAlbumFilter && visibleTracks.length > 12 && (
+                              <div className="border-t border-stone-100 dark:border-zinc-800/80 bg-stone-50/50 dark:bg-zinc-950/40 px-4 py-2.5 flex justify-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAllArtistTracks((v) => !v)}
+                                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                >
+                                  <ChevronDown
+                                    className={cn(
+                                      'size-3.5 transition-transform duration-200',
+                                      showAllArtistTracks && 'rotate-180',
+                                    )}
+                                  />
+                                  <span>
+                                    {showAllArtistTracks
+                                      ? t('library.collapseTracks')
+                                      : t('library.showMoreTracks', { count: hiddenTrackCount })}
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -859,12 +884,6 @@ export function LibraryAlbumsGrid({
       ...prev,
       [expandedPos.rowIdx]: { album: expandedAlbum, colIdx: expandedPos.colIdx },
     }));
-    const el = drawerRefs.current[expandedPos.rowIdx];
-    if (el) {
-      window.setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
-    }
   }, [expandedAlbum, expandedPos]);
 
   // Allow Esc key to smoothly fold the expanded album panel
@@ -908,7 +927,7 @@ export function LibraryAlbumsGrid({
         const firstTrack = expandedAlbumTracks[0] ?? null;
 
         return (
-          <div key={`album-row-${rowIdx}`} className="space-y-4">
+          <div key={`album-row-${rowIdx}`}>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-7">
               {rowItems.map((item) => {
                 const isSelected = expandedAlbum?.album === item.album;
@@ -1025,11 +1044,11 @@ export function LibraryAlbumsGrid({
             >
               <div className="ts-album-unfold-inner">
                 {panelSnapshot && (
-                  <div className="relative pt-3">
+                  <div className="relative pt-4">
                     {/* Pointer notch aligned directly beneath the clicked vinyl sleeve */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-[7px] -translate-x-1/2 size-3 rotate-45 bg-stone-50 dark:bg-zinc-950 border-l border-t border-stone-200/90 dark:border-zinc-800 z-10 transition-[left] duration-300 ease-out"
+                      className="pointer-events-none absolute top-[11px] -translate-x-1/2 size-3 rotate-45 bg-stone-50 dark:bg-zinc-950 border-l border-t border-stone-200/90 dark:border-zinc-800 z-10 transition-[left] duration-300 ease-out"
                       style={{ left: `${notchPercent}%` }}
                     />
 
@@ -1129,15 +1148,15 @@ export function LibraryAlbumsGrid({
                           </div>
                         </div>
 
-                        {/* Right Fold: Unfolded Album Tracklist */}
+                        {/* Right Fold: Unfolded Album Tracklist (natural height, zero nested scrollbar) */}
                         <div className="flex-1 min-w-0 w-full md:pr-6 animate-ts-gatefold-body">
                           {loadingExpandedAlbum && isRowOpen && expandedAlbumTracks.length === 0 ? (
-                            <div className="py-10 flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                            <div className="min-h-[180px] flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
                               <Loader2 className="size-4 animate-spin" />
                               <span>{t('common.loading')}</span>
                             </div>
                           ) : (
-                            <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 max-h-[320px] overflow-y-auto">
+                            <div className="rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200/80 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80">
                               {expandedAlbumTracks.map((tr, idx) => {
                                 const isCur = playerTrackKey === tr.cacheKey;
                                 const isTrPlaying = isCur && isPlaying;

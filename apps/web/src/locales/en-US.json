@@ -1401,6 +1401,8 @@
   "library.lyricsCopy": "Copy Lyrics",
   "library.lyricsCopied": "Copied",
   "library.lyricsTimestamps": "Timestamps",
+  "library.showMoreTracks": "Show {{count}} more tracks",
+  "library.collapseTracks": "Show fewer",
   "library.otherVersionsDesc": "Cross-platform copies are merged automatically, with {{count}} alternate version(s) grouped below.",
   "library.otherVersionsTitle": "All Versions · {{title}}",
   "library.pageUnit": "page",

@@ -625,25 +625,12 @@ html.dark .ts-sleeve {
     inset 0 0 0 1px rgba(255, 255, 255, 0.09);
 }
 
-@keyframes ts-gatefold-sleeve {
+@keyframes ts-gatefold-fade {
   0% {
     opacity: 0;
-    transform: perspective(900px) rotateY(-14deg) translateY(10px) scale(0.95);
   }
   100% {
     opacity: 1;
-    transform: perspective(900px) rotateY(0deg) translateY(0) scale(1);
-  }
-}
-
-@keyframes ts-gatefold-body {
-  0% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -652,8 +639,9 @@ html.dark .ts-sleeve {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 260ms ease-out;
+    grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease-out;
+  will-change: grid-template-rows, opacity;
 }
 .ts-album-unfold[data-open='true'] {
   grid-template-rows: 1fr;
@@ -665,11 +653,19 @@ html.dark .ts-sleeve {
 }
 
 .animate-ts-gatefold-sleeve {
-  animation: ts-gatefold-sleeve 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ts-gatefold-fade 240ms ease-out both;
 }
 
 .animate-ts-gatefold-body {
-  animation: ts-gatefold-body 320ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+  animation: ts-gatefold-fade 220ms ease-out both;
+}
+
+.ts-scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.ts-scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

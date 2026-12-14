@@ -1401,6 +1401,8 @@
   "library.lyricsCopy": "复制歌词",
   "library.lyricsCopied": "已复制",
   "library.lyricsTimestamps": "时间轴",
+  "library.showMoreTracks": "展开其余 {{count}} 首",
+  "library.collapseTracks": "收起列表",
   "library.otherVersionsDesc": "已自动合并跨平台同一曲目，并归拢 {{count}} 个其他版本或专辑发行版。",
   "library.otherVersionsTitle": "全部版本 · {{title}}",
   "library.pageUnit": "页",
