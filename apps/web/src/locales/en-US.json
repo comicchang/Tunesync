@@ -3508,7 +3508,7 @@
   "dailyMix.filterQqmusic": "QQ Music Only ({{count}})",
   "dailyMix.selectAllOverlapsBtn": "Select Resonance ({{count}})",
   "dailyMix.selectAllVisibleBtn": "Select All ({{count}})",
-  "dailyMix.viewGrid": "Vinyl Shelf",
+  "dailyMix.viewGrid": "Cards",
   "dailyMix.viewList": "Tracklist",
   "dailyMix.overlapBadge": "Resonance",
   "dailyMix.overlapCountBadge": "{{count}}x Sync",
@@ -3706,5 +3706,9 @@
   "recordRoom.tunerChannelsReady": "{{count}} channel(s) ready · 90-day archive",
   "recordRoom.tunerConfigureChannels": "Configure Channels",
   "recordRoom.tunerAutoTime": "Daily {{time}}",
-  "recordRoom.tunerUnconfiguredSlot": "Unassigned"
+  "recordRoom.tunerUnconfiguredSlot": "Unassigned",
+  "recordRoom.tunerChannelNetease": "NetEase · Daily Mix",
+  "recordRoom.tunerChannelQqmusic": "QQ Music · Daily 30",
+  "recordRoom.tunerDualSyncZero": "DUAL SYNCED",
+  "recordRoom.tunerWaitingSignal": "AWAITING SIGNAL"
 }
