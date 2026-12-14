@@ -432,6 +432,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [listData, setListData] = useState<ReviewListResponseDto | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const fetchSeqRef = useRef(0);
+  const inFlightResolvedIdsRef = useRef<Set<string>>(new Set());
+  const inFlightCountRef = useRef(0);
 
   // Selection & mutations
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -500,6 +502,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     setFocusedIndex(0);
     setOpenEmbedKey(null);
     setSearchOpenFor(null);
+    inFlightResolvedIdsRef.current.clear();
   }, [activeBucket, ruleFilter, reasonFilter, debouncedSearch, sort, pageSize]);
 
   const stopAudio = useCallback(() => {
@@ -539,12 +542,20 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           pageSize,
         });
         if (seq !== fetchSeqRef.current) return null;
-        setListData(res);
-        setJumpInput(String(res.page));
-        if (res.page !== page) {
-          setPage(res.page);
+        const hiddenIds = inFlightResolvedIdsRef.current;
+        const filteredRes: ReviewListResponseDto =
+          hiddenIds.size > 0
+            ? {
+                ...res,
+                items: res.items.filter((it) => !hiddenIds.has(it.id)),
+              }
+            : res;
+        setListData(filteredRes);
+        setJumpInput(String(filteredRes.page));
+        if (filteredRes.page !== page) {
+          setPage(filteredRes.page);
         }
-        return res;
+        return filteredRes;
       } catch (err) {
         if (seq !== fetchSeqRef.current) return null;
         onNotify(err instanceof Error ? err.message : String(err), true);
@@ -568,6 +579,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       initialSignalRef.current = false;
       return;
     }
+    // Skip reactive background reload while user has optimistic mutations in flight so rapid flipping never stutters
+    if (inFlightCountRef.current > 0) return;
     void loadList({ silent: true });
   }, [liveReviewsSignal, loadList]);
 
@@ -727,7 +740,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     [reviewGroups.length, focusedIndex, stopAudio, launchOutgoingGhost],
   );
 
-  // Stamp & retract vinyl -> load fresh queue -> smoothly glide stamped gatefold off & auto-advance to next vinyl record!
+  // Instant optimistic stamp & page-turn (~180ms), while remote platform write completes safely in background!
   const performVinylArchive = useCallback(
     async (
       groupKey: string,
@@ -735,73 +748,129 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       kind: 'approved' | 'ignored',
       mutation: () => Promise<void>,
       successMsg: string,
+      extraRemovedIds?: string[],
     ) => {
+      const removedIds = extraRemovedIds && extraRemovedIds.length > 0 ? extraRemovedIds : [item.id];
+      if (removedIds.some((id) => inFlightResolvedIdsRef.current.has(id))) return;
+
       stopAudio();
       clearMotionTimers();
       setOpenEmbedKey(null);
       setSearchOpenFor(null);
+
+      for (const id of removedIds) {
+        inFlightResolvedIdsRef.current.add(id);
+      }
+      inFlightCountRef.current += 1;
+
+      // Start remote write immediately in background (do NOT block UI flip!)
+      const mutationPromise = mutation();
+
+      // Tactile 180ms archival stamp + vinyl retract beat
       setBusyId(item.id);
       setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'stamp' });
-      try {
-        await Promise.all([mutation(), sleep(240)]);
-        setSessionArchived((prev) => [
-          {
-            id: `${item.id}-${Date.now()}`,
-            title: item.sourceTrack.title,
-            artists: item.sourceTrack.artists.join(' / '),
-            kind,
-          },
-          ...prev.slice(0, 8),
-        ]);
+      await sleep(180);
 
-        // Fetch fresh list BEFORE releasing stamp so there is zero snap-back flicker
-        const freshRes = await loadList({ silent: true });
-        void onRefresh();
+      const removedSet = new Set(removedIds);
+      const removedCount = removedIds.length;
 
-        // Launch stamped outgoing gatefold gliding smoothly off-left while next vinyl glides in underneath
-        launchOutgoingGhost('next', kind);
-        setArchiveAnim(null);
+      // Capture stamped outgoing gatefold & advance immediately!
+      launchOutgoingGhost('next', kind);
+      setArchiveAnim(null);
+      setBusyId(null);
 
-        if (freshRes) {
-          const nextGroups = buildReviewGroups(freshRes.items);
-          const curAtSameSlot = nextGroups[focusedIndex];
-          if (curAtSameSlot && curAtSameSlot.key === groupKey) {
-            // Merged multi-target group still has another platform target at this slot: auto-turn to next song!
-            if (focusedIndex + 1 < nextGroups.length) {
-              setFocusedIndex(focusedIndex + 1);
-            } else if (freshRes.page < freshRes.totalPages) {
-              setFocusedIndex(0);
-              setPage(freshRes.page + 1);
-            }
-          } else if (focusedIndex >= nextGroups.length && nextGroups.length > 0) {
-            if (freshRes.page < freshRes.totalPages) {
-              setFocusedIndex(0);
-              setPage(freshRes.page + 1);
-            } else {
-              setFocusedIndex(nextGroups.length - 1);
-            }
-          } else if (nextGroups.length === 0 && freshRes.page < freshRes.totalPages) {
-            setFocusedIndex(0);
-            setPage(freshRes.page + 1);
-          }
+      setSessionArchived((prev) => [
+        {
+          id: `${item.id}-${Date.now()}`,
+          title: item.sourceTrack.title,
+          artists: item.sourceTrack.artists.join(' / '),
+          kind,
+        },
+        ...prev.slice(0, 8),
+      ]);
+
+      const currentItems = listData?.items ?? [];
+      const nextItems = currentItems.filter((it) => !removedSet.has(it.id));
+      const nextGroups = buildReviewGroups(nextItems);
+
+      setListData((prev) => {
+        if (!prev) return prev;
+        const nextTotal = Math.max(0, prev.total - removedCount);
+        const nextCounts = { ...prev.counts };
+        if (activeBucket === 'actionable') {
+          nextCounts.actionable = Math.max(0, nextCounts.actionable - removedCount);
+        } else if (activeBucket === 'unmatched') {
+          nextCounts.unmatched = Math.max(0, nextCounts.unmatched - removedCount);
         }
+        nextCounts.resolved = nextCounts.resolved + removedCount;
+        return {
+          ...prev,
+          items: nextItems,
+          total: nextTotal,
+          totalPages: Math.max(1, Math.ceil(nextTotal / prev.pageSize)),
+          counts: nextCounts,
+        };
+      });
 
-        setVinylPullNonce((n) => n + 1);
-        onNotify(successMsg);
-      } catch (err) {
-        setArchiveAnim(null);
-        onNotify(err instanceof Error ? err.message : String(err), true);
-      } finally {
-        setBusyId(null);
+      const curAtSameSlot = nextGroups[focusedIndex];
+      if (curAtSameSlot && curAtSameSlot.key === groupKey) {
+        if (focusedIndex + 1 < nextGroups.length) {
+          setFocusedIndex(focusedIndex + 1);
+        } else if (page < totalPages) {
+          setFocusedIndex(0);
+          setPage(page + 1);
+        }
+      } else if (focusedIndex >= nextGroups.length && nextGroups.length > 0) {
+        if (page < totalPages) {
+          setFocusedIndex(0);
+          setPage(page + 1);
+        } else {
+          setFocusedIndex(nextGroups.length - 1);
+        }
+      } else if (nextGroups.length === 0) {
+        if (page < totalPages) {
+          setFocusedIndex(0);
+          setPage(page + 1);
+        } else {
+          setFocusedIndex(0);
+        }
       }
+
+      setVinylPullNonce((n) => n + 1);
+
+      // Reconcile remote write result in background (rollback & reload on error)
+      mutationPromise
+        .then(async () => {
+          onNotify(successMsg);
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+          if (inFlightCountRef.current === 0) {
+            await loadList({ silent: true });
+            if (inFlightCountRef.current === 0) {
+              inFlightResolvedIdsRef.current.clear();
+            }
+            void onRefresh();
+          }
+        })
+        .catch(async (err) => {
+          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
+          for (const id of removedIds) {
+            inFlightResolvedIdsRef.current.delete(id);
+          }
+          onNotify(err instanceof Error ? err.message : String(err), true);
+          await loadList({ silent: true });
+        });
     },
     [
       stopAudio,
       clearMotionTimers,
+      launchOutgoingGhost,
+      listData,
+      activeBucket,
+      focusedIndex,
+      page,
+      totalPages,
       loadList,
       onRefresh,
-      launchOutgoingGhost,
-      focusedIndex,
       onNotify,
     ],
   );
@@ -1064,6 +1133,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         });
       },
       t('reviews.batchIgnoreSuccess', { count: groupItems.length }),
+      groupItems.map((it) => it.id),
     );
   };
 
