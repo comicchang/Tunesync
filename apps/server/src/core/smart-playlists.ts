@@ -298,9 +298,47 @@ export class SmartPlaylistService {
   ): SmartPlaylistRuleDto {
     const acc = accountMap.get(row.targetAccountId);
     const filters = safeParseFilters(row.filtersJson);
-    const matchedCountPreview = libraryEntries
-      ? Math.min(filterEnrichedEntries(libraryEntries, filters).length, filters.maxTracks ?? 200)
-      : undefined;
+    let matchedCountPreview: number | undefined;
+    let totalDurationMs: number | undefined;
+    let previewCovers: string[] | undefined;
+    let previewTracks:
+      | Array<{
+          title: string;
+          artist: string;
+          album?: string;
+          coverUrl?: string;
+          durationMs?: number;
+        }>
+      | undefined;
+
+    if (libraryEntries) {
+      const cap = Math.max(1, Math.min(500, filters.maxTracks ?? 200));
+      const matchedEntries = filterEnrichedEntries(libraryEntries, filters).slice(0, cap);
+      matchedCountPreview = matchedEntries.length;
+
+      let durSum = 0;
+      const seenCovers = new Set<string>();
+      const covers: string[] = [];
+      for (const e of matchedEntries) {
+        if (typeof e.dto.durationMs === 'number' && e.dto.durationMs > 0) {
+          durSum += e.dto.durationMs;
+        }
+        const cover = e.dto.coverUrl?.trim();
+        if (cover && covers.length < 4 && !seenCovers.has(cover)) {
+          seenCovers.add(cover);
+          covers.push(cover);
+        }
+      }
+      totalDurationMs = durSum;
+      previewCovers = covers;
+      previewTracks = matchedEntries.slice(0, 4).map((e) => ({
+        title: e.dto.title,
+        artist: e.dto.artists.join(' / '),
+        ...(e.dto.album ? { album: e.dto.album } : {}),
+        ...(e.dto.coverUrl ? { coverUrl: e.dto.coverUrl } : {}),
+        ...(e.dto.durationMs ? { durationMs: e.dto.durationMs } : {}),
+      }));
+    }
 
     return {
       id: row.id,
@@ -318,6 +356,9 @@ export class SmartPlaylistService {
       pollIntervalMinutes: row.pollIntervalMinutes,
       enabled: Boolean(row.enabled),
       ...(matchedCountPreview !== undefined ? { matchedCountPreview } : {}),
+      ...(totalDurationMs !== undefined ? { totalDurationMs } : {}),
+      ...(previewCovers !== undefined ? { previewCovers } : {}),
+      ...(previewTracks !== undefined ? { previewTracks } : {}),
       lastRunAt: row.lastRunAt ?? null,
       lastMatchedCount: row.lastMatchedCount,
       lastAddedCount: row.lastAddedCount,

@@ -1141,6 +1141,14 @@ export interface VideoChaptersParseResultDto {
 // Phase 9: Smart Playlists, Ephemeral Official Archives & Scrobble Integration
 // =============================================================================
 
+export interface SmartPlaylistSampleTrackDto {
+  title: string;
+  artist: string;
+  album?: string;
+  coverUrl?: string;
+  durationMs?: number;
+}
+
 export interface SmartPlaylistRuleDto {
   id: string;
   name: string;
@@ -1157,6 +1165,9 @@ export interface SmartPlaylistRuleDto {
   pollIntervalMinutes: number;
   enabled: boolean;
   matchedCountPreview?: number;
+  totalDurationMs?: number;
+  previewCovers?: string[];
+  previewTracks?: SmartPlaylistSampleTrackDto[];
   lastRunAt: number | null;
   lastMatchedCount: number;
   lastAddedCount: number;

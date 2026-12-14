@@ -102,6 +102,101 @@ function toggleArrayItem<T>(list: T[] | undefined, item: T): T[] {
   return arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
 }
 
+function SmartCrateSleeve({
+  covers,
+  size = 'md',
+}: {
+  covers: string[];
+  size?: 'md' | 'lg';
+}) {
+  const isLg = size === 'lg';
+  const validCovers = covers.filter(Boolean).slice(0, 4);
+  const sleeveCls = isLg ? 'size-[112px]' : 'size-[92px]';
+  const discCls = isLg ? 'size-[104px]' : 'size-[84px]';
+  const wrapCls = isLg ? 'w-[144px] h-[112px]' : 'w-[118px] h-[92px]';
+
+  return (
+    <div className={cn('relative shrink-0 select-none', wrapCls)}>
+      {/* Peeking grooved matte vinyl disc that slides & turns on crate hover */}
+      <div
+        className={cn(
+          'absolute top-1/2 -translate-y-1/2 rounded-full transition-transform duration-300 ease-out group-hover/vinyl:translate-x-2',
+          isLg ? 'right-0' : 'right-0',
+          discCls,
+        )}
+      >
+        <div
+          className="size-full rounded-full ts-vinyl-rotor relative shadow-[0_6px_14px_rgba(28,25,23,0.22)] ring-1 ring-black/25"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 50%, #1c1917 0%, #1c1917 33%, #292524 34%, #141312 36%, #262321 52%, #151413 54%, #24211f 70%, #141312 72%, #1f1d1b 88%, #100f0e 100%)',
+          }}
+        >
+          {/* Specular diagonal groove sheen */}
+          <div
+            className="absolute inset-0 rounded-full opacity-30 pointer-events-none"
+            style={{
+              background:
+                'conic-gradient(from 35deg, transparent 0deg, rgba(255,255,255,0.28) 28deg, transparent 62deg, transparent 180deg, rgba(255,255,255,0.22) 210deg, transparent 245deg)',
+            }}
+          />
+          {/* Vermilion center vinyl label */}
+          <div className="absolute inset-0 grid place-items-center">
+            <div
+              className={cn(
+                'rounded-full bg-[#d85a2b] ring-1 ring-black/35 grid place-items-center',
+                isLg ? 'size-8' : 'size-7',
+              )}
+            >
+              <div className="size-2 rounded-full bg-stone-100 ring-1 ring-black/25" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Front tactile record sleeve with 2x2 real album collage */}
+      <div
+        className={cn(
+          'relative z-10 rounded-xl overflow-hidden bg-stone-900 shadow-[0_10px_22px_rgba(28,25,23,0.18)] ring-1 ring-black/15 dark:ring-white/15',
+          sleeveCls,
+        )}
+      >
+        {validCovers.length >= 4 ? (
+          <div className="grid grid-cols-2 grid-rows-2 size-full gap-px bg-black/25">
+            {validCovers.map((url, idx) => (
+              <img
+                key={`${url}-${idx}`}
+                src={url}
+                alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="size-full object-cover"
+              />
+            ))}
+          </div>
+        ) : validCovers.length >= 1 ? (
+          <img
+            src={validCovers[0]}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="size-full object-cover"
+          />
+        ) : (
+          <div className="size-full bg-gradient-to-br from-stone-800 via-stone-900 to-zinc-950 grid place-items-center">
+            <div className="size-12 rounded-full border border-white/10 grid place-items-center">
+              <Disc3 className="size-5 text-stone-400" />
+            </div>
+          </div>
+        )}
+        {/* Subtle physical LP jacket spine crease & paper sheen */}
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-gradient-to-r from-white/30 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/15" />
+      </div>
+    </div>
+  );
+}
+
 export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelProps) {
   const { t, isEn } = useI18n();
   const [rules, setRules] = useState<SmartPlaylistRuleDto[]>([]);
@@ -487,7 +582,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     () => [
       {
         code: '01',
-        accent: 'bg-[#c84d20]',
+        accentDot: 'bg-[#d85a2b]',
+        tags: [t('badges.version.LIVE')],
         title: t('smartPlaylists.presetLive'),
         hint: t('smartPlaylists.presetLiveHint'),
         config: {
@@ -506,7 +602,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
       },
       {
         code: '02',
-        accent: 'bg-[#c28a36]',
+        accentDot: 'bg-amber-600',
+        tags: [t('smartPlaylists.onlyStarred')],
         title: t('smartPlaylists.presetStarred'),
         hint: t('smartPlaylists.presetStarredHint'),
         config: {
@@ -523,7 +620,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
       },
       {
         code: '03',
-        accent: 'bg-[#356354]',
+        accentDot: 'bg-emerald-700',
+        tags: [t('library.langZh'), t('library.langYue'), '1990s'],
         title: t('smartPlaylists.preset90sCanto'),
         hint: t('smartPlaylists.preset90sCantoHint'),
         config: {
@@ -541,7 +639,8 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
       },
       {
         code: '04',
-        accent: 'bg-stone-700 dark:bg-zinc-400',
+        accentDot: 'bg-stone-700 dark:bg-zinc-400',
+        tags: [t('smartPlaylists.sortPlatforms')],
         title: t('smartPlaylists.presetMultiPlatform'),
         hint: t('smartPlaylists.presetMultiPlatformHint'),
         config: {
@@ -567,84 +666,139 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
     return t('smartPlaylists.scheduleWeekly');
   };
 
-  return (
-    <div className="space-y-5 animate-ts-page">
-      {/* Top Studio Header & Recipe Starter Cards */}
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
-        <div className="px-5 py-4 border-b border-stone-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 leading-tight">
-                {t('smartPlaylists.title')}
-              </h2>
-              {rules.length > 0 && (
-                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[11px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
-                  {t('smartPlaylists.rulesCount', { count: rules.length })}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
-              {t('smartPlaylists.desc')}
-            </p>
-          </div>
+  const getLanguageLabel = (lang: TrackLanguage): string => {
+    const found = LANGUAGE_OPTIONS.find((item) => item.value === lang);
+    return found ? t(found.key) : lang.toUpperCase();
+  };
 
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadRules()}
-              loading={loading}
-              className="h-8.5 rounded-xl"
-            >
-              {!loading && <RefreshCw className="size-3.5" />}
-              {t('common.refresh')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={writableAccounts.length === 0}
-              onClick={() => openCreateModal()}
-              className="h-8.5 px-3.5 rounded-xl"
-            >
-              <Plus className="size-3.5" />
-              {t('smartPlaylists.createBtn')}
-            </Button>
-          </div>
+  const formatTotalRuntime = (ms?: number): string | null => {
+    if (!ms || ms <= 0) return null;
+    const totalMins = Math.max(1, Math.round(ms / 60000));
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    if (hours > 0) {
+      return t('smartPlaylists.durationHoursMins', { hours, mins });
+    }
+    return t('smartPlaylists.durationMinsOnly', { mins });
+  };
+
+  const totalCoveredTracks = useMemo(
+    () => rules.reduce((sum, r) => sum + (r.matchedCountPreview ?? r.lastMatchedCount ?? 0), 0),
+    [rules],
+  );
+
+  const isSingleFeatureLayout = rules.length === 1;
+
+  const recipeShelfSection = (
+    <section className="space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 px-0.5">
+        <div className="flex items-center gap-2">
+          <h3 className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+            {t('smartPlaylists.recipesSectionTitle')}
+          </h3>
+          <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">01–04</span>
         </div>
+        <p className="text-xs text-stone-400 dark:text-zinc-500">
+          {t('smartPlaylists.recipesSectionDesc')}
+        </p>
+      </div>
 
-        {/* 4 Tactile Smart Crate Recipe Cards */}
-        <div className="p-4 sm:p-5 bg-stone-50/55 dark:bg-zinc-950/35">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            {presets.map((preset) => (
-              <button
-                key={preset.code}
-                type="button"
-                disabled={writableAccounts.length === 0}
-                onClick={() => openCreateModal(preset.config)}
-                className="group text-left rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 hover:border-stone-400/90 dark:hover:border-zinc-600 shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-[0_6px_18px_rgba(0,0,0,0.055)] hover:-translate-y-0.5 transition-all duration-150 overflow-hidden cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
-              >
-                <div className={cn('h-[3px] w-full', preset.accent)} />
-                <div className="px-3.5 py-3 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 tracking-wider">
-                      RECIPE {preset.code}
-                    </span>
-                    <span className="size-5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400 group-hover:bg-stone-900 group-hover:text-white dark:group-hover:bg-zinc-100 dark:group-hover:text-zinc-900 grid place-items-center transition-colors">
-                      <Plus className="size-3" />
-                    </span>
-                  </div>
-                  <div className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                    {preset.title}
-                  </div>
-                  <p className="text-[11px] text-stone-500 dark:text-zinc-400 line-clamp-1">
-                    {preset.hint}
-                  </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {presets.map((preset) => (
+          <button
+            key={preset.code}
+            type="button"
+            disabled={writableAccounts.length === 0}
+            onClick={() => openCreateModal(preset.config)}
+            className="group text-left rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 hover:border-stone-400/90 dark:hover:border-zinc-600 shadow-[0_1px_4px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_22px_rgba(28,25,23,0.06)] hover:-translate-y-0.5 transition-all duration-150 p-4 flex flex-col justify-between gap-3 cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="size-6 rounded-full bg-stone-900 dark:bg-zinc-800 ring-1 ring-black/15 dark:ring-white/10 grid place-items-center shrink-0">
+                    <span className={cn('size-2 rounded-full', preset.accentDot)} />
+                  </span>
+                  <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 tracking-wider">
+                    RECIPE {preset.code}
+                  </span>
                 </div>
-              </button>
-            ))}
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-stone-400 group-hover:text-[#c84d20] dark:group-hover:text-[#ee8358] transition-colors">
+                  <span>{t('smartPlaylists.useRecipeAction')}</span>
+                  <Plus className="size-3" />
+                </span>
+              </div>
+
+              <div>
+                <div className="text-[14px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                  {preset.title}
+                </div>
+                <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
+                  {preset.hint}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 pt-2 border-t border-stone-100 dark:border-zinc-800/80">
+              {preset.tags.map((tg) => (
+                <span
+                  key={tg}
+                  className="px-2 py-0.5 rounded-md bg-stone-100/90 dark:bg-zinc-800 text-[10.5px] text-stone-600 dark:text-zinc-300 font-medium"
+                >
+                  {tg}
+                </span>
+              ))}
+            </div>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="space-y-6 animate-ts-page">
+      {/* Editorial Header Masthead */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 px-0.5">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-[17px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-tight">
+              {t('smartPlaylists.title')}
+            </h2>
+            {rules.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+                <span>{t('smartPlaylists.rulesCount', { count: rules.length })}</span>
+                <span className="text-stone-300 dark:text-zinc-600">·</span>
+                <span>{t('smartPlaylists.totalTracksCovered', { count: totalCoveredTracks })}</span>
+              </span>
+            )}
           </div>
+          <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
+            {t('smartPlaylists.desc')}
+          </p>
         </div>
-      </section>
+
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadRules()}
+            loading={loading}
+            className="h-8.5 rounded-xl"
+          >
+            {!loading && <RefreshCw className="size-3.5" />}
+            {t('common.refresh')}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={writableAccounts.length === 0}
+            onClick={() => openCreateModal()}
+            className="h-8.5 px-3.5 rounded-xl"
+          >
+            <Plus className="size-3.5" />
+            {t('smartPlaylists.createBtn')}
+          </Button>
+        </div>
+      </div>
 
       {/* Active Smart Record Crates */}
       {!loading && rules.length === 0 ? (
@@ -667,13 +821,21 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
           />
         </section>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+        <div
+          className={cn(
+            'grid gap-4 items-start',
+            isSingleFeatureLayout ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-2',
+          )}
+        >
           {rules.map((rule) => {
             const busy = runningRuleId === rule.id;
             const isExpanded = expandedRuleId === rule.id;
             const cachedPreview = rulePreviewCache[rule.id];
             const isPreviewLoading = loadingRulePreviewId === rule.id;
             const matchedCount = rule.matchedCountPreview ?? rule.lastMatchedCount;
+            const runtimeLabel = formatTotalRuntime(rule.totalDurationMs);
+            const sampleTracks = rule.previewTracks ?? [];
+            const covers = rule.previewCovers ?? [];
             const hasExplicitFilters = Boolean(
               rule.filters.onlyStarred ||
                 (rule.filters.versionTypes?.length ?? 0) > 0 ||
@@ -684,242 +846,404 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                 rule.filters.q,
             );
 
+            const filterPills = (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {!hasExplicitFilters ? (
+                  <span className="px-2 py-0.5 rounded-md bg-stone-100/90 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">
+                    {t('smartPlaylists.noFiltersAllLibrary')}
+                  </span>
+                ) : (
+                  <>
+                    {rule.filters.onlyStarred && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50 font-medium">
+                        <Star className="size-2.5 fill-current" />
+                        {t('smartPlaylists.onlyStarred')}
+                      </span>
+                    )}
+                    {(rule.filters.versionTypes ?? []).map((vt) => (
+                      <span
+                        key={vt}
+                        className="ts-kraft-tag px-2 py-0.5 rounded-md font-medium"
+                      >
+                        {t(`badges.version.${vt}` as TranslationKey)}
+                      </span>
+                    ))}
+                    {(rule.filters.languages ?? []).map((lang) => (
+                      <span
+                        key={lang}
+                        className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-medium"
+                      >
+                        {getLanguageLabel(lang)}
+                      </span>
+                    ))}
+                    {(rule.filters.decades ?? []).map((dec) => (
+                      <span
+                        key={dec}
+                        className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-mono"
+                      >
+                        {dec}
+                      </span>
+                    ))}
+                    {(rule.filters.tags ?? []).map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[#b9481d] dark:text-[#ee8358] font-medium"
+                      >
+                        <Tag className="size-2.5" />
+                        {tag}
+                      </span>
+                    ))}
+                    {(rule.filters.artists ?? []).map((art) => (
+                      <span
+                        key={art}
+                        className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300"
+                      >
+                        {art}
+                      </span>
+                    ))}
+                    {rule.filters.q && (
+                      <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-mono">
+                        “{rule.filters.q}”
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+
+            const targetPatchStrip = (
+              <div className="rounded-xl bg-stone-50/90 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-grid place-items-center size-5.5 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700 shrink-0">
+                    <PlatformLogo platform={rule.targetPlatform} className="size-3.5" />
+                  </span>
+                  <span className="text-stone-500 dark:text-zinc-400 truncate max-w-[120px]">
+                    {rule.targetAccountName}
+                  </span>
+                  <ArrowRight className="size-3 text-stone-300 dark:text-zinc-600 shrink-0" />
+                  <span className="font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                    {rule.targetPlaylistName || rule.targetPlaylistId}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 text-[11px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="size-3" />
+                    {getScheduleShortLabel(rule.pollIntervalMinutes)}
+                  </span>
+                  {rule.lastStatus === 'SUCCESS' && (
+                    <>
+                      <span>·</span>
+                      <span className="text-stone-600 dark:text-zinc-300">
+                        +{rule.lastAddedCount} / {rule.lastMatchedCount}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+
+            const footerActions = (
+              <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleInspectRule(rule)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-[background-color,color,border-color] cursor-pointer',
+                    isExpanded
+                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/90 dark:border-zinc-800 hover:border-stone-400',
+                  )}
+                >
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform duration-200',
+                      isExpanded && 'rotate-180',
+                    )}
+                  />
+                  <span>
+                    {isExpanded
+                      ? t('smartPlaylists.hideTracksBtn')
+                      : t('smartPlaylists.viewAllTracks', { count: matchedCount })}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={busy}
+                    onClick={() => void handleRunRule(rule.id, true)}
+                    className="h-8 rounded-lg"
+                  >
+                    {!busy && <Eye className="size-3.5" />}
+                    {t('smartPlaylists.dryRunBtn')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={busy}
+                    onClick={() => void handleRunRule(rule.id, false)}
+                    className="h-8 rounded-lg"
+                  >
+                    {!busy && <Play className="size-3.5 fill-current" />}
+                    {t('smartPlaylists.runNowBtn')}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(rule)}
+                    aria-label={t('rules.editRule', { ruleName: rule.name })}
+                    title={t('rules.editRule2')}
+                    className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(rule)}
+                    aria-label={t('rules.deleteRule', { ruleName: rule.name })}
+                    title={t('rules.deleteRule2')}
+                    className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+
             return (
               <article
                 key={rule.id}
                 className={cn(
-                  'rounded-2xl bg-white dark:bg-zinc-900 border overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.03)] transition-colors',
+                  'group/vinyl rounded-2xl bg-white dark:bg-zinc-900 border overflow-hidden shadow-[0_2px_14px_rgba(28,25,23,0.04)] hover:shadow-[0_10px_28px_rgba(28,25,23,0.07)] transition-shadow',
                   rule.enabled
                     ? 'border-stone-200/90 dark:border-zinc-800'
                     : 'border-stone-200/70 dark:border-zinc-800/70 opacity-85',
                 )}
               >
-                {/* Top Status Spine */}
-                <div
-                  className={cn(
-                    'h-[3px] w-full transition-colors',
-                    rule.lastStatus === 'FAILED'
-                      ? 'bg-rose-500'
-                      : rule.enabled
-                        ? 'bg-stone-900 dark:bg-zinc-200'
-                        : 'bg-stone-200 dark:bg-zinc-800',
-                  )}
-                />
+                {isSingleFeatureLayout ? (
+                  /* Full-Width Feature Vinyl Crate Showcase (when 1 active crate) */
+                  <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr]">
+                    {/* Left Crate Metadata & Controls */}
+                    <div className="p-5 sm:p-6 flex flex-col justify-between gap-5">
+                      <div className="flex flex-col sm:flex-row items-start gap-5">
+                        <SmartCrateSleeve covers={covers} size="lg" />
 
-                <div className="p-5 space-y-4">
-                  {/* Crate Header: Title + Matched Count + Hardware Switch */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 truncate">
-                          {rule.name}
-                        </h3>
-                        <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300 leading-none">
-                          {rule.syncMode === 'MIRROR'
-                            ? t('smartPlaylists.modeMirrorShort')
-                            : t('smartPlaylists.modeAppendShort')}
+                        <div className="min-w-0 flex-1 w-full space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-[18px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 truncate">
+                                  {rule.name}
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300 leading-none">
+                                  {rule.syncMode === 'MIRROR'
+                                    ? t('smartPlaylists.modeMirrorShort')
+                                    : t('smartPlaylists.modeAppendShort')}
+                                </span>
+                                {rule.lastStatus === 'FAILED' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-[10.5px] font-medium leading-none">
+                                    FAILED
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 text-xs font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+                                <span className="font-semibold text-stone-800 dark:text-zinc-200">
+                                  {t('smartPlaylists.tracksUnit', { count: matchedCount })}
+                                </span>
+                                {runtimeLabel && (
+                                  <>
+                                    <span className="text-stone-300 dark:text-zinc-600">·</span>
+                                    <span>{runtimeLabel}</span>
+                                  </>
+                                )}
+                              </div>
+                              {rule.description && (
+                                <p className="text-xs text-stone-500 dark:text-zinc-400 line-clamp-1 pt-0.5">
+                                  {rule.description}
+                                </p>
+                              )}
+                            </div>
+
+                            <Switch
+                              size="sm"
+                              checked={rule.enabled}
+                              onChange={() => void handleToggleEnabled(rule)}
+                              ariaLabel={
+                                rule.enabled
+                                  ? t('rules.clickToPauseScheduled')
+                                  : t('rules.clickToEnableScheduled')
+                              }
+                            />
+                          </div>
+
+                          {filterPills}
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        {targetPatchStrip}
+                        {footerActions}
+                      </div>
+                    </div>
+
+                    {/* Right Recessed Live Liner-Notes Track Preview */}
+                    <div className="border-t lg:border-t-0 lg:border-l border-stone-100 dark:border-zinc-800 bg-stone-50/65 dark:bg-zinc-950/45 p-5 sm:p-6 flex flex-col justify-between gap-3">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                        <span className="uppercase tracking-wider">
+                          {t('smartPlaylists.cratePreviewHeader')}
                         </span>
-                        {rule.lastStatus === 'FAILED' && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-[10.5px] font-medium leading-none">
-                            FAILED
-                          </span>
-                        )}
+                        <span className="tabular-nums">
+                          {Math.min(sampleTracks.length, 4)} / {matchedCount}
+                        </span>
                       </div>
-                      {rule.description && (
-                        <p className="text-xs text-stone-500 dark:text-zinc-400 line-clamp-1">
-                          {rule.description}
-                        </p>
+
+                      {sampleTracks.length === 0 ? (
+                        <div className="flex-1 grid place-items-center py-8 text-xs text-stone-400 dark:text-zinc-500">
+                          {t('smartPlaylists.previewEmpty')}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 overflow-hidden">
+                          {sampleTracks.slice(0, 4).map((tr, idx) => (
+                            <div
+                              key={`${tr.title}-${idx}`}
+                              className="px-3.5 py-2.5 flex items-center gap-3 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0"
+                            >
+                              <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 w-4 text-right tabular-nums shrink-0">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="size-8 rounded-md overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/5 shrink-0 grid place-items-center">
+                                {tr.coverUrl ? (
+                                  <img
+                                    src={tr.coverUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <Disc3 className="size-3.5 text-stone-400" />
+                                )}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate">
+                                  {tr.title}
+                                </div>
+                                <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
+                                  {tr.artist}
+                                  {tr.album ? ` · ${tr.album}` : ''}
+                                </div>
+                              </div>
+                              {tr.durationMs ? (
+                                <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                                  {formatDuration(tr.durationMs)}
+                                </span>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <div className="text-lg font-mono font-bold text-stone-900 dark:text-zinc-100 leading-none tabular-nums">
-                          {matchedCount}
-                        </div>
-                        <div className="text-[10px] text-stone-400 dark:text-zinc-500 mt-0.5">
-                          {t('smartPlaylists.matchedCount', { count: matchedCount })}
-                        </div>
-                      </div>
-                      <Switch
-                        size="sm"
-                        checked={rule.enabled}
-                        onChange={() => void handleToggleEnabled(rule)}
-                        ariaLabel={
-                          rule.enabled
-                            ? t('rules.clickToPauseScheduled')
-                            : t('rules.clickToEnableScheduled')
-                        }
-                      />
-                    </div>
                   </div>
+                ) : (
+                  /* Balanced 2-Column Tactile Vinyl Crate Card (2+ active crates) */
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-start gap-4">
+                      <SmartCrateSleeve covers={covers} size="md" />
 
-                  {/* Recipe Criteria Tags */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {!hasExplicitFilters ? (
-                      <span className="px-2 py-0.5 rounded-md bg-stone-100/90 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400">
-                        {t('smartPlaylists.noFiltersAllLibrary')}
-                      </span>
-                    ) : (
-                      <>
-                        {rule.filters.onlyStarred && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50 font-medium">
-                            <Star className="size-2.5 fill-current" />
-                            {t('smartPlaylists.onlyStarred')}
-                          </span>
-                        )}
-                        {(rule.filters.versionTypes ?? []).map((vt) => (
-                          <span
-                            key={vt}
-                            className="ts-kraft-tag px-2 py-0.5 rounded-md font-medium"
+                      <div className="min-w-0 flex-1 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-[15.5px] font-bold text-stone-900 dark:text-zinc-100 truncate">
+                                {rule.name}
+                              </h3>
+                              <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300 leading-none">
+                                {rule.syncMode === 'MIRROR'
+                                  ? t('smartPlaylists.modeMirrorShort')
+                                  : t('smartPlaylists.modeAppendShort')}
+                              </span>
+                              {rule.lastStatus === 'FAILED' && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 text-[10.5px] font-medium leading-none">
+                                  FAILED
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+                              <span className="font-semibold text-stone-800 dark:text-zinc-200">
+                                {t('smartPlaylists.tracksUnit', { count: matchedCount })}
+                              </span>
+                              {runtimeLabel && (
+                                <>
+                                  <span className="text-stone-300 dark:text-zinc-600">·</span>
+                                  <span>{runtimeLabel}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <Switch
+                            size="sm"
+                            checked={rule.enabled}
+                            onChange={() => void handleToggleEnabled(rule)}
+                            ariaLabel={
+                              rule.enabled
+                                ? t('rules.clickToPauseScheduled')
+                                : t('rules.clickToEnableScheduled')
+                            }
+                          />
+                        </div>
+
+                        {filterPills}
+                      </div>
+                    </div>
+
+                    {/* Inline 3-Track Sample Strip (immediately visible) */}
+                    {sampleTracks.length > 0 && !isExpanded && (
+                      <div className="rounded-xl bg-stone-50/75 dark:bg-zinc-950/45 border border-stone-200/70 dark:border-zinc-800/80 overflow-hidden">
+                        {sampleTracks.slice(0, 3).map((tr, idx) => (
+                          <div
+                            key={`${tr.title}-${idx}`}
+                            className="px-3 py-2 flex items-center gap-2.5 border-b border-stone-100 dark:border-zinc-800/70 last:border-b-0"
                           >
-                            {t(`badges.version.${vt}` as TranslationKey)}
-                          </span>
+                            <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 w-4 text-right tabular-nums shrink-0">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="size-6 rounded overflow-hidden bg-stone-100 dark:bg-zinc-800 shrink-0 grid place-items-center">
+                              {tr.coverUrl ? (
+                                <img
+                                  src={tr.coverUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="size-full object-cover"
+                                />
+                              ) : (
+                                <Disc3 className="size-3 text-stone-400" />
+                              )}
+                            </span>
+                            <span className="text-xs font-medium text-stone-800 dark:text-zinc-200 truncate">
+                              {tr.title}
+                            </span>
+                            <span className="text-[11px] text-stone-400 dark:text-zinc-500 truncate flex-1">
+                              {tr.artist}
+                            </span>
+                            {tr.durationMs ? (
+                              <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                                {formatDuration(tr.durationMs)}
+                              </span>
+                            ) : null}
+                          </div>
                         ))}
-                        {(rule.filters.languages ?? []).map((lang) => (
-                          <span
-                            key={lang}
-                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-mono uppercase"
-                          >
-                            {lang}
-                          </span>
-                        ))}
-                        {(rule.filters.decades ?? []).map((dec) => (
-                          <span
-                            key={dec}
-                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-mono"
-                          >
-                            {dec}
-                          </span>
-                        ))}
-                        {(rule.filters.tags ?? []).map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-[#b9481d] dark:text-[#ee8358] font-medium"
-                          >
-                            <Tag className="size-2.5" />
-                            {tag}
-                          </span>
-                        ))}
-                        {(rule.filters.artists ?? []).map((art) => (
-                          <span
-                            key={art}
-                            className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300"
-                          >
-                            {art}
-                          </span>
-                        ))}
-                        {rule.filters.q && (
-                          <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 font-mono">
-                            “{rule.filters.q}”
-                          </span>
-                        )}
-                      </>
+                      </div>
                     )}
+
+                    {targetPatchStrip}
+                    {footerActions}
                   </div>
+                )}
 
-                  {/* Output Patch Strip */}
-                  <div className="rounded-xl bg-stone-50/90 dark:bg-zinc-950/60 border border-stone-200/75 dark:border-zinc-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="inline-grid place-items-center size-5.5 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700 shrink-0">
-                        <PlatformLogo platform={rule.targetPlatform} className="size-3.5" />
-                      </span>
-                      <span className="text-stone-500 dark:text-zinc-400 truncate max-w-[110px]">
-                        {rule.targetAccountName}
-                      </span>
-                      <ArrowRight className="size-3 text-stone-300 dark:text-zinc-600 shrink-0" />
-                      <span className="font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                        {rule.targetPlaylistName || rule.targetPlaylistId}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="size-3" />
-                        {getScheduleShortLabel(rule.pollIntervalMinutes)}
-                      </span>
-                      {rule.lastStatus === 'SUCCESS' && (
-                        <>
-                          <span>·</span>
-                          <span className="text-stone-600 dark:text-zinc-300">
-                            +{rule.lastAddedCount} / {rule.lastMatchedCount}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Footer Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleInspectRule(rule)}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                        isExpanded
-                          ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                          : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/90 dark:border-zinc-800 hover:border-stone-400',
-                      )}
-                    >
-                      <ChevronDown
-                        className={cn(
-                          'size-3.5 transition-transform duration-200',
-                          isExpanded && 'rotate-180',
-                        )}
-                      />
-                      <span>
-                        {isExpanded
-                          ? t('smartPlaylists.hideTracksBtn')
-                          : t('smartPlaylists.inspectTracksBtn')}
-                      </span>
-                    </button>
-
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={busy}
-                        onClick={() => void handleRunRule(rule.id, true)}
-                        className="h-8 rounded-lg"
-                      >
-                        {!busy && <Eye className="size-3.5" />}
-                        {t('smartPlaylists.dryRunBtn')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={busy}
-                        onClick={() => void handleRunRule(rule.id, false)}
-                        className="h-8 rounded-lg"
-                      >
-                        {!busy && (
-                          <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                        )}
-                        {t('smartPlaylists.runNowBtn')}
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(rule)}
-                        aria-label={t('rules.editRule', { ruleName: rule.name })}
-                        title={t('rules.editRule2')}
-                        className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(rule)}
-                        aria-label={t('rules.deleteRule', { ruleName: rule.name })}
-                        title={t('rules.deleteRule2')}
-                        className="inline-grid place-items-center size-8 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:text-zinc-500 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Smooth Inline Matched Tracks Preview Drawer */}
+                {/* Smooth Inline Full Tracklist Drawer */}
                 <div data-open={isExpanded ? 'true' : 'false'} className="ts-album-unfold">
                   <div className="ts-album-unfold-inner">
                     <div className="border-t border-stone-100 dark:border-zinc-800 bg-stone-50/75 dark:bg-zinc-950/45 px-5 py-3.5">
@@ -970,7 +1294,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                           </div>
 
                           <div className="rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800">
-                            {cachedPreview.tracks.slice(0, 10).map((tr, idx) => (
+                            {cachedPreview.tracks.slice(0, 20).map((tr, idx) => (
                               <div
                                 key={tr.cacheKey}
                                 className="px-3 py-2 flex items-center gap-2.5 border-b border-stone-100 dark:border-zinc-800/80 last:border-b-0"
@@ -1025,6 +1349,9 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
           })}
         </div>
       )}
+
+      {/* Quick Recipe Starters Shelf (placed cleanly below active crates) */}
+      {recipeShelfSection}
 
       {/* 2-Column Live Recipe Builder Modal */}
       <Modal
