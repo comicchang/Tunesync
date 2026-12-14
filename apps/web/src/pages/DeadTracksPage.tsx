@@ -8,12 +8,14 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Disc3,
   EyeOff,
   FolderSearch,
   History,
   Layers,
   ListMusic,
   Loader2,
+  Minus,
   Music2,
   Pause,
   Play,
@@ -24,7 +26,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
-  Volume2,
+  X,
 } from 'lucide-react';
 import type {
   CanonicalTrack,
@@ -69,11 +71,8 @@ import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
   AlertBanner,
+  AudioEqualizer,
   Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
   EmptyState,
   FormField,
   Input,
@@ -83,7 +82,6 @@ import {
   Pill,
   SegmentedControl,
   Select,
-  StatCard,
   Switch,
   cn,
   type SelectOption,
@@ -107,6 +105,7 @@ interface DeadTracksPageProps {
 
 type MonitorTab = DeadTracksSubTab;
 type StatusFilter = 'ALL' | DeadTrackStatus;
+type ScheduleModalTab = 'settings' | 'history';
 
 const ALL_PLATFORMS: Platform[] = [
   'qqmusic',
@@ -161,18 +160,18 @@ const DAY_OF_WEEK_LABELS: Array<{ value: string; key: TranslationKey }> = [
   { value: '6', key: 'deadTracks.dayOfWeek.6' },
 ];
 
-const REASON_META: Record<DeadTrackReason, { key: TranslationKey; tone: SemanticTone }> = {
-  COPYRIGHT_REMOVED: { key: 'deadTracks.reason.COPYRIGHT_REMOVED', tone: 'error' },
-  REGION_RESTRICTED: { key: 'deadTracks.reason.REGION_RESTRICTED', tone: 'warning' },
-  DELETED_OR_PRIVATE: { key: 'deadTracks.reason.DELETED_OR_PRIVATE', tone: 'error' },
-  NO_CATALOG_MATCH: { key: 'deadTracks.reason.NO_CATALOG_MATCH', tone: 'warning' },
-  UNPLAYABLE: { key: 'deadTracks.reason.UNPLAYABLE', tone: 'warning' },
+const REASON_META: Record<DeadTrackReason, { key: TranslationKey; severity: 'critical' | 'caution' }> = {
+  COPYRIGHT_REMOVED: { key: 'deadTracks.reason.COPYRIGHT_REMOVED', severity: 'critical' },
+  REGION_RESTRICTED: { key: 'deadTracks.reason.REGION_RESTRICTED', severity: 'caution' },
+  DELETED_OR_PRIVATE: { key: 'deadTracks.reason.DELETED_OR_PRIVATE', severity: 'critical' },
+  NO_CATALOG_MATCH: { key: 'deadTracks.reason.NO_CATALOG_MATCH', severity: 'caution' },
+  UNPLAYABLE: { key: 'deadTracks.reason.UNPLAYABLE', severity: 'caution' },
 };
 
 const STATUS_META: Record<DeadTrackStatus, { key: TranslationKey; tone: SemanticTone }> = {
   OPEN: { key: 'deadTracks.status.OPEN', tone: 'warning' },
   REPLACED: { key: 'deadTracks.status.REPLACED', tone: 'success' },
-  RECOVERED: { key: 'deadTracks.status.RECOVERED', tone: 'info' },
+  RECOVERED: { key: 'deadTracks.status.RECOVERED', tone: 'success' },
   IGNORED: { key: 'deadTracks.status.IGNORED', tone: 'neutral' },
 };
 
@@ -211,14 +210,56 @@ function parseTimeOfDay(timeOfDay: string): { hour: string; minute: string } {
   return { hour: match[1]!, minute: match[2]! };
 }
 
-function getScoreTone(score: number): SemanticTone {
-  if (score >= 0.8) return 'success';
-  if (score >= 0.6) return 'info';
-  return 'warning';
-}
-
 function getDefaultAltQuery(finding: DeadTrackFindingDto): string {
   return `${finding.track.title} ${finding.track.artists.join(' ')}`.trim();
+}
+
+function getDurationDeltaSec(originalMs?: number, candidateMs?: number): number | null {
+  if (!originalMs || !candidateMs || originalMs <= 0 || candidateMs <= 0) return null;
+  return Math.round((candidateMs - originalMs) / 1000);
+}
+
+function ClinicCheckbox({
+  checked,
+  indeterminate = false,
+  disabled = false,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  checked: boolean;
+  indeterminate?: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  const active = checked || indeterminate;
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={indeterminate ? 'mixed' : checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onChange}
+      className={cn(
+        'size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-colors duration-150 cursor-pointer',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/35',
+        'disabled:opacity-50 disabled:cursor-not-allowed',
+        active
+          ? 'bg-stone-900 border-stone-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+          : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 text-transparent hover:border-stone-500 dark:hover:border-zinc-400',
+        className,
+      )}
+    >
+      {indeterminate ? (
+        <Minus className="size-3 stroke-[2.75]" aria-hidden="true" />
+      ) : (
+        <Check className="size-3 stroke-[2.75]" aria-hidden="true" />
+      )}
+    </button>
+  );
 }
 
 function ToggleRow({
@@ -237,9 +278,9 @@ function ToggleRow({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
-        <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">{label}</div>
+        <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">{label}</div>
         {description && (
-          <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">{description}</p>
+          <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">{description}</p>
         )}
       </div>
       <Switch
@@ -253,45 +294,109 @@ function ToggleRow({
   );
 }
 
-function TrackCover({
+function ClinicCover({
   coverUrl,
   title,
   size = 'md',
+  status,
 }: {
   coverUrl?: string;
   title: string;
   size?: 'sm' | 'md';
+  status?: DeadTrackStatus;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
     setImgFailed(false);
   }, [coverUrl]);
-  const dim = size === 'sm' ? 'size-10 rounded-lg' : 'size-12 rounded-lg';
 
-  if (coverUrl && !imgFailed) {
-    return (
-      <img
-        src={coverUrl}
-        alt={title}
-        loading="lazy"
-        onError={() => setImgFailed(true)}
-        className={cn(
-          dim,
-          'object-cover shrink-0 border border-slate-200/80 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-800',
-        )}
-      />
-    );
-  }
+  const dim = size === 'sm' ? 'size-11 rounded-xl' : 'size-[52px] rounded-xl';
+  const isDamaged = status === 'OPEN';
+  const isRepaired = status === 'REPLACED' || status === 'RECOVERED';
+  const isIgnored = status === 'IGNORED';
 
   return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        dim,
-        'shrink-0 grid place-items-center border border-slate-200/80 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-800/80 text-slate-400 dark:text-zinc-500',
+    <div className={cn('relative shrink-0 select-none', dim)}>
+      <div
+        className={cn(
+          'size-full rounded-xl overflow-hidden border border-stone-200/85 dark:border-zinc-800 bg-stone-100 dark:bg-zinc-800/90 grid place-items-center',
+          isDamaged && 'ring-1 ring-[#d85a2b]/20 dark:ring-[#ee8358]/25',
+          isRepaired && 'ring-1 ring-[#26664c]/25 dark:ring-emerald-500/30',
+        )}
+      >
+        {coverUrl && !imgFailed ? (
+          <img
+            src={coverUrl}
+            alt={title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className={cn(
+              'size-full object-cover transition-all duration-200',
+              isDamaged && 'grayscale-[60%] contrast-[0.95] opacity-85 group-hover/row:grayscale-[15%] group-hover/row:opacity-100',
+              isIgnored && 'grayscale opacity-60',
+            )}
+          />
+        ) : (
+          <div className="size-full grid place-items-center bg-gradient-to-br from-stone-100 to-stone-200/80 dark:from-zinc-800 dark:to-zinc-900 text-stone-400 dark:text-zinc-500">
+            {isDamaged ? (
+              <Disc3 className={size === 'sm' ? 'size-4' : 'size-5'} aria-hidden="true" />
+            ) : (
+              <Music2 className={size === 'sm' ? 'size-4' : 'size-5'} aria-hidden="true" />
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Subtle tactile clinic diagnosis stamp at bottom-right corner */}
+      {isDamaged && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -bottom-1 size-[18px] rounded-full bg-[#d85a2b] text-white ring-2 ring-white dark:ring-zinc-900 grid place-items-center shadow-2xs"
+        >
+          <AlertTriangle className="size-2.5 stroke-[2.5]" />
+        </span>
       )}
-    >
-      <Music2 className={size === 'sm' ? 'size-4' : 'size-5'} />
+      {isRepaired && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -bottom-1 size-[18px] rounded-full bg-[#26664c] dark:bg-emerald-500 text-white ring-2 ring-white dark:ring-zinc-900 grid place-items-center shadow-2xs"
+        >
+          <Check className="size-2.5 stroke-[2.75]" />
+        </span>
+      )}
+      {isIgnored && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1 -bottom-1 size-[18px] rounded-full bg-stone-500 dark:bg-zinc-600 text-white ring-2 ring-white dark:ring-zinc-900 grid place-items-center shadow-2xs"
+        >
+          <EyeOff className="size-2.5 stroke-[2.25]" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function FindingsSkeleton() {
+  return (
+    <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden animate-pulse">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="px-5 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="size-[18px] rounded-[5px] bg-stone-200/80 dark:bg-zinc-800 shrink-0" />
+            <div className="size-[52px] rounded-xl bg-stone-200/80 dark:bg-zinc-800 shrink-0" />
+            <div className="space-y-2 flex-1 max-w-md">
+              <div className="h-3.5 w-2/3 rounded bg-stone-200/80 dark:bg-zinc-800" />
+              <div className="h-3 w-1/2 rounded bg-stone-100 dark:bg-zinc-800/70" />
+              <div className="h-3 w-3/4 rounded bg-stone-100 dark:bg-zinc-800/60" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="h-8 w-24 rounded-lg bg-stone-100 dark:bg-zinc-800" />
+            <div className="h-8 w-16 rounded-lg bg-stone-100 dark:bg-zinc-800" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -312,6 +417,7 @@ export function DeadTracksPage({
   const [activeTab, setActiveTab] = useState<MonitorTab>(() => initialTab ?? 'findings');
   const [cleanupMode, setCleanupMode] = useState<'library' | 'single'>('library');
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleModalTab, setScheduleModalTab] = useState<ScheduleModalTab>('settings');
   const [libraryFiltersMeta, setLibraryFiltersMeta] = useState<LibraryFiltersDto | null>(null);
   const [auditPreviewKey, setAuditPreviewKey] = useState<string | null>(null);
   const [auditPreviewLoadingKey, setAuditPreviewLoadingKey] = useState<string | null>(null);
@@ -325,6 +431,7 @@ export function DeadTracksPage({
 
   useEffect(() => {
     if (openScheduleNonce && openScheduleNonce > 0) {
+      setScheduleModalTab('settings');
       setScheduleModalOpen(true);
     }
   }, [openScheduleNonce]);
@@ -339,6 +446,7 @@ export function DeadTracksPage({
         });
     }
   }, [activeTab, cleanupMode, libraryFiltersMeta]);
+
   const [findings, setFindings] = useState<DeadTrackFindingDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -352,7 +460,6 @@ export function DeadTracksPage({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const [busyFindingId, setBusyFindingId] = useState<string | null>(null);
-  const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   // Scan state
   const [scanningAll, setScanningAll] = useState(false);
@@ -371,6 +478,7 @@ export function DeadTracksPage({
   );
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [togglingQuickSchedule, setTogglingQuickSchedule] = useState(false);
 
   // Replacement modal state
   const [replaceModalFinding, setReplaceModalFinding] = useState<DeadTrackFindingDto | null>(null);
@@ -391,7 +499,7 @@ export function DeadTracksPage({
     altQueryRef.current = altQuery;
   }, [altQuery]);
 
-  // Audio preview state inside replacement modal
+  // Audio preview state inside replacement modal & audit panel
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingPreviewUrl, setPlayingPreviewUrl] = useState<string | null>(null);
 
@@ -429,17 +537,11 @@ export function DeadTracksPage({
       };
       audio.onerror = () => {
         setPlayingPreviewUrl((cur) => (cur === previewUrl ? null : cur));
-        onNotify(
-          t('common.audioPreviewIsCurrently'),
-          true,
-        );
+        onNotify(t('common.audioPreviewIsCurrently'), true);
       };
       void audio.play().catch(() => {
         setPlayingPreviewUrl((cur) => (cur === previewUrl ? null : cur));
-        onNotify(
-          t('common.browserBlockedOrFailed'),
-          true,
-        );
+        onNotify(t('common.browserBlockedOrFailed'), true);
       });
     },
     [playingPreviewUrl, stopPreviewAudio, onNotify, t],
@@ -528,6 +630,26 @@ export function DeadTracksPage({
     byPlatform: {},
   };
 
+  // Only show relevant platforms in the filter bar (connected accounts + platforms present in findings)
+  const visiblePlatforms = useMemo(() => {
+    const present = new Set<Platform>();
+    for (const acc of accounts) present.add(acc.platform);
+    for (const f of findings) present.add(f.platform);
+    for (const [p, cnt] of Object.entries(summary.byPlatform ?? {})) {
+      if ((cnt ?? 0) > 0) present.add(p as Platform);
+    }
+    if (platformFilter !== 'ALL') present.add(platformFilter);
+
+    const list = ALL_PLATFORMS.filter((p) => present.has(p));
+    list.sort((a, b) => {
+      const openA = summary.byPlatform?.[a] ?? 0;
+      const openB = summary.byPlatform?.[b] ?? 0;
+      if (openA !== openB) return openB - openA;
+      return ALL_PLATFORMS.indexOf(a) - ALL_PLATFORMS.indexOf(b);
+    });
+    return list;
+  }, [accounts, findings, summary.byPlatform, platformFilter]);
+
   // Batch selection derived state
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const filteredIds = useMemo(() => filteredFindings.map((f) => f.id), [filteredFindings]);
@@ -548,12 +670,6 @@ export function DeadTracksPage({
   const someFilteredSelected =
     selectedInFiltered.length > 0 && selectedInFiltered.length < filteredIds.length;
 
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someFilteredSelected;
-    }
-  }, [someFilteredSelected]);
-
   const toggleSelectAllFiltered = () => {
     if (allFilteredSelected) {
       const fSet = new Set(filteredIds);
@@ -569,6 +685,11 @@ export function DeadTracksPage({
     );
   };
 
+  const openScheduleModal = (tab: ScheduleModalTab = 'settings') => {
+    setScheduleModalTab(tab);
+    setScheduleModalOpen(true);
+  };
+
   // Run full / default scope scan
   const handleRunScanNow = async () => {
     setScanningAll(true);
@@ -580,7 +701,10 @@ export function DeadTracksPage({
         onNotify(scan.errorMessage || t('deadTracks.libraryScanFailed'), true);
       } else {
         const parts = [
-          t('deadTracks.scannedPlaylistsTracks', { scanPlaylistsScanned: scan.playlistsScanned, scanTracksScanned: scan.tracksScanned }),
+          t('deadTracks.scannedPlaylistsTracks', {
+            scanPlaylistsScanned: scan.playlistsScanned,
+            scanTracksScanned: scan.tracksScanned,
+          }),
           t('deadTracks.foundUnavailable', { scanDeadFoundCount: scan.deadFoundCount }),
         ];
         if (scan.newDeadCount > 0) {
@@ -589,12 +713,36 @@ export function DeadTracksPage({
         if (scan.recoveredCount > 0) {
           parts.push(t('deadTracks.recovered', { scanRecoveredCount: scan.recoveredCount }));
         }
-        onNotify(parts.join(isEn ? ', ' : '，'), scan.status === 'PARTIAL');
+        onNotify(parts.join(isEn ? ', ' : ' / '), scan.status === 'PARTIAL');
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
       setScanningAll(false);
+    }
+  };
+
+  // Quick toggle scheduled scan directly from the inspection console
+  const handleQuickToggleSchedule = async (nextEnabled: boolean) => {
+    setTogglingQuickSchedule(true);
+    try {
+      const base = { ...DEFAULT_SETTINGS, ...(status?.settings ?? settingsForm) };
+      const nextStatus = await api.saveDeadTrackSettings({ ...base, enabled: nextEnabled });
+      setStatus(nextStatus);
+      setSettingsForm({ ...DEFAULT_SETTINGS, ...nextStatus.settings });
+      setSettingsDirty(false);
+      await onRefreshBadge(nextStatus);
+      onNotify(
+        nextStatus.settings.enabled && nextStatus.nextRunAt
+          ? t('deadTracks.scanSettingsSavedNext', {
+              nextStatusNextRunAt: formatShortDateTime(nextStatus.nextRunAt),
+            })
+          : t('deadTracks.scanSettingsSaved'),
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setTogglingQuickSchedule(false);
     }
   };
 
@@ -720,19 +868,12 @@ export function DeadTracksPage({
   };
 
   const handleDeleteFinding = async (finding: DeadTrackFindingDto) => {
-    if (
-      !confirm(
-        t('deadTracks.deleteTheDeadTrack', { trackTitle: finding.track.title }),
-      )
-    )
-      return;
+    if (!confirm(t('deadTracks.deleteTheDeadTrack', { trackTitle: finding.track.title }))) return;
     setBusyFindingId(finding.id);
     try {
       await api.deleteDeadTrack(finding.id);
       await loadAll({ syncForm: false, propagateBadge: true });
-      onNotify(
-        t('deadTracks.deletedRecordFor', { trackTitle: finding.track.title }),
-      );
+      onNotify(t('deadTracks.deletedRecordFor', { trackTitle: finding.track.title }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -744,9 +885,7 @@ export function DeadTracksPage({
     if (ids.length === 0) return;
     if (
       nextStatus === 'IGNORED' &&
-      !confirm(
-        t('deadTracks.ignoreSelectedDeadTrack', { idsLength: ids.length }),
-      )
+      !confirm(t('deadTracks.ignoreSelectedDeadTrack', { idsLength: ids.length }))
     ) {
       return;
     }
@@ -815,7 +954,9 @@ export function DeadTracksPage({
       await onRefreshBadge(nextStatus);
       onNotify(
         nextStatus.settings.enabled && nextStatus.nextRunAt
-          ? t('deadTracks.scanSettingsSavedNext', { nextStatusNextRunAt: formatShortDateTime(nextStatus.nextRunAt) })
+          ? t('deadTracks.scanSettingsSavedNext', {
+              nextStatusNextRunAt: formatShortDateTime(nextStatus.nextRunAt),
+            })
           : t('deadTracks.scanSettingsSaved'),
       );
     } catch (err) {
@@ -926,12 +1067,7 @@ export function DeadTracksPage({
       .catch((err) => {
         if (!active) return;
         setAltTargetPlaylists([]);
-        onNotify(
-          err instanceof Error
-            ? err.message
-            : t('common.failedToLoadTarget'),
-          true,
-        );
+        onNotify(err instanceof Error ? err.message : t('common.failedToLoadTarget'), true);
         void runAlternativeSearch(
           replaceModalFinding,
           altTargetAccountId,
@@ -945,7 +1081,14 @@ export function DeadTracksPage({
     return () => {
       active = false;
     };
-  }, [replaceModalFinding, isCrossPlatformTarget, altTargetAccountId, onNotify, runAlternativeSearch, t]);
+  }, [
+    replaceModalFinding,
+    isCrossPlatformTarget,
+    altTargetAccountId,
+    onNotify,
+    runAlternativeSearch,
+    t,
+  ]);
 
   const handleSwitchTargetAccount = (nextAccountId: string) => {
     setAltTargetAccountId(nextAccountId);
@@ -980,10 +1123,7 @@ export function DeadTracksPage({
   const handleConfirmReplace = async (candidateTrack: CanonicalTrack) => {
     if (!replaceModalFinding) return;
     if (isCrossPlatformTarget && !altTargetPlaylistId) {
-      onNotify(
-        t('deadTracks.pleaseSelectATarget'),
-        true,
-      );
+      onNotify(t('deadTracks.pleaseSelectATarget'), true);
       return;
     }
     const chosenPlaylist = isCrossPlatformTarget
@@ -1079,23 +1219,6 @@ export function DeadTracksPage({
     [altTargetPlaylists, t],
   );
 
-  const scheduleHeaderPill = useMemo(() => {
-    if (loading && !status) {
-      return <Pill tone="neutral">{t('common.loading')}</Pill>;
-    }
-    if (status?.settings.enabled) {
-      return (
-        <Pill tone="success">
-          <CalendarClock className="size-3" />
-          {status.nextRunAt
-            ? t('common.enabledNext', { statusNextRunAt: formatShortDateTime(status.nextRunAt) })
-            : t('common.enabled')}
-        </Pill>
-      );
-    }
-    return <Pill tone="neutral">{t('common.disabled')}</Pill>;
-  }, [loading, status, t]);
-
   const renderScanStatusPill = (scanStatus: DeadTrackScanRecord['status']) => {
     if (scanStatus === 'SUCCESS') return <Pill tone="success">{t('common.success')}</Pill>;
     if (scanStatus === 'PARTIAL') return <Pill tone="warning">{t('deadTracks.partial')}</Pill>;
@@ -1104,6 +1227,14 @@ export function DeadTracksPage({
 
   const hasNeverScanned = !loading && !status?.lastScan && findings.length === 0;
   const isScanning = scanningAll || Boolean(status?.running);
+  const repairedTotal = summary.replaced + summary.recovered;
+  const openRatioPct =
+    summary.total > 0
+      ? Math.max(summary.open > 0 ? 8 : 0, Math.round((summary.open / summary.total) * 100))
+      : 0;
+  const repairedRatioPct =
+    summary.total > 0 ? Math.round((repairedTotal / summary.total) * 100) : 0;
+  const historyCount = status?.history?.length ?? 0;
 
   const handleAuditPreview = useCallback(
     async (tr: LibraryTrackDto) => {
@@ -1140,47 +1271,80 @@ export function DeadTracksPage({
     [auditPreviewKey, playingPreviewUrl, stopPreviewAudio, togglePreviewAudio, onNotify, t],
   );
 
+  const findingsTabBadge =
+    summary.open > 0 ? (
+      <span
+        className={cn(
+          'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-mono font-semibold tabular-nums leading-none transition-colors',
+          activeTab === 'findings'
+            ? 'bg-[#d85a2b] text-white'
+            : 'bg-[#d85a2b]/12 text-[#b9481d] dark:bg-[#d85a2b]/20 dark:text-[#f09a75]',
+        )}
+      >
+        {summary.open}
+      </span>
+    ) : summary.total > 0 ? (
+      summary.total
+    ) : undefined;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 animate-ts-page">
       <PageHeader
         title={t('deadTracks.deadGrayedOutTrack')}
         description={t('deadTracks.periodicallyScanPlaylistsFor')}
         actions={
-          <>
+          activeTab !== 'findings' ? (
             <Button
               variant="secondary"
-              size="md"
-              onClick={() => setScheduleModalOpen(true)}
+              size="sm"
+              onClick={() => openScheduleModal('settings')}
             >
-              <Clock className="size-4" />
+              <CalendarClock className="size-3.5" aria-hidden="true" />
               {t('deadTracks.scheduleSettingsBtn')}
-              {status?.settings.enabled && (
-                <span
-                  className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
-                  aria-hidden="true"
-                />
-              )}
             </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              disabled={accounts.length === 0 || isScanning}
-              onClick={openTargetScanModal}
-            >
-              <FolderSearch className="size-4" />
-              {t('deadTracks.scanSinglePlaylist')}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              loading={isScanning}
-              disabled={accounts.length === 0}
-              onClick={handleRunScanNow}
-            >
-              {!isScanning && <Radar className="size-4" />}
-              {isScanning ? t('deadTracks.scanning') : t('deadTracks.scanNow')}
-            </Button>
-          </>
+          ) : undefined
+        }
+      />
+
+      {/* Primary Sub-Section Segmented Bar */}
+      <PageTabs<MonitorTab>
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel={t('deadTracks.deadTrackMonitorViews')}
+        options={[
+          {
+            value: 'findings',
+            label: t('deadTracks.deadTracks'),
+            icon: ShieldAlert,
+            badge: findingsTabBadge,
+          },
+          {
+            value: 'polish',
+            label: t('deadTracks.tabCleanup'),
+            icon: ArrowUpDown,
+          },
+          {
+            value: 'upgrade',
+            label: t('playlistPolish.tabUpgrade'),
+            icon: Sparkles,
+          },
+          {
+            value: 'purifier',
+            label: t('deadTracks.tabPurifier'),
+            icon: Layers,
+          },
+        ]}
+        right={
+          activeTab === 'polish' ? (
+            <SegmentedControl<'library' | 'single'>
+              value={cleanupMode}
+              onChange={setCleanupMode}
+              options={[
+                { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
+                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
+              ]}
+            />
+          ) : undefined
         }
       />
 
@@ -1201,126 +1365,9 @@ export function DeadTracksPage({
         />
       )}
 
-      {/* 4 Summary Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          label={t('deadTracks.openIssues')}
-          value={
-            <span
-              className={cn(
-                summary.open > 0
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-900 dark:text-zinc-100',
-              )}
-            >
-              {summary.open}
-            </span>
-          }
-          meta={
-            summary.open > 0
-              ? t('deadTracks.findPlayableReplacementsSoon')
-              : status?.lastScan
-                ? t('deadTracks.lastScan', { lastScanFinishedAt: formatShortDateTime(status.lastScan.finishedAt) })
-                : t('deadTracks.neverScanned')
-          }
-          icon={
-            <AlertTriangle
-              className={cn(
-                'size-4',
-                summary.open > 0
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-500 dark:text-zinc-400',
-              )}
-            />
-          }
-          className={cn(
-            summary.open > 0 &&
-              'border-amber-200/90 dark:border-amber-900/70 bg-amber-50/30 dark:bg-amber-950/15',
-          )}
-          onClick={() => {
-            setActiveTab('findings');
-            setStatusFilter('OPEN');
-          }}
-        />
-
-        <StatCard
-          label={t('deadTracks.replaced')}
-          value={
-            <span className="text-emerald-600 dark:text-emerald-400">{summary.replaced}</span>
-          }
-          meta={t('deadTracks.inPlaceOrCross')}
-          icon={<CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />}
-          onClick={() => {
-            setActiveTab('findings');
-            setStatusFilter('REPLACED');
-          }}
-        />
-
-        <StatCard
-          label={t('deadTracks.autoRecovered')}
-          value={<span className="text-[#b9481d] dark:text-[#ee8358]">{summary.recovered}</span>}
-          meta={t('deadTracks.rightsRestoredDuringScan')}
-          icon={<Sparkles className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
-          onClick={() => {
-            setActiveTab('findings');
-            setStatusFilter('RECOVERED');
-          }}
-        />
-
-        <StatCard
-          label={t('deadTracks.ignored2')}
-          value={summary.ignored}
-          meta={t('deadTracks.skippedInFutureAlerts')}
-          icon={<EyeOff className="size-4 text-slate-500 dark:text-zinc-400" />}
-          onClick={() => {
-            setActiveTab('findings');
-            setStatusFilter('IGNORED');
-          }}
-        />
-      </div>
-
-      <PageTabs<MonitorTab>
-        value={activeTab}
-        onChange={setActiveTab}
-        ariaLabel={t('deadTracks.deadTrackMonitorViews')}
-        options={[
-          {
-            value: 'findings',
-            label: t('deadTracks.deadTracks'),
-            icon: ShieldAlert,
-            badge: summary.open > 0 ? summary.open : summary.total || undefined,
-          },
-          {
-            value: 'polish',
-            label: t('deadTracks.tabCleanup'),
-            icon: ArrowUpDown,
-          },
-          {
-            value: 'upgrade',
-            label: t('playlistPolish.tabUpgrade'),
-            icon: Sparkles,
-          },
-          {
-            value: 'purifier',
-            label: t('deadTracks.tabPurifier'),
-            icon: Layers,
-          },
-        ]}
-      />
-
-      {/* Tab: Dedupe & Sort (LibraryAuditPanel for all dedupe + PlaylistPolishPanel for sorting only) */}
+      {/* Sub-tab: Dedupe & Sort (100% compatible child panel props) */}
       {activeTab === 'polish' && (
-        <div className="space-y-4 animate-ts-page">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <SegmentedControl<'library' | 'single'>
-              value={cleanupMode}
-              onChange={setCleanupMode}
-              options={[
-                { value: 'library', label: t('deadTracks.cleanupModeLibrary') },
-                { value: 'single', label: t('deadTracks.cleanupModeSingle') },
-              ]}
-            />
-          </div>
+        <div className="animate-ts-page">
           {cleanupMode === 'library' ? (
             <LibraryAuditPanel
               accounts={accounts}
@@ -1339,10 +1386,12 @@ export function DeadTracksPage({
         </div>
       )}
 
+      {/* Sub-tab: Version Upgrade (100% compatible child panel props) */}
       {activeTab === 'upgrade' && (
         <PlaylistPolishPanel mode="upgrade" accounts={accounts} onNotify={onNotify} />
       )}
 
+      {/* Sub-tab: AI Music Purifier (100% compatible child panel props) */}
       {activeTab === 'purifier' && (
         <MusicPurifierPanel
           accounts={accounts}
@@ -1352,169 +1401,463 @@ export function DeadTracksPage({
         />
       )}
 
-      {/* Tab 1: Abnormal Tracks Findings List */}
+      {/* Sub-tab 1: Record Clinic & Dead Tracks Monitor */}
       {activeTab === 'findings' && (
-        <div className="space-y-4">
-          {/* Filter Bar Card */}
-          <Card className="p-4 sm:px-5 space-y-3.5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              {/* Status Filter Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {STATUS_FILTERS.map((sf) => {
-                  const active = statusFilter === sf.value;
-                  const count = statusCounts[sf.value];
-                  return (
-                    <button
-                      key={sf.value}
-                      type="button"
-                      onClick={() => setStatusFilter(sf.value)}
-                      className={cn(
-                        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
-                        active
-                          ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700',
-                      )}
-                    >
-                      <span>{t(sf.key)}</span>
-                      <span
-                        className={cn(
-                          'text-[10.5px] font-mono leading-none',
-                          active
-                            ? 'text-slate-300 dark:text-zinc-600'
-                            : 'text-slate-400 dark:text-zinc-500',
-                        )}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
+        <div className="space-y-4 animate-ts-page">
+          {/* 1. Architectural 4-Metric Health Baseline Strip (Strict 3-Row Baseline) */}
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 overflow-hidden">
+            {/* Metric 1: Open Issues */}
+            <button
+              type="button"
+              onClick={() => setStatusFilter('OPEN')}
+              className="relative p-5 text-left border-b sm:border-r xl:border-b-0 border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d85a2b]/35"
+            >
+              <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500 truncate">
+                {t('deadTracks.openIssues')}
               </div>
-
-              {/* Search Input */}
-              <div className="relative w-full lg:w-72 shrink-0">
-                <Search className="size-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Input
-                  size="sm"
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder={t('deadTracks.searchTitleArtistAlbum')}
-                  className="pl-8"
-                />
-              </div>
-            </div>
-
-            {/* Platform Filter Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-slate-200/70 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setPlatformFilter('ALL')}
+              <div
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors',
-                  platformFilter === 'ALL'
-                    ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/40 text-[#b9481d] dark:text-[#f09a75]'
-                    : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
+                  'text-[28px] font-bold font-mono tabular-nums tracking-tight leading-none',
+                  summary.open > 0
+                    ? 'text-[#d85a2b] dark:text-[#ee8358]'
+                    : 'text-stone-900 dark:text-zinc-100',
                 )}
               >
-                {t('common.allPlatforms')}
-              </button>
-              {ALL_PLATFORMS.map((p) => {
-                const active = platformFilter === p;
-                const openCount = summary.byPlatform?.[p] ?? 0;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPlatformFilter(p)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors',
-                      active
-                        ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/40 text-[#b9481d] dark:text-[#f09a75]'
-                        : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
-                    )}
-                  >
-                    <PlatformLogo platform={p} className="size-3.5" />
-                    <span>{getPlatformLabel(p, isEn)}</span>
-                    {openCount > 0 && (
-                      <span className="text-[10.5px] font-mono px-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 leading-tight">
-                        {openCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                {summary.open.toLocaleString()}
+              </div>
+              <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
+                {summary.open > 0
+                  ? t('deadTracks.findPlayableReplacementsSoon')
+                  : status?.lastScan
+                    ? t('deadTracks.lastScan', {
+                        lastScanFinishedAt: formatShortDateTime(status.lastScan.finishedAt),
+                      })
+                    : t('deadTracks.neverScanned')}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
+                <div
+                  className={cn(
+                    'h-full transition-all duration-500',
+                    summary.open > 0
+                      ? 'bg-[#d85a2b]'
+                      : status?.lastScan
+                        ? 'bg-[#26664c] dark:bg-emerald-500'
+                        : 'bg-transparent',
+                  )}
+                  style={{
+                    width:
+                      summary.open > 0
+                        ? `${openRatioPct}%`
+                        : status?.lastScan
+                          ? '100%'
+                          : '0%',
+                  }}
+                />
+              </div>
+            </button>
 
-            {/* Batch Actions Bar */}
-            {filteredFindings.length > 0 && (
-              <div className="pt-2.5 border-t border-slate-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-300 cursor-pointer select-none">
-                    <input
-                      ref={selectAllRef}
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      onChange={toggleSelectAllFiltered}
-                      disabled={batchBusy}
-                      className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer"
-                    />
-                    <span>
-                      {t('deadTracks.selectAllInList', { filteredFindingsLength: filteredFindings.length })}
+            {/* Metric 2: Repaired & Restored */}
+            <button
+              type="button"
+              onClick={() => setStatusFilter(summary.replaced > 0 ? 'REPLACED' : 'RECOVERED')}
+              className="relative p-5 text-left border-b xl:border-b-0 xl:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d85a2b]/35"
+            >
+              <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500 truncate">
+                {t('deadTracks.metricRepaired')}
+              </div>
+              <div
+                className={cn(
+                  'text-[28px] font-bold font-mono tabular-nums tracking-tight leading-none',
+                  repairedTotal > 0
+                    ? 'text-[#26664c] dark:text-emerald-400'
+                    : 'text-stone-900 dark:text-zinc-100',
+                )}
+              >
+                {repairedTotal.toLocaleString()}
+              </div>
+              <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
+                {t('deadTracks.metricRepairedMeta', {
+                  replaced: summary.replaced,
+                  recovered: summary.recovered,
+                  ignored: summary.ignored,
+                })}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
+                <div
+                  className="h-full bg-[#26664c] dark:bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${repairedRatioPct}%` }}
+                />
+              </div>
+            </button>
+
+            {/* Metric 3: Last Scan Coverage */}
+            <button
+              type="button"
+              onClick={() => openScheduleModal('history')}
+              className="relative p-5 text-left border-b sm:border-b-0 sm:border-r border-stone-100 dark:border-zinc-800 flex flex-col justify-between gap-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d85a2b]/35"
+            >
+              <div className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500 truncate">
+                {t('deadTracks.metricScanCoverage')}
+              </div>
+              <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-none">
+                {status?.lastScan ? status.lastScan.tracksScanned.toLocaleString() : '—'}
+              </div>
+              <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate">
+                {status?.lastScan
+                  ? t('deadTracks.metricCoverageMeta', {
+                      playlists: status.lastScan.playlistsScanned,
+                      accounts: accounts.length,
+                    })
+                  : t('deadTracks.neverScanned')}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
+                <div
+                  className={cn(
+                    'h-full transition-all duration-500',
+                    status?.lastScan?.status === 'FAILED'
+                      ? 'bg-[#d85a2b]'
+                      : status?.lastScan?.status === 'PARTIAL'
+                        ? 'bg-[#c2842a]'
+                        : status?.lastScan
+                          ? 'bg-stone-900 dark:bg-zinc-200'
+                          : 'bg-transparent',
+                  )}
+                  style={{ width: status?.lastScan ? '100%' : '0%' }}
+                />
+              </div>
+            </button>
+
+            {/* Metric 4: Scheduled Audit Status */}
+            <button
+              type="button"
+              onClick={() => openScheduleModal('settings')}
+              className="relative p-5 text-left flex flex-col justify-between gap-2 hover:bg-stone-50/70 dark:hover:bg-zinc-800/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d85a2b]/35"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500 truncate">
+                  {t('deadTracks.consoleAutoScan')}
+                </span>
+                <span
+                  className={cn(
+                    'text-[11px] font-medium shrink-0',
+                    status?.settings.enabled
+                      ? 'text-[#26664c] dark:text-emerald-400'
+                      : 'text-stone-400 dark:text-zinc-500',
+                  )}
+                >
+                  {status?.settings.enabled ? t('common.enabled') : t('common.disabled')}
+                </span>
+              </div>
+              <div
+                className={cn(
+                  'text-[28px] font-bold font-mono tabular-nums tracking-tight leading-none',
+                  status?.settings.enabled
+                    ? 'text-stone-900 dark:text-zinc-100'
+                    : 'text-stone-300 dark:text-zinc-600',
+                )}
+              >
+                {status?.settings.enabled ? status.settings.timeOfDay : 'OFF'}
+              </div>
+              <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
+                {status?.settings.enabled
+                  ? status.nextRunAt
+                    ? t('common.enabledNext', {
+                        statusNextRunAt: formatShortDateTime(status.nextRunAt),
+                      })
+                    : status.settings.frequency === 'daily'
+                      ? t('deadTracks.daily')
+                      : t('deadTracks.weekly')
+                  : t('deadTracks.scheduleConfigureHint')}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-stone-100 dark:bg-zinc-800">
+                <div
+                  className="h-full bg-[#26664c] dark:bg-emerald-500 transition-all duration-500"
+                  style={{ width: status?.settings.enabled ? '100%' : '0%' }}
+                />
+              </div>
+            </button>
+          </section>
+
+          {/* 2. Compact Inspection Task Console */}
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
+            {/* Band A: Task Execution & Schedule Control Strip */}
+            <div className="px-4 py-3 sm:px-5 bg-stone-50/70 dark:bg-zinc-950/50 border-b border-stone-200/75 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              {/* Left: Last scan status + history entry */}
+              <div className="flex items-center gap-2.5 flex-wrap min-w-0 text-xs">
+                {isScanning ? (
+                  <span className="inline-flex items-center gap-2 font-medium text-[#b9481d] dark:text-[#ee8358]">
+                    <Loader2 className="size-3.5 animate-spin shrink-0" aria-hidden="true" />
+                    <span>{t('deadTracks.scanning')}</span>
+                  </span>
+                ) : status?.lastScan ? (
+                  <>
+                    {renderScanStatusPill(status.lastScan.status)}
+                    <span className="font-mono text-[11.5px] text-stone-600 dark:text-zinc-300 tabular-nums">
+                      {t('deadTracks.lastScan', {
+                        lastScanFinishedAt: formatShortDateTime(status.lastScan.finishedAt),
+                      })}
                     </span>
-                  </label>
-                  {selectedInFiltered.length > 0 && (
                     <button
                       type="button"
-                      disabled={batchBusy}
-                      onClick={() => setSelectedIds([])}
-                      className="text-xs text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300 cursor-pointer"
+                      onClick={() => openScheduleModal('history')}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 hover:bg-stone-200/60 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30"
                     >
-                      {t('common.clearSelection')}
+                      <History className="size-3 shrink-0" aria-hidden="true" />
+                      <span>{t('deadTracks.recentScanHistory')}</span>
+                      {historyCount > 0 && (
+                        <span className="font-mono text-[10.5px] text-stone-400 dark:text-zinc-500">
+                          ({historyCount})
+                        </span>
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-stone-500 dark:text-zinc-400">
+                    <Clock className="size-3.5 text-stone-400 dark:text-zinc-500 shrink-0" aria-hidden="true" />
+                    <span>{t('deadTracks.neverScanned')}</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Right: Schedule Toggle + Config Entry + Targeted Scan + One-Click Scan */}
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <div className="inline-flex items-center gap-2 h-8 pl-2.5 pr-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700/80 shadow-2xs">
+                  <Switch
+                    checked={Boolean(status?.settings.enabled)}
+                    onChange={(next) => void handleQuickToggleSchedule(next)}
+                    disabled={togglingQuickSchedule || loading}
+                    ariaLabel={t('deadTracks.enableScheduledScans')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => openScheduleModal('settings')}
+                    className="inline-flex items-center gap-1.5 h-6 px-2 rounded-md text-xs font-medium text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30"
+                  >
+                    <CalendarClock className="size-3.5 text-stone-500 dark:text-zinc-400" aria-hidden="true" />
+                    <span>{t('deadTracks.scheduleSettingsBtn')}</span>
+                  </button>
+                </div>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={accounts.length === 0 || isScanning}
+                  onClick={openTargetScanModal}
+                >
+                  <FolderSearch className="size-3.5" aria-hidden="true" />
+                  {t('deadTracks.scanSinglePlaylist')}
+                </Button>
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={isScanning}
+                  disabled={accounts.length === 0}
+                  onClick={() => void handleRunScanNow()}
+                >
+                  {!isScanning && <Radar className="size-3.5" aria-hidden="true" />}
+                  {isScanning ? t('deadTracks.scanning') : t('deadTracks.scanNow')}
+                </Button>
+              </div>
+            </div>
+
+            {/* Band B: Status Filter, Search & Smart Platform Filter Bar */}
+            <div className="px-4 py-3 sm:px-5 space-y-2.5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                {/* Status Filter Segmented Track */}
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100/85 dark:bg-zinc-950/75 border border-stone-200/75 dark:border-zinc-800 max-w-full">
+                  {STATUS_FILTERS.map((sf) => {
+                    const active = statusFilter === sf.value;
+                    const count = statusCounts[sf.value];
+                    const isAlertOpen = sf.value === 'OPEN' && count > 0;
+                    return (
+                      <button
+                        key={sf.value}
+                        type="button"
+                        onClick={() => setStatusFilter(sf.value)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30',
+                          active
+                            ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xs ring-1 ring-stone-200/85 dark:ring-zinc-700'
+                            : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                        )}
+                      >
+                        <span>{t(sf.key)}</span>
+                        <span
+                          className={cn(
+                            'text-[10.5px] font-mono tabular-nums leading-none',
+                            active
+                              ? isAlertOpen
+                                ? 'text-[#d85a2b] dark:text-[#ee8358] font-semibold'
+                                : 'text-stone-500 dark:text-zinc-400'
+                              : isAlertOpen
+                                ? 'text-[#d85a2b] dark:text-[#ee8358]'
+                                : 'text-stone-400 dark:text-zinc-500',
+                          )}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Search Input */}
+                <div className="relative w-full lg:w-72 shrink-0">
+                  <Search
+                    className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    size="sm"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder={t('deadTracks.searchTitleArtistAlbum')}
+                    className={cn('pl-8', searchText && 'pr-7')}
+                  />
+                  {searchText && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchText('')}
+                      aria-label={t('common.clear')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 size-4 rounded grid place-items-center text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <X className="size-3" />
                     </button>
                   )}
                 </div>
+              </div>
 
-                {selectedInFiltered.length > 0 && (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Pill tone="info" mono>
-                      {t('common.selected', { selectedInFilteredLength: selectedInFiltered.length })}
-                    </Pill>
-                    {selectedOpenIds.length > 0 && (
-                      <Button
-                        variant="danger-soft"
-                        size="xs"
-                        loading={batchBusy}
-                        onClick={() => void handleBatchStatus(selectedOpenIds, 'IGNORED')}
-                      >
-                        {!batchBusy && <EyeOff className="size-3.5" />}
-                        {t('deadTracks.ignoreSelected', { selectedOpenIdsLength: selectedOpenIds.length })}
-                      </Button>
+              {/* Relevant Platform Filter Strip */}
+              {visiblePlatforms.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-stone-100 dark:border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setPlatformFilter('ALL')}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30',
+                      platformFilter === 'ALL'
+                        ? 'border-stone-900 dark:border-zinc-100 bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                        : 'border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 hover:border-stone-300 dark:hover:border-zinc-700 hover:text-stone-900 dark:hover:text-zinc-200',
                     )}
-                    {selectedIgnoredIds.length > 0 && (
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        loading={batchBusy}
-                        onClick={() => void handleBatchStatus(selectedIgnoredIds, 'OPEN')}
+                  >
+                    {t('common.allPlatforms')}
+                  </button>
+                  {visiblePlatforms.map((p) => {
+                    const active = platformFilter === p;
+                    const openCount = summary.byPlatform?.[p] ?? 0;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPlatformFilter(p)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30',
+                          active
+                            ? 'border-stone-900 dark:border-zinc-100 bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                            : 'border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 hover:border-stone-300 dark:hover:border-zinc-700 hover:text-stone-900 dark:hover:text-zinc-200',
+                        )}
                       >
-                        {!batchBusy && <RotateCcw className="size-3.5" />}
-                        {t('deadTracks.reopenSelected', { selectedIgnoredIdsLength: selectedIgnoredIds.length })}
-                      </Button>
+                        <PlatformLogo platform={p} className="size-3.5 shrink-0" />
+                        <span>{getPlatformLabel(p, isEn)}</span>
+                        {openCount > 0 && (
+                          <span
+                            className={cn(
+                              'text-[10.5px] font-mono tabular-nums px-1 rounded leading-tight',
+                              active
+                                ? 'bg-[#d85a2b] text-white'
+                                : 'bg-[#d85a2b]/12 text-[#b9481d] dark:bg-[#d85a2b]/20 dark:text-[#f09a75]',
+                            )}
+                          >
+                            {openCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Batch Selection & Bulk Action Strip */}
+              {filteredFindings.length > 0 && (
+                <div className="pt-2.5 border-t border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="inline-flex items-center gap-2">
+                      <ClinicCheckbox
+                        checked={allFilteredSelected}
+                        indeterminate={someFilteredSelected}
+                        disabled={batchBusy}
+                        onChange={toggleSelectAllFiltered}
+                        ariaLabel={t('deadTracks.selectAllInList', {
+                          filteredFindingsLength: filteredFindings.length,
+                        })}
+                      />
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={toggleSelectAllFiltered}
+                        className="text-xs font-medium text-stone-700 dark:text-zinc-300 cursor-pointer select-none"
+                      >
+                        {t('deadTracks.selectAllInList', {
+                          filteredFindingsLength: filteredFindings.length,
+                        })}
+                      </button>
+                    </div>
+                    {selectedInFiltered.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={() => setSelectedIds([])}
+                        className="text-xs text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 cursor-pointer"
+                      >
+                        {t('common.clearSelection')}
+                      </button>
                     )}
                   </div>
-                )}
-              </div>
-            )}
-          </Card>
 
-          {/* Findings Content */}
+                  {selectedInFiltered.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Pill tone="neutral" mono>
+                        {t('common.selected', {
+                          selectedInFilteredLength: selectedInFiltered.length,
+                        })}
+                      </Pill>
+                      {selectedOpenIds.length > 0 && (
+                        <Button
+                          variant="danger-soft"
+                          size="xs"
+                          loading={batchBusy}
+                          onClick={() => void handleBatchStatus(selectedOpenIds, 'IGNORED')}
+                        >
+                          {!batchBusy && <EyeOff className="size-3.5" aria-hidden="true" />}
+                          {t('deadTracks.ignoreSelected', {
+                            selectedOpenIdsLength: selectedOpenIds.length,
+                          })}
+                        </Button>
+                      )}
+                      {selectedIgnoredIds.length > 0 && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          loading={batchBusy}
+                          onClick={() => void handleBatchStatus(selectedIgnoredIds, 'OPEN')}
+                        >
+                          {!batchBusy && <RotateCcw className="size-3.5" aria-hidden="true" />}
+                          {t('deadTracks.reopenSelected', {
+                            selectedIgnoredIdsLength: selectedIgnoredIds.length,
+                          })}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 3. Record Clinic Diagnosis Ledger */}
           {loading ? (
-            <Card padded className="flex items-center justify-center py-12">
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-                <Loader2 className="size-4 animate-spin text-[#b9481d] dark:text-[#ee8358]" />
-                <span>{t('deadTracks.loadingDeadTracks')}</span>
-              </div>
-            </Card>
+            <FindingsSkeleton />
           ) : hasNeverScanned ? (
             <EmptyState
               illustration={<RadarScanEmblem />}
@@ -1526,9 +1869,9 @@ export function DeadTracksPage({
                   size="md"
                   loading={isScanning}
                   disabled={accounts.length === 0}
-                  onClick={handleRunScanNow}
+                  onClick={() => void handleRunScanNow()}
                 >
-                  {!isScanning && <Radar className="size-4" />}
+                  {!isScanning && <Radar className="size-4" aria-hidden="true" />}
                   {t('deadTracks.runFirstScan')}
                 </Button>
               }
@@ -1574,127 +1917,177 @@ export function DeadTracksPage({
                     size="sm"
                     loading={isScanning}
                     disabled={accounts.length === 0}
-                    onClick={handleRunScanNow}
+                    onClick={() => void handleRunScanNow()}
                   >
-                    {!isScanning && <RefreshCw className="size-3.5" />}
+                    {!isScanning && <RefreshCw className="size-3.5" aria-hidden="true" />}
                     {t('deadTracks.scanAgain')}
                   </Button>
                 )
               }
             />
           ) : (
-            <Card divided>
+            <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden">
               {filteredFindings.map((finding) => {
                 const reasonEntry = REASON_META[finding.reason];
-                const reasonMeta = reasonEntry
-                  ? { label: t(reasonEntry.key), tone: reasonEntry.tone }
-                  : { label: finding.reason, tone: 'warning' as SemanticTone };
+                const reasonLabel = reasonEntry ? t(reasonEntry.key) : finding.reason;
+                const reasonSeverity = reasonEntry?.severity ?? 'caution';
                 const statusEntry = STATUS_META[finding.status];
                 const statusMeta = statusEntry
                   ? { label: t(statusEntry.key), tone: statusEntry.tone }
                   : { label: finding.status, tone: 'neutral' as SemanticTone };
                 const isSelected = selectedSet.has(finding.id);
                 const isBusy = busyFindingId === finding.id || batchBusy;
+                const isOpen = finding.status === 'OPEN';
+                const isRepaired =
+                  finding.status === 'REPLACED' || finding.status === 'RECOVERED';
 
                 return (
-                  <div
+                  <article
                     key={finding.id}
                     className={cn(
-                      'p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors',
+                      'group/row relative px-4 py-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors',
                       isSelected
-                        ? 'bg-stone-100/40 dark:bg-zinc-800/20'
-                        : 'hover:bg-slate-50/70 dark:hover:bg-zinc-800/30',
+                        ? 'bg-stone-100/70 dark:bg-zinc-800/40'
+                        : 'hover:bg-stone-50/75 dark:hover:bg-zinc-800/25',
                     )}
                   >
-                    {/* Left: Checkbox + Cover + Track Metadata */}
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <input
-                        type="checkbox"
+                    {/* Left status edge hairline */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute left-0 top-3 bottom-3 w-[2.5px] rounded-r-full transition-opacity',
+                        isOpen
+                          ? 'bg-[#d85a2b]/80'
+                          : isRepaired
+                            ? 'bg-[#26664c]/75 dark:bg-emerald-500/75'
+                            : 'bg-stone-300 dark:bg-zinc-700 opacity-60',
+                      )}
+                    />
+
+                    {/* Left + Center: Checkbox + Sleeve Cover + Diagnosis Metadata */}
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1 pl-1">
+                      <ClinicCheckbox
                         checked={isSelected}
                         disabled={batchBusy}
                         onChange={() => toggleSelectOne(finding.id)}
-                        aria-label={t('common.select', { trackTitle: finding.track.title })}
-                        className="mt-1.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30 cursor-pointer shrink-0"
+                        ariaLabel={t('common.select', { trackTitle: finding.track.title })}
+                        className="mt-4"
                       />
 
-                      <TrackCover
+                      <ClinicCover
                         coverUrl={finding.track.coverUrl}
                         title={finding.track.title}
+                        status={finding.status}
                       />
 
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        {/* Title & Reason & Status */}
+                        {/* Line 1: Track Title + Reason Stamp + Status + Duration */}
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 break-words">
+                          <span
+                            className={cn(
+                              'text-[14px] font-semibold tracking-tight break-words leading-snug',
+                              finding.status === 'IGNORED'
+                                ? 'text-stone-500 dark:text-zinc-400 line-through decoration-stone-300 dark:decoration-zinc-600'
+                                : 'text-stone-900 dark:text-zinc-100',
+                            )}
+                          >
                             {finding.track.title}
                           </span>
-                          <Pill tone={reasonMeta.tone}>{reasonMeta.label}</Pill>
-                          <Pill tone={statusMeta.tone}>{statusMeta.label}</Pill>
+
+                          {/* Warm restrained diagnosis reason pill */}
+                          <span
+                            className={cn(
+                              'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0',
+                              reasonSeverity === 'critical'
+                                ? 'bg-[#d85a2b]/[0.08] text-[#b9481d] border-[#d85a2b]/20 dark:bg-[#d85a2b]/15 dark:text-[#f09a75] dark:border-[#d85a2b]/30'
+                                : 'bg-[#c2842a]/[0.09] text-[#96631a] border-[#c2842a]/25 dark:bg-[#c2842a]/15 dark:text-[#e6b35a] dark:border-[#c2842a]/30',
+                            )}
+                          >
+                            {reasonLabel}
+                          </span>
+
+                          {(statusFilter === 'ALL' || !isOpen) && (
+                            <Pill tone={statusMeta.tone}>{statusMeta.label}</Pill>
+                          )}
+
                           {finding.track.durationMs ? (
-                            <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500">
+                            <span className="text-[11.5px] font-mono tabular-nums text-stone-400 dark:text-zinc-500">
                               {formatDuration(finding.track.durationMs)}
                             </span>
                           ) : null}
+
                           <TrackOpenLinks track={finding.track} compact />
                         </div>
 
-                        {/* Artists & Album */}
-                        <div className="text-xs text-slate-600 dark:text-zinc-300 truncate">
-                          {finding.track.artists.join(' / ') || t('common.unknownArtist')}
+                        {/* Line 2: Artists & Album */}
+                        <div className="text-xs text-stone-600 dark:text-zinc-300 truncate">
+                          <span>{finding.track.artists.join(' / ') || t('common.unknownArtist')}</span>
                           {finding.track.album ? (
-                            <span className="text-slate-400 dark:text-zinc-500">
-                              {' '}
-                              · {finding.track.album}
+                            <span className="text-stone-400 dark:text-zinc-500">
+                              {' · '}
+                              {finding.track.album}
                             </span>
                           ) : null}
                         </div>
 
-                        {/* Platform + Playlist + Detection time */}
-                        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500 dark:text-zinc-400">
+                        {/* Line 3: Platform + Playlist + Account + Detection Timestamp */}
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-stone-500 dark:text-zinc-400">
                           <PlatformBadge platform={finding.platform} />
                           <span className="inline-flex items-center gap-1 min-w-0 truncate max-w-[260px]">
-                            <ListMusic className="size-3 shrink-0 text-slate-400 dark:text-zinc-500" />
-                            <span className="truncate font-medium text-slate-700 dark:text-zinc-300">
+                            <ListMusic
+                              className="size-3 shrink-0 text-stone-400 dark:text-zinc-500"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate font-medium text-stone-700 dark:text-zinc-300">
                               {finding.playlistName}
                             </span>
                           </span>
-                          <span className="text-slate-300 dark:text-zinc-700">·</span>
+                          <span className="text-stone-300 dark:text-zinc-700">·</span>
                           <span className="truncate max-w-[160px]">{finding.accountName}</span>
-                          <span className="text-slate-300 dark:text-zinc-700">·</span>
-                          <span className="font-mono text-[11.5px] text-slate-400 dark:text-zinc-500">
-                            {t('deadTracks.detected', { findingLastDetectedAt: formatShortDateTime(finding.lastDetectedAt) })}
+                          <span className="text-stone-300 dark:text-zinc-700">·</span>
+                          <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500">
+                            {t('deadTracks.detected', {
+                              findingLastDetectedAt: formatShortDateTime(finding.lastDetectedAt),
+                            })}
                           </span>
                         </div>
 
+                        {/* Diagnostic Detail */}
                         {finding.detail && (
-                          <p className="text-[11.5px] text-slate-400 dark:text-zinc-500 leading-relaxed">
+                          <p className="text-[11.5px] text-stone-400 dark:text-zinc-500 leading-relaxed">
                             {t('deadTracks.details')}
                             {localizeDeadDetail(finding.detail, isEn)}
                           </p>
                         )}
 
-                        {/* Replacement Summary */}
+                        {/* Replacement Stamp */}
                         {finding.status === 'REPLACED' && finding.replacementTrack && (
-                          <div className="mt-2 inline-flex items-center gap-2 flex-wrap rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60 px-2.5 py-1.5 text-xs">
-                            <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span className="font-medium text-emerald-800 dark:text-emerald-300">
+                          <div className="mt-2 inline-flex items-center gap-2 flex-wrap rounded-xl bg-[#26664c]/[0.06] dark:bg-emerald-950/30 border border-[#26664c]/20 dark:border-emerald-900/55 px-3 py-1.5 text-xs">
+                            <CheckCircle2
+                              className="size-3.5 text-[#26664c] dark:text-emerald-400 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="font-medium text-[#26664c] dark:text-emerald-300">
                               {t('deadTracks.replacedWith')}
                             </span>
-                            <span className="text-slate-800 dark:text-zinc-100 font-medium">
+                            <span className="text-stone-900 dark:text-zinc-100 font-medium">
                               {finding.replacementTrack.title}
                             </span>
-                            <span className="text-slate-500 dark:text-zinc-400">
+                            <span className="text-stone-500 dark:text-zinc-400">
                               ({finding.replacementTrack.artists.join(' / ')})
                             </span>
-                            <ArrowRight className="size-3 text-slate-400 shrink-0" />
+                            <ArrowRight
+                              className="size-3 text-stone-400 shrink-0"
+                              aria-hidden="true"
+                            />
                             <PlatformBadge platform={finding.replacementTrack.platform} />
                             {finding.replacementPlaylistName && (
-                              <span className="text-slate-600 dark:text-zinc-300">
+                              <span className="text-stone-600 dark:text-zinc-300">
                                 {finding.replacementPlaylistName}
                               </span>
                             )}
                             {finding.resolvedAt && (
-                              <span className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
+                              <span className="font-mono text-[11px] tabular-nums text-stone-400 dark:text-zinc-500">
                                 · {formatShortDateTime(finding.resolvedAt)}
                               </span>
                             )}
@@ -1703,15 +2096,22 @@ export function DeadTracksPage({
                       </div>
                     </div>
 
-                    {/* Right: Actions */}
-                    <div className="flex items-center gap-2 shrink-0 pl-7 lg:pl-0 flex-wrap">
+                    {/* Right: Focused Action Cluster */}
+                    <div className="flex items-center gap-2 shrink-0 pl-8 lg:pl-0 flex-wrap">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => openReplaceModal(finding)}
-                        className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium bg-stone-100 dark:bg-zinc-800/50 text-[#b9481d] dark:text-[#f09a75] border border-stone-200/80 dark:border-zinc-700/70 hover:bg-stone-200/80 dark:hover:bg-zinc-800/75 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40 whitespace-nowrap"
+                        className={cn(
+                          'inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
+                          'disabled:opacity-50 disabled:cursor-not-allowed',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/35',
+                          isOpen
+                            ? 'bg-[#d85a2b]/[0.09] text-[#b9481d] border-[#d85a2b]/25 hover:bg-[#d85a2b] hover:text-white hover:border-[#d85a2b] dark:bg-[#d85a2b]/15 dark:text-[#f09a75] dark:border-[#d85a2b]/30 dark:hover:bg-[#d85a2b] dark:hover:text-white'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 border-stone-200/90 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800',
+                        )}
                       >
-                        <Search className="size-3.5" />
+                        <Search className="size-3.5" aria-hidden="true" />
                         {t('deadTracks.findAlternatives')}
                       </button>
 
@@ -1722,7 +2122,7 @@ export function DeadTracksPage({
                           disabled={isBusy}
                           onClick={() => void handleToggleStatus(finding, 'IGNORED')}
                         >
-                          <EyeOff className="size-3.5" />
+                          <EyeOff className="size-3.5" aria-hidden="true" />
                           {t('deadTracks.ignore')}
                         </Button>
                       )}
@@ -1734,7 +2134,7 @@ export function DeadTracksPage({
                           disabled={isBusy}
                           onClick={() => void handleToggleStatus(finding, 'OPEN')}
                         >
-                          <RotateCcw className="size-3.5" />
+                          <RotateCcw className="size-3.5" aria-hidden="true" />
                           {t('deadTracks.reopen')}
                         </Button>
                       )}
@@ -1747,15 +2147,15 @@ export function DeadTracksPage({
                         onClick={() => void handleDeleteFinding(finding)}
                         title={t('deadTracks.deleteRecord')}
                         aria-label={t('deadTracks.deleteRecord')}
-                        className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        className="text-stone-400 dark:text-zinc-500 hover:text-[#b9481d] dark:hover:text-[#f09a75] hover:bg-[#d85a2b]/10 dark:hover:bg-[#d85a2b]/15"
                       >
-                        <Trash2 className="size-3.5" />
+                        <Trash2 className="size-3.5" aria-hidden="true" />
                       </Button>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
-            </Card>
+            </section>
           )}
         </div>
       )}
@@ -1768,351 +2168,377 @@ export function DeadTracksPage({
         description={t('deadTracks.automaticallyCheckTrackAvailability')}
         size="lg"
       >
-        <div className="space-y-6">
-          {/* Scheduled Scan Settings Card */}
-          <Card>
-            <CardHeader
-              title={t('deadTracks.scheduledScanSettings')}
-              description={t('deadTracks.automaticallyCheckTrackAvailability')}
-              action={scheduleHeaderPill}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <SegmentedControl<ScheduleModalTab>
+              value={scheduleModalTab}
+              onChange={setScheduleModalTab}
+              options={[
+                { value: 'settings', label: t('deadTracks.scheduledScanSettings') },
+                {
+                  value: 'history',
+                  label:
+                    historyCount > 0
+                      ? `${t('deadTracks.recentScanHistory')} (${historyCount})`
+                      : t('deadTracks.recentScanHistory'),
+                },
+              ]}
             />
-            <form onSubmit={handleSaveSettings}>
-              <CardBody className="space-y-6">
-                {/* Toggles */}
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
-                  <ToggleRow
-                    checked={settingsForm.enabled}
-                    onChange={(enabled) => updateSettings({ enabled })}
-                    label={t('deadTracks.enableScheduledScans')}
-                    description={t('deadTracks.automaticallyCheckPlaylistsIn')}
-                  />
+            {status?.settings.enabled ? (
+              <Pill tone="success" mono>
+                <CalendarClock className="size-3" aria-hidden="true" />
+                {status.nextRunAt
+                  ? t('common.enabledNext', {
+                      statusNextRunAt: formatShortDateTime(status.nextRunAt),
+                    })
+                  : t('common.enabled')}
+              </Pill>
+            ) : (
+              <Pill tone="neutral">{t('common.disabled')}</Pill>
+            )}
+          </div>
 
-                  <div className="pt-3 border-t border-slate-200/80 dark:border-zinc-800">
+          {scheduleModalTab === 'settings' ? (
+            <form onSubmit={handleSaveSettings} className="space-y-5">
+              {/* Primary Toggles */}
+              <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-stone-50/75 dark:bg-zinc-950/50 p-4 space-y-4">
+                <ToggleRow
+                  checked={settingsForm.enabled}
+                  onChange={(enabled) => updateSettings({ enabled })}
+                  label={t('deadTracks.enableScheduledScans')}
+                  description={t('deadTracks.automaticallyCheckPlaylistsIn')}
+                />
+
+                <div className="pt-3 border-t border-stone-200/75 dark:border-zinc-800">
+                  <ToggleRow
+                    checked={settingsForm.notifyOnNewDeadTracks}
+                    onChange={(notifyOnNewDeadTracks) =>
+                      updateSettings({ notifyOnNewDeadTracks })
+                    }
+                    label={t('deadTracks.notifyOnNewDead')}
+                    description={t('deadTracks.usesEnabledChannelsIn')}
+                  />
+                </div>
+              </div>
+
+              {/* Scheduled Audit Modules */}
+              <section className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
+                  <ShieldAlert className="size-3.5 text-[#d85a2b] dark:text-[#ee8358]" aria-hidden="true" />
+                  {t('deadTracks.auditModulesTitle')}
+                </div>
+                <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3.5">
+                  <ToggleRow
+                    checked={settingsForm.enableDeadTrackScan !== false}
+                    onChange={(enableDeadTrackScan) =>
+                      updateSettings({ enableDeadTrackScan })
+                    }
+                    label={t('deadTracks.moduleDeadTrackLabel')}
+                    description={t('deadTracks.moduleDeadTrackDesc')}
+                  />
+                  <div className="pt-3 border-t border-stone-100 dark:border-zinc-800">
                     <ToggleRow
-                      checked={settingsForm.notifyOnNewDeadTracks}
-                      onChange={(notifyOnNewDeadTracks) =>
-                        updateSettings({ notifyOnNewDeadTracks })
+                      checked={Boolean(settingsForm.enableDuplicateScan)}
+                      onChange={(enableDuplicateScan) =>
+                        updateSettings({ enableDuplicateScan })
                       }
-                      label={t('deadTracks.notifyOnNewDead')}
-                      description={t('deadTracks.usesEnabledChannelsIn')}
+                      label={t('deadTracks.moduleDuplicateLabel')}
+                      description={t('deadTracks.moduleDuplicateDesc')}
+                    />
+                  </div>
+                  <div className="pt-3 border-t border-stone-100 dark:border-zinc-800">
+                    <ToggleRow
+                      checked={Boolean(settingsForm.enableVersionUpgradeScan)}
+                      onChange={(enableVersionUpgradeScan) =>
+                        updateSettings({ enableVersionUpgradeScan })
+                      }
+                      label={t('deadTracks.moduleUpgradeLabel')}
+                      description={t('deadTracks.moduleUpgradeDesc')}
                     />
                   </div>
                 </div>
+              </section>
 
-                {/* Scheduled Audit Modules */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <ShieldAlert className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                    {t('deadTracks.auditModulesTitle')}
-                  </div>
-                  <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3.5">
-                    <ToggleRow
-                      checked={settingsForm.enableDeadTrackScan !== false}
-                      onChange={(enableDeadTrackScan) =>
-                        updateSettings({ enableDeadTrackScan })
+              {/* Frequency & Execution Time */}
+              <section className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
+                  <CalendarClock className="size-3.5 text-[#d85a2b] dark:text-[#ee8358]" aria-hidden="true" />
+                  {t('deadTracks.frequencyExecutionTime')}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(
+                    [
+                      {
+                        value: 'daily' as const,
+                        title: t('deadTracks.daily'),
+                        desc: t('deadTracks.runOnceEveryDay'),
+                        icon: CalendarClock,
+                      },
+                      {
+                        value: 'weekly' as const,
+                        title: t('deadTracks.weekly'),
+                        desc: t('deadTracks.runOnceAWeek'),
+                        icon: CalendarDays,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const Icon = opt.icon;
+                    const active = settingsForm.frequency === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateSettings({ frequency: opt.value })}
+                        className={cn(
+                          'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/35',
+                          active
+                            ? 'border-[#d85a2b] dark:border-[#ee8358] bg-[#d85a2b]/[0.04] dark:bg-[#d85a2b]/10'
+                            : 'border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-300 dark:hover:border-zinc-700',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <span className="inline-flex items-center gap-2 text-xs font-medium text-stone-900 dark:text-zinc-100">
+                            <span
+                              className={cn(
+                                'size-7 rounded-lg inline-grid place-items-center shrink-0',
+                                active
+                                  ? 'bg-[#d85a2b]/12 text-[#b9481d] dark:bg-[#d85a2b]/20 dark:text-[#f09a75]'
+                                  : 'bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
+                              )}
+                            >
+                              <Icon className="size-3.5" aria-hidden="true" />
+                            </span>
+                            {opt.title}
+                          </span>
+                          <span
+                            className={cn(
+                              'size-4 rounded-full border inline-grid place-items-center shrink-0',
+                              active
+                                ? 'border-stone-900 dark:border-[#ee8358] bg-stone-900 dark:bg-[#d85a2b] text-white'
+                                : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                            )}
+                            aria-hidden="true"
+                          >
+                            {active && <Check className="size-2.5" />}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed text-stone-500 dark:text-zinc-400">
+                          {opt.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={cn(
+                    'grid grid-cols-1 gap-3 pt-1',
+                    settingsForm.frequency === 'weekly' ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
+                  )}
+                >
+                  {settingsForm.frequency === 'weekly' && (
+                    <FormField label={t('common.dayOfWeek')} htmlFor="deadtrack-dow">
+                      <Select
+                        id="deadtrack-dow"
+                        value={String(settingsForm.dayOfWeek)}
+                        options={dayOfWeekOptions}
+                        onValueChange={(val) => updateSettings({ dayOfWeek: Number(val) })}
+                      />
+                    </FormField>
+                  )}
+
+                  <FormField label={t('common.hour')} htmlFor="deadtrack-hour">
+                    <Select
+                      id="deadtrack-hour"
+                      mono
+                      value={hour}
+                      options={hourOptions}
+                      onValueChange={(nextHour) =>
+                        updateSettings({ timeOfDay: `${nextHour}:${minute}` })
                       }
-                      label={t('deadTracks.moduleDeadTrackLabel')}
-                      description={t('deadTracks.moduleDeadTrackDesc')}
                     />
-                    <div className="pt-3 border-t border-slate-100 dark:border-zinc-800">
-                      <ToggleRow
-                        checked={Boolean(settingsForm.enableDuplicateScan)}
-                        onChange={(enableDuplicateScan) =>
-                          updateSettings({ enableDuplicateScan })
-                        }
-                        label={t('deadTracks.moduleDuplicateLabel')}
-                        description={t('deadTracks.moduleDuplicateDesc')}
-                      />
-                    </div>
-                    <div className="pt-3 border-t border-slate-100 dark:border-zinc-800">
-                      <ToggleRow
-                        checked={Boolean(settingsForm.enableVersionUpgradeScan)}
-                        onChange={(enableVersionUpgradeScan) =>
-                          updateSettings({ enableVersionUpgradeScan })
-                        }
-                        label={t('deadTracks.moduleUpgradeLabel')}
-                        description={t('deadTracks.moduleUpgradeDesc')}
-                      />
-                    </div>
-                  </div>
-                </section>
+                  </FormField>
 
-                {/* Frequency Selector Cards */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <CalendarClock className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                    {t('deadTracks.frequencyExecutionTime')}
-                  </div>
+                  <FormField label={t('common.minute')} htmlFor="deadtrack-minute">
+                    <Select
+                      id="deadtrack-minute"
+                      mono
+                      value={minute}
+                      options={minuteOptions}
+                      onValueChange={(nextMin) =>
+                        updateSettings({ timeOfDay: `${hour}:${nextMin}` })
+                      }
+                    />
+                  </FormField>
+                </div>
+              </section>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(
-                      [
-                        {
-                          value: 'daily' as const,
-                          title: t('deadTracks.daily'),
-                          desc: t('deadTracks.runOnceEveryDay'),
-                          icon: CalendarClock,
-                        },
-                        {
-                          value: 'weekly' as const,
-                          title: t('deadTracks.weekly'),
-                          desc: t('deadTracks.runOnceAWeek'),
-                          icon: CalendarDays,
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const Icon = opt.icon;
-                      const active = settingsForm.frequency === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => updateSettings({ frequency: opt.value })}
-                          className={cn(
-                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
-                            active
-                              ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/25'
-                              : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-zinc-100">
-                              <span
-                                className={cn(
-                                  'size-7 rounded-lg inline-grid place-items-center shrink-0',
-                                  active
-                                    ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#ee8358]'
-                                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
-                                )}
-                              >
-                                <Icon className="size-3.5" />
-                              </span>
-                              {opt.title}
-                            </span>
-                            <span
-                              className={cn(
-                                'size-4 rounded-full border inline-grid place-items-center shrink-0',
-                                active
-                                  ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
-                                  : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
-                              )}
-                              aria-hidden="true"
-                            >
-                              {active && <Check className="size-2.5" />}
-                            </span>
-                          </div>
-                          <p className="text-[11.5px] leading-relaxed text-slate-500 dark:text-zinc-400">
-                            {opt.desc}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+              {/* Default Scan Scope */}
+              <section className="space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
+                  <Layers className="size-3.5 text-[#d85a2b] dark:text-[#ee8358]" aria-hidden="true" />
+                  {t('deadTracks.defaultScanScope')}
+                </div>
 
-                  <div
-                    className={cn(
-                      'grid grid-cols-1 gap-3 pt-1',
-                      settingsForm.frequency === 'weekly' ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
-                    )}
-                  >
-                    {settingsForm.frequency === 'weekly' && (
-                      <FormField label={t('common.dayOfWeek')} htmlFor="deadtrack-dow">
-                        <Select
-                          id="deadtrack-dow"
-                          value={String(settingsForm.dayOfWeek)}
-                          options={dayOfWeekOptions}
-                          onValueChange={(val) => updateSettings({ dayOfWeek: Number(val) })}
-                        />
-                      </FormField>
-                    )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {(
+                    [
+                      {
+                        value: 'RULE_PLAYLISTS' as DeadTrackScanScope,
+                        title: t('deadTracks.syncRulePlaylistsOnly'),
+                        desc: t('deadTracks.deduplicatesAllSourceAnd'),
+                      },
+                      {
+                        value: 'ALL_PLAYLISTS' as DeadTrackScanScope,
+                        title: t('deadTracks.allPlaylistsAcrossConnected'),
+                        desc: t('deadTracks.fetchesEveryPlaylistFrom'),
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const active = settingsForm.scanScope === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateSettings({ scanScope: opt.value })}
+                        className={cn(
+                          'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/35',
+                          active
+                            ? 'border-[#d85a2b] dark:border-[#ee8358] bg-[#d85a2b]/[0.04] dark:bg-[#d85a2b]/10'
+                            : 'border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-300 dark:hover:border-zinc-700',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 leading-snug">
+                            {opt.title}
+                          </span>
+                          <span
+                            className={cn(
+                              'size-4 rounded-full border inline-grid place-items-center shrink-0',
+                              active
+                                ? 'border-stone-900 dark:border-[#ee8358] bg-stone-900 dark:bg-[#d85a2b] text-white'
+                                : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                            )}
+                            aria-hidden="true"
+                          >
+                            {active && <Check className="size-2.5" />}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] leading-relaxed text-stone-500 dark:text-zinc-400">
+                          {opt.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-                    <FormField label={t('common.hour')} htmlFor="deadtrack-hour">
-                      <Select
-                        id="deadtrack-hour"
-                        mono
-                        value={hour}
-                        options={hourOptions}
-                        onValueChange={(nextHour) =>
-                          updateSettings({ timeOfDay: `${nextHour}:${minute}` })
-                        }
-                      />
-                    </FormField>
-
-                    <FormField label={t('common.minute')} htmlFor="deadtrack-minute">
-                      <Select
-                        id="deadtrack-minute"
-                        mono
-                        value={minute}
-                        options={minuteOptions}
-                        onValueChange={(nextMin) =>
-                          updateSettings({ timeOfDay: `${hour}:${nextMin}` })
-                        }
-                      />
-                    </FormField>
-                  </div>
-                </section>
-
-                {/* Scan Scope Selector Cards */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
-                    <Layers className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                    {t('deadTracks.defaultScanScope')}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {(
-                      [
-                        {
-                          value: 'RULE_PLAYLISTS' as DeadTrackScanScope,
-                          title: t('deadTracks.syncRulePlaylistsOnly'),
-                          desc: t('deadTracks.deduplicatesAllSourceAnd'),
-                        },
-                        {
-                          value: 'ALL_PLAYLISTS' as DeadTrackScanScope,
-                          title: t('deadTracks.allPlaylistsAcrossConnected'),
-                          desc: t('deadTracks.fetchesEveryPlaylistFrom'),
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const active = settingsForm.scanScope === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => updateSettings({ scanScope: opt.value })}
-                          className={cn(
-                            'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
-                            active
-                              ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/25'
-                              : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-2 w-full">
-                            <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 leading-snug">
-                              {opt.title}
-                            </span>
-                            <span
-                              className={cn(
-                                'size-4 rounded-full border inline-grid place-items-center shrink-0',
-                                active
-                                  ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
-                                  : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
-                              )}
-                              aria-hidden="true"
-                            >
-                              {active && <Check className="size-2.5" />}
-                            </span>
-                          </div>
-                          <p className="text-[11.5px] leading-relaxed text-slate-500 dark:text-zinc-400">
-                            {opt.desc}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              </CardBody>
-
-              <CardFooter className="justify-between flex-wrap">
-                <span className="text-xs text-slate-400 dark:text-zinc-500">
+              <div className="pt-4 border-t border-stone-200/75 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-xs text-stone-400 dark:text-zinc-500">
                   {settingsDirty
                     ? t('deadTracks.unsavedChanges')
                     : t('deadTracks.settingsSyncedWithBackground')}
                 </span>
                 <Button type="submit" variant="primary" size="md" loading={savingSettings}>
-                  {savingSettings
-                    ? t('common.saving')
-                    : t('deadTracks.saveScanSettings')}
+                  {savingSettings ? t('common.saving') : t('deadTracks.saveScanSettings')}
                 </Button>
-              </CardFooter>
+              </div>
             </form>
-          </Card>
-
-          {/* Recent Scan History Card */}
-          <Card>
-            <CardHeader
-              title={t('deadTracks.recentScanHistory')}
-              description={t('deadTracks.keepsSummaryStatsFor')}
-              icon={<History className="size-4" />}
-              action={
-                status?.history?.length ? (
+          ) : (
+            <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+              <div className="px-4 py-3 border-b border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-3">
+                <p className="text-xs text-stone-500 dark:text-zinc-400">
+                  {t('deadTracks.keepsSummaryStatsFor')}
+                </p>
+                {historyCount > 0 && (
                   <Pill tone="neutral" mono>
-                    {t('deadTracks.runs', { historyLength: status.history.length })}
+                    {t('deadTracks.runs', { historyLength: historyCount })}
                   </Pill>
-                ) : undefined
-              }
-            />
-            {!status?.history || status.history.length === 0 ? (
-              <CardBody>
-                <div className="py-8 text-center text-xs text-slate-400 dark:text-zinc-500">
+                )}
+              </div>
+
+              {!status?.history || status.history.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs text-stone-400 dark:text-zinc-500">
                   {t('deadTracks.noScanHistoryYet')}
                 </div>
-              </CardBody>
-            ) : (
-              <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-                {status.history.map((rec) => (
-                  <div
-                    key={rec.id}
-                    className="px-4 py-3.5 sm:px-5 space-y-2 hover:bg-slate-50/70 dark:hover:bg-zinc-800/30"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-medium text-slate-800 dark:text-zinc-200">
-                          {formatShortDateTime(rec.startedAt)}
-                        </span>
-                        <Pill tone={rec.trigger === 'SCHEDULED' ? 'info' : 'neutral'}>
-                          {rec.trigger === 'SCHEDULED'
-                            ? t('common.scheduled')
-                            : t('common.manual')}
-                        </Pill>
-                        {renderScanStatusPill(rec.status)}
-                        <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500">
-                          {t('deadTracks.duration', { finishedAtIsEn: formatDurationMs(rec.startedAt, rec.finishedAt, t) })}
-                        </span>
+              ) : (
+                <div className="divide-y divide-stone-100 dark:divide-zinc-800">
+                  {status.history.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="px-4 py-3.5 space-y-2 hover:bg-stone-50/75 dark:hover:bg-zinc-800/30 transition-colors"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-mono font-medium tabular-nums text-stone-800 dark:text-zinc-200">
+                            {formatShortDateTime(rec.startedAt)}
+                          </span>
+                          <Pill tone="neutral">
+                            {rec.trigger === 'SCHEDULED'
+                              ? t('common.scheduled')
+                              : t('common.manual')}
+                          </Pill>
+                          {renderScanStatusPill(rec.status)}
+                          <span className="text-[11.5px] font-mono tabular-nums text-stone-400 dark:text-zinc-500">
+                            {t('deadTracks.duration', {
+                              finishedAtIsEn: formatDurationMs(rec.startedAt, rec.finishedAt, t),
+                            })}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <Pill tone="neutral" mono>
+                            {t('deadTracks.playlistsTracks', {
+                              recPlaylistsScanned: rec.playlistsScanned,
+                              recTracksScanned: rec.tracksScanned,
+                            })}
+                          </Pill>
+                          <Pill tone={rec.deadFoundCount > 0 ? 'warning' : 'neutral'} mono>
+                            {t('deadTracks.dead', { recDeadFoundCount: rec.deadFoundCount })}
+                          </Pill>
+                          {rec.newDeadCount > 0 && (
+                            <Pill tone="error" mono>
+                              {t('deadTracks.new2', { recNewDeadCount: rec.newDeadCount })}
+                            </Pill>
+                          )}
+                          {rec.recoveredCount > 0 && (
+                            <Pill tone="success" mono>
+                              {t('deadTracks.recovered2', {
+                                recRecoveredCount: rec.recoveredCount,
+                              })}
+                            </Pill>
+                          )}
+                          {(rec.duplicateTracksFound ?? 0) > 0 && (
+                            <Pill tone="warning" mono>
+                              {t('deadTracks.historyDupes', {
+                                count: rec.duplicateTracksFound ?? 0,
+                              })}
+                            </Pill>
+                          )}
+                          {(rec.upgradeFindingsCount ?? 0) > 0 && (
+                            <Pill tone="success" mono>
+                              {t('deadTracks.historyUpgrades', {
+                                count: rec.upgradeFindingsCount ?? 0,
+                              })}
+                            </Pill>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <Pill tone="neutral" mono>
-                          {t('deadTracks.playlistsTracks', { recPlaylistsScanned: rec.playlistsScanned, recTracksScanned: rec.tracksScanned })}
-                        </Pill>
-                        <Pill tone={rec.deadFoundCount > 0 ? 'warning' : 'neutral'} mono>
-                          {t('deadTracks.dead', { recDeadFoundCount: rec.deadFoundCount })}
-                        </Pill>
-                        {rec.newDeadCount > 0 && (
-                          <Pill tone="error" mono>
-                            {t('deadTracks.new2', { recNewDeadCount: rec.newDeadCount })}
-                          </Pill>
-                        )}
-                        {rec.recoveredCount > 0 && (
-                          <Pill tone="info" mono>
-                            {t('deadTracks.recovered2', { recRecoveredCount: rec.recoveredCount })}
-                          </Pill>
-                        )}
-                        {(rec.duplicateTracksFound ?? 0) > 0 && (
-                          <Pill tone="warning" mono>
-                            {t('deadTracks.historyDupes', { count: rec.duplicateTracksFound ?? 0 })}
-                          </Pill>
-                        )}
-                        {(rec.upgradeFindingsCount ?? 0) > 0 && (
-                          <Pill tone="success" mono>
-                            {t('deadTracks.historyUpgrades', { count: rec.upgradeFindingsCount ?? 0 })}
-                          </Pill>
-                        )}
-                      </div>
+                      {rec.errorMessage && (
+                        <div className="rounded-xl bg-[#d85a2b]/[0.06] dark:bg-rose-950/30 border border-[#d85a2b]/20 dark:border-rose-900/50 px-3 py-2 text-xs text-[#b9481d] dark:text-rose-300 leading-relaxed break-words">
+                          {localizeAlertMessage(rec.errorMessage, isEn)}
+                        </div>
+                      )}
                     </div>
-
-                    {rec.errorMessage && (
-                      <div className="rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/60 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 leading-relaxed break-words">
-                        {localizeAlertMessage(rec.errorMessage, isEn)}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -2142,7 +2568,7 @@ export function DeadTracksPage({
               disabled={!targetScanAccountId || !targetScanPlaylistId.trim() || targetScanLoadingPl}
               onClick={() => void handleRunTargetedScan()}
             >
-              {!targetScanRunning && <Radar className="size-3.5" />}
+              {!targetScanRunning && <Radar className="size-3.5" aria-hidden="true" />}
               {targetScanRunning ? t('deadTracks.scanning2') : t('deadTracks.startScan')}
             </Button>
           </>
@@ -2206,7 +2632,7 @@ export function DeadTracksPage({
         </div>
       </Modal>
 
-      {/* One-Click Alternative Search & Replacement Modal */}
+      {/* Alternative Source Comparison & One-Click Replacement Modal */}
       <Modal
         open={Boolean(replaceModalFinding)}
         onClose={() => {
@@ -2230,51 +2656,67 @@ export function DeadTracksPage({
       >
         {replaceModalFinding && (
           <div className="space-y-4">
-            {/* Dead Track Header Card */}
-            <div className="rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 p-3.5 flex items-start gap-3">
-              <TrackCover
-                coverUrl={replaceModalFinding.track.coverUrl}
-                title={replaceModalFinding.track.title}
-              />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100 break-words">
-                    {replaceModalFinding.track.title}
+            {/* Original Damaged Track Diagnosis Reference */}
+            <div className="rounded-2xl bg-stone-50/90 dark:bg-zinc-950/75 border border-stone-200/90 dark:border-zinc-800 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                  {t('deadTracks.originalTrackLabel')}
+                </span>
+                {replaceModalFinding.track.durationMs ? (
+                  <span className="text-xs font-mono tabular-nums text-stone-500 dark:text-zinc-400">
+                    {formatDuration(replaceModalFinding.track.durationMs)}
                   </span>
-                  <Pill tone={REASON_META[replaceModalFinding.reason]?.tone ?? 'warning'}>
-                    {REASON_META[replaceModalFinding.reason]
-                      ? t(REASON_META[replaceModalFinding.reason]!.key)
-                      : replaceModalFinding.reason}
-                  </Pill>
-                  {replaceModalFinding.track.durationMs ? (
-                    <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
-                      {formatDuration(replaceModalFinding.track.durationMs)}
+                ) : null}
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <ClinicCover
+                  coverUrl={replaceModalFinding.track.coverUrl}
+                  title={replaceModalFinding.track.title}
+                  status={replaceModalFinding.status}
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100 break-words">
+                      {replaceModalFinding.track.title}
                     </span>
-                  ) : null}
-                </div>
-                <div className="text-xs text-slate-600 dark:text-zinc-300 truncate">
-                  {replaceModalFinding.track.artists.join(' / ') || t('common.unknownArtist')}
-                  {replaceModalFinding.track.album ? ` · ${replaceModalFinding.track.album}` : ''}
-                </div>
-                <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500 dark:text-zinc-400 pt-0.5">
-                  <PlatformBadge platform={replaceModalFinding.platform} />
-                  <span className="truncate font-medium text-slate-700 dark:text-zinc-300">
-                    {replaceModalFinding.playlistName}
-                  </span>
-                  {replaceModalFinding.detail && (
-                    <>
-                      <span className="text-slate-300 dark:text-zinc-700">·</span>
-                      <span className="text-[11.5px] text-slate-400 dark:text-zinc-500">
-                        {replaceModalFinding.detail}
-                      </span>
-                    </>
-                  )}
+                    <span
+                      className={cn(
+                        'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap shrink-0',
+                        REASON_META[replaceModalFinding.reason]?.severity === 'critical'
+                          ? 'bg-[#d85a2b]/[0.08] text-[#b9481d] border-[#d85a2b]/20 dark:bg-[#d85a2b]/15 dark:text-[#f09a75] dark:border-[#d85a2b]/30'
+                          : 'bg-[#c2842a]/[0.09] text-[#96631a] border-[#c2842a]/25 dark:bg-[#c2842a]/15 dark:text-[#e6b35a] dark:border-[#c2842a]/30',
+                      )}
+                    >
+                      {REASON_META[replaceModalFinding.reason]
+                        ? t(REASON_META[replaceModalFinding.reason]!.key)
+                        : replaceModalFinding.reason}
+                    </span>
+                  </div>
+                  <div className="text-xs text-stone-600 dark:text-zinc-300 truncate">
+                    {replaceModalFinding.track.artists.join(' / ') || t('common.unknownArtist')}
+                    {replaceModalFinding.track.album ? ` · ${replaceModalFinding.track.album}` : ''}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-xs text-stone-500 dark:text-zinc-400 pt-0.5">
+                    <PlatformBadge platform={replaceModalFinding.platform} />
+                    <span className="truncate font-medium text-stone-700 dark:text-zinc-300">
+                      {replaceModalFinding.playlistName}
+                    </span>
+                    {replaceModalFinding.detail && (
+                      <>
+                        <span className="text-stone-300 dark:text-zinc-700">·</span>
+                        <span className="text-[11.5px] text-stone-400 dark:text-zinc-500">
+                          {localizeDeadDetail(replaceModalFinding.detail, isEn)}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Target Account + Target Playlist + Search Controls */}
-            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-3">
+            <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
               <div
                 className={cn(
                   'grid grid-cols-1 gap-3',
@@ -2338,7 +2780,10 @@ export function DeadTracksPage({
                 }}
               >
                 <div className="relative flex-1 min-w-0">
-                  <Search className="size-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search
+                    className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <Input
                     value={altQuery}
                     onChange={(e) => setAltQuery(e.target.value)}
@@ -2354,14 +2799,14 @@ export function DeadTracksPage({
                   loading={altSearching}
                   disabled={replacingTrackId !== null}
                 >
-                  {!altSearching && <RefreshCw className="size-3.5" />}
+                  {!altSearching && <RefreshCw className="size-3.5" aria-hidden="true" />}
                   {t('deadTracks.searchAgain')}
                 </Button>
               </form>
 
               {!isCrossPlatformTarget && (
-                <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-600 dark:text-zinc-300">
+                <div className="pt-2.5 border-t border-stone-100 dark:border-zinc-800 flex items-center justify-between gap-3">
+                  <span className="text-xs text-stone-600 dark:text-zinc-300">
                     {t('deadTracks.automaticallyRemoveTheDead')}
                   </span>
                   <Switch
@@ -2374,24 +2819,24 @@ export function DeadTracksPage({
               )}
             </div>
 
-            {/* Candidate Results */}
+            {/* Candidate Results Comparison */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-                  <span className="font-medium text-slate-700 dark:text-zinc-300">
+              <div className="flex items-center justify-between gap-2 flex-wrap px-0.5">
+                <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                  <span className="font-semibold text-stone-800 dark:text-zinc-200">
                     {t('deadTracks.playableAlternatives')}
                   </span>
                   {altResult && (
                     <>
                       <PlatformBadge platform={altResult.targetPlatform} />
-                      <span className="font-mono text-[11.5px]">
+                      <span className="font-mono text-[11.5px] tabular-nums">
                         {t('deadTracks.found', { candidatesLength: altResult.candidates.length })}
                       </span>
                     </>
                   )}
                 </div>
                 {altResult?.queryUsed && (
-                  <span className="text-[11.5px] text-slate-400 dark:text-zinc-500 truncate max-w-xs">
+                  <span className="text-[11.5px] text-stone-400 dark:text-zinc-500 truncate max-w-xs">
                     {t('deadTracks.query')}
                     {altResult.queryUsed}
                   </span>
@@ -2399,18 +2844,13 @@ export function DeadTracksPage({
               </div>
 
               {!altSearching && !altError && altResult?.alreadyInTargetPlaylist && (
-                <AlertBanner
-                  tone="info"
-                  description={t('deadTracks.thisTrackAppearsTo')}
-                />
+                <AlertBanner tone="info" description={t('deadTracks.thisTrackAppearsTo')} />
               )}
 
               {altSearching ? (
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 py-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
-                  <Loader2 className="size-5 animate-spin text-[#b9481d] dark:text-[#ee8358]" />
-                  <span>
-                    {t('deadTracks.searchingPlayableAlternativesAnd')}
-                  </span>
+                <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 py-10 flex flex-col items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                  <Loader2 className="size-5 animate-spin text-[#d85a2b] dark:text-[#ee8358]" />
+                  <span>{t('deadTracks.searchingPlayableAlternativesAnd')}</span>
                 </div>
               ) : altError ? (
                 <AlertBanner
@@ -2437,16 +2877,16 @@ export function DeadTracksPage({
                   }
                 />
               ) : !altResult || altResult.candidates.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50/70 dark:bg-zinc-950/60 px-4 py-8 text-center space-y-1.5">
-                  <p className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                <div className="rounded-2xl border border-dashed border-stone-300 dark:border-zinc-700 bg-stone-50/70 dark:bg-zinc-950/60 px-4 py-8 text-center space-y-1.5">
+                  <p className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                     {t('deadTracks.noPlayableAlternativesFound')}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
                     {t('deadTracks.trySimplifyingYourSearch')}
                   </p>
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-slate-200 dark:divide-zinc-800 overflow-hidden">
+                <div className="rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-stone-100 dark:divide-zinc-800 overflow-hidden">
                   {altResult.candidates.map((cand, idx) => {
                     const isPlaying =
                       Boolean(cand.track.previewUrl) &&
@@ -2454,50 +2894,75 @@ export function DeadTracksPage({
                     const isThisReplacing = replacingTrackId === cand.track.trackId;
                     const scorePct = Math.round(cand.score * 100);
                     const isAlreadyInTarget = Boolean(cand.alreadyInTargetPlaylist);
+                    const deltaSec = getDurationDeltaSec(
+                      replaceModalFinding.track.durationMs,
+                      cand.track.durationMs,
+                    );
 
                     return (
                       <div
                         key={`${cand.track.trackId}-${idx}`}
-                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40"
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-stone-50/80 dark:hover:bg-zinc-800/35 transition-colors"
                       >
                         <div className="flex items-start gap-3 min-w-0 flex-1">
-                          <TrackCover
+                          <ClinicCover
                             coverUrl={cand.track.coverUrl}
                             title={cand.track.title}
                             size="sm"
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 break-words">
+                              <span className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 break-words">
                                 {cand.track.title}
                               </span>
                               <VersionBadge version={cand.versionType} />
-                              <Pill tone={getScoreTone(cand.score)} mono>
+                              <span
+                                className={cn(
+                                  'inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-mono font-semibold tabular-nums leading-none',
+                                  cand.score >= 0.8
+                                    ? 'bg-[#26664c]/12 text-[#26664c] dark:bg-emerald-950/60 dark:text-emerald-300'
+                                    : cand.score >= 0.6
+                                      ? 'bg-[#c2842a]/12 text-[#96631a] dark:bg-amber-950/60 dark:text-amber-300'
+                                      : 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400',
+                                )}
+                              >
                                 {scorePct}%
-                              </Pill>
+                              </span>
                               {isAlreadyInTarget && (
                                 <Pill tone="success">
                                   {t('deadTracks.alreadyInTargetPlaylist')}
                                 </Pill>
                               )}
-                              <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500">
-                                {formatDuration(cand.track.durationMs)}
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-mono tabular-nums text-stone-500 dark:text-zinc-400">
+                                <span>{formatDuration(cand.track.durationMs)}</span>
+                                {deltaSec !== null && Math.abs(deltaSec) >= 2 && (
+                                  <span
+                                    className={cn(
+                                      'text-[10.5px]',
+                                      Math.abs(deltaSec) <= 5
+                                        ? 'text-[#26664c] dark:text-emerald-400'
+                                        : 'text-[#c2842a] dark:text-[#e6b35a]',
+                                    )}
+                                  >
+                                    ({deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`})
+                                  </span>
+                                )}
                               </span>
                               <TrackOpenLinks track={cand.track} compact />
                             </div>
-                            <div className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+                            <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
                               {cand.track.artists.join(' / ') || t('common.unknownArtist')}
                               {cand.track.album ? ` · ${cand.track.album}` : ''}
                             </div>
                             {cand.reason && (
-                              <div className="text-[11.5px] text-slate-400 dark:text-zinc-500 leading-relaxed">
+                              <div className="text-[11.5px] text-stone-400 dark:text-zinc-500 leading-relaxed">
                                 {localizeMatchReason(cand.reason, isEn)}
                               </div>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0 pl-13 sm:pl-0">
+                        <div className="flex items-center gap-2 shrink-0 pl-14 sm:pl-0">
                           {cand.track.previewUrl && (
                             <Button
                               variant="secondary"
@@ -2513,15 +2978,19 @@ export function DeadTracksPage({
                                   ? t('common.pausePreview')
                                   : t('common.play30sPreview')
                               }
+                              className={cn(
+                                isPlaying &&
+                                  'border-[#d85a2b]/40 text-[#b9481d] dark:text-[#ee8358] bg-[#d85a2b]/[0.06]',
+                              )}
                             >
                               {isPlaying ? (
                                 <>
-                                  <Pause className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                                  <Volume2 className="size-3.5 text-[#b9481d] dark:text-[#ee8358] animate-pulse" />
+                                  <Pause className="size-3.5" aria-hidden="true" />
+                                  <AudioEqualizer playing />
                                 </>
                               ) : (
                                 <>
-                                  <Play className="size-3.5" />
+                                  <Play className="size-3.5" aria-hidden="true" />
                                   {t('common.preview')}
                                 </>
                               )}
@@ -2538,7 +3007,7 @@ export function DeadTracksPage({
                             }
                             onClick={() => void handleConfirmReplace(cand.track)}
                           >
-                            {!isThisReplacing && <Check className="size-3.5" />}
+                            {!isThisReplacing && <Check className="size-3.5" aria-hidden="true" />}
                             {isAlreadyInTarget
                               ? t('deadTracks.existsMarkResolved')
                               : isCrossPlatformTarget
