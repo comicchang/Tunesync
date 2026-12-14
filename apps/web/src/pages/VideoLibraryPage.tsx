@@ -1190,6 +1190,7 @@ export function VideoLibraryPage({
                     <div className="bg-black flex flex-col justify-center">
                       {isDeckPlaying && activeCanEmbed ? (
                         <VideoEmbedPlayer
+                          frameless
                           target={{
                             platform: activeVideo.platform as 'bilibili' | 'youtube',
                             videoId: activeVideo.trackId,
@@ -1199,7 +1200,6 @@ export function VideoLibraryPage({
                             badgeText: `#${activeNumLabel}`,
                           }}
                           onClose={() => setIsDeckPlaying(false)}
-                          className="w-full rounded-none border-0 shadow-none"
                         />
                       ) : (
                         <button
