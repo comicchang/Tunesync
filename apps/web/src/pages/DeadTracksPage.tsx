@@ -1966,7 +1966,7 @@ export function DeadTracksPage({
               <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-4 text-xs">
                   <div className="inline-flex items-baseline gap-2">
-                    <span className="font-mono font-bold text-[15px] tabular-nums text-[#26664c] dark:text-emerald-400">
+                    <span className="font-mono font-bold text-[15px] tabular-nums text-[#141413] dark:text-zinc-100">
                       {healthRateFormatted}
                     </span>
                     <span className="text-stone-500 dark:text-zinc-400">
@@ -2049,7 +2049,7 @@ export function DeadTracksPage({
                       <button
                         type="button"
                         onClick={() => openScheduleModal('settings')}
-                        className="font-mono text-[11px] text-[#26664c] dark:text-emerald-400 cursor-pointer"
+                        className="font-mono text-[11px] text-stone-600 dark:text-zinc-300 cursor-pointer"
                       >
                         {status.settings.timeOfDay}
                       </button>
@@ -2763,8 +2763,8 @@ export function DeadTracksPage({
                                         {cand.track.title}
                                       </span>
                                       {isAlreadyInTarget && (
-                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#26664c] dark:text-emerald-400 whitespace-nowrap shrink-0">
-                                          <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
+                                          <span className="size-1.5 rounded-full bg-stone-400 dark:bg-zinc-500" />
                                           {t('deadTracks.inPlaylistShort')}
                                         </span>
                                       )}
@@ -2791,13 +2791,13 @@ export function DeadTracksPage({
                                   )}
                                 </div>
 
-                                {/* Clean Tabular Match Score (ZERO Pills) */}
+                                {/* Clean Tabular Match Score (Editorial Ink, ZERO Green Badges) */}
                                 <div
                                   className={cn(
                                     'text-right font-mono text-[11.5px] tabular-nums font-semibold',
                                     scorePct >= 90
-                                      ? 'text-[#26664c] dark:text-emerald-400'
-                                      : 'text-stone-400 dark:text-zinc-500',
+                                      ? 'text-[#141413] dark:text-zinc-100'
+                                      : 'text-stone-400 dark:text-zinc-500 font-normal',
                                   )}
                                 >
                                   {scorePct}%

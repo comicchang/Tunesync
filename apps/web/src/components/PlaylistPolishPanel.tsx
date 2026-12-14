@@ -893,9 +893,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                           </span>
                           <span
                             className={cn(
-                              'w-[44px] text-right font-semibold',
+                              'w-[44px] text-right',
                               delta > 0
-                                ? 'text-[#26664c] dark:text-emerald-400'
+                                ? 'text-[#141413] dark:text-zinc-200 font-semibold'
                                 : delta < 0
                                   ? 'text-stone-400 dark:text-zinc-500 font-normal'
                                   : 'text-stone-300 dark:text-zinc-700 font-normal',
