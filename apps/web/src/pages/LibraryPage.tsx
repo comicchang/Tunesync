@@ -59,6 +59,7 @@ import { localizeDeadDetail, useI18n } from '../lib/i18n';
 import { getPlatformLabel, PlatformBadge, VersionBadge, formatDuration } from '../components/Badges';
 import { LibraryShelfEmblem, SearchEmptyEmblem } from '../components/EmptyIllustrations';
 import { LibraryAlbumsGrid, LibraryArtistsGrid } from '../components/LibraryGroupViews';
+import { LyricsSheetModal } from '../components/LyricsSheetModal';
 import {
   LibraryAddToPlaylistModal,
   LibraryAutoTagModal,
@@ -3374,192 +3375,38 @@ export function LibraryPage({
           document.body,
         )}
 
-      {/* Synchronized Lyrics Modal */}
-      <Modal
-        open={Boolean(lyricsTrack)}
+      {/* Immersive Vinyl Gatefold Lyrics Sheet */}
+      <LyricsSheetModal
+        track={lyricsTrack}
+        lyricsData={lyricsData}
+        loading={lyricsLoading}
+        isCurrentTrack={Boolean(lyricsTrack && playerTrack?.cacheKey === lyricsTrack.cacheKey)}
+        isPlaying={isPlaying}
+        isPreviewLoading={Boolean(lyricsTrack && previewLoadingKey === lyricsTrack.cacheKey)}
+        audioTimeMs={displayedAudioTimeMs}
+        audioDurationMs={audioDurationMs}
+        showTranslation={showTranslation}
+        onChangeShowTranslation={setShowTranslation}
+        hasTranslations={hasTranslations}
+        canonicalTrack={lyricsTrack ? toCanonicalTrack(lyricsTrack) : null}
+        platformName={lyricsTrack ? getPlatformName(lyricsTrack.platform) : ''}
+        versionLabel={
+          lyricsTrack?.versionType &&
+          lyricsTrack.versionType !== 'UNKNOWN' &&
+          lyricsTrack.versionType !== 'STUDIO'
+            ? getVersionLabel(lyricsTrack.versionType)
+            : undefined
+        }
+        getLyricsSourceLabel={getLyricsSourceLabel}
+        onTogglePreview={(tr) => void handlePreviewTrack(tr)}
+        onRefresh={(tr) => void fetchLyricsForTrack(tr, true)}
         onClose={() => {
           lyricsReqIdRef.current += 1;
           setLyricsTrack(null);
           setLyricsData(null);
           setLyricsLoading(false);
         }}
-        size="lg"
-        title={
-          lyricsTrack ? (
-            <div className="flex items-center gap-3 min-w-0">
-              <CoverArt
-                src={lyricsTrack.coverUrl}
-                alt={lyricsTrack.title}
-                className="size-11 rounded-lg"
-                iconClassName="size-5"
-              />
-              <div className="min-w-0">
-                <div className="truncate">{lyricsTrack.title}</div>
-                <div className="text-xs font-normal text-slate-500 dark:text-zinc-400 truncate">
-                  {lyricsTrack.artists.join(' / ') || t('common.unknownArtist')}
-                  {lyricsTrack.album ? ` · ${lyricsTrack.album}` : ''}
-                </div>
-              </div>
-            </div>
-          ) : (
-            t('library.lyrics2')
-          )
-        }
-        footer={
-          lyricsTrack ? (
-            <div className="w-full flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button
-                  variant={isLyricsTrackPlaying && isPlaying ? 'primary' : 'secondary'}
-                  size="sm"
-                  loading={previewLoadingKey === lyricsTrack.cacheKey}
-                  onClick={() => void handlePreviewTrack(lyricsTrack)}
-                >
-                  {isLyricsTrackPlaying && isPlaying ? (
-                    <Pause className="size-3.5" aria-hidden="true" />
-                  ) : (
-                    <Volume2 className="size-3.5" aria-hidden="true" />
-                  )}
-                  {isLyricsTrackPlaying && isPlaying
-                    ? t('library.pausePreview')
-                    : t('library.preview30s2')}
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={lyricsLoading}
-                  onClick={() => void fetchLyricsForTrack(lyricsTrack, true)}
-                >
-                  {!lyricsLoading && <RefreshCw className="size-3.5" aria-hidden="true" />}
-                  {t('library.refreshLyrics')}
-                </Button>
-              </div>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  lyricsReqIdRef.current += 1;
-                  setLyricsTrack(null);
-                  setLyricsData(null);
-                }}
-              >
-                {t('common.close')}
-              </Button>
-            </div>
-          ) : undefined
-        }
-      >
-        {lyricsTrack && (
-          <div className="space-y-4">
-            {/* Metadata & Source Controls Bar */}
-            <div className="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-100 dark:border-zinc-800">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <PlatformBadge platform={lyricsTrack.platform} />
-                <VersionBadge version={lyricsTrack.versionType} />
-                {lyricsData && (
-                  <Pill tone={lyricsData.found ? 'info' : 'neutral'}>
-                    {t('library.source')}
-                    {getLyricsSourceLabel(lyricsData.source)}
-                  </Pill>
-                )}
-                {lyricsData?.cached && (
-                  <Pill tone="neutral">{t('library.cached')}</Pill>
-                )}
-                {lyricsData?.synced && (
-                  <Pill tone="success">{t('library.syncedLrc')}</Pill>
-                )}
-              </div>
-
-              {hasTranslations && (
-                <Switch
-                  checked={showTranslation}
-                  onChange={setShowTranslation}
-                  label={t('library.bilingual')}
-                  labelPosition="left"
-                  size="sm"
-                />
-              )}
-            </div>
-
-            {/* Lyrics Body */}
-            {lyricsLoading && !lyricsData ? (
-              <div className="py-16 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="size-6 animate-spin text-stone-600 dark:text-zinc-300" />
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
-                  {t('library.fetchingSyncedLyricsFrom')}
-                </p>
-              </div>
-            ) : lyricsData?.instrumental ? (
-              <EmptyState
-                compact
-                illustration={<SearchEmptyEmblem className="size-12" />}
-                title={t('library.instrumentalTrack')}
-                description={t('library.thisTrackIsMarked')}
-              />
-            ) : lyricsData?.synced && lyricsData.lines.length > 0 ? (
-              <div className="space-y-1 max-h-[52vh] overflow-y-auto rounded-2xl border border-stone-200/80 dark:border-zinc-800 bg-[#FAF9F5]/85 dark:bg-zinc-950/50 p-3">
-                <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 bg-white/80 dark:bg-zinc-900/70 border border-stone-200/70 dark:border-zinc-800 rounded-xl px-3 py-2 mb-2">
-                  {t('library.previewClipDisclaimer')}
-                </p>
-                {lyricsData.lines.map((line, index) => (
-                  <div
-                    key={`${line.timeMs}-${index}`}
-                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-white/80 dark:hover:bg-zinc-800/50 text-stone-800 dark:text-zinc-200 transition-colors flex items-start gap-3"
-                  >
-                    <span className="text-[11px] font-mono tabular-nums pt-0.5 shrink-0 w-11 text-stone-400 dark:text-zinc-500">
-                      {formatLrcTime(line.timeMs)}
-                    </span>
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="block text-[14.5px] leading-relaxed">{line.text}</span>
-                      {showTranslation && line.translation && (
-                        <span className="block text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
-                          {line.translation}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : lyricsData?.plainLyrics ? (
-              <div className="space-y-4 max-h-[52vh] overflow-y-auto pr-1">
-                <pre className="whitespace-pre-wrap font-sans text-[14.5px] leading-7 text-stone-800 dark:text-zinc-200 bg-[#FAF9F5]/85 dark:bg-zinc-950/50 border border-stone-200/80 dark:border-zinc-800 rounded-2xl p-5">
-                  {lyricsData.plainLyrics}
-                </pre>
-                {showTranslation && lyricsData.translatedLyrics && (
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                      {t('library.translation')}
-                    </div>
-                    <pre className="whitespace-pre-wrap font-sans text-xs leading-6 text-stone-600 dark:text-zinc-300 bg-stone-50/70 dark:bg-zinc-950/30 border border-stone-200/70 dark:border-zinc-800 rounded-2xl p-4">
-                      {lyricsData.translatedLyrics}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <EmptyState
-                compact
-                illustration={<SearchEmptyEmblem className="size-12" />}
-                title={t('library.noLyricsFound')}
-                description={t('library.searchedLrclibNeteaseAnd')}
-                action={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={lyricsLoading}
-                    onClick={() => void fetchLyricsForTrack(lyricsTrack, true)}
-                  >
-                    {!lyricsLoading && <RefreshCw className="size-3.5" aria-hidden="true" />}
-                    {t('library.retryLookup')}
-                  </Button>
-                }
-              />
-            )}
-          </div>
-        )}
-      </Modal>
+      />
       {/* Alternate Versions Mini-Panel Modal (for Grid View) */}
       <Modal
         open={Boolean(versionsModalTrack)}
