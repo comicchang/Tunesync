@@ -524,6 +524,15 @@ export function App() {
     });
   };
 
+  useEffect(() => {
+    if (!isUnlocked) return;
+    if (tab !== 'accounts' && tab !== 'dashboard') return;
+    api
+      .getAccounts()
+      .then((accs) => setAccounts(accs))
+      .catch(() => {});
+  }, [isUnlocked, tab]);
+
   const handleNavigate = useCallback((nextTab: Tab, options?: NavigateOptions) => {
     setTab(nextTab);
     if (options?.rulesSubTab) {

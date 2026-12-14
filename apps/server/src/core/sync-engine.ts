@@ -1316,6 +1316,22 @@ export class SyncService {
     };
   }
 
+  markAccountExpired(accountId: string, message: string): void {
+    try {
+      this.ctx.db
+        .update(platformAccounts)
+        .set({
+          healthStatus: 'EXPIRED',
+          healthMessage: message,
+          lastCheckedAt: Date.now(),
+        })
+        .where(eq(platformAccounts.id, accountId))
+        .run();
+    } catch {
+      // Ignore DB update error during auth-expiry reporting
+    }
+  }
+
   loadAccountContext(accountId: string): AccountContext<PlatformCredentials> {
     const row = this.ctx.db
       .select()
@@ -1335,6 +1351,9 @@ export class SyncService {
       storefront: row.storefront,
       authMode: row.authMode,
       credentials: creds,
+      onAuthExpired: (message) => {
+        this.markAccountExpired(row.id, message);
+      },
       onCredentialsUpdated: async (updated) => {
         const encrypted = encryptJson(updated, this.ctx.dataDir);
         const storefront =

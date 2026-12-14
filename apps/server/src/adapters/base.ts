@@ -165,6 +165,7 @@ export interface AccountContext<T extends PlatformCredentials = PlatformCredenti
   authMode: string;
   credentials: T;
   onCredentialsUpdated?: (updated: T) => Promise<void>;
+  onAuthExpired?: (message: string) => void;
 }
 
 export interface AuthHealth {

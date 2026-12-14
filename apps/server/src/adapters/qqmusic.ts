@@ -411,11 +411,65 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       };
     }
 
+    const authKey =
+      parseCookieField(creds.cookie, 'qm_keyst') ??
+      parseCookieField(creds.cookie, 'qqmusic_key');
+    if (!authKey) {
+      return {
+        status: 'EXPIRED',
+        message:
+          'Cookie 中缺少登录凭证 (qm_keyst / qqmusic_key)，当前仅能读取公开歌单，无法创建或写入歌单。请重新更新完整 QQ 音乐 Cookie。',
+      };
+    }
+
     try {
+      // Verify authenticated session via musicu.fcg (fcg_user_created_diss is semi-public and
+      // succeeds even after qm_keyst / qqmusic_key expires, causing false ACTIVE status).
+      const authProbe = await this.postMusicu<{
+        code?: number;
+        req_0?: { code?: number; data?: { v_playlist?: unknown[] } };
+        req_1?: { code?: number };
+      }>(
+        creds,
+        {
+          req_0: {
+            module: 'music.musicasset.PlaylistBaseRead',
+            method: 'GetPlaylistByUin',
+            param: { uin },
+          },
+          req_1: {
+            module: 'music.recommend.RecommendFeed',
+            method: 'get_recommend_feed',
+            param: {
+              direction: 0,
+              page: 1,
+              v_cache: [],
+              v_uniq: [],
+              s_num: 0,
+            },
+          },
+        },
+        false,
+        0,
+        { cv: 0, inCharset: 'utf-8', outCharset: 'utf-8' },
+      );
+
+      const probeExpired =
+        authProbe.code === 1000 ||
+        authProbe.req_0?.code === 1000 ||
+        authProbe.req_1?.code === 1000;
+      if (probeExpired) {
+        return {
+          status: 'EXPIRED',
+          message:
+            'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法创建或写入歌单。请重新更新 QQ 音乐 Cookie。',
+        };
+      }
+
       const playlists = await this.listUserPlaylists(account);
       return {
         status: 'ACTIVE',
-        message: `Cookie 有效（uin: ${uin}，可读取 ${playlists.length} 个自建歌单）`,
+        message: `Cookie 有效（uin: ${uin}，可读写 ${playlists.length} 个自建歌单）`,
       };
     } catch (err) {
       return {
@@ -1089,9 +1143,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       const reqCode = res.req_0?.code ?? 0;
       const retCode = res.req_0?.data?.retCode ?? 0;
       if (outerCode === 1000 || reqCode === 1000 || retCode === 1000) {
-        throw new Error(
-          'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法写入歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。',
-        );
+        const msg =
+          'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法写入歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。';
+        account.onAuthExpired?.(msg);
+        throw new Error(msg);
       }
       if (outerCode !== 0 || reqCode !== 0 || retCode !== 0) {
         const msg = res.req_0?.data?.msg || res.req_0?.msg || '请检查 QQ 音乐 Cookie 是否过期';
@@ -1141,9 +1196,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       const reqCode = res.req_0?.code ?? 0;
       const retCode = res.req_0?.data?.retCode ?? 0;
       if (outerCode === 1000 || reqCode === 1000 || retCode === 1000) {
-        throw new Error(
-          'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法修改歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。',
-        );
+        const msg =
+          'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法修改歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。';
+        account.onAuthExpired?.(msg);
+        throw new Error(msg);
       }
       if (outerCode !== 0 || reqCode !== 0 || retCode !== 0) {
         const msg = res.req_0?.data?.msg || res.req_0?.msg || '请检查 QQ 音乐 Cookie 是否过期';
@@ -1233,9 +1289,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     }
 
     if (parsed.outerCode === 1000 || parsed.reqCode === 1000 || parsed.retCode === 1000) {
-      throw new Error(
-        'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法创建或写入歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。',
-      );
+      const msg =
+        'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法创建或写入歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。';
+      account.onAuthExpired?.(msg);
+      throw new Error(msg);
     }
 
     const uin = resolveUin(creds);
