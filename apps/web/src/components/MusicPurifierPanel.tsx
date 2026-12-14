@@ -520,7 +520,7 @@ export function MusicPurifierPanel({
 
   if (sortedAccounts.length === 0) {
     return (
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8 shadow-[0_1px_4px_rgba(20,20,19,0.03)]">
         <EmptyState
           illustration={<MusicPurifierEmblem />}
           title={t('purifier.noAccountTitle')}
@@ -539,16 +539,16 @@ export function MusicPurifierPanel({
 
   return (
     <div className="space-y-4">
-      {/* Compact Acoustic Screening Control Console */}
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
-        {/* Top Masthead Strip */}
-        <div className="px-4 py-3 bg-[#faf8f4] dark:bg-zinc-950/55 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-wrap items-start sm:items-center justify-between gap-3">
+      {/* Crisp Pure-White Acoustic Screening Console */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
+        {/* Clean Light Header Strip */}
+        <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-start sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 text-stone-800 dark:text-zinc-200 grid place-items-center shrink-0 mt-0.5">
+            <span className="size-8 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-[#141413] dark:text-zinc-200 grid place-items-center shrink-0 mt-0.5">
               <AudioLines className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 space-y-0.5">
-              <h2 className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 leading-tight">
+              <h2 className="text-[13.5px] font-semibold text-[#141413] dark:text-zinc-100 leading-tight">
                 {t('purifier.bannerTitle')}
               </h2>
               <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 leading-relaxed max-w-3xl">
@@ -557,20 +557,20 @@ export function MusicPurifierPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800">
+          <div className="flex items-center gap-3 flex-wrap shrink-0">
+            <div className="inline-flex items-center gap-2">
               <Switch
                 checked={useAi}
                 onChange={setUseAi}
                 ariaLabel={t('purifier.useAiLabel')}
               />
-              <span className="text-xs font-medium text-stone-700 dark:text-zinc-300">
+              <span className="text-xs font-medium text-stone-600 dark:text-zinc-300">
                 {t('purifier.useAiLabel')}
               </span>
             </div>
 
             {selectedAccount && (
-              <div className="inline-flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
+              <div className="inline-flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums pl-2.5 border-l border-stone-200/80 dark:border-zinc-800">
                 <PlatformLogo platform={selectedAccount.platform} className="size-3.5" />
                 <span className="font-sans">{getPlatformLabel(selectedAccount.platform, isEn)}</span>
                 {selectedPlaylist?.trackCount != null && (
@@ -582,7 +582,7 @@ export function MusicPurifierPanel({
         </div>
 
         {/* Source Picker + Scan Action Row */}
-        <div className="p-4 space-y-3">
+        <div className="p-4 sm:px-5 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-4 space-y-1.5">
               <div className="text-[11.5px] font-medium text-stone-500 dark:text-zinc-400">
@@ -651,12 +651,12 @@ export function MusicPurifierPanel({
           {scanResult && (
             <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
               {scanResult.aiAvailable ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#26664c]/10 text-[#26664c] border border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60 font-medium">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#26664c]/[0.08] text-[#26664c] border border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60 font-medium">
                   <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
                   {t('purifier.aiReady', { model: scanResult.aiModel || 'LLM' })}
                 </span>
               ) : (
-                <span className="text-[#8f5e16] dark:text-amber-300">
+                <span className="text-amber-700 dark:text-amber-300">
                   {t('purifier.aiDisabledHint')}
                 </span>
               )}
@@ -667,7 +667,7 @@ export function MusicPurifierPanel({
 
       {/* Screening Results Workbench */}
       {!scanResult ? (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8 shadow-[0_1px_4px_rgba(20,20,19,0.03)]">
           <EmptyState
             illustration={<MusicPurifierEmblem />}
             title={t('purifier.emptyHintTitle')}
@@ -675,16 +675,16 @@ export function MusicPurifierPanel({
           />
         </section>
       ) : (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
-          {/* Compact Acoustic Filter Rule Bar */}
-          <div className="px-4 py-3 bg-[#faf8f4] dark:bg-zinc-950/55 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
+          {/* Clean Verdict Filter Strip */}
+          <div className="px-4 sm:px-5 py-3 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   {
                     value: 'all',
                     label: t('purifier.filterAll', { count: scanResult.total }),
-                    dotClass: 'bg-stone-500 dark:bg-zinc-400',
+                    dotClass: 'bg-stone-400 dark:bg-zinc-400',
                   },
                   {
                     value: 'MUSIC',
@@ -694,12 +694,12 @@ export function MusicPurifierPanel({
                   {
                     value: 'NON_MUSIC',
                     label: t('purifier.filterNonMusic', { count: scanResult.nonMusicCount }),
-                    dotClass: 'bg-[#d85a2b]',
+                    dotClass: 'bg-[#c94a22]',
                   },
                   {
                     value: 'UNCERTAIN',
                     label: t('purifier.filterUncertain', { count: scanResult.uncertainCount }),
-                    dotClass: 'bg-[#c2842a]',
+                    dotClass: 'bg-amber-600 dark:bg-amber-400',
                   },
                 ] as Array<{ value: VerdictFilter; label: string; dotClass: string }>
               ).map((tab) => {
@@ -710,16 +710,16 @@ export function MusicPurifierPanel({
                     type="button"
                     onClick={() => setVerdictFilter(tab.value)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg text-xs font-medium border transition-all cursor-pointer tabular-nums',
+                      'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-medium border transition-all cursor-pointer tabular-nums',
                       active
-                        ? 'bg-[#1c1917] text-white border-[#1c1917] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(28,25,23,0.14)]'
-                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-[#e7e2d8] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(20,20,19,0.14)]'
+                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     <span
                       className={cn(
                         'size-1.5 rounded-full shrink-0',
-                        active ? 'bg-[#d85a2b]' : tab.dotClass,
+                        active ? 'bg-[#c94a22]' : tab.dotClass,
                       )}
                     />
                     <span>{tab.label}</span>
@@ -738,7 +738,7 @@ export function MusicPurifierPanel({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('purifier.searchPlaceholder')}
-                className="pl-8 pr-8"
+                className="pl-8 pr-8 rounded-full"
               />
               {searchQuery && (
                 <button
@@ -781,12 +781,8 @@ export function MusicPurifierPanel({
                   <div
                     key={classification.trackKey}
                     className={cn(
-                      'px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
-                      isNonMusic
-                        ? 'bg-[#d85a2b]/[0.03] dark:bg-[#e86b3c]/[0.06] hover:bg-[#d85a2b]/[0.055]'
-                        : isMusic
-                          ? 'bg-white dark:bg-zinc-900 hover:bg-[#faf8f4]/80 dark:hover:bg-zinc-800/40'
-                          : 'bg-[#c2842a]/[0.025] dark:bg-amber-950/10 hover:bg-[#c2842a]/[0.05]',
+                      'px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors bg-white dark:bg-zinc-900 hover:bg-stone-50/75 dark:hover:bg-zinc-800/35',
+                      isNonMusic && 'opacity-80 hover:opacity-100',
                     )}
                   >
                     <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
@@ -798,9 +794,9 @@ export function MusicPurifierPanel({
                         aria-label={track.title}
                         onClick={toggleSelect}
                         className={cn(
-                          'mt-1 sm:mt-0 size-4.5 rounded-[5px] border grid place-items-center shrink-0 transition-all cursor-pointer',
+                          'mt-1 sm:mt-0 size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all cursor-pointer',
                           checked
-                            ? 'bg-[#1c1917] border-[#1c1917] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+                            ? 'bg-[#141413] border-[#141413] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
                             : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 hover:border-stone-500',
                         )}
                       >
@@ -817,7 +813,7 @@ export function MusicPurifierPanel({
                           title={
                             isThisPlaying ? t('common.pausePreview') : t('common.play30sPreview')
                           }
-                          className="relative size-11 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10 shrink-0 group cursor-pointer shadow-[0_2px_6px_rgba(28,25,23,0.08)]"
+                          className="relative size-11 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 group cursor-pointer shadow-[0_2px_6px_rgba(20,20,19,0.06)]"
                         >
                           {track.coverUrl ? (
                             <img
@@ -825,7 +821,7 @@ export function MusicPurifierPanel({
                               alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className={cn('size-full object-cover', isNonMusic && 'grayscale-[45%]')}
                             />
                           ) : (
                             <span className="size-full grid place-items-center text-stone-400 dark:text-zinc-500">
@@ -834,7 +830,7 @@ export function MusicPurifierPanel({
                           )}
                           <span
                             className={cn(
-                              'absolute inset-0 bg-[#1c1917]/55 text-white grid place-items-center transition-opacity',
+                              'absolute inset-0 bg-[#141413]/55 text-white grid place-items-center transition-opacity',
                               isThisPlaying
                                 ? 'opacity-100'
                                 : 'opacity-0 group-hover:opacity-100',
@@ -853,7 +849,10 @@ export function MusicPurifierPanel({
                           alt=""
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          className="size-11 rounded-lg object-cover bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10 shrink-0 shadow-[0_2px_6px_rgba(28,25,23,0.06)]"
+                          className={cn(
+                            'size-11 rounded-lg object-cover bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 shadow-[0_2px_6px_rgba(20,20,19,0.05)]',
+                            isNonMusic && 'grayscale-[45%]',
+                          )}
                         />
                       ) : (
                         <div className="size-11 rounded-lg bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/5 dark:ring-white/10 grid place-items-center text-stone-400 dark:text-zinc-500 shrink-0">
@@ -870,10 +869,10 @@ export function MusicPurifierPanel({
                               target="_blank"
                               rel="noreferrer"
                               className={cn(
-                                'text-[13px] font-semibold hover:text-[#b9481d] dark:hover:text-[#ee8358] truncate max-w-full inline-flex items-center gap-1 transition-colors',
+                                'text-[13px] font-semibold hover:text-[#c94a22] dark:hover:text-[#ee8358] truncate max-w-full inline-flex items-center gap-1 transition-colors',
                                 isNonMusic
-                                  ? 'text-stone-500 dark:text-zinc-400 line-through decoration-[#d85a2b]/70'
-                                  : 'text-stone-900 dark:text-zinc-100',
+                                  ? 'text-stone-500 dark:text-zinc-400 line-through decoration-[#c94a22]/70'
+                                  : 'text-[#141413] dark:text-zinc-100',
                               )}
                             >
                               <span className="truncate">{track.title}</span>
@@ -884,8 +883,8 @@ export function MusicPurifierPanel({
                               className={cn(
                                 'text-[13px] font-semibold truncate',
                                 isNonMusic
-                                  ? 'text-stone-500 dark:text-zinc-400 line-through decoration-[#d85a2b]/70'
-                                  : 'text-stone-900 dark:text-zinc-100',
+                                  ? 'text-stone-500 dark:text-zinc-400 line-through decoration-[#c94a22]/70'
+                                  : 'text-[#141413] dark:text-zinc-100',
                               )}
                             >
                               {track.title}
@@ -908,10 +907,10 @@ export function MusicPurifierPanel({
                             className={cn(
                               'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border',
                               isMusic
-                                ? 'bg-[#26664c]/10 text-[#26664c] border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
+                                ? 'bg-[#26664c]/[0.08] text-[#26664c] border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
                                 : isNonMusic
-                                  ? 'bg-[#d85a2b]/10 text-[#b9481d] border-[#d85a2b]/25 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30'
-                                  : 'bg-[#c2842a]/12 text-[#8f5e16] border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+                                  ? 'bg-[#c94a22]/[0.08] text-[#b33d18] border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
                             )}
                           >
                             {isMusic ? (
@@ -929,16 +928,16 @@ export function MusicPurifierPanel({
                           </span>
 
                           {/* Hit Rule Category Tag */}
-                          <span className="px-2 py-0.5 rounded-md bg-[#faf8f4] dark:bg-zinc-800 border border-[#e7e2d8] dark:border-zinc-700 text-[10.5px] text-stone-600 dark:text-zinc-300 font-medium">
+                          <span className="px-2 py-0.5 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-[10.5px] text-stone-600 dark:text-zinc-300 font-medium">
                             {t(getCategoryTranslationKey(classification.category))}
                           </span>
 
                           {/* Source Tag */}
                           <span
                             className={cn(
-                              'px-1.5 py-0.5 rounded-md text-[10.5px] font-mono',
+                              'px-2 py-0.5 rounded-full text-[10.5px] font-mono',
                               classification.source === 'MANUAL'
-                                ? 'bg-[#1c1917] text-white dark:bg-zinc-200 dark:text-zinc-900'
+                                ? 'bg-[#141413] text-white dark:bg-zinc-200 dark:text-zinc-900'
                                 : 'bg-stone-100 dark:bg-zinc-800/80 text-stone-500 dark:text-zinc-400',
                             )}
                           >
@@ -978,7 +977,7 @@ export function MusicPurifierPanel({
                           disabled={isSaving}
                           onClick={() => void handleToggleItemVerdict(item, 'NON_MUSIC')}
                         >
-                          <Ban className="size-3 text-[#d85a2b]" />
+                          <Ban className="size-3 text-[#c94a22]" />
                           {t('purifier.markAsNonMusic')}
                         </Button>
                       )}
@@ -990,9 +989,9 @@ export function MusicPurifierPanel({
           )}
 
           {/* Bottom Batch Processing Action Bar */}
-          <div className="sticky bottom-0 z-10 px-4 py-3 bg-[#faf8f4]/95 dark:bg-zinc-950/90 backdrop-blur-xs border-t border-[#e7e2d8] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="sticky bottom-0 z-10 px-4 sm:px-5 py-3 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm border-t border-stone-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-stone-800 dark:text-zinc-200 font-mono tabular-nums">
+              <span className="text-xs font-semibold text-[#141413] dark:text-zinc-200 font-mono tabular-nums">
                 {t('purifier.selectedSummary', {
                   selected: selectedIds.size,
                   total: scanResult.total,
@@ -1038,7 +1037,7 @@ export function MusicPurifierPanel({
                     disabled={batchUpdating}
                     onClick={() => void handleBatchMark('NON_MUSIC')}
                   >
-                    <Ban className="size-3.5 text-[#d85a2b]" />
+                    <Ban className="size-3.5 text-[#c94a22]" />
                     {t('purifier.batchMarkNonMusic')}
                   </Button>
                 </>
@@ -1109,8 +1108,8 @@ export function MusicPurifierPanel({
               className={cn(
                 'px-3.5 py-2.5 rounded-xl text-[11.5px] leading-relaxed border',
                 isSamePlatformExtract
-                  ? 'bg-[#26664c]/[0.06] dark:bg-emerald-950/25 border-[#26664c]/25 dark:border-emerald-900/50 text-[#26664c] dark:text-emerald-300'
-                  : 'bg-[#faf8f4] dark:bg-zinc-900/60 border-[#e7e2d8] dark:border-zinc-700/60 text-[#b9481d] dark:text-[#f09a75]',
+                  ? 'bg-[#26664c]/[0.06] dark:bg-emerald-950/25 border-[#26664c]/20 dark:border-emerald-900/50 text-[#26664c] dark:text-emerald-300'
+                  : 'bg-stone-50 dark:bg-zinc-900/60 border-stone-200/80 dark:border-zinc-700/60 text-[#b33d18] dark:text-[#f09a75]',
               )}
             >
               {isSamePlatformExtract

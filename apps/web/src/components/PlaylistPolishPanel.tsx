@@ -54,13 +54,13 @@ const UPGRADE_KIND_OPTIONS: Array<{
     value: 'COMPILATION_TO_ALBUM',
     labelKey: 'playlistPolish.kindCompilation',
     code: '01',
-    dotClass: 'bg-[#c2842a]',
+    dotClass: 'bg-amber-600 dark:bg-amber-400',
   },
   {
     value: 'LIVE_TO_STUDIO',
     labelKey: 'playlistPolish.kindLiveToStudio',
     code: '02',
-    dotClass: 'bg-[#d85a2b]',
+    dotClass: 'bg-[#c94a22]',
   },
   {
     value: 'REMASTER_OR_HIRES',
@@ -70,7 +70,15 @@ const UPGRADE_KIND_OPTIONS: Array<{
   },
 ];
 
-function TrackSleeveThumb({ coverUrl, alt }: { coverUrl?: string; alt: string }) {
+function TrackSleeveThumb({
+  coverUrl,
+  alt,
+  muted = false,
+}: {
+  coverUrl?: string;
+  alt: string;
+  muted?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -78,7 +86,7 @@ function TrackSleeveThumb({ coverUrl, alt }: { coverUrl?: string; alt: string })
   }, [coverUrl]);
 
   return (
-    <span className="size-10 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10 shrink-0 grid place-items-center shadow-[0_1px_4px_rgba(28,25,23,0.08)]">
+    <span className="size-10 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 grid place-items-center shadow-[0_1px_4px_rgba(20,20,19,0.06)]">
       {coverUrl && !failed ? (
         <img
           src={coverUrl}
@@ -86,7 +94,7 @@ function TrackSleeveThumb({ coverUrl, alt }: { coverUrl?: string; alt: string })
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="size-full object-cover"
+          className={cn('size-full object-cover', muted && 'grayscale-[30%] opacity-90')}
         />
       ) : (
         <Disc3 className="size-4 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
@@ -351,22 +359,22 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
   const renderKindStamp = (kind: VersionUpgradeKind) => {
     if (kind === 'COMPILATION_TO_ALBUM') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border bg-[#c2842a]/10 text-[#8f5e16] border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
-          <span className="size-1.5 rounded-full bg-[#c2842a]" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
+          <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
           {t('playlistPolish.kindCompilation')}
         </span>
       );
     }
     if (kind === 'LIVE_TO_STUDIO') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border bg-[#d85a2b]/10 text-[#b9481d] border-[#d85a2b]/25 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30">
-          <span className="size-1.5 rounded-full bg-[#d85a2b]" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-[#c94a22]/[0.08] text-[#b33d18] border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30">
+          <span className="size-1.5 rounded-full bg-[#c94a22]" />
           {t('playlistPolish.kindLiveToStudio')}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border bg-[#26664c]/10 text-[#26664c] border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-[#26664c]/[0.08] text-[#26664c] border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
         <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
         {t('playlistPolish.kindRemaster')}
       </span>
@@ -383,7 +391,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
   if (writableAccounts.length === 0) {
     return (
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8 shadow-[0_1px_4px_rgba(20,20,19,0.03)]">
         <EmptyState
           illustration={<SyncRulesEmblem />}
           title={t('playlistPolish.noWritableTitle')}
@@ -395,10 +403,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
   return (
     <div className="space-y-4">
-      {/* Unified Target Playlist Picker + Tactile Strategy Cards */}
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
+      {/* Crisp Pure-White Target Playlist Picker + Strategy Deck */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
         {/* Compact Target Playlist Row */}
-        <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div className="p-4 sm:px-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-[11.5px] font-medium text-stone-500 dark:text-zinc-400">
               {t('playlistPolish.accountLabel')}
@@ -470,9 +478,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
           </div>
         </div>
 
-        {/* Tactile Strategy Selector Bench */}
+        {/* Clean Strategy Selector Bar */}
         {mode === 'polish' ? (
-          <div className="px-4 py-3 bg-[#faf8f4] dark:bg-zinc-950/55 border-t border-[#e7e2d8]/80 dark:border-zinc-800 space-y-2">
+          <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-zinc-900 border-t border-stone-100 dark:border-zinc-800/80 space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-stone-500 dark:text-zinc-400">
               <SlidersHorizontal className="size-3" aria-hidden="true" />
               <span>{t('playlistPolish.sortStrategyLabel')}</span>
@@ -491,17 +499,17 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       }
                     }}
                     className={cn(
-                      'inline-flex items-center gap-2 h-8.5 px-3 rounded-xl text-xs font-medium border transition-all cursor-pointer',
+                      'inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-medium border transition-all cursor-pointer',
                       active
-                        ? 'bg-[#1c1917] text-white border-[#1c1917] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_2px_8px_rgba(28,25,23,0.14)]'
-                        : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-[#e7e2d8] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(20,20,19,0.14)]'
+                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     <span
                       className={cn(
                         'text-[10px] font-mono tabular-nums',
                         active
-                          ? 'text-[#d85a2b] dark:text-[#b9481d]'
+                          ? 'text-[#c94a22] dark:text-[#b33d18]'
                           : 'text-stone-400 dark:text-zinc-500',
                       )}
                     >
@@ -514,7 +522,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
             </div>
           </div>
         ) : (
-          <div className="px-4 py-3.5 bg-[#faf8f4] dark:bg-zinc-950/55 border-t border-[#e7e2d8]/80 dark:border-zinc-800 space-y-2.5">
+          <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-zinc-900 border-t border-stone-100 dark:border-zinc-800/80 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                 <SlidersHorizontal className="size-3" aria-hidden="true" />
@@ -541,15 +549,15 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     className={cn(
                       'text-left rounded-xl px-3.5 py-2.5 border transition-all cursor-pointer flex items-center justify-between gap-2.5',
                       active
-                        ? 'bg-[#1c1917] text-white border-[#1c1917] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_3px_10px_rgba(28,25,23,0.14)]'
-                        : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-[#e7e2d8] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_2px_8px_rgba(20,20,19,0.12)]'
+                        : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={cn(
                           'size-2 rounded-full shrink-0',
-                          active ? 'bg-[#d85a2b]' : opt.dotClass,
+                          active ? 'bg-[#c94a22]' : opt.dotClass,
                         )}
                       />
                       <span className="text-xs font-medium truncate">{t(opt.labelKey)}</span>
@@ -559,7 +567,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                         'size-4.5 rounded-full grid place-items-center shrink-0 text-[10px] font-mono',
                         active
                           ? 'bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
-                          : 'bg-[#faf8f4] dark:bg-zinc-800 text-stone-400 dark:text-zinc-500',
+                          : 'bg-stone-100 dark:bg-zinc-800 text-stone-400 dark:text-zinc-500',
                       )}
                     >
                       {active ? <Check className="size-3 stroke-[2.5]" /> : opt.code}
@@ -575,12 +583,12 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
       {/* Mode 1: Playlist Sort Preview */}
       {mode === 'polish' &&
         (loadingPreview && !preview ? (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-12 text-center">
-            <Loader2 className="size-6 animate-spin text-[#d85a2b] mx-auto mb-2" />
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-12 text-center">
+            <Loader2 className="size-6 animate-spin text-[#c94a22] mx-auto mb-2" />
             <div className="text-xs text-stone-500 dark:text-zinc-400">{t('common.loading')}</div>
           </section>
         ) : !preview ? (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8 shadow-[0_2px_12px_rgba(28,25,23,0.03)]">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8 shadow-[0_1px_4px_rgba(20,20,19,0.03)]">
             <EmptyState
               illustration={<SyncRulesEmblem />}
               title={t('playlistPolish.emptySortHintTitle')}
@@ -588,24 +596,24 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
             />
           </section>
         ) : (
-          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
+          <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
             {/* Preview Header */}
-            <div className="px-4 py-3 sm:px-5 bg-[#faf8f4] dark:bg-zinc-950/60 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 grid place-items-center shrink-0">
+                <span className="size-8 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 grid place-items-center shrink-0">
                   <PlatformLogo platform={preview.platform} className="size-4" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                    <h3 className="text-sm font-semibold text-[#141413] dark:text-zinc-100 truncate">
                       {preview.playlistName || t('playlistPolish.sortTitle')}
                     </h3>
                     <span
                       className={cn(
-                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono tabular-nums border',
+                        'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums border',
                         preview.orderChanged
-                          ? 'bg-[#d85a2b]/10 text-[#b9481d] border-[#d85a2b]/25 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30'
-                          : 'bg-[#26664c]/10 text-[#26664c] border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60',
+                          ? 'bg-[#c94a22]/[0.08] text-[#b33d18] border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30'
+                          : 'bg-[#26664c]/[0.08] text-[#26664c] border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60',
                       )}
                     >
                       {preview.orderChanged
@@ -645,8 +653,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     className={cn(
                       'px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 text-xs transition-colors',
                       moved
-                        ? 'bg-white dark:bg-zinc-900 hover:bg-[#faf8f4] dark:hover:bg-zinc-800/40'
-                        : 'bg-[#faf8f4]/40 dark:bg-zinc-950/20',
+                        ? 'bg-white dark:bg-zinc-900 hover:bg-stone-50/75 dark:hover:bg-zinc-800/40'
+                        : 'bg-stone-50/40 dark:bg-zinc-950/20',
                     )}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -655,7 +663,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-medium text-stone-900 dark:text-zinc-100 truncate">
+                          <span className="font-medium text-[#141413] dark:text-zinc-100 truncate">
                             {item.title}
                           </span>
                           {item.versionType && item.versionType !== 'UNKNOWN' && (
@@ -683,10 +691,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       {moved ? (
                         <span
                           className={cn(
-                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono',
+                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono',
                             movedUp
-                              ? 'bg-[#26664c]/10 text-[#26664c] border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
-                              : 'bg-[#c2842a]/10 text-[#8f5e16] border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+                              ? 'bg-[#26664c]/[0.08] text-[#26664c] border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60'
+                              : 'bg-stone-100 text-stone-600 border-stone-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
                           )}
                         >
                           <span>#{item.index + 1}</span>
@@ -695,7 +703,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                         </span>
                       ) : (
                         <span className="w-[68px] text-center text-stone-300 dark:text-zinc-700">
-                          —
+                          ·
                         </span>
                       )}
                     </div>
@@ -708,8 +716,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
       {/* Mode 2: Version Upgrade Audit (Persisted Background Runs Strip) */}
       {mode === 'upgrade' && upgradeRuns.length > 0 && (
-        <div className="rounded-xl bg-[#faf8f4] dark:bg-zinc-950/60 border border-[#e7e2d8] dark:border-zinc-800 px-3 py-2 flex items-center gap-2 overflow-x-auto">
-          <span className="text-[11px] font-medium text-stone-500 dark:text-zinc-400 shrink-0 pr-1">
+        <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 px-3.5 py-2.5 flex items-center gap-2 overflow-x-auto shadow-[0_1px_3px_rgba(20,20,19,0.02)]">
+          <span className="text-[11px] font-medium text-stone-400 dark:text-zinc-500 shrink-0 pr-1">
             {t('playlistPolish.upgradeHistoryLabel')}
           </span>
           {upgradeRuns.map((run) => {
@@ -720,14 +728,14 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                 type="button"
                 onClick={() => setSelectedUpgradeRunId(run.id ?? null)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-medium border transition-all shrink-0 cursor-pointer',
+                  'inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium border transition-all shrink-0 cursor-pointer',
                   active
-                    ? 'bg-[#1c1917] text-white border-[#1c1917] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                    : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-[#e7e2d8] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                    ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                    : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                 )}
               >
                 {run.status === 'RUNNING' ? (
-                  <Loader2 className="size-3 animate-spin text-[#d85a2b]" />
+                  <Loader2 className="size-3 animate-spin text-[#c94a22]" />
                 ) : (
                   <PlatformLogo platform={run.platform} className="size-3 shrink-0" />
                 )}
@@ -753,25 +761,25 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
       )}
 
       {mode === 'upgrade' && upgradeResult && (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
           {/* Upgrade Result Header */}
-          <div className="px-4 py-3 sm:px-5 bg-[#faf8f4] dark:bg-zinc-950/60 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 sm:px-5 py-3.5 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 grid place-items-center shrink-0">
+              <span className="size-8 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 grid place-items-center shrink-0">
                 <PlatformLogo platform={upgradeResult.platform} className="size-4" />
               </span>
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                  <h3 className="text-sm font-semibold text-[#141413] dark:text-zinc-100 truncate">
                     {upgradeResult.playlistName}
                   </h3>
                   {upgradeResult.trigger === 'SCHEDULED' && (
-                    <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 border border-[#e7e2d8] dark:border-zinc-700 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300">
+                    <span className="px-2 py-0.5 rounded-full bg-stone-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300">
                       {t('common.scheduled')}
                     </span>
                   )}
                   {upgradeResult.status === 'RUNNING' && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#c2842a]/12 text-[#8f5e16] dark:bg-amber-950/50 dark:text-amber-300 text-[11px] font-medium">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 text-[11px] font-medium">
                       <Loader2 className="size-3 animate-spin" />
                       {t('playlistPolish.runningTag')}
                     </span>
@@ -831,8 +839,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
           {/* Upgrade Result Body */}
           {upgradeResult.status === 'RUNNING' ? (
             <div className="py-12 px-4 text-center space-y-2">
-              <Loader2 className="size-6 animate-spin text-[#d85a2b] mx-auto" />
-              <div className="text-sm font-medium text-stone-900 dark:text-zinc-100">
+              <Loader2 className="size-6 animate-spin text-[#c94a22] mx-auto" />
+              <div className="text-sm font-medium text-[#141413] dark:text-zinc-100">
                 {upgradeResult.progressMessage || t('playlistPolish.scanningBtn')}
               </div>
               <div className="text-xs text-stone-500 dark:text-zinc-400">
@@ -867,8 +875,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     className={cn(
                       'px-4 sm:px-5 py-4 flex items-start gap-3.5 transition-colors',
                       checked
-                        ? 'bg-[#26664c]/[0.025] dark:bg-emerald-950/10'
-                        : 'bg-white dark:bg-zinc-900 hover:bg-[#faf8f4]/70 dark:hover:bg-zinc-800/35',
+                        ? 'bg-emerald-50/[0.22] dark:bg-emerald-950/10'
+                        : 'bg-white dark:bg-zinc-900 hover:bg-stone-50/70 dark:hover:bg-zinc-800/35',
                     )}
                   >
                     {/* Tactile Checkbox */}
@@ -879,9 +887,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       aria-label={f.currentTrack.title}
                       onClick={toggleFinding}
                       className={cn(
-                        'mt-0.5 size-4.5 rounded-[5px] border grid place-items-center shrink-0 transition-all cursor-pointer',
+                        'mt-0.5 size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all cursor-pointer',
                         checked
-                          ? 'bg-[#1c1917] border-[#1c1917] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+                          ? 'bg-[#141413] border-[#141413] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
                           : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 hover:border-stone-500',
                       )}
                     >
@@ -892,7 +900,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       {/* Strategy Badge + Confidence + Hit Reason */}
                       <div className="flex items-center gap-2 flex-wrap">
                         {renderKindStamp(f.kind)}
-                        <span className="px-2 py-0.5 rounded-md bg-[#faf8f4] dark:bg-zinc-800 border border-[#e7e2d8] dark:border-zinc-700 text-[11px] font-mono tabular-nums text-stone-600 dark:text-zinc-300">
+                        <span className="px-2 py-0.5 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-[11px] font-mono tabular-nums text-stone-600 dark:text-zinc-300">
                           {Math.round(f.score * 100)}%
                         </span>
                         <span className="text-xs text-stone-500 dark:text-zinc-400">
@@ -906,10 +914,11 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                         className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-2.5 items-center cursor-pointer"
                       >
                         {/* Before Track */}
-                        <div className="p-3 rounded-xl border border-[#e7e2d8] dark:border-zinc-800 bg-[#faf8f4] dark:bg-zinc-950/60 flex items-center gap-3 min-w-0">
+                        <div className="p-3 rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-stone-50/75 dark:bg-zinc-950/60 flex items-center gap-3 min-w-0">
                           <TrackSleeveThumb
                             coverUrl={f.currentTrack.coverUrl}
                             alt={f.currentTrack.title}
+                            muted
                           />
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -918,7 +927,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                               </span>
                               <VersionBadge version={f.currentVersionType} />
                             </div>
-                            <div className="text-xs font-semibold text-stone-800 dark:text-zinc-200 truncate">
+                            <div className="text-xs font-semibold text-stone-700 dark:text-zinc-200 truncate">
                               {f.currentTrack.title}
                             </div>
                             <div className="flex items-center gap-1.5 text-[11px] text-stone-500 dark:text-zinc-400 truncate">
@@ -937,13 +946,13 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
                         {/* Center Arrow Rhythm */}
                         <div className="flex justify-center">
-                          <span className="size-7 rounded-full bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 grid place-items-center text-stone-500 dark:text-zinc-400 shadow-2xs">
+                          <span className="size-7 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-700 grid place-items-center text-stone-500 dark:text-zinc-400 shadow-2xs">
                             <ArrowRight className="size-3.5 rotate-90 lg:rotate-0" />
                           </span>
                         </div>
 
                         {/* After Track (Upgraded Target) */}
-                        <div className="p-3 rounded-xl border border-[#26664c]/30 border-l-[3px] border-l-[#26664c] dark:border-emerald-800/60 dark:border-l-emerald-500 bg-white dark:bg-zinc-900 flex items-center gap-3 min-w-0 shadow-[0_2px_8px_rgba(38,102,76,0.06)]">
+                        <div className="p-3 rounded-xl border border-[#26664c]/30 border-l-[3px] border-l-[#26664c] dark:border-emerald-800/60 dark:border-l-emerald-500 bg-white dark:bg-zinc-900 flex items-center gap-3 min-w-0 shadow-[0_2px_8px_rgba(38,102,76,0.05)]">
                           <TrackSleeveThumb
                             coverUrl={f.candidateTrack.coverUrl}
                             alt={f.candidateTrack.title}
@@ -955,7 +964,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                               </span>
                               <VersionBadge version={f.candidateVersionType} />
                             </div>
-                            <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                            <div className="text-xs font-semibold text-[#141413] dark:text-zinc-100 truncate">
                               {f.candidateTrack.title}
                             </div>
                             <div className="flex items-center gap-1.5 text-[11px] text-stone-600 dark:text-zinc-300 truncate">

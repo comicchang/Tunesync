@@ -473,30 +473,30 @@ export function LibraryAuditPanel({
       case 'EXACT_DUPLICATE':
         return {
           label: t('library.audit.catExact'),
-          dotClass: 'bg-[#d85a2b]',
+          dotClass: 'bg-[#c94a22]',
           badgeClass:
-            'bg-[#d85a2b]/10 text-[#b9481d] border-[#d85a2b]/25 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30',
+            'bg-[#c94a22]/[0.08] text-[#b33d18] border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30',
         };
       case 'MAPPING_MISMATCH':
         return {
           label: t('library.audit.catMismatch'),
-          dotClass: 'bg-[#c2842a]',
+          dotClass: 'bg-amber-600 dark:bg-amber-400',
           badgeClass:
-            'bg-[#c2842a]/12 text-[#8f5e16] border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+            'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
         };
       case 'SUSPECT_COVER_SPAM':
         return {
           label: t('library.audit.catSuspect'),
-          dotClass: 'bg-[#c2842a]',
+          dotClass: 'bg-amber-600 dark:bg-amber-400',
           badgeClass:
-            'bg-[#c2842a]/12 text-[#8f5e16] border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+            'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
         };
       case 'SIMILAR_VARIANT':
         return {
           label: t('library.audit.catSimilar'),
-          dotClass: 'bg-stone-600 dark:bg-zinc-400',
+          dotClass: 'bg-stone-500 dark:bg-zinc-400',
           badgeClass:
-            'bg-stone-100 text-stone-700 border-[#e7e2d8] dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
+            'bg-stone-50 text-stone-700 border-stone-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700',
         };
     }
   };
@@ -521,10 +521,10 @@ export function LibraryAuditPanel({
         className={cn(
           'p-3.5 sm:p-4 transition-colors relative',
           checked
-            ? 'bg-[#d85a2b]/[0.055] dark:bg-[#e86b3c]/10'
+            ? 'bg-[#c94a22]/[0.045] dark:bg-[#e86b3c]/10'
             : isKeepRole
-              ? 'bg-[#26664c]/[0.025] dark:bg-emerald-950/10'
-              : 'bg-white dark:bg-zinc-900 hover:bg-[#faf8f4]/70 dark:hover:bg-zinc-800/35',
+              ? 'bg-emerald-50/[0.28] dark:bg-emerald-950/10'
+              : 'bg-white dark:bg-zinc-900 hover:bg-stone-50/75 dark:hover:bg-zinc-800/35',
         )}
       >
         <div className="flex items-start gap-3">
@@ -536,11 +536,11 @@ export function LibraryAuditPanel({
             title={tr.canRemove ? undefined : t('library.audit.readOnlyCannotRemove')}
             aria-label={tr.title}
             className={cn(
-              'mt-1 size-4.5 rounded-[5px] border grid place-items-center shrink-0 transition-all',
+              'mt-1 size-[18px] rounded-[5px] border grid place-items-center shrink-0 transition-all',
               !tr.canRemove
-                ? 'border-[#e7e2d8] dark:border-zinc-800 bg-[#faf8f4] dark:bg-zinc-800/50 cursor-not-allowed opacity-45'
+                ? 'border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-800/50 cursor-not-allowed opacity-45'
                 : checked
-                  ? 'border-[#d85a2b] bg-[#d85a2b] text-white shadow-[0_1px_4px_rgba(216,90,43,0.3)] cursor-pointer'
+                  ? 'border-[#c94a22] bg-[#c94a22] text-white shadow-[0_1px_3px_rgba(201,74,34,0.28)] cursor-pointer'
                   : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:border-stone-500 dark:hover:border-zinc-400 cursor-pointer',
             )}
           >
@@ -551,7 +551,7 @@ export function LibraryAuditPanel({
           <button
             type="button"
             onClick={() => onPlayPreview(auditTrackToLibraryDto(tr))}
-            className="relative size-11 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10 shrink-0 group cursor-pointer shadow-[0_2px_6px_rgba(28,25,23,0.08)]"
+            className="relative size-11 rounded-lg overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-black/8 dark:ring-white/10 shrink-0 group cursor-pointer shadow-[0_2px_6px_rgba(20,20,19,0.06)]"
             title={t('library.play')}
           >
             {tr.coverUrl ? (
@@ -569,7 +569,7 @@ export function LibraryAuditPanel({
             )}
             <span
               className={cn(
-                'absolute inset-0 bg-[#1c1917]/55 text-white grid place-items-center transition-opacity',
+                'absolute inset-0 bg-[#141413]/55 text-white grid place-items-center transition-opacity',
                 isThisPlaying || isThisLoading
                   ? 'opacity-100'
                   : 'opacity-0 group-hover:opacity-100',
@@ -588,34 +588,34 @@ export function LibraryAuditPanel({
           {/* Main Track Metadata */}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+              <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
                 {tr.title}
               </span>
               {tr.versionType && tr.versionType !== 'UNKNOWN' && (
                 <VersionBadge version={tr.versionType} />
               )}
               {tr.recommendedAction === 'KEEP' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#26664c]/10 text-[#26664c] border border-[#26664c]/25 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#26664c]/[0.08] text-[#26664c] border border-[#26664c]/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
                   <span className="size-1.5 rounded-full bg-[#26664c] dark:bg-emerald-400" />
                   {t('library.audit.actionKeep')}
                 </span>
               )}
               {tr.recommendedAction === 'REMOVE' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#d85a2b]/10 text-[#b9481d] border border-[#d85a2b]/25 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30">
-                  <span className="size-1.5 rounded-full bg-[#d85a2b] dark:bg-[#e86b3c]" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#c94a22]/[0.08] text-[#b33d18] border border-[#c94a22]/20 dark:bg-[#e86b3c]/15 dark:text-[#f09a75] dark:border-[#e86b3c]/30">
+                  <span className="size-1.5 rounded-full bg-[#c94a22] dark:bg-[#e86b3c]" />
                   {t('library.audit.actionRemove')}
                 </span>
               )}
               {tr.recommendedAction === 'REVIEW' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#c2842a]/12 text-[#8f5e16] border border-[#c2842a]/25 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
-                  <span className="size-1.5 rounded-full bg-[#c2842a] dark:bg-amber-400" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
+                  <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
                   {t('library.audit.actionReview')}
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400 flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[11px] text-stone-500 dark:text-zinc-400 bg-[#faf8f4] dark:bg-zinc-800/80 border border-[#e7e2d8] dark:border-zinc-700/70 rounded px-1.5 py-0.5 shrink-0">
+              <span className="inline-flex items-center gap-1 text-[11px] text-stone-600 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-800/80 border border-stone-200/80 dark:border-zinc-700/70 rounded-full px-2 py-0.5 shrink-0">
                 <PlatformLogo platform={tr.platform} className="size-3" />
                 <span>{getPlatformLabel(tr.platform, isEn)}</span>
               </span>
@@ -642,7 +642,7 @@ export function LibraryAuditPanel({
                 {tr.flags.map((flag, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#c2842a]/10 dark:bg-amber-950/40 border border-[#c2842a]/25 dark:border-amber-800/60 px-2 py-0.5 text-[11px] text-[#8f5e16] dark:text-amber-200"
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 px-2.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-200"
                   >
                     <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
                     {localizeAuditMessage(flag, isEn)}
@@ -672,10 +672,10 @@ export function LibraryAuditPanel({
 
   return (
     <div className="space-y-4">
-      {/* Unified Compact Studio Scan Console */}
-      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 shadow-[0_2px_12px_rgba(28,25,23,0.03)] overflow-hidden">
+      {/* Crisp Pure-White Audit Control Deck */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_1px_4px_rgba(20,20,19,0.03)] overflow-hidden">
         {/* Top Row: Scope Switch + Summary Telemetry + Scan Action */}
-        <div className="px-4 py-3 bg-[#faf8f4] dark:bg-zinc-950/55 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <SegmentedControl
               value={scope}
@@ -714,7 +714,7 @@ export function LibraryAuditPanel({
                       type="button"
                       disabled={restoringDismissed}
                       onClick={() => void handleRestoreAllDismissed()}
-                      className="inline-flex items-center gap-1 text-[#b9481d] dark:text-[#ee8358] hover:underline font-sans font-medium cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1 text-[#c94a22] dark:text-[#ee8358] hover:underline font-sans font-medium cursor-pointer disabled:opacity-50"
                     >
                       <RotateCcw className="size-3" />
                       {t('library.audit.restoreDismissedBtn')}
@@ -752,7 +752,7 @@ export function LibraryAuditPanel({
         </div>
 
         {/* Middle Row: Scope Selectors + Search */}
-        <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+        <div className="px-4 sm:px-5 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
           {scope === 'library_cache' ? (
             <>
               <div className="lg:col-span-3">
@@ -823,7 +823,7 @@ export function LibraryAuditPanel({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('library.audit.searchPlaceholder')}
-              className="pl-8 pr-8"
+              className="pl-8 pr-8 rounded-full"
             />
             {searchInput && (
               <button
@@ -840,7 +840,7 @@ export function LibraryAuditPanel({
 
         {/* Bottom Filter & Quick Batch Row */}
         {auditData && (
-          <div className="px-4 py-2.5 border-t border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="px-4 sm:px-5 py-2.5 border-t border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -848,25 +848,25 @@ export function LibraryAuditPanel({
                     id: 'ALL',
                     label: t('library.audit.catAll'),
                     count: auditData.counts.totalGroups,
-                    dotClass: 'bg-stone-500 dark:bg-zinc-400',
+                    dotClass: 'bg-stone-400 dark:bg-zinc-400',
                   },
                   {
                     id: 'EXACT_DUPLICATE',
                     label: t('library.audit.catExact'),
                     count: auditData.counts.exactDuplicate,
-                    dotClass: 'bg-[#d85a2b]',
+                    dotClass: 'bg-[#c94a22]',
                   },
                   {
                     id: 'MAPPING_MISMATCH',
                     label: t('library.audit.catMismatch'),
                     count: auditData.counts.mappingMismatch,
-                    dotClass: 'bg-[#c2842a]',
+                    dotClass: 'bg-amber-600 dark:bg-amber-400',
                   },
                   {
                     id: 'SUSPECT_COVER_SPAM',
                     label: t('library.audit.catSuspect'),
                     count: auditData.counts.suspectCoverSpam,
-                    dotClass: 'bg-[#c2842a]',
+                    dotClass: 'bg-amber-600 dark:bg-amber-400',
                   },
                   {
                     id: 'SIMILAR_VARIANT',
@@ -883,16 +883,16 @@ export function LibraryAuditPanel({
                     type="button"
                     onClick={() => setCategoryFilter(tab.id)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 h-7.5 px-2.5 rounded-lg text-xs font-medium transition-all cursor-pointer border',
+                      'inline-flex items-center gap-1.5 h-7.5 px-3 rounded-full text-xs font-medium transition-all cursor-pointer border',
                       active
-                        ? 'bg-[#1c1917] text-white border-[#1c1917] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(28,25,23,0.14)]'
-                        : 'bg-[#faf8f4] dark:bg-zinc-950/60 text-stone-600 dark:text-zinc-300 border-[#e7e2d8] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        ? 'bg-[#141413] text-white border-[#141413] dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-[0_1px_4px_rgba(20,20,19,0.14)]'
+                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200/85 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     <span
                       className={cn(
                         'size-1.5 rounded-full shrink-0',
-                        active ? 'bg-[#d85a2b]' : tab.dotClass,
+                        active ? 'bg-[#c94a22]' : tab.dotClass,
                       )}
                     />
                     <span>{tab.label}</span>
@@ -936,14 +936,14 @@ export function LibraryAuditPanel({
 
       {/* Content Area */}
       {loading ? (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-12">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-12">
           <div className="flex flex-col items-center justify-center gap-2.5 text-stone-500 dark:text-zinc-400">
-            <Loader2 className="size-6 animate-spin text-[#d85a2b]" />
+            <Loader2 className="size-6 animate-spin text-[#c94a22]" />
             <span className="text-xs">{t('library.audit.loading')}</span>
           </div>
         </section>
       ) : !auditData && scope === 'live_playlist' ? (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8">
           <EmptyState
             illustration={<LibraryShelfEmblem />}
             title={t('library.audit.emptyNeedPlaylistTitle')}
@@ -962,7 +962,7 @@ export function LibraryAuditPanel({
           />
         </section>
       ) : visibleGroups.length === 0 ? (
-        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-800 p-8">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 p-8">
           <EmptyState
             illustration={<HealthyLibraryEmblem />}
             title={t('library.audit.emptyCleanTitle')}
@@ -980,24 +980,24 @@ export function LibraryAuditPanel({
             return (
               <article
                 key={group.id}
-                className="rounded-2xl border border-[#e7e2d8] dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_2px_10px_rgba(28,25,23,0.025)] overflow-hidden"
+                className="rounded-2xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-[0_1px_4px_rgba(20,20,19,0.025)] overflow-hidden"
               >
-                {/* Inspection Card Header */}
-                <div className="px-4 py-2.5 bg-[#faf8f4] dark:bg-zinc-950/60 border-b border-[#e7e2d8]/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                {/* Clean Gallery Inspection Card Header */}
+                <div className="px-4 sm:px-5 py-3 bg-white dark:bg-zinc-900 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className={cn(
-                        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium shrink-0',
+                        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium shrink-0',
                         catMeta.badgeClass,
                       )}
                     >
                       <span className={cn('size-1.5 rounded-full shrink-0', catMeta.dotClass)} />
                       {catMeta.label}
                     </span>
-                    <span className="inline-grid place-items-center size-5.5 rounded-full bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 shrink-0">
+                    <span className="inline-grid place-items-center size-5.5 rounded-full bg-stone-50 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 shrink-0">
                       <PlatformLogo platform={group.platform} className="size-3.5" />
                     </span>
-                    <span className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                    <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
                       {group.title}
                     </span>
                     {group.playlistName && (
@@ -1032,9 +1032,9 @@ export function LibraryAuditPanel({
 
                 {/* Dual-Disc Body */}
                 {isDualDiscComparison ? (
-                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.08fr] divide-y lg:divide-y-0 lg:divide-x divide-[#e7e2d8]/80 dark:divide-zinc-800">
+                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.08fr] divide-y lg:divide-y-0 lg:divide-x divide-stone-100 dark:divide-zinc-800">
                     {/* Left Disc: Master / Recommended Keep */}
-                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 bg-[#26664c]/[0.025] dark:bg-emerald-950/10">
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 border-l-[3px] border-l-[#26664c] dark:border-l-emerald-500">
                       {keepTracks.map((tr) => renderTrackDisc(tr, true))}
                     </div>
 
@@ -1053,8 +1053,8 @@ export function LibraryAuditPanel({
                             className="grid grid-cols-1 lg:grid-cols-[0.88fr_auto_1.12fr] items-stretch"
                           >
                             {/* Reference Source Disc */}
-                            <div className="p-3.5 sm:p-4 bg-[#faf8f4]/80 dark:bg-zinc-950/50 border-b lg:border-b-0 lg:border-r border-[#e7e2d8]/75 dark:border-zinc-800 flex items-center gap-3">
-                              <span className="size-10 rounded-lg bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 grid place-items-center shrink-0">
+                            <div className="p-3.5 sm:p-4 bg-stone-50/70 dark:bg-zinc-950/50 border-b lg:border-b-0 lg:border-r border-stone-100 dark:border-zinc-800 flex items-center gap-3">
+                              <span className="size-10 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center shrink-0">
                                 <PlatformLogo
                                   platform={tr.pairedSource.platform}
                                   className="size-4.5"
@@ -1065,7 +1065,7 @@ export function LibraryAuditPanel({
                                   {t('library.audit.pairedSourcePrefix')}
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                                  <span className="text-[13px] font-semibold text-[#141413] dark:text-zinc-100 truncate">
                                     {tr.pairedSource.title}
                                   </span>
                                   {tr.pairedSource.versionType &&
@@ -1087,8 +1087,8 @@ export function LibraryAuditPanel({
                             </div>
 
                             {/* Center Comparison Connector */}
-                            <div className="hidden lg:flex items-center justify-center px-2 bg-[#faf8f4]/40 dark:bg-zinc-950/30 border-r border-[#e7e2d8]/75 dark:border-zinc-800">
-                              <span className="size-6 rounded-full bg-white dark:bg-zinc-900 border border-[#e7e2d8] dark:border-zinc-700 grid place-items-center text-stone-400 dark:text-zinc-500">
+                            <div className="hidden lg:flex items-center justify-center px-2.5 bg-stone-50/40 dark:bg-zinc-950/30 border-r border-stone-100 dark:border-zinc-800">
+                              <span className="size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-700 grid place-items-center text-stone-400 dark:text-zinc-500">
                                 <ArrowRight className="size-3" />
                               </span>
                             </div>
@@ -1110,9 +1110,9 @@ export function LibraryAuditPanel({
 
       {/* Docked Batch Cleanup Action Strip */}
       {selectedRemovableCount > 0 && (
-        <div className="sticky bottom-3 z-20 rounded-2xl bg-[#1c1917] dark:bg-zinc-100 text-white dark:text-zinc-900 px-4 py-3 shadow-[0_12px_28px_rgba(28,25,23,0.22)] flex flex-wrap items-center justify-between gap-3">
+        <div className="sticky bottom-3 z-20 rounded-full bg-[#141413] dark:bg-zinc-100 text-white dark:text-zinc-900 px-5 py-2.5 shadow-[0_12px_28px_rgba(20,20,19,0.22)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs font-medium tabular-nums">
-            <span className="size-2 rounded-full bg-[#d85a2b]" />
+            <span className="size-2 rounded-full bg-[#c94a22]" />
             <span>
               {t('library.audit.removeSelectedBtn', { count: selectedRemovableCount })}
             </span>
@@ -1121,7 +1121,7 @@ export function LibraryAuditPanel({
             <button
               type="button"
               onClick={handleClearSelection}
-              className="h-7.5 px-2.5 rounded-lg text-xs font-medium text-stone-300 hover:text-white dark:text-zinc-600 dark:hover:text-zinc-900 transition-colors cursor-pointer"
+              className="h-7.5 px-2.5 rounded-full text-xs font-medium text-stone-300 hover:text-white dark:text-zinc-600 dark:hover:text-zinc-900 transition-colors cursor-pointer"
             >
               {t('library.audit.clearSelection')}
             </button>
@@ -1141,9 +1141,9 @@ export function LibraryAuditPanel({
         description={t('library.audit.confirmRemoveDesc', { count: selectedRemovableCount })}
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#faf8f4] dark:bg-zinc-950/70 border border-[#e7e2d8] dark:border-zinc-800 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-stone-50/80 dark:bg-zinc-950/70 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3">
             <div className="min-w-0 space-y-0.5">
-              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+              <div className="text-xs font-semibold text-[#141413] dark:text-zinc-100">
                 {t('library.audit.resetMappingsLabel')}
               </div>
               <div className="text-[11px] text-stone-500 dark:text-zinc-400">
