@@ -552,6 +552,7 @@ export function LibraryAuditPanel({
   const [activeDeckSide, setActiveDeckSide] = useState<'A' | 'B'>('A');
   const [isSwappingDiscs, setIsSwappingDiscs] = useState(false);
   const queueItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const queueScrollRef = useRef<HTMLDivElement | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const swapTimerRef = useRef<number | null>(null);
   const prevLoadedGroupIdRef = useRef<string | null>(null);
@@ -786,6 +787,21 @@ export function LibraryAuditPanel({
       node.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
   }, [activeGroup?.id]);
+
+  // Translate vertical mouse wheel into horizontal scrolling on the bottom vinyl queue strip
+  useEffect(() => {
+    const el = queueScrollRef.current;
+    if (!el) return;
+    const handleWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [visibleGroups.length, loading]);
 
   const activeDecks = useMemo(() => {
     if (!activeGroup) {
@@ -2045,7 +2061,10 @@ export function LibraryAuditPanel({
               <ChevronLeft className="size-4" />
             </button>
 
-            <div className="flex-1 flex items-center gap-2 overflow-x-auto py-2 px-1 ts-scrollbar-none">
+            <div
+              ref={queueScrollRef}
+              className="flex-1 flex items-center gap-2 overflow-x-auto py-2 px-1 ts-scrollbar-none"
+            >
               {visibleGroups.map((group) => {
                 const isActive = group.id === activeGroup.id;
                 const { deckA, deckB } = resolveGroupDecks(group, 0);
