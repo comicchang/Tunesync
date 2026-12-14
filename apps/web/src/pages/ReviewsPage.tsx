@@ -1772,7 +1772,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           return (
             <div
               className={cn(
-                'grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-5 items-stretch transition-opacity',
+                'grid grid-cols-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-5 items-start transition-opacity',
                 loadingList && 'opacity-70',
               )}
             >
@@ -2502,32 +2502,31 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                 </div>
               </div>
 
-              {/* RIGHT: Cohesive Editorial Queue Ledger Card (Height-balanced with Left Desk) */}
-              <aside className="rounded-2xl bg-[#fffdf9] dark:bg-zinc-900/95 border border-[#e4ded2] dark:border-zinc-800 p-5 flex flex-col justify-between min-w-0">
-                <div className="min-w-0 flex-1 flex flex-col">
-                  <div className="pb-3 border-b-[1.5px] border-stone-900 dark:border-zinc-200 flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-bold tracking-wide text-stone-900 dark:text-zinc-100">
-                      {t('reviews.notepadIndexTitle')}
-                    </span>
-                    <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 tabular-nums">
-                      {t('reviews.notepadIndexProgress', {
-                        torn: sessionTorn.length,
-                        remaining: reviewGroups.length,
-                      })}
-                    </span>
-                  </div>
+              {/* RIGHT: Cohesive Sticky Editorial Queue Ledger (Zero stray scrollbar, zero fake checkboxes) */}
+              <aside className="lg:sticky lg:top-6 rounded-2xl bg-[#fffdf9] dark:bg-zinc-900/95 border border-[#e4ded2] dark:border-zinc-800 p-4 sm:p-5 flex flex-col min-w-0">
+                <div className="pb-3 mb-2 border-b border-[#e8e2d6] dark:border-zinc-800 flex items-baseline justify-between gap-2">
+                  <span className="text-[13.5px] font-bold tracking-wide text-stone-900 dark:text-zinc-100">
+                    {t('reviews.notepadIndexTitle')}
+                  </span>
+                  <span className="font-mono text-[11.5px] text-stone-500 dark:text-zinc-400 tabular-nums">
+                    {t('reviews.notepadIndexProgress', {
+                      torn: sessionTorn.length,
+                      remaining: reviewGroups.length,
+                    })}
+                  </span>
+                </div>
 
-                  <div className="divide-y divide-[#ece6da] dark:divide-zinc-800 max-h-[560px] overflow-y-auto ts-thin-scroll pr-1">
+                <div className="space-y-1 max-h-[620px] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {/* Recently Torn Entries (Red-ink strikethrough + handwritten check) */}
                   {!isResolvedBucket &&
                     sessionTorn.map((torn) => (
                       <div
                         key={torn.id}
-                        className="py-3 px-2.5 flex items-center justify-between gap-2.5 opacity-60"
+                        className="py-2.5 px-3 rounded-xl flex items-center justify-between gap-2.5 opacity-60"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="size-4 shrink-0 rounded-[2px] border-[1.5px] border-[#d85a2b] text-[#d85a2b] inline-flex items-center justify-center">
-                            <HandwrittenCheck className="size-3" />
+                          <span className="w-5 shrink-0 text-[#d85a2b] inline-flex items-center justify-center">
+                            <HandwrittenCheck className="size-3.5" />
                           </span>
                           <div className="min-w-0">
                             <div className="text-[13px] font-medium text-stone-500 dark:text-zinc-400 truncate line-through decoration-[#d85a2b] decoration-[1.5px]">
@@ -2567,10 +2566,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         key={g.key}
                         onClick={() => flipToSheet(gIdx)}
                         className={cn(
-                          'py-3 px-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
+                          'py-2.5 px-3 rounded-xl flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
                           isCurrent
-                            ? 'bg-[#faf4ea] dark:bg-zinc-800/80 border-l-2 border-[#d85a2b] pl-3'
-                            : 'hover:bg-[#faf8f4] dark:hover:bg-zinc-800/40',
+                            ? 'bg-[#f4efe5] dark:bg-zinc-800/90'
+                            : 'hover:bg-[#faf7f1] dark:hover:bg-zinc-800/40',
                         )}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2585,7 +2584,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 sourceTrackTitle: g.sourceTrack.title,
                               })}
                               className={cn(
-                                'size-4 shrink-0 rounded-[2px] border-[1.5px] inline-flex items-center justify-center cursor-pointer',
+                                'size-4 shrink-0 rounded-[3px] border-[1.5px] inline-flex items-center justify-center cursor-pointer',
                                 gAllSelected
                                   ? 'border-[#d85a2b] bg-[#d85a2b] text-white'
                                   : 'border-stone-400 dark:border-zinc-600 bg-white dark:bg-zinc-900',
@@ -2593,18 +2592,20 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             >
                               {gAllSelected && <Check className="size-3" />}
                             </button>
+                          ) : isResolvedBucket ? (
+                            <span className="w-5 shrink-0 text-[#26664c] dark:text-emerald-400 inline-flex items-center justify-center">
+                              <HandwrittenCheck className="size-3.5" />
+                            </span>
                           ) : (
                             <span
                               className={cn(
-                                'size-4 shrink-0 rounded-[2px] border-[1.5px] inline-flex items-center justify-center',
-                                isResolvedBucket
-                                  ? 'border-[#26664c] text-[#26664c]'
-                                  : isCurrent
-                                    ? 'border-stone-900 dark:border-zinc-200'
-                                    : 'border-[#b5ada0] dark:border-zinc-600',
+                                'w-5 shrink-0 font-mono text-[11px] tabular-nums text-right',
+                                isCurrent
+                                  ? 'text-[#d85a2b] font-bold'
+                                  : 'text-stone-400 dark:text-zinc-500',
                               )}
                             >
-                              {isResolvedBucket && <HandwrittenCheck className="size-3" />}
+                              {String(gIdx + 1).padStart(2, '0')}
                             </span>
                           )}
 
@@ -2624,28 +2625,19 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                           </div>
                         </div>
 
-                        <span
-                          className={cn(
-                            'font-mono text-[11px] tabular-nums shrink-0',
-                            isCurrent
-                              ? 'text-[#d85a2b] font-bold'
-                              : 'text-stone-400 dark:text-zinc-500',
-                          )}
-                        >
-                          {isCurrent
-                            ? t('reviews.notepadCurrentTag')
-                            : `#${String(gIdx + 1).padStart(2, '0')}`}
-                        </span>
+                        {isCurrent && (
+                          <span className="font-mono text-[10.5px] font-semibold text-[#d85a2b] shrink-0">
+                            {t('reviews.notepadCurrentTag')}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
-                  </div>
                 </div>
 
                 {/* Pagination Bar (Only shown when totalPages > 1) */}
-                <div>
                 {totalPages > 1 && (
-                  <div className="mt-4 pt-3 border-t border-[#e5dfd3] dark:border-zinc-800 space-y-2.5">
+                  <div className="mt-3 pt-3 border-t border-[#e8e2d6] dark:border-zinc-800 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
                       <span className="font-mono tabular-nums">
                         {t('reviews.paginationSummary', { page, totalPages, total })}
@@ -2731,10 +2723,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                   </div>
                 )}
 
-                <p className="mt-3.5 text-[11.5px] leading-relaxed text-stone-400 dark:text-zinc-500">
+                <p className="mt-3 text-[11.5px] leading-relaxed text-stone-400 dark:text-zinc-500">
                   {t('reviews.notepadIndexHint')}
                 </p>
-                </div>
               </aside>
             </div>
           );
