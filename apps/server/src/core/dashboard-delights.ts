@@ -11,6 +11,7 @@ import type {
   Platform,
 } from '@tunesync/shared';
 import { lyricsCache, type DbContext } from '../db/index.js';
+import { classifyArtistVocalGender, type ArtistVocalGender } from './artist-vocal-gender.js';
 import { type EnrichedLibraryEntry } from './library.js';
 import { fetchTrackLyrics } from './lyrics.js';
 
@@ -302,6 +303,7 @@ export function buildIntroQuiz(
     tracks: EnrichedLibraryEntry[];
     distinctTitles: number;
     dominantScript: QuizScript;
+    vocalGender: ArtistVocalGender;
     medianYear?: number;
     generic: boolean;
   }
@@ -335,6 +337,7 @@ export function buildIntroQuiz(
       tracks: list,
       distinctTitles: titleSet.size,
       dominantScript,
+      vocalGender: classifyArtistVocalGender(displayName),
       ...(years.length > 0 ? { medianYear: medianYearOf(years) } : {}),
       generic: isGenericArtistName(displayName),
     });
@@ -412,16 +415,60 @@ export function buildIntroQuiz(
     };
   };
 
-  // --- MODE A: GUESS ARTIST (4 distinct high-confusion peer artists) ---
+  // --- MODE A: GUESS ARTIST (4 distinct high-confusion peer artists with matching vocal timbre) ---
   if (questionType === 'guess_artist') {
-    const artistAnswerCandidates = [...usable]
-      .filter((e) => {
-        if (excludeKey && e.dto.cacheKey === excludeKey) return false;
-        const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
-        const prof = artistProfiles.get(aKey);
-        return cleanArtistCount >= 4 ? !prof?.generic : true;
-      })
-      .sort((a, b) => rankQuality(b) - rankQuality(a));
+    const scoreVocalMatch = (answerVocal: ArtistVocalGender, peerVocal: ArtistVocalGender): number => {
+      if (answerVocal === 'female' || answerVocal === 'male') {
+        if (peerVocal === answerVocal) return 95;
+        if (peerVocal === 'unknown') return 0;
+        if (peerVocal === 'mixed') return -40;
+        return -95;
+      }
+      if (answerVocal === 'mixed') {
+        if (peerVocal === 'mixed') return 60;
+        if (peerVocal === 'unknown') return 10;
+        return -20;
+      }
+      return 0;
+    };
+
+    const countSameVocalPeers = (e: EnrichedLibraryEntry): number => {
+      const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+      const vocal = classifyArtistVocalGender(e.dto.artists);
+      if (vocal !== 'female' && vocal !== 'male') return 0;
+      const script = classifyQuizScript(e.dto.title, e.dto.artists);
+      let count = 0;
+      for (const p of artistProfiles.values()) {
+        if (p.key === aKey || p.generic) continue;
+        if (p.vocalGender === vocal && p.dominantScript === script) {
+          count += 1;
+        }
+      }
+      return count;
+    };
+
+    const baseArtistCandidates = [...usable].filter((e) => {
+      if (excludeKey && e.dto.cacheKey === excludeKey) return false;
+      const aKey = (e.dto.artists[0] || '').trim().toLowerCase();
+      const prof = artistProfiles.get(aKey);
+      return cleanArtistCount >= 4 ? !prof?.generic : true;
+    });
+
+    // Prefer solo/single-artist tracks that have >= 3 same-gender peer artists in the library
+    // so we never serve an obvious 3-male + 1-female giveaway or a confusing male+female duet.
+    const wellMatchedCandidates = baseArtistCandidates.filter((e) => {
+      const vocal = classifyArtistVocalGender(e.dto.artists);
+      if (e.dto.artists.length > 1 && vocal === 'mixed') return false;
+      return countSameVocalPeers(e) >= 3;
+    });
+
+    const artistAnswerCandidates = (
+      wellMatchedCandidates.length >= 4 ? wellMatchedCandidates : baseArtistCandidates
+    ).sort((a, b) => {
+      const soloDiff = (a.dto.artists.length === 1 ? 0 : 1) - (b.dto.artists.length === 1 ? 0 : 1);
+      if (soloDiff !== 0) return soloDiff;
+      return rankQuality(b) - rankQuality(a);
+    });
 
     const slice = artistAnswerCandidates.slice(0, Math.min(160, artistAnswerCandidates.length));
     const answerEntry = slice[Math.floor(rand() * slice.length)] ?? slice[0];
@@ -434,11 +481,17 @@ export function buildIntroQuiz(
     const answerProfile = artistProfiles.get(answerPrimaryKey);
     const answerScript = classifyQuizScript(answerEntry.dto.title, answerEntry.dto.artists);
     const answerYear = parseReleaseYear(answerEntry.dto.releaseDate) ?? answerProfile?.medianYear;
+    const answerVocal: ArtistVocalGender =
+      classifyArtistVocalGender(answerEntry.dto.artists) !== 'unknown'
+        ? classifyArtistVocalGender(answerEntry.dto.artists)
+        : (answerProfile?.vocalGender ?? 'unknown');
 
     const scoredArtists = [...artistProfiles.values()]
       .filter((p) => !answerArtistSet.has(p.key))
       .map((p) => {
         let score = 0;
+        // Strict vocal gender matching so male/female voice timbre doesn't immediately give away the answer
+        score += scoreVocalMatch(answerVocal, p.vocalGender);
         // Strict script matching so English / game OST artists don't leak into Chinese ballads
         if (p.dominantScript === answerScript) {
           score += 50;
@@ -527,6 +580,7 @@ export function buildIntroQuiz(
   const answerScript = classifyQuizScript(answerEntry.dto.title, answerEntry.dto.artists);
   const answerYear = parseReleaseYear(answerEntry.dto.releaseDate);
   const answerArtist = (answerEntry.dto.artists[0] || '').trim().toLowerCase();
+  const answerVocal = classifyArtistVocalGender(answerEntry.dto.artists);
   const answerTitleNorm = answerEntry.dto.title.trim().toLowerCase();
   const answerTitleLen = normalizedTitleLength(answerEntry.dto.title);
 
@@ -548,6 +602,12 @@ export function buildIntroQuiz(
       score += 14;
     } else {
       score -= 30;
+    }
+
+    if (answerVocal === 'female' || answerVocal === 'male') {
+      const candVocal = classifyArtistVocalGender(e.dto.artists);
+      if (candVocal === answerVocal) score += 34;
+      else if (candVocal !== 'unknown') score -= 34;
     }
 
     const yr = parseReleaseYear(e.dto.releaseDate);

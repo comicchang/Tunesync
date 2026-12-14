@@ -9,6 +9,7 @@ import {
   buildOnThisDay,
   extractPoeticLyricQuotes,
 } from './core/dashboard-delights.js';
+import { classifyArtistVocalGender } from './core/artist-vocal-gender.js';
 import { synthesizeWebLinerNote } from './core/music-encyclopedia.js';
 import { encryptJson } from './db/crypto.js';
 import { platformAccounts, syncRules, syncTrackMappings, trackCatalogCache } from './db/index.js';
@@ -289,6 +290,29 @@ describe('Music Home (Dashboard Redesign)', () => {
     const optionArtists = new Set(artistRound!.options.map((o) => o.primaryArtist));
     expect(optionArtists.size).toBe(4);
     expect(optionArtists.has('英雄联盟')).toBe(false);
+
+    // Vocal gender parity: a female answer (e.g. 田馥甄) must be paired with female distractors
+    // rather than leaking via 3 male singers + 1 female singer
+    const mixedGenderLibrary = [
+      makeEntry('f1', '小幸运', '田馥甄', '2015-07-10'),
+      makeEntry('f2', '魔鬼中的天使', '田馥甄', '2011-09-02'),
+      makeEntry('f3', '勇气', '梁静茹', '2000-08-02'),
+      makeEntry('f4', '遇见', '孙燕姿', '2003-08-22'),
+      makeEntry('f5', '倒带', '蔡依林', '2004-02-27'),
+      makeEntry('m1', '成都', '赵雷', '2016-10-24'),
+      makeEntry('m2', '江南', '林俊杰', '2004-06-04'),
+      makeEntry('m3', '年少有为', '李荣浩', '2018-07-19'),
+      makeEntry('m4', '晴天', '周杰伦', '2003-07-31'),
+    ];
+    for (let r = 0; r < 12; r += 1) {
+      const roundQuiz = buildIntroQuiz('u1', mixedGenderLibrary, '2026-12-15', r, undefined, 'artist');
+      expect(roundQuiz).not.toBeNull();
+      const answerGender = classifyArtistVocalGender(roundQuiz!.answer.artists);
+      expect(answerGender === 'female' || answerGender === 'male').toBe(true);
+      for (const opt of roundQuiz!.options) {
+        expect(classifyArtistVocalGender(opt.primaryArtist)).toBe(answerGender);
+      }
+    }
 
     // Across a few title rounds, same-artist hard rounds should appear with all 4 options by the same artist
     const titleRounds = Array.from({ length: 8 }, (_, idx) =>
