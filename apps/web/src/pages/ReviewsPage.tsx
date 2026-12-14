@@ -2235,7 +2235,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         </div>
 
                         {/* Mounted Square Album Plate + Editorial Credits Ledger */}
-                        <div className="mt-6 grid grid-cols-1 sm:grid-cols-[172px_minmax(0,1fr)] xl:grid-cols-[192px_minmax(0,1fr)] gap-6 items-start">
+                        <div className="mt-5 grid grid-cols-1 sm:grid-cols-[156px_minmax(0,1fr)] xl:grid-cols-[174px_minmax(0,1fr)] gap-5 items-start">
                           <div className="flex flex-col gap-1.5">
                             <div
                               onClick={() => {
@@ -2244,7 +2244,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 }
                               }}
                               className={cn(
-                                'group/plate relative size-[172px] xl:size-[192px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
+                                'group/plate relative size-[156px] xl:size-[174px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
                                 item.sourceTrack.previewUrl && 'cursor-pointer',
                               )}
                             >
@@ -2290,12 +2290,18 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             </div>
                           </div>
 
-                          <div className="min-w-0 flex flex-col gap-3">
+                          <div className="min-w-0 flex flex-col gap-2.5">
                             <div className="min-w-0">
-                              <h2 className="text-[24px] xl:text-[26px] font-bold tracking-[-0.025em] leading-[1.14] text-[#141413] dark:text-zinc-100 line-clamp-2 break-words">
+                              <h2
+                                title={item.sourceTrack.title}
+                                className="text-[19px] xl:text-[21px] font-bold tracking-[-0.02em] leading-[1.24] text-[#141413] dark:text-zinc-100 line-clamp-3 break-words"
+                              >
                                 {item.sourceTrack.title}
                               </h2>
-                              <p className="mt-1.5 text-[13px] text-[#52524e] dark:text-zinc-400 truncate">
+                              <p
+                                title={`${item.sourceTrack.artists.join(' / ')}${item.sourceTrack.album ? ` · ${item.sourceTrack.album}` : ''}`}
+                                className="mt-1 text-[12.5px] text-[#52524e] dark:text-zinc-400 line-clamp-2 leading-snug"
+                              >
                                 {item.sourceTrack.artists.join(' / ')}
                                 {item.sourceTrack.album ? ` · ${item.sourceTrack.album}` : ''}
                               </p>
@@ -2697,7 +2703,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   }
                                   className="py-3.5 space-y-2.5"
                                 >
-                                  <div className="grid grid-cols-[22px_minmax(0,1fr)_auto] gap-2.5 items-baseline">
+                                  <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-2.5 items-baseline">
                                     {/* LP Track Code A1..A5 */}
                                     <span
                                       className={cn(
@@ -2710,143 +2716,144 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                       A{idx + 1}
                                     </span>
 
-                                    {/* Track Title + Subtitle + Print Note */}
-                                    <div className="min-w-0">
-                                      <div className="flex items-baseline gap-2 min-w-0">
-                                        <span
-                                          title={cand.track.title}
-                                          className={cn(
-                                            'text-[14.5px] tracking-[-0.01em] text-[#141413] dark:text-zinc-100 truncate',
-                                            isLead ? 'font-bold' : 'font-semibold',
-                                          )}
-                                        >
-                                          {cand.track.title}
-                                        </span>
-                                        {verCode && (
-                                          <span className="font-mono text-[9px] tracking-[0.08em] text-[#8c8c87] dark:text-zinc-500 uppercase shrink-0">
-                                            {verCode}
-                                          </span>
-                                        )}
-                                      </div>
-
-                                      <div className="mt-1 flex items-baseline gap-1.5 text-[11px] text-[#787872] dark:text-zinc-400 whitespace-nowrap overflow-hidden">
-                                        <span
-                                          title={cand.track.artists.join(' / ')}
-                                          className="truncate min-w-0 shrink"
-                                        >
-                                          {cand.track.artists.join(' / ')}
-                                        </span>
-                                        <span className="text-[#c9c9c2] dark:text-zinc-600 shrink-0">·</span>
-                                        <span
-                                          className={cn(
-                                            'shrink-0',
-                                            note.strong
-                                              ? 'text-[#1f1f1d] dark:text-zinc-200 font-medium'
-                                              : 'text-[#9a9a94] dark:text-zinc-500',
-                                          )}
-                                        >
-                                          {note.text}
-                                        </span>
-                                        {canBlockArtist && (
-                                          <button
-                                            type="button"
-                                            disabled={isBusy}
-                                            onClick={() =>
-                                              void handleBlockCandidateArtist(item, idx)
-                                            }
-                                            title={t('reviews.blockArtistTooltip', {
-                                              artist: primaryArtist,
-                                            })}
-                                            className="shrink-0 text-[10.5px] text-[#9a9a94] hover:text-[#c94a22] border-b border-[#d8d8d2] dark:border-zinc-700 hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
-                                          >
-                                            {t('reviews.vinylBlockShort')}
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    {/* Right-aligned Tabular Duration, Score, Listen, Pick */}
-                                    <div className="flex items-baseline gap-2.5 shrink-0">
-                                      <span className="font-mono text-[11px] text-[#9a9a94] dark:text-zinc-500 tabular-nums w-8 text-right">
-                                        {formatDuration(cand.track.durationMs)}
-                                      </span>
-                                      <span
-                                        className={cn(
-                                          'font-mono text-[11.5px] tabular-nums w-8 text-right',
-                                          isLead
-                                            ? 'text-[#141413] dark:text-zinc-100 font-bold'
-                                            : 'text-[#8c8c87] dark:text-zinc-400',
-                                        )}
-                                      >
-                                        {scorePct}%
-                                      </span>
-
-                                      {cand.track.previewUrl ? (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            toggleAudioPreview(audioKey, cand.track.previewUrl!)
-                                          }
-                                          className={cn(
-                                            'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
-                                            isPlayingThis
-                                              ? 'text-[#c94a22] font-semibold'
-                                              : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
-                                          )}
-                                        >
-                                          {isPlayingThis
-                                            ? t('reviews.vinylPause')
-                                            : t('reviews.vinylListen')}
-                                        </button>
-                                      ) : embedUrl ? (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setOpenEmbedKey(isEmbedOpen ? null : embedKey)
-                                          }
-                                          className={cn(
-                                            'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
-                                            isEmbedOpen
-                                              ? 'text-[#c94a22] font-semibold'
-                                              : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
-                                          )}
-                                        >
-                                          {t('reviews.vinylVideo')}
-                                        </button>
-                                      ) : cand.track.externalUrl ? (
-                                        <a
-                                          href={cand.track.externalUrl}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-[10.5px] text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 whitespace-nowrap"
-                                        >
-                                          {t('reviews.vinylListen')}
-                                        </a>
-                                      ) : (
-                                        <span className="w-6" />
-                                      )}
-
-                                      {!isResolvedBucket && (
-                                        <span className="w-[48px] text-right">
-                                          <button
-                                            type="button"
-                                            disabled={isBusy}
-                                            onClick={() =>
-                                              void handleSelectCandidate(group.key, item, idx)
-                                            }
+                                    {/* Full-Width Track Row: Line 1 = Full Title + Version + Duration/Score; Line 2 = Artist/Match + Actions */}
+                                    <div className="min-w-0 space-y-1">
+                                      <div className="flex items-baseline justify-between gap-3 min-w-0">
+                                        <div className="flex items-baseline gap-2 min-w-0 flex-1">
+                                          <span
+                                            title={cand.track.title}
                                             className={cn(
-                                              'inline-block text-[11.5px] font-semibold tracking-[0.02em] pb-0.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap',
-                                              isLead
-                                                ? 'text-[#c94a22] border-b-[1.5px] border-[#c94a22]'
-                                                : 'text-[#52524e] dark:text-zinc-300 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#c94a22] hover:border-[#c94a22]',
+                                              'text-[14px] tracking-[-0.01em] text-[#141413] dark:text-zinc-100 leading-snug break-words line-clamp-2',
+                                              isLead ? 'font-bold' : 'font-semibold',
                                             )}
                                           >
-                                            {isLead
-                                              ? t('reviews.vinylPickLead')
-                                              : t('reviews.vinylPick')}
-                                          </button>
-                                        </span>
-                                      )}
+                                            {cand.track.title}
+                                          </span>
+                                          {verCode && (
+                                            <span className="font-mono text-[9px] tracking-[0.08em] text-[#8c8c87] dark:text-zinc-500 uppercase shrink-0">
+                                              {verCode}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-baseline gap-2.5 shrink-0">
+                                          <span className="font-mono text-[11px] text-[#9a9a94] dark:text-zinc-500 tabular-nums">
+                                            {formatDuration(cand.track.durationMs)}
+                                          </span>
+                                          <span
+                                            className={cn(
+                                              'font-mono text-[11.5px] tabular-nums w-8 text-right',
+                                              isLead
+                                                ? 'text-[#141413] dark:text-zinc-100 font-bold'
+                                                : 'text-[#8c8c87] dark:text-zinc-400',
+                                            )}
+                                          >
+                                            {scorePct}%
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-baseline justify-between gap-3 min-w-0">
+                                        <div className="flex items-baseline gap-1.5 text-[11px] text-[#787872] dark:text-zinc-400 whitespace-nowrap overflow-hidden min-w-0 flex-1">
+                                          <span
+                                            title={cand.track.artists.join(' / ')}
+                                            className="truncate min-w-0 shrink"
+                                          >
+                                            {cand.track.artists.join(' / ')}
+                                          </span>
+                                          <span className="text-[#c9c9c2] dark:text-zinc-600 shrink-0">·</span>
+                                          <span
+                                            className={cn(
+                                              'shrink-0',
+                                              note.strong
+                                                ? 'text-[#1f1f1d] dark:text-zinc-200 font-medium'
+                                                : 'text-[#9a9a94] dark:text-zinc-500',
+                                            )}
+                                          >
+                                            {note.text}
+                                          </span>
+                                          {canBlockArtist && (
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() =>
+                                                void handleBlockCandidateArtist(item, idx)
+                                              }
+                                              title={t('reviews.blockArtistTooltip', {
+                                                artist: primaryArtist,
+                                              })}
+                                              className="shrink-0 text-[10.5px] text-[#9a9a94] hover:text-[#c94a22] border-b border-[#d8d8d2] dark:border-zinc-700 hover:border-[#c94a22] transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                              {t('reviews.vinylBlockShort')}
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-baseline gap-3 shrink-0">
+                                          {cand.track.previewUrl ? (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                toggleAudioPreview(audioKey, cand.track.previewUrl!)
+                                              }
+                                              className={cn(
+                                                'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
+                                                isPlayingThis
+                                                  ? 'text-[#c94a22] font-semibold'
+                                                  : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
+                                              )}
+                                            >
+                                              {isPlayingThis
+                                                ? t('reviews.vinylPause')
+                                                : t('reviews.vinylListen')}
+                                            </button>
+                                          ) : embedUrl ? (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setOpenEmbedKey(isEmbedOpen ? null : embedKey)
+                                              }
+                                              className={cn(
+                                                'text-[10.5px] transition-colors cursor-pointer whitespace-nowrap',
+                                                isEmbedOpen
+                                                  ? 'text-[#c94a22] font-semibold'
+                                                  : 'text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100',
+                                              )}
+                                            >
+                                              {t('reviews.vinylVideo')}
+                                            </button>
+                                          ) : cand.track.externalUrl ? (
+                                            <a
+                                              href={cand.track.externalUrl}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="text-[10.5px] text-[#9a9a94] hover:text-[#141413] dark:hover:text-zinc-100 whitespace-nowrap"
+                                            >
+                                              {t('reviews.vinylListen')}
+                                            </a>
+                                          ) : null}
+
+                                          {!isResolvedBucket && (
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() =>
+                                                void handleSelectCandidate(group.key, item, idx)
+                                              }
+                                              className={cn(
+                                                'inline-block text-[11.5px] font-semibold tracking-[0.02em] pb-0.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap',
+                                                isLead
+                                                  ? 'text-[#c94a22] border-b-[1.5px] border-[#c94a22]'
+                                                  : 'text-[#52524e] dark:text-zinc-300 border-b border-[#d4d4ce] dark:border-zinc-700 hover:text-[#c94a22] hover:border-[#c94a22]',
+                                              )}
+                                            >
+                                              {isLead
+                                                ? t('reviews.vinylPickLead')
+                                                : t('reviews.vinylPick')}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
                                     </div>
                                   </div>
 
@@ -3082,23 +3089,23 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 {/* Record-Shop Archival Corner Sticker */}
                                 <div
                                   className={cn(
-                                    'absolute left-2.5 bottom-2.5 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 max-w-[calc(100%-20px)] shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
+                                    'absolute left-2 right-2 bottom-2 z-[6] bg-white/95 dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 px-2 py-1.5 shadow-[0_2px_6px_rgba(0,0,0,0.2)] border-l-2',
                                     isOpened
                                       ? 'border-l-[#c94a22]'
                                       : 'border-l-[#141413] dark:border-l-zinc-300',
                                   )}
                                 >
-                                  <div className="flex items-baseline justify-between gap-2.5 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
+                                  <div className="flex items-baseline justify-between gap-2 font-mono text-[8.5px] tracking-[0.08em] text-[#787872] dark:text-zinc-400">
                                     <span>NO.{orderNo}</span>
                                     <span className={cn(isOpened && 'text-[#c94a22] font-bold')}>
                                       {topScore ?? '33⅓'}
                                       {g.items.length > 1 ? ` · ${g.items.length}×` : ''}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 truncate mt-0.5 leading-tight">
+                                  <div className="text-[11px] font-bold text-[#141413] dark:text-zinc-100 line-clamp-2 mt-0.5 leading-[1.25] break-words">
                                     {g.sourceTrack.title}
                                   </div>
-                                  <div className="text-[9.5px] text-[#6b6b66] dark:text-zinc-400 truncate leading-tight">
+                                  <div className="text-[9.5px] text-[#6b6b66] dark:text-zinc-400 truncate leading-tight mt-0.5">
                                     {g.sourceTrack.artists[0] ?? ''}
                                   </div>
                                 </div>
