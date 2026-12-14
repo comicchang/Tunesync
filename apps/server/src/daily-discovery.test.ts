@@ -721,6 +721,138 @@ describe('Daily Discovery (每日发现)', () => {
     expect(fetchSpy).toHaveBeenCalled();
   });
 
+  it('QQMusicAdapter.checkAuthHealth strictly checks GetLoginUserInfo and auto-renews expired cookies via LoginServer when refresh_token is available', async () => {
+    const adapter = new QQMusicAdapter();
+    let persistedCookie: string | undefined;
+    let expiredCalled = 0;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('fcg_user_created_diss')) {
+        return new Response(
+          JSON.stringify({ code: 0, data: { disslist: [{ tid: 9001, dirid: 10, diss_name: 'My Mix', song_cnt: 5 }] } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      const parsedBody = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+      const comm = parsedBody.comm as { authst?: string } | undefined;
+      const req0 = parsedBody.req_0 as { module?: string; method?: string; param?: Record<string, unknown> } | undefined;
+
+      if (req0?.module === 'music.UserInfo.userInfoServer' && req0.method === 'GetLoginUserInfo') {
+        if (comm?.authst === 'Q_H_L_fresh_renewed_key') {
+          return new Response(
+            JSON.stringify({ code: 0, req_0: { code: 0, data: { info: { nick: 'StillTest' } } } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ code: 0, req_0: { code: 1000 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (req0?.module === 'music.login.LoginServer' && req0.method === 'Login') {
+        if (req0.param?.refresh_token === 'VALID_REFRESH_TOKEN') {
+          return new Response(
+            JSON.stringify({
+              code: 0,
+              req_0: {
+                code: 0,
+                data: {
+                  musickey: 'Q_H_L_fresh_renewed_key',
+                  musickeyCreateTime: Math.floor(Date.now() / 1000),
+                  keyExpiresIn: 259200,
+                  refresh_token: 'VALID_REFRESH_TOKEN',
+                  str_musicid: '123456',
+                },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ code: 0, req_0: { code: 1000 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (req0?.method === 'AddPlaylist') {
+        if (comm?.authst !== 'Q_H_L_fresh_renewed_key') {
+          return new Response(JSON.stringify({ code: 0, req_0: { code: 1000 } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            req_0: { code: 0, data: { retCode: 0, result: { dirId: 19, tid: 9876543211 } } },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(JSON.stringify({ code: 0, req_0: { code: 0 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    // 1. Expired cookie WITHOUT refresh token -> strictly EXPIRED (even though fcg_user_created_diss returns 0)
+    const noRefreshAccount = {
+      id: 'acc-qq-no-refresh',
+      platform: 'qqmusic' as const,
+      displayName: 'QQ',
+      storefront: null,
+      authMode: 'cookie',
+      credentials: {
+        mode: 'cookie' as const,
+        cookie: 'uin=123456; qm_keyst=Q_H_L_expired; tmeLoginType=2',
+      },
+    };
+    const expiredHealth = await adapter.checkAuthHealth(noRefreshAccount);
+    expect(expiredHealth.status).toBe('EXPIRED');
+    expect(expiredHealth.message).toContain('缺少续期字段');
+
+    // 2. Expired cookie WITH psrf_qqrefresh_token -> auto-renews, persists, and becomes ACTIVE
+    const refreshableAccount = {
+      id: 'acc-qq-refreshable',
+      platform: 'qqmusic' as const,
+      displayName: 'QQ',
+      storefront: null,
+      authMode: 'cookie',
+      credentials: {
+        mode: 'cookie' as const,
+        cookie:
+          'uin=123456; qm_keyst=Q_H_L_expired; qqmusic_key=Q_H_L_expired; psrf_qqrefresh_token=VALID_REFRESH_TOKEN; psrf_qqopenid=OPENID123; tmeLoginType=2',
+      },
+      onCredentialsUpdated: async (updated: { cookie?: string }) => {
+        persistedCookie = updated.cookie;
+      },
+      onAuthExpired: () => {
+        expiredCalled += 1;
+      },
+    };
+    const renewedHealth = await adapter.checkAuthHealth(refreshableAccount);
+    expect(renewedHealth.status).toBe('ACTIVE');
+    expect(renewedHealth.message).toContain('已自动续期');
+    expect(renewedHealth.message).toContain('StillTest');
+    expect(persistedCookie).toContain('qm_keyst=Q_H_L_fresh_renewed_key');
+    expect(persistedCookie).toContain('qqmusic_key=Q_H_L_fresh_renewed_key');
+    expect(expiredCalled).toBe(0);
+
+    // 3. createPlaylist encountering runtime code=1000 auto-renews and succeeds transparently
+    refreshableAccount.credentials = {
+      mode: 'cookie',
+      cookie:
+        'uin=123456; qm_keyst=Q_H_L_expired_again; qqmusic_key=Q_H_L_expired_again; psrf_qqrefresh_token=VALID_REFRESH_TOKEN; psrf_qqopenid=OPENID123; tmeLoginType=2',
+    };
+    const created = await adapter.createPlaylist(refreshableAccount, { name: 'Auto Renewed Mix' });
+    expect(created.id).toBe('9876543211');
+    expect(expiredCalled).toBe(0);
+    expect(fetchSpy).toHaveBeenCalled();
+  });
+
   it('supports coexisting Ollama + Cloud LLM scope routing and prevents QQ subtitle/Live tracks from hijacking Studio trackIds', async () => {
     const dataDir = createTempDataDir();
     const bundle = await buildServer({ dataDir, adapters: new AdapterRegistry() });

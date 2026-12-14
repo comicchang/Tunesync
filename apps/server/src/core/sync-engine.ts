@@ -1332,6 +1332,53 @@ export class SyncService {
     }
   }
 
+  /**
+   * Proactively keeps QQ Music ~72h cookies alive by silently renewing any account
+   * whose qm_keyst is >= 36h old (or recovering expired accounts with a valid refresh_token).
+   */
+  async keepaliveQQMusicAccounts(): Promise<void> {
+    const qqAdapter = this.adapters.get('qqmusic') as {
+      ensureFreshCookieIfNeeded?: (
+        account: AccountContext<PlatformCredentials>,
+        thresholdHours?: number,
+      ) => Promise<boolean>;
+      checkAuthHealth: (account: AccountContext<PlatformCredentials>) => Promise<{
+        status: string;
+        message?: string;
+      }>;
+    };
+    if (!qqAdapter) return;
+
+    const rows = this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.platform, 'qqmusic'))
+      .all();
+
+    for (const row of rows) {
+      if (row.authMode !== 'cookie') continue;
+      try {
+        const accountCtx = this.loadAccountContext(row.id);
+        const refreshed =
+          (await qqAdapter.ensureFreshCookieIfNeeded?.(accountCtx, 36)) ?? false;
+        if (refreshed) {
+          const health = await qqAdapter.checkAuthHealth(accountCtx);
+          this.ctx.db
+            .update(platformAccounts)
+            .set({
+              healthStatus: health.status,
+              healthMessage: health.message,
+              lastCheckedAt: Date.now(),
+            })
+            .where(eq(platformAccounts.id, row.id))
+            .run();
+        }
+      } catch {
+        // Best-effort background keepalive; never crash scheduler loop
+      }
+    }
+  }
+
   loadAccountContext(accountId: string): AccountContext<PlatformCredentials> {
     const row = this.ctx.db
       .select()

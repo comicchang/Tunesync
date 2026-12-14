@@ -109,6 +109,7 @@ export class SyncScheduler {
   private readonly dailyDiscoveryJobs = new Map<string, Cron>();
   private readonly releaseRadarJobs = new Map<string, Cron>();
   private autoBackupJob: Cron | null = null;
+  private qqKeepaliveJob: Cron | null = null;
 
   constructor(
     private readonly ctx: DbContext,
@@ -145,6 +146,23 @@ export class SyncScheduler {
     this.reloadDailyDiscovery();
     this.reloadReleaseRadar();
     this.rescheduleDailyMix();
+    this.startQQMusicKeepalive();
+  }
+
+  private startQQMusicKeepalive(): void {
+    if (process.env.VITEST) return;
+    if (this.qqKeepaliveJob) {
+      this.qqKeepaliveJob.stop();
+      this.qqKeepaliveJob = null;
+    }
+    // Proactively renew QQ Music ~72h cookies every 12 hours when >= 36h old
+    this.qqKeepaliveJob = new Cron('0 */12 * * *', { protect: true }, async () => {
+      try {
+        await this.syncService.keepaliveQQMusicAccounts();
+      } catch (err) {
+        console.error('[scheduler] QQ Music cookie keepalive failed:', err);
+      }
+    });
   }
 
   scheduleRule(
@@ -262,6 +280,10 @@ export class SyncScheduler {
     if (this.autoBackupJob) {
       this.autoBackupJob.stop();
       this.autoBackupJob = null;
+    }
+    if (this.qqKeepaliveJob) {
+      this.qqKeepaliveJob.stop();
+      this.qqKeepaliveJob = null;
     }
     if (!this.autoBackupService) {
       return;
@@ -523,6 +545,10 @@ export class SyncScheduler {
     if (this.autoBackupJob) {
       this.autoBackupJob.stop();
       this.autoBackupJob = null;
+    }
+    if (this.qqKeepaliveJob) {
+      this.qqKeepaliveJob.stop();
+      this.qqKeepaliveJob = null;
     }
     for (const job of this.deadTrackJobs.values()) {
       job.stop();

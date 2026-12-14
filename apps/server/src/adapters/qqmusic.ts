@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import type { CanonicalTrack, DeadTrackReason, PlaylistSummary } from '@tunesync/shared';
+import {
+  sanitizePlatformCookie,
+  type CanonicalTrack,
+  type DeadTrackReason,
+  type PlaylistSummary,
+} from '@tunesync/shared';
 import { toSimplifiedChinese } from '../core/classifier/rules.js';
 import {
   computeTrackListFingerprint,
@@ -65,9 +70,87 @@ export function extractQQPlaylistId(input: string): string {
 
 function parseCookieField(cookie: string | undefined, key: string): string | undefined {
   if (!cookie) return undefined;
-  const regex = new RegExp(`(?:^|;\\s*)${key}=([^;]+)`);
+  const regex = new RegExp(`(?:^|;\\s*)${key}=([^;]+)`, 'i');
   const match = cookie.match(regex);
   return match?.[1]?.trim();
+}
+
+function mergeQQCookie(
+  existingCookie: string | undefined,
+  updates: Record<string, string | undefined>,
+): string {
+  const orderedKeys: string[] = [];
+  const entries = new Map<string, { rawKey: string; value: string }>();
+
+  const applyPair = (rawKey: string, value: string | undefined) => {
+    const trimmedKey = rawKey.trim();
+    const trimmedVal = value?.trim();
+    if (!trimmedKey || !trimmedVal) return;
+    const lower = trimmedKey.toLowerCase();
+    if (!entries.has(lower)) {
+      orderedKeys.push(lower);
+    }
+    entries.set(lower, { rawKey: trimmedKey, value: trimmedVal });
+  };
+
+  if (existingCookie) {
+    for (const part of existingCookie.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      applyPair(part.slice(0, idx), part.slice(idx + 1));
+    }
+  }
+
+  for (const [k, v] of Object.entries(updates)) {
+    applyPair(k, v);
+  }
+
+  const rawMerged = orderedKeys
+    .map((lower) => {
+      const item = entries.get(lower)!;
+      return `${item.rawKey}=${item.value}`;
+    })
+    .join('; ');
+
+  return sanitizePlatformCookie('qqmusic', rawMerged).sanitizedCookie || rawMerged;
+}
+
+function extractSetCookiePairs(res: Response): Record<string, string> {
+  const result: Record<string, string> = {};
+  const headersObj = res.headers as Headers & { getSetCookie?: () => string[] };
+  const rawList =
+    typeof headersObj.getSetCookie === 'function'
+      ? headersObj.getSetCookie()
+      : res.headers.get('set-cookie')
+        ? [res.headers.get('set-cookie')!]
+        : [];
+  for (const line of rawList) {
+    const firstPart = line.split(';')[0]?.trim();
+    if (!firstPart) continue;
+    const eqIdx = firstPart.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = firstPart.slice(0, eqIdx).trim();
+    const val = firstPart.slice(eqIdx + 1).trim();
+    if (key && val) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+function hasQQRefreshToken(cookie: string | undefined): boolean {
+  return Boolean(
+    parseCookieField(cookie, 'psrf_qqrefresh_token') ||
+      parseCookieField(cookie, 'wxrefresh_token'),
+  );
+}
+
+function isQQCookieOlderThanHours(cookie: string | undefined, thresholdHours: number): boolean {
+  const raw = parseCookieField(cookie, 'psrf_musickey_createtime');
+  if (!raw || !/^\d+$/.test(raw)) return false;
+  const createdAtSec = Number(raw);
+  if (!Number.isFinite(createdAtSec) || createdAtSec < 1_000_000_000) return false;
+  return Date.now() / 1000 - createdAtSec >= thresholdHours * 3600;
 }
 
 function computeGtk(cookie?: string): number {
@@ -197,6 +280,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
   private readonly dirIdByTid = new Map<string, number>();
   private readonly expectedCountByTid = new Map<string, number>();
   private readonly playlistTitleById = new Map<string, string>();
+  private readonly inFlightRefresh = new Map<
+    string,
+    Promise<{ refreshed: boolean; nick?: string; expiresInSec?: number }>
+  >();
 
   getCachedPlaylistTitle(playlistId: string): string | null {
     const dissid = extractQQPlaylistId(playlistId);
@@ -390,6 +477,239 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     return result;
   }
 
+  /**
+   * Strict read-only session verification:
+   * Unlike fcg_user_created_diss / PlaylistBaseRead.GetPlaylistByUin / RecommendFeed (which silently
+   * degrade to public/guest responses when qm_keyst expires), GetLoginUserInfo strictly returns
+   * code=1000 whenever the login session is expired and code=0 with user profile when valid.
+   */
+  private async verifyLoginUserInfo(creds: QQMusicCredentials): Promise<{
+    valid: boolean;
+    expired: boolean;
+    nick?: string;
+    code?: number;
+  }> {
+    const res = await this.postMusicu<{
+      code?: number;
+      req_0?: {
+        code?: number;
+        data?: {
+          info?: {
+            nick?: string;
+          };
+        };
+      };
+    }>(creds, {
+      req_0: {
+        module: 'music.UserInfo.userInfoServer',
+        method: 'GetLoginUserInfo',
+        param: {},
+      },
+    });
+    const outerCode = res.code ?? 0;
+    const reqCode = res.req_0?.code ?? -1;
+    if (outerCode === 1000 || reqCode === 1000) {
+      return { valid: false, expired: true, code: 1000 };
+    }
+    if (outerCode === 0 && reqCode === 0) {
+      return {
+        valid: true,
+        expired: false,
+        nick: res.req_0?.data?.info?.nick?.trim() || undefined,
+        code: 0,
+      };
+    }
+    return { valid: false, expired: false, code: outerCode || reqCode };
+  }
+
+  /**
+   * Silently renews QQ Music's ~72h qm_keyst / qqmusic_key via music.login.LoginServer.Login (cmd=1)
+   * using psrf_qqrefresh_token (QQ login) or wxrefresh_token (WeChat login), then persists the
+   * updated cookie through account.onCredentialsUpdated.
+   */
+  async refreshSessionCookie(
+    account: AccountContext<QQMusicCredentials>,
+  ): Promise<{ refreshed: boolean; nick?: string; expiresInSec?: number }> {
+    const creds = account.credentials;
+    if (creds.mode !== 'cookie' || !creds.cookie?.trim()) {
+      return { refreshed: false };
+    }
+    const uin = resolveUin(creds);
+    if (uin === '0') {
+      return { refreshed: false };
+    }
+
+    const authst =
+      parseCookieField(creds.cookie, 'qm_keyst') ??
+      parseCookieField(creds.cookie, 'qqmusic_key') ??
+      '';
+    const rawLoginType = parseCookieField(creds.cookie, 'login_type');
+    const rawTmeLoginType = parseCookieField(creds.cookie, 'tmeLoginType');
+    const qqRefreshToken = parseCookieField(creds.cookie, 'psrf_qqrefresh_token') ?? '';
+    const wxRefreshToken = parseCookieField(creds.cookie, 'wxrefresh_token') ?? '';
+    const isWx =
+      (authst.startsWith('W_X_') || rawLoginType === '2' || rawTmeLoginType === '1') &&
+      Boolean(wxRefreshToken);
+    const refreshToken = isWx ? wxRefreshToken : qqRefreshToken || wxRefreshToken;
+    if (!refreshToken) {
+      return { refreshed: false };
+    }
+    const effectiveIsWx = isWx || (!qqRefreshToken && Boolean(wxRefreshToken));
+
+    const cacheKey = account.id || uin;
+    const existing = this.inFlightRefresh.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+
+    const task = (async () => {
+      try {
+        await this.limiter.wait();
+        const openid = effectiveIsWx
+          ? (parseCookieField(creds.cookie, 'wxopenid') ?? '')
+          : (parseCookieField(creds.cookie, 'psrf_qqopenid') ?? '');
+        const unionid = effectiveIsWx
+          ? (parseCookieField(creds.cookie, 'wxunionid') ?? '')
+          : (parseCookieField(creds.cookie, 'psrf_qqunionid') ?? '');
+        const accessToken = parseCookieField(creds.cookie, 'psrf_qqaccess_token') ?? '';
+        const tmeLoginType = effectiveIsWx ? 1 : 2;
+        const body = JSON.stringify({
+          comm: {
+            ct: 24,
+            cv: 4747474,
+            tmeLoginType,
+            uin,
+            ...(authst ? { authst } : {}),
+            g_tk: computeGtk(creds.cookie),
+            format: 'json',
+          },
+          req_0: {
+            module: 'music.login.LoginServer',
+            method: 'Login',
+            param: {
+              cmd: 1,
+              refresh_token: refreshToken,
+              refresh_key: refreshToken,
+              musickey: authst,
+              musicid: Number(uin),
+              str_musicid: uin,
+              openid,
+              unionid,
+              access_token: accessToken,
+              strAppid: effectiveIsWx ? 'wx48db31d50e334801' : '100497308',
+            },
+          },
+        });
+
+        const res = await fetchWithRetry('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+          method: 'POST',
+          headers: {
+            ...this.buildHeaders(creds),
+            'Content-Type': 'application/json;charset=utf-8',
+          },
+          body,
+        });
+        if (!res.ok) {
+          return { refreshed: false };
+        }
+
+        const setCookieUpdates = extractSetCookiePairs(res);
+        const json = (await res.json()) as {
+          code?: number;
+          req_0?: {
+            code?: number;
+            data?: {
+              musickey?: string;
+              musickeyCreateTime?: number;
+              keyExpiresIn?: number;
+              refresh_token?: string;
+              refresh_key?: string;
+              access_token?: string;
+              openid?: string;
+              unionid?: string;
+              encryptUin?: string;
+              str_musicid?: string;
+              nick?: string;
+            };
+          };
+        };
+
+        const data = json.req_0?.data;
+        const newKey = data?.musickey?.trim() || setCookieUpdates.qm_keyst || setCookieUpdates.qqmusic_key;
+        if ((json.code ?? 0) !== 0 || (json.req_0?.code ?? -1) !== 0 || !newKey) {
+          return { refreshed: false };
+        }
+
+        const createTime =
+          data?.musickeyCreateTime && data.musickeyCreateTime > 1_000_000_000
+            ? String(data.musickeyCreateTime)
+            : String(Math.floor(Date.now() / 1000));
+        const nextRefresh = data?.refresh_token?.trim() || data?.refresh_key?.trim() || undefined;
+        const nextCookie = mergeQQCookie(creds.cookie, {
+          ...setCookieUpdates,
+          qm_keyst: newKey,
+          qqmusic_key: newKey,
+          psrf_musickey_createtime: createTime,
+          ...(effectiveIsWx
+            ? {
+                wxrefresh_token: nextRefresh,
+                wxopenid: data?.openid?.trim() || undefined,
+                wxunionid: data?.unionid?.trim() || undefined,
+              }
+            : {
+                psrf_qqrefresh_token: nextRefresh,
+                psrf_qqaccess_token: data?.access_token?.trim() || undefined,
+                psrf_qqopenid: data?.openid?.trim() || undefined,
+                psrf_qqunionid: data?.unionid?.trim() || undefined,
+              }),
+          euin: data?.encryptUin?.trim() || undefined,
+          uin: data?.str_musicid?.trim() || uin,
+          tmeLoginType: String(tmeLoginType),
+        });
+
+        const updated: QQMusicCredentials = {
+          ...creds,
+          cookie: nextCookie,
+          uin: creds.uin || data?.str_musicid?.trim() || uin,
+        };
+        account.credentials = updated;
+        await account.onCredentialsUpdated?.(updated);
+
+        return {
+          refreshed: true,
+          nick: data?.nick?.trim() || undefined,
+          expiresInSec:
+            typeof data?.keyExpiresIn === 'number' && data.keyExpiresIn > 0
+              ? data.keyExpiresIn
+              : 259200,
+        };
+      } catch {
+        return { refreshed: false };
+      } finally {
+        this.inFlightRefresh.delete(cacheKey);
+      }
+    })();
+
+    this.inFlightRefresh.set(cacheKey, task);
+    return task;
+  }
+
+  /**
+   * Proactively renews QQ Music's 72h session key once it reaches thresholdHours (default 48h),
+   * preventing unexpected mid-sync code=1000 failures.
+   */
+  async ensureFreshCookieIfNeeded(
+    account: AccountContext<QQMusicCredentials>,
+    thresholdHours = 48,
+  ): Promise<boolean> {
+    const creds = account.credentials;
+    if (creds.mode !== 'cookie' || !creds.cookie?.trim()) return false;
+    if (!hasQQRefreshToken(creds.cookie)) return false;
+    if (!isQQCookieOlderThanHours(creds.cookie, thresholdHours)) return false;
+    const { refreshed } = await this.refreshSessionCookie(account);
+    return refreshed;
+  }
+
   async checkAuthHealth(account: AccountContext<QQMusicCredentials>): Promise<AuthHealth> {
     const creds = account.credentials;
     if (creds.mode === 'public_only') {
@@ -423,53 +743,49 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     }
 
     try {
-      // Verify authenticated session via musicu.fcg (fcg_user_created_diss is semi-public and
-      // succeeds even after qm_keyst / qqmusic_key expires, causing false ACTIVE status).
-      const authProbe = await this.postMusicu<{
-        code?: number;
-        req_0?: { code?: number; data?: { v_playlist?: unknown[] } };
-        req_1?: { code?: number };
-      }>(
-        creds,
-        {
-          req_0: {
-            module: 'music.musicasset.PlaylistBaseRead',
-            method: 'GetPlaylistByUin',
-            param: { uin },
-          },
-          req_1: {
-            module: 'music.recommend.RecommendFeed',
-            method: 'get_recommend_feed',
-            param: {
-              direction: 0,
-              page: 1,
-              v_cache: [],
-              v_uniq: [],
-              s_num: 0,
-            },
-          },
-        },
-        false,
-        0,
-        { cv: 0, inCharset: 'utf-8', outCharset: 'utf-8' },
-      );
+      const canAutoRefresh = hasQQRefreshToken(account.credentials.cookie);
+      let probe = await this.verifyLoginUserInfo(account.credentials);
+      let autoRenewed = false;
 
-      const probeExpired =
-        authProbe.code === 1000 ||
-        authProbe.req_0?.code === 1000 ||
-        authProbe.req_1?.code === 1000;
-      if (probeExpired) {
+      if (probe.expired) {
+        // Attempt silent automatic renewal before reporting EXPIRED
+        if (canAutoRefresh) {
+          const refreshRes = await this.refreshSessionCookie(account);
+          if (refreshRes.refreshed) {
+            const recheck = await this.verifyLoginUserInfo(account.credentials);
+            if (recheck.valid) {
+              probe = recheck;
+              autoRenewed = true;
+            }
+          }
+        }
+      } else if (probe.valid && canAutoRefresh && isQQCookieOlderThanHours(account.credentials.cookie, 48)) {
+        // Proactively rotate keys nearing the 72h boundary during health check
+        const refreshRes = await this.refreshSessionCookie(account);
+        if (refreshRes.refreshed) {
+          autoRenewed = true;
+        }
+      }
+
+      if (!probe.valid) {
         return {
           status: 'EXPIRED',
-          message:
-            'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法创建或写入歌单。请重新更新 QQ 音乐 Cookie。',
+          message: canAutoRefresh
+            ? `QQ 音乐登录态已过期 (code=${probe.code ?? 1000})，已尝试自动续期但未成功（refresh_token 可能已失效）。请前往「账号管理」重新更新 QQ 音乐 Cookie。`
+            : `QQ 音乐登录态已过期 (code=${probe.code ?? 1000})，且当前 Cookie 缺少续期字段 (psrf_qqrefresh_token / wxrefresh_token)。请复制完整的 QQ 音乐 Cookie 更新后即可支持自动续期。`,
         };
       }
 
       const playlists = await this.listUserPlaylists(account);
+      const identityLabel = probe.nick ? `${probe.nick} · uin: ${uin}` : `uin: ${uin}`;
+      const renewNote = autoRenewed
+        ? '已自动续期'
+        : canAutoRefresh
+          ? '支持自动续期'
+          : '未含续期凭证，约 72 小时后需重新更新';
       return {
         status: 'ACTIVE',
-        message: `Cookie 有效（uin: ${uin}，可读写 ${playlists.length} 个自建歌单）`,
+        message: `Cookie 有效（${identityLabel}，可读写 ${playlists.length} 个自建歌单，${renewNote}）`,
       };
     } catch (err) {
       return {
@@ -603,8 +919,9 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
   async listEphemeralPlaylists(
     account: AccountContext<QQMusicCredentials>,
   ): Promise<PlaylistSummary[]> {
+    if (account.credentials.mode === 'public_only') return [];
+    await this.ensureFreshCookieIfNeeded(account, 48);
     const creds = account.credentials;
-    if (creds.mode === 'public_only') return [];
 
     const uin = resolveUin(creds);
     const gtk = computeGtk(creds.cookie);
@@ -1107,41 +1424,56 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     playlistId: string,
     trackIds: string[],
   ): Promise<void> {
-    const creds = account.credentials;
-    if (creds.mode !== 'cookie' || !creds.cookie) {
+    if (account.credentials.mode !== 'cookie' || !account.credentials.cookie) {
       throw new Error('向 QQ 音乐写入歌单需要登录 Cookie，当前账号为仅公开只读模式');
     }
     if (trackIds.length === 0) return;
 
-    const dirId = await this.resolveDirId(creds, playlistId);
-    const songInfos = await this.resolveSongInfos(creds, trackIds);
+    await this.ensureFreshCookieIfNeeded(account, 48);
+    const dirId = await this.resolveDirId(account.credentials, playlistId);
+    const songInfos = await this.resolveSongInfos(account.credentials, trackIds);
     if (songInfos.length === 0) {
       throw new Error('未能解析出有效的 QQ 音乐数字歌曲 ID，无法写入歌单');
     }
 
+    type WriteChunkRes = {
+      code?: number;
+      req_0?: { code?: number; msg?: string; data?: { retCode?: number; msg?: string } };
+    };
+    let refreshedOnce = false;
+
     for (let i = 0; i < songInfos.length; i += 50) {
       const chunk = songInfos.slice(i, i + 50);
-      const res = await this.postMusicu<{
-        code?: number;
-        req_0?: { code?: number; msg?: string; data?: { retCode?: number; msg?: string } };
-      }>(
-        creds,
-        {
-          req_0: {
-            module: 'music.musicasset.PlaylistDetailWrite',
-            method: 'AddSonglist',
-            param: {
-              dirId,
-              v_songInfo: chunk,
+      const sendChunk = () =>
+        this.postMusicu<WriteChunkRes>(
+          account.credentials,
+          {
+            req_0: {
+              module: 'music.musicasset.PlaylistDetailWrite',
+              method: 'AddSonglist',
+              param: {
+                dirId,
+                v_songInfo: chunk,
+              },
             },
           },
-        },
-        true,
-      );
+          true,
+        );
 
-      const outerCode = res.code ?? 0;
-      const reqCode = res.req_0?.code ?? 0;
-      const retCode = res.req_0?.data?.retCode ?? 0;
+      let res = await sendChunk();
+      let outerCode = res.code ?? 0;
+      let reqCode = res.req_0?.code ?? 0;
+      let retCode = res.req_0?.data?.retCode ?? 0;
+      if ((outerCode === 1000 || reqCode === 1000 || retCode === 1000) && !refreshedOnce) {
+        refreshedOnce = true;
+        const { refreshed } = await this.refreshSessionCookie(account);
+        if (refreshed) {
+          res = await sendChunk();
+          outerCode = res.code ?? 0;
+          reqCode = res.req_0?.code ?? 0;
+          retCode = res.req_0?.data?.retCode ?? 0;
+        }
+      }
       if (outerCode === 1000 || reqCode === 1000 || retCode === 1000) {
         const msg =
           'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法写入歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。';
@@ -1162,39 +1494,54 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     playlistId: string,
     trackIds: string[],
   ): Promise<void> {
-    const creds = account.credentials;
-    if (creds.mode !== 'cookie' || !creds.cookie) {
+    if (account.credentials.mode !== 'cookie' || !account.credentials.cookie) {
       throw new Error('从 QQ 音乐移除曲目需要登录 Cookie，当前账号为仅公开只读模式');
     }
     if (trackIds.length === 0) return;
 
-    const dirId = await this.resolveDirId(creds, playlistId);
-    const songInfos = await this.resolveSongInfos(creds, trackIds);
+    await this.ensureFreshCookieIfNeeded(account, 48);
+    const dirId = await this.resolveDirId(account.credentials, playlistId);
+    const songInfos = await this.resolveSongInfos(account.credentials, trackIds);
     if (songInfos.length === 0) return;
+
+    type WriteChunkRes = {
+      code?: number;
+      req_0?: { code?: number; msg?: string; data?: { retCode?: number; msg?: string } };
+    };
+    let refreshedOnce = false;
 
     for (let i = 0; i < songInfos.length; i += 50) {
       const chunk = songInfos.slice(i, i + 50);
-      const res = await this.postMusicu<{
-        code?: number;
-        req_0?: { code?: number; msg?: string; data?: { retCode?: number; msg?: string } };
-      }>(
-        creds,
-        {
-          req_0: {
-            module: 'music.musicasset.PlaylistDetailWrite',
-            method: 'DelSonglist',
-            param: {
-              dirId,
-              v_songInfo: chunk,
+      const sendChunk = () =>
+        this.postMusicu<WriteChunkRes>(
+          account.credentials,
+          {
+            req_0: {
+              module: 'music.musicasset.PlaylistDetailWrite',
+              method: 'DelSonglist',
+              param: {
+                dirId,
+                v_songInfo: chunk,
+              },
             },
           },
-        },
-        true,
-      );
+          true,
+        );
 
-      const outerCode = res.code ?? 0;
-      const reqCode = res.req_0?.code ?? 0;
-      const retCode = res.req_0?.data?.retCode ?? 0;
+      let res = await sendChunk();
+      let outerCode = res.code ?? 0;
+      let reqCode = res.req_0?.code ?? 0;
+      let retCode = res.req_0?.data?.retCode ?? 0;
+      if ((outerCode === 1000 || reqCode === 1000 || retCode === 1000) && !refreshedOnce) {
+        refreshedOnce = true;
+        const { refreshed } = await this.refreshSessionCookie(account);
+        if (refreshed) {
+          res = await sendChunk();
+          outerCode = res.code ?? 0;
+          reqCode = res.req_0?.code ?? 0;
+          retCode = res.req_0?.data?.retCode ?? 0;
+        }
+      }
       if (outerCode === 1000 || reqCode === 1000 || retCode === 1000) {
         const msg =
           'QQ 音乐登录态已过期 (code=1000)，当前 Cookie 仅能读取公开歌单，无法修改歌单。请前往「账号管理」重新更新 QQ 音乐 Cookie 后重试。';
@@ -1214,10 +1561,11 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     account: AccountContext<QQMusicCredentials>,
     params: { name: string; description?: string; isPublic?: boolean },
   ): Promise<PlaylistSummary> {
-    const creds = account.credentials;
-    if (creds.mode !== 'cookie' || !creds.cookie) {
+    if (account.credentials.mode !== 'cookie' || !account.credentials.cookie) {
       throw new Error('创建 QQ 音乐歌单需要登录 Cookie，当前账号为仅公开只读模式');
     }
+
+    await this.ensureFreshCookieIfNeeded(account, 48);
 
     const dirName = params.name.trim();
     const dirDesc = params.description?.trim();
@@ -1273,19 +1621,30 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       };
     };
 
-    let res = await this.postMusicu<CreateRes>(creds, payload, false);
-    let parsed = parseCreateRes(res);
+    const attemptCreate = async () => {
+      let r = await this.postMusicu<CreateRes>(account.credentials, payload, false);
+      let p = parseCreateRes(r);
+      if (
+        p.outerCode === 0 &&
+        p.reqCode !== 0 &&
+        p.reqCode !== 1000 &&
+        p.reqCode !== 80081 &&
+        !p.tid &&
+        !p.dirId
+      ) {
+        r = await this.postMusicu<CreateRes>(account.credentials, payload, true);
+        p = parseCreateRes(r);
+      }
+      return { res: r, parsed: p };
+    };
 
-    if (
-      parsed.outerCode === 0 &&
-      parsed.reqCode !== 0 &&
-      parsed.reqCode !== 1000 &&
-      parsed.reqCode !== 80081 &&
-      !parsed.tid &&
-      !parsed.dirId
-    ) {
-      res = await this.postMusicu<CreateRes>(creds, payload, true);
-      parsed = parseCreateRes(res);
+    let { res, parsed } = await attemptCreate();
+
+    if (parsed.outerCode === 1000 || parsed.reqCode === 1000 || parsed.retCode === 1000) {
+      const { refreshed } = await this.refreshSessionCookie(account);
+      if (refreshed) {
+        ({ res, parsed } = await attemptCreate());
+      }
     }
 
     if (parsed.outerCode === 1000 || parsed.reqCode === 1000 || parsed.retCode === 1000) {
@@ -1295,6 +1654,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       throw new Error(msg);
     }
 
+    const creds = account.credentials;
     const uin = resolveUin(creds);
 
     // code=80081 means a playlist with the exact same name already exists (and QQ returns its dirId/tid in data.result).

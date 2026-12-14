@@ -31,6 +31,7 @@ const PLATFORM_COOKIE_ALLOWLISTS: Record<CookieSanitizerPlatform, ReadonlySet<st
     'psrf_qqrefresh_token',
     'psrf_qqunionid',
     'psrf_musickey_createtime',
+    'psrf_access_token_expiresat',
     'music_ignore_pskey',
     'euin',
     'login_type',
