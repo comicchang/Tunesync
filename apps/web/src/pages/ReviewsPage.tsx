@@ -119,40 +119,40 @@ const SCATTER_SLOTS = [
     leftPct: 1.0,
     topPx: 14,
     zIndex: 16,
-    restTransform: 'rotateX(14deg) rotateY(4deg) rotateZ(-7deg) translateZ(16px)',
-    activeTransform: 'rotateX(11deg) rotateY(3deg) rotateZ(-5.8deg) translateZ(22px)',
+    restTransform: 'rotateX(4deg) rotateY(1.5deg) rotateZ(-6.5deg) translateZ(14px)',
+    activeTransform: 'rotateX(3deg) rotateY(1deg) rotateZ(-5.2deg) translateZ(20px)',
     discPeekPx: 24,
   },
   {
     leftPct: 16.4,
     topPx: 50,
     zIndex: 12,
-    restTransform: 'rotateX(15deg) rotateY(-3deg) rotateZ(5.4deg)',
-    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4deg) translateZ(20px)',
+    restTransform: 'rotateX(4.5deg) rotateY(-1.5deg) rotateZ(5deg)',
+    activeTransform: 'rotateX(3deg) rotateY(-1deg) rotateZ(3.8deg) translateZ(18px)',
     discPeekPx: 18,
   },
   {
     leftPct: 31.8,
     topPx: 18,
     zIndex: 15,
-    restTransform: 'rotateX(13deg) rotateY(2deg) rotateZ(-4.6deg) translateZ(10px)',
-    activeTransform: 'rotateX(10deg) rotateY(1deg) rotateZ(-3.2deg) translateZ(22px)',
+    restTransform: 'rotateX(3.5deg) rotateY(1deg) rotateZ(-4.2deg) translateZ(10px)',
+    activeTransform: 'rotateX(2.5deg) rotateY(0.5deg) rotateZ(-2.8deg) translateZ(20px)',
     discPeekPx: 22,
   },
   {
     leftPct: 47.4,
     topPx: 54,
     zIndex: 11,
-    restTransform: 'rotateX(16deg) rotateY(-4deg) rotateZ(6.8deg)',
-    activeTransform: 'rotateX(11deg) rotateY(-2deg) rotateZ(4.8deg) translateZ(20px)',
+    restTransform: 'rotateX(4.5deg) rotateY(-1.5deg) rotateZ(6.2deg)',
+    activeTransform: 'rotateX(3deg) rotateY(-1deg) rotateZ(4.4deg) translateZ(18px)',
     discPeekPx: 16,
   },
   {
     leftPct: 62.6,
     topPx: 18,
     zIndex: 14,
-    restTransform: 'rotateX(14deg) rotateY(3deg) rotateZ(-5.6deg) translateZ(8px)',
-    activeTransform: 'rotateX(10deg) rotateY(2deg) rotateZ(-3.8deg) translateZ(22px)',
+    restTransform: 'rotateX(4deg) rotateY(1.5deg) rotateZ(-5.2deg) translateZ(8px)',
+    activeTransform: 'rotateX(2.5deg) rotateY(1deg) rotateZ(-3.4deg) translateZ(20px)',
     discPeekPx: 20,
   },
 ] as const;
@@ -1479,7 +1479,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   };
 
   return (
-    <div className="max-w-[1260px] mx-auto space-y-6 pb-8 overflow-x-clip">
+    <div className="max-w-[1300px] mx-auto px-5 space-y-6 pb-8 overflow-x-clip">
       {/* =====================================================================
           SOFT SYMMETRICAL GALLERY HEADER (Unified 32px midline, whisper-light borders)
          ===================================================================== */}
@@ -3227,7 +3227,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                             : slot.discPeekPx;
 
                         const baseTransform = isHovered
-                          ? 'rotateX(4deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) translateZ(28px) scale(1.03)'
+                          ? 'rotateX(2deg) rotateY(0deg) rotateZ(0deg) translateY(-10px) translateZ(24px) scale(1.03)'
                           : isOpened
                             ? slot.activeTransform
                             : slot.restTransform;
@@ -3330,38 +3330,52 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         <div
                           aria-hidden="true"
                           style={{
-                            right: '2.2%',
+                            right: '3.0%',
                             top: '32px',
                             zIndex: isArchiveHovered ? 32 : 10,
                             transform: isArchiveHovered
-                              ? 'translate3d(-6px, -8px, 24px) rotateX(6deg) rotateY(0deg) rotateZ(0deg) scale(1.02)'
-                              : `translate3d(${Math.min(16, getPartingShiftPx(archiveSlotIdx))}px, 0, 0) rotateX(15deg) rotateY(-5deg) rotateZ(3.6deg)`,
+                              ? 'translate3d(-6px, -8px, 20px) rotateX(2deg) rotateY(0deg) rotateZ(0deg) scale(1.02)'
+                              : `translate3d(${Math.min(10, getPartingShiftPx(archiveSlotIdx))}px, 0, 0) rotateX(4deg) rotateY(-1.5deg) rotateZ(3.2deg)`,
                             transformStyle: 'preserve-3d',
+                            outline: '1px solid transparent',
+                            backfaceVisibility: 'hidden',
                             transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
                           }}
                           className="pointer-events-none absolute w-[172px] h-[172px] xl:w-[184px] xl:h-[184px] text-left"
                         >
                           {/* Peeking black discs inside remaining stack */}
                           <span
-                            className="absolute top-[12px] size-[150px] xl:size-[158px] rounded-full bg-[#141413] -z-[1] shadow-[4px_10px_16px_rgba(18,18,16,0.25)] transition-all duration-300"
-                            style={{ right: isArchiveHovered ? '-22px' : '-14px' }}
+                            className="absolute top-[12px] size-[150px] xl:size-[158px] rounded-full bg-[#141413] -z-[1] shadow-[2px_8px_12px_rgba(18,18,16,0.22)] transition-all duration-300"
+                            style={{ right: isArchiveHovered ? '-20px' : '-14px' }}
                           />
                           {/* Layered 3D Cardboard Sleeves Underneath */}
                           <span
-                            className="absolute inset-0 bg-[#ecece7] dark:bg-zinc-800 border border-[#d4d4ce] dark:border-zinc-700 shadow-[0_20px_28px_-10px_rgba(18,18,16,0.22)]"
-                            style={{ transform: 'translate(-13px, 14px) rotate(-4.8deg)' }}
+                            className="absolute inset-0 rounded-[2px] bg-[#ecece7] dark:bg-zinc-800 border border-[#d4d4ce]/90 dark:border-zinc-700 shadow-[0_18px_26px_-10px_rgba(18,18,16,0.2)]"
+                            style={{
+                              transform: 'translate(-12px, 13px) rotate(-4.4deg)',
+                              outline: '1px solid transparent',
+                            }}
                           />
                           <span
-                            className="absolute inset-0 bg-[#f3f3ef] dark:bg-zinc-800/80 border border-[#d4d4ce] dark:border-zinc-700"
-                            style={{ transform: 'translate(-8px, 9px) rotate(-2.4deg)' }}
+                            className="absolute inset-0 rounded-[2px] bg-[#f3f3ef] dark:bg-zinc-800/80 border border-[#d4d4ce]/90 dark:border-zinc-700"
+                            style={{
+                              transform: 'translate(-7px, 8px) rotate(-2.2deg)',
+                              outline: '1px solid transparent',
+                            }}
                           />
                           <span
-                            className="absolute inset-0 bg-[#fafaf7] dark:bg-zinc-900 border border-[#d4d4ce] dark:border-zinc-700"
-                            style={{ transform: 'translate(-4px, 4px) rotate(1.6deg)' }}
+                            className="absolute inset-0 rounded-[2px] bg-[#fafaf7] dark:bg-zinc-900 border border-[#d4d4ce]/90 dark:border-zinc-700"
+                            style={{
+                              transform: 'translate(-3.5px, 3.5px) rotate(1.4deg)',
+                              outline: '1px solid transparent',
+                            }}
                           />
 
                           {/* Top Archival Stack Sleeve */}
-                          <div className="relative size-full bg-white dark:bg-zinc-900 border border-[#141413] dark:border-zinc-300 p-4 flex flex-col justify-between shadow-[0_14px_24px_-10px_rgba(18,18,16,0.22)]">
+                          <div
+                            className="relative size-full rounded-[2px] bg-white dark:bg-zinc-900 border border-[#262624]/80 dark:border-zinc-300 p-4 flex flex-col justify-between shadow-[0_12px_22px_-10px_rgba(18,18,16,0.2)]"
+                            style={{ outline: '1px solid transparent' }}
+                          >
                             <div>
                               <div className="font-mono text-[8.5px] tracking-[0.16em] text-[#8c8c87] dark:text-zinc-500">
                                 ARCHIVE STACK
