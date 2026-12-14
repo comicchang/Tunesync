@@ -1,25 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
-  CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
-  Compass,
-  ExternalLink,
+  Disc3,
   Heart,
   Loader2,
-  Music2,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
   RefreshCw,
   Settings,
+  Shuffle,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
-  Wand2,
+  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -35,16 +31,13 @@ import type {
   PlaylistSummary,
 } from '@tunesync/shared';
 import { api } from '../api';
-import { DiscoveryCompassEmblem } from './EmptyIllustrations';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import {
   AlertBanner,
   Button,
   Card,
   CardBody,
-  CardHeader,
   cn,
-  EmptyState,
   Input,
   Modal,
   Pill,
@@ -52,6 +45,7 @@ import {
 } from './ui';
 import { formatDuration, getPlatformLabel, PlatformBadge } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
+import { VinylCheckButton, VinylSleeveThumb } from './TactileRecordPrimitives';
 
 interface AiCuratorTabProps {
   writableAccounts: PlatformAccountDto[];
@@ -62,6 +56,23 @@ interface AiCuratorTabProps {
 interface ChipOption {
   value: string;
   labelKey: TranslationKey;
+}
+
+type PresetKey = 'millennium' | 'latenight' | 'anime' | 'gameost' | 'live' | 'gufeng';
+
+interface InspirationPreset {
+  key: PresetKey;
+  code: string;
+  accentBar: string;
+  titleKey: TranslationKey;
+  descKey: TranslationKey;
+  promptKey: TranslationKey;
+  languages: string[];
+  eras: string[];
+  genres: string[];
+  moods: string[];
+  versionPref: AiCuratorVersionPref;
+  libraryBlend: AiCuratorLibraryBlend;
 }
 
 const CURATOR_FILTERS_STORAGE_KEY = 'tunesync_ai_curator_filters_v1';
@@ -119,6 +130,167 @@ const MOOD_CHIPS: ChipOption[] = [
   { value: 'Morning Energy / Upbeat', labelKey: 'aiCurator.moodMorning' },
 ];
 
+const INSPIRATION_PRESETS: InspirationPreset[] = [
+  {
+    key: 'millennium',
+    code: 'NO.01',
+    accentBar: 'bg-[#c97a3d]',
+    titleKey: 'aiCurator.presetMillennium',
+    descKey: 'aiCurator.presetMillenniumDesc',
+    promptKey: 'aiCurator.sparkPrompt4',
+    languages: ['Mandopop'],
+    eras: ['2000s'],
+    genres: ['Pop', 'R&B / Soul'],
+    moods: ['Nostalgic / Healing'],
+    versionPref: 'STUDIO',
+    libraryBlend: 'balanced',
+  },
+  {
+    key: 'latenight',
+    code: 'NO.02',
+    accentBar: 'bg-[#3b556e]',
+    titleKey: 'aiCurator.presetLateNight',
+    descKey: 'aiCurator.presetLateNightDesc',
+    promptKey: 'aiCurator.sparkPrompt2',
+    languages: ['Mandopop', 'Japanese / J-Pop', 'Western'],
+    eras: ['1990s', '2000s', '2020s'],
+    genres: ['Jazz / City Pop', 'R&B / Soul'],
+    moods: ['Late Night Solitude', 'Chill / Tipsy Relax'],
+    versionPref: 'STUDIO',
+    libraryBlend: 'adventurous',
+  },
+  {
+    key: 'anime',
+    code: 'NO.03',
+    accentBar: 'bg-[#46729c]',
+    titleKey: 'aiCurator.presetAnime',
+    descKey: 'aiCurator.presetAnimeDesc',
+    promptKey: 'aiCurator.sparkPrompt8',
+    languages: ['Japanese / J-Pop'],
+    eras: ['2000s', '2010s', '2020s'],
+    genres: ['Anime OP / ED & Insert Songs', 'Rock'],
+    moods: ['Anime Hype / Epic Battle', 'Nostalgic / Healing'],
+    versionPref: 'STUDIO',
+    libraryBlend: 'balanced',
+  },
+  {
+    key: 'gameost',
+    code: 'NO.04',
+    accentBar: 'bg-[#4d6e5d]',
+    titleKey: 'aiCurator.presetGameOst',
+    descKey: 'aiCurator.presetGameOstDesc',
+    promptKey: 'aiCurator.sparkPrompt5',
+    languages: ['Japanese / J-Pop', 'Western'],
+    eras: ['2010s', '2020s'],
+    genres: ['Game OST & Soundtrack', 'Classical / New Age / Piano', 'Instrumental'],
+    moods: ['Deep Focus / Study', 'Anime Hype / Epic Battle'],
+    versionPref: 'STUDIO',
+    libraryBlend: 'adventurous',
+  },
+  {
+    key: 'live',
+    code: 'NO.05',
+    accentBar: 'bg-[#b44b4b]',
+    titleKey: 'aiCurator.presetHighLive',
+    descKey: 'aiCurator.presetHighLiveDesc',
+    promptKey: 'aiCurator.sparkPrompt3',
+    languages: ['Mandopop', 'Western'],
+    eras: [],
+    genres: ['Rock', 'Pop', 'Indie Band / Alt-Rock'],
+    moods: ['Workout / High Energy'],
+    versionPref: 'LIVE',
+    libraryBlend: 'balanced',
+  },
+  {
+    key: 'gufeng',
+    code: 'NO.06',
+    accentBar: 'bg-[#3c7a72]',
+    titleKey: 'aiCurator.presetGufeng',
+    descKey: 'aiCurator.presetGufengDesc',
+    promptKey: 'aiCurator.sparkPrompt6',
+    languages: ['Mandopop'],
+    eras: ['2010s', '2020s'],
+    genres: ['Guofeng / Traditional Chinese', 'Film & Drama OST'],
+    moods: ['Nostalgic / Healing'],
+    versionPref: 'STUDIO',
+    libraryBlend: 'balanced',
+  },
+];
+
+const SPARK_IDEAS: Array<{
+  promptKey: TranslationKey;
+  languages: string[];
+  eras: string[];
+  genres: string[];
+  moods: string[];
+  versionPref: AiCuratorVersionPref;
+}> = [
+  {
+    promptKey: 'aiCurator.sparkPrompt1',
+    languages: ['Cantopop'],
+    eras: ['1990s'],
+    genres: ['Pop', 'Jazz / City Pop'],
+    moods: ['Rainy Day / Melancholy', 'Late Night Solitude'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt2',
+    languages: ['Japanese / J-Pop'],
+    eras: ['1980s', '1990s'],
+    genres: ['Jazz / City Pop', 'Lo-Fi / Chillhop / Easy Listening'],
+    moods: ['Chill / Tipsy Relax', 'Retro Groove'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt3',
+    languages: ['Western', 'Mandopop'],
+    eras: ['2010s', '2020s'],
+    genres: ['Electronic / Synthwave / EDM', 'Indie Band / Alt-Rock'],
+    moods: ['Workout / High Energy', 'Road Trip / Commute'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt4',
+    languages: ['Mandopop'],
+    eras: ['2000s'],
+    genres: ['Pop', 'R&B / Soul'],
+    moods: ['Nostalgic / Healing'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt5',
+    languages: ['Japanese / J-Pop', 'Western'],
+    eras: ['2010s', '2020s'],
+    genres: ['Post-Rock / Shoegaze / Dream Pop', 'Film & Drama OST', 'Instrumental'],
+    moods: ['Deep Focus / Study'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt6',
+    languages: ['Mandopop', 'Western'],
+    eras: ['2000s', '2010s'],
+    genres: ['Folk', 'R&B / Soul'],
+    moods: ['Chill / Tipsy Relax', 'Late Night Solitude'],
+    versionPref: 'ACOUSTIC',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt7',
+    languages: ['Western'],
+    eras: ['2010s', '2020s'],
+    genres: ['Indie Band / Alt-Rock', 'Electronic / Synthwave / EDM'],
+    moods: ['Road Trip / Commute', 'Morning Energy / Upbeat'],
+    versionPref: 'STUDIO',
+  },
+  {
+    promptKey: 'aiCurator.sparkPrompt8',
+    languages: ['Japanese / J-Pop'],
+    eras: ['2000s', '2010s', '2020s'],
+    genres: ['Anime OP / ED & Insert Songs', 'Game OST & Soundtrack'],
+    moods: ['Anime Hype / Epic Battle'],
+    versionPref: 'STUDIO',
+  },
+];
+
 const ALL_CHIP_LABEL_MAP = new Map<string, TranslationKey>(
   [...LANGUAGE_CHIPS, ...ERA_CHIPS, ...GENRE_CHIPS, ...MOOD_CHIPS].map((c) => [c.value, c.labelKey]),
 );
@@ -129,7 +301,6 @@ function loadSavedCuratorFilters(): Partial<AiCuratorFiltersDto> | null {
     const raw = window.localStorage.getItem(CURATOR_FILTERS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<AiCuratorFiltersDto>;
-    // Migrate legacy 'Instrumental' from languages to genres
     if (parsed.languages?.includes('Instrumental')) {
       parsed.languages = parsed.languages.filter((x) => x !== 'Instrumental');
       const nextGenres = parsed.genres ? [...parsed.genres] : [];
@@ -165,6 +336,89 @@ function getTrackExternalUrl(platform: Platform, trackId: string, url?: string):
   return null;
 }
 
+/**
+ * Tactile smoked-shell audio cassette with handwritten paper sticker label
+ * and two rotating 6-tooth tape reels (spins while recording or previewing).
+ */
+function MixtapeCassette({
+  title,
+  sideMeta,
+  spinning,
+  accentColor = '#c97a3d',
+}: {
+  title: string;
+  sideMeta: string;
+  spinning: boolean;
+  accentColor?: string;
+}) {
+  return (
+    <div className="relative w-[184px] h-[114px] rounded-[11px] shrink-0 select-none bg-gradient-to-b from-[#2b2927] via-[#211f1d] to-[#171615] border border-[#3d3935] shadow-[0_8px_18px_rgba(24,20,16,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] p-2 flex flex-col justify-between">
+      {/* Corner micro screws */}
+      <span className="absolute top-1.5 left-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
+      <span className="absolute top-1.5 right-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
+      <span className="absolute bottom-1.5 left-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
+      <span className="absolute bottom-1.5 right-1.5 size-1 rounded-full bg-stone-600/70" aria-hidden="true" />
+
+      {/* Handwritten-style archival paper cassette sticker */}
+      <div className="rounded-[5px] bg-[#f6f0e3] border border-[#dfd5c0] overflow-hidden shadow-2xs">
+        <div className="h-[3.5px] w-full" style={{ backgroundColor: accentColor }} />
+        <div className="px-2 py-1">
+          <div className="text-[10.5px] font-bold text-stone-900 truncate leading-tight" title={title}>
+            {title}
+          </div>
+          <div className="text-[8.5px] font-mono text-stone-500 uppercase tracking-wider mt-0.5 truncate">
+            {sideMeta}
+          </div>
+        </div>
+      </div>
+
+      {/* Central recessed transparent magnetic tape window with spinning reels */}
+      <div className="mx-2 h-[34px] rounded-[6px] bg-[#121110] border border-[#383430] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] px-3 flex items-center justify-between relative overflow-hidden">
+        {/* Magnetic ribbon band connecting reels */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-7 top-1/2 -translate-y-1/2 h-[14px] bg-[#2a221d] border-y border-[#4a3b30]/40"
+        />
+
+        {[0, 1].map((idx) => (
+          <div
+            key={idx}
+            className="relative z-10 size-[24px] rounded-full bg-[#24211f] border border-[#524c47] grid place-items-center"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className={cn('size-[18px]', spinning && 'animate-ts-vinyl-spin')}
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="7.5" fill="none" stroke="#d6cfc2" strokeWidth="1.2" />
+              {[0, 60, 120, 180, 240, 300].map((deg) => (
+                <rect
+                  key={deg}
+                  x="11.1"
+                  y="5.2"
+                  width="1.8"
+                  height="3.2"
+                  rx="0.5"
+                  fill="#e7e1d5"
+                  transform={`rotate(${deg} 12 12)`}
+                />
+              ))}
+              <circle cx="12" cy="12" r="3" fill="#141312" />
+            </svg>
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom trapezoidal cassette head cutout */}
+      <div className="mx-auto w-[96px] h-[9px] rounded-t-[4px] bg-[#141312] border-t border-x border-[#35312e] flex items-center justify-around px-3">
+        <span className="size-1 rounded-full bg-stone-700" />
+        <span className="w-3 h-[2px] rounded-full bg-stone-700" />
+        <span className="size-1 rounded-full bg-stone-700" />
+      </div>
+    </div>
+  );
+}
+
 export function AiCuratorTab({
   writableAccounts,
   onNotify,
@@ -180,9 +434,11 @@ export function AiCuratorTab({
   const [status, setStatus] = useState<AiCuratorStatusDto | null>(null);
   const [history, setHistory] = useState<AiCuratedPlaylistDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [studioExpanded, setStudioExpanded] = useState(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const initializedStudioRef = useRef(false);
+  const [showFineTune, setShowFineTune] = useState(false);
+  const [showExportPanel, setShowExportPanel] = useState(false);
+  const [activePresetKey, setActivePresetKey] = useState<PresetKey | null>(null);
+  const [sparkCursor, setSparkCursor] = useState(0);
+  const [openTrackMenuId, setOpenTrackMenuId] = useState<string | null>(null);
 
   // Dimension filters (auto-restored from localStorage)
   const initialSaved = useMemo(() => loadSavedCuratorFilters(), []);
@@ -214,7 +470,13 @@ export function AiCuratorTab({
   );
   const [generating, setGenerating] = useState(false);
 
-  // Build available catalog verification platforms from connected accounts + public QQ Music / Deezer
+  useEffect(() => {
+    if (!openTrackMenuId) return;
+    const close = () => setOpenTrackMenuId(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [openTrackMenuId]);
+
   const availableVerifyPlatforms = useMemo<Platform[]>(() => {
     const out: Platform[] = [];
     const seen = new Set<Platform>();
@@ -241,13 +503,11 @@ export function AiCuratorTab({
     for (const p of priorityOrder) {
       if (connectedSet.has(p)) push(p);
     }
-    // Always keep QQ Music & Deezer selectable as free public catalog sources
     push('qqmusic');
     push('deezer');
     return out;
   }, [writableAccounts]);
 
-  // Initialize default verifyPlatforms from user's connected main platforms (preferring QQ/Netease/Spotify over Deezer)
   useEffect(() => {
     if (verifyPlatforms.length > 0) return;
     const connectedMain = availableVerifyPlatforms.filter(
@@ -260,7 +520,6 @@ export function AiCuratorTab({
     }
   }, [availableVerifyPlatforms, writableAccounts, verifyPlatforms.length]);
 
-  // Auto-persist studio filters + prompt + verifyPlatforms to localStorage
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -359,10 +618,6 @@ export function AiCuratorTab({
       setStatus(st);
       setHistory(hist.playlists);
       setSelectedId((prev) => prev ?? hist.playlists[0]?.id ?? null);
-      if (!initializedStudioRef.current) {
-        initializedStudioRef.current = true;
-        setStudioExpanded(hist.playlists.length === 0);
-      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
@@ -374,7 +629,6 @@ export function AiCuratorTab({
     void loadData();
   }, [loadData]);
 
-  // Auto-poll while any playlist record is still generating in the background
   const hasGenerating = useMemo(
     () => history.some((p) => p.status === 'GENERATING'),
     [history],
@@ -425,6 +679,7 @@ export function AiCuratorTab({
     if (selectedPlaylist) {
       setExportName(selectedPlaylist.title);
       setShowDroppedDetails(false);
+      setShowExportPanel(false);
     }
   }, [selectedPlaylist?.id, selectedPlaylist?.title]);
 
@@ -454,55 +709,32 @@ export function AiCuratorTab({
   }, [saveTrack, saveAccountId]);
 
   const toggleChip = (list: string[], setter: (v: string[]) => void, value: string) => {
+    setActivePresetKey(null);
     setter(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
   };
 
-  const applyPreset = (
-    preset: 'millennium' | 'latenight' | 'anime' | 'gameost' | 'live' | 'gufeng',
-  ) => {
-    if (preset === 'millennium') {
-      setLanguages(['Mandopop']);
-      setEras(['2000s']);
-      setGenres(['Pop', 'R&B / Soul']);
-      setMoods(['Nostalgic / Healing']);
-      setVersionPref('STUDIO');
-      setLibraryBlend('balanced');
-    } else if (preset === 'latenight') {
-      setLanguages(['Mandopop', 'Japanese / J-Pop', 'Western']);
-      setEras(['1990s', '2000s', '2020s']);
-      setGenres(['Jazz / City Pop', 'R&B / Soul']);
-      setMoods(['Late Night Solitude', 'Chill / Tipsy Relax']);
-      setVersionPref('STUDIO');
-      setLibraryBlend('adventurous');
-    } else if (preset === 'anime') {
-      setLanguages(['Japanese / J-Pop']);
-      setEras(['2000s', '2010s', '2020s']);
-      setGenres(['Anime OP / ED & Insert Songs', 'Rock']);
-      setMoods(['Anime Hype / Epic Battle', 'Nostalgic / Healing']);
-      setVersionPref('STUDIO');
-      setLibraryBlend('balanced');
-    } else if (preset === 'gameost') {
-      setLanguages(['Japanese / J-Pop', 'Western']);
-      setEras(['2010s', '2020s']);
-      setGenres(['Game OST & Soundtrack', 'Classical / New Age / Piano', 'Instrumental']);
-      setMoods(['Deep Focus / Study', 'Anime Hype / Epic Battle']);
-      setVersionPref('STUDIO');
-      setLibraryBlend('adventurous');
-    } else if (preset === 'live') {
-      setLanguages(['Mandopop', 'Western']);
-      setEras([]);
-      setGenres(['Rock', 'Pop', 'Indie Band / Alt-Rock']);
-      setMoods(['Workout / High Energy']);
-      setVersionPref('LIVE');
-      setLibraryBlend('balanced');
-    } else {
-      setLanguages(['Mandopop']);
-      setEras(['2010s', '2020s']);
-      setGenres(['Guofeng / Traditional Chinese', 'Film & Drama OST']);
-      setMoods(['Nostalgic / Healing']);
-      setVersionPref('STUDIO');
-      setLibraryBlend('balanced');
-    }
+  const applyPresetCard = (preset: InspirationPreset) => {
+    setActivePresetKey(preset.key);
+    setLanguages(preset.languages);
+    setEras(preset.eras);
+    setGenres(preset.genres);
+    setMoods(preset.moods);
+    setVersionPref(preset.versionPref);
+    setLibraryBlend(preset.libraryBlend);
+    setCustomPrompt(t(preset.promptKey));
+  };
+
+  const handleSparkRandomIdea = () => {
+    const nextIdx = (sparkCursor + 1 + Math.floor(Math.random() * 2)) % SPARK_IDEAS.length;
+    setSparkCursor(nextIdx);
+    const idea = SPARK_IDEAS[nextIdx]!;
+    setActivePresetKey(null);
+    setLanguages(idea.languages);
+    setEras(idea.eras);
+    setGenres(idea.genres);
+    setMoods(idea.moods);
+    setVersionPref(idea.versionPref);
+    setCustomPrompt(t(idea.promptKey));
   };
 
   const applySavedFiltersToStudio = (filters: AiCuratorFiltersDto, notify = false) => {
@@ -513,6 +745,7 @@ export function AiCuratorTab({
     if (hadLegacyInstrumental && !nextGenres.includes('Instrumental')) {
       nextGenres.push('Instrumental');
     }
+    setActivePresetKey(null);
     setLanguages(nextLangs);
     setEras(filters.eras ?? []);
     setGenres(nextGenres);
@@ -526,8 +759,7 @@ export function AiCuratorTab({
       setVerifyPlatforms(filters.verifyPlatforms);
     }
     if (notify) {
-      setStudioExpanded(true);
-      setWizardStep(1);
+      setShowFineTune(true);
       onNotify(t('aiCurator.filtersLoadedToast'));
     }
   };
@@ -535,7 +767,6 @@ export function AiCuratorTab({
   const toggleVerifyPlatform = (plat: Platform) => {
     setVerifyPlatforms((prev) => {
       if (prev.includes(plat)) {
-        // Keep at least 1 platform selected
         return prev.length > 1 ? prev.filter((p) => p !== plat) : prev;
       }
       return [...prev, plat];
@@ -568,8 +799,7 @@ export function AiCuratorTab({
       });
       setHistory((prev) => [pending, ...prev.filter((p) => p.id !== pending.id)]);
       setSelectedId(pending.id);
-      setStudioExpanded(false);
-      setWizardStep(1);
+      setShowFineTune(false);
       onNotify(t('aiCurator.startedBackground'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -686,7 +916,7 @@ export function AiCuratorTab({
     setter: (v: string[]) => void,
   ) => (
     <div className="space-y-1.5">
-      <div className="text-xs font-medium text-slate-600 dark:text-zinc-400">{label}</div>
+      <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">{label}</div>
       <div className="flex items-center gap-1.5 flex-wrap">
         {options.map((opt) => {
           const active = selected.includes(opt.value);
@@ -722,7 +952,7 @@ export function AiCuratorTab({
     }
     return (
       <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-        <span className="font-medium text-slate-500 dark:text-zinc-400">
+        <span className="font-medium text-stone-500 dark:text-zinc-400">
           {t('aiCurator.usedFiltersLabel')}:
         </span>
         {rawTags.map((tag) => {
@@ -730,7 +960,7 @@ export function AiCuratorTab({
           return (
             <span
               key={tag}
-              className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 text-slate-600 dark:text-zinc-300"
+              className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-[#e5dfd4] dark:border-zinc-800 text-stone-600 dark:text-zinc-300"
             >
               {key ? t(key) : tag}
             </span>
@@ -751,7 +981,7 @@ export function AiCuratorTab({
   if (loading) {
     return (
       <Card>
-        <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+        <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-stone-500">
           <Loader2 className="size-4 animate-spin" />
           {t('common.loading')}
         </CardBody>
@@ -759,10 +989,43 @@ export function AiCuratorTab({
     );
   }
 
+  const activeTags: Array<{
+    key: string;
+    label: string;
+    onRemove: () => void;
+  }> = [
+    ...languages.map((v) => ({
+      key: `lang:${v}`,
+      label: t(ALL_CHIP_LABEL_MAP.get(v) ?? 'aiCurator.langMandarin'),
+      onRemove: () => toggleChip(languages, setLanguages, v),
+    })),
+    ...eras.map((v) => ({
+      key: `era:${v}`,
+      label: t(ALL_CHIP_LABEL_MAP.get(v) ?? 'aiCurator.era2000s'),
+      onRemove: () => toggleChip(eras, setEras, v),
+    })),
+    ...genres.map((v) => ({
+      key: `genre:${v}`,
+      label: t(ALL_CHIP_LABEL_MAP.get(v) ?? 'aiCurator.genrePop'),
+      onRemove: () => toggleChip(genres, setGenres, v),
+    })),
+    ...moods.map((v) => ({
+      key: `mood:${v}`,
+      label: t(ALL_CHIP_LABEL_MAP.get(v) ?? 'aiCurator.moodLateNight'),
+      onRemove: () => toggleChip(moods, setMoods, v),
+    })),
+  ];
+
+  const cassetteSpinning = Boolean(
+    selectedPlaylist &&
+      (selectedPlaylist.status === 'GENERATING' ||
+        selectedPlaylist.tracks.some((tr) => tr.id === playingTrackId)),
+  );
+
   return (
     <div className="space-y-5">
-      {/* Cloud LLM Gate / DNA Status Banner */}
-      {status && !status.cloudReady ? (
+      {/* Cloud LLM Gate (only shown when cloud LLM is not enabled) */}
+      {status && !status.cloudReady && (
         <AlertBanner
           tone="warning"
           title={t('aiCurator.cloudRequiredTitle')}
@@ -774,524 +1037,361 @@ export function AiCuratorTab({
             </Button>
           }
         />
-      ) : (
-        status && (
-          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Pill tone="success">
-                <CheckCircle2 className="size-3" />
-                {t('aiCurator.cloudReadyBadge', { model: status.cloudModel || '' })}
-              </Pill>
-              <span className="text-slate-700 dark:text-zinc-300 font-medium">
-                {t('aiCurator.dnaSummary', {
-                  count: status.totalLibraryTracks,
-                  lang: status.languageSummary,
-                })}
-              </span>
-            </div>
-            {status.topArtists.length > 0 && (
-              <span className="text-slate-500 dark:text-zinc-400 truncate max-w-md">
-                {t('aiCurator.dnaTopArtists', {
-                  artists: status.topArtists.slice(0, 6).join(' / '),
-                })}
-              </span>
-            )}
-          </div>
-        )
       )}
 
-      {/* Collapsible 3-Step Guided Taste Curation Studio */}
-      {(() => {
-        const currentFilters: AiCuratorFiltersDto = {
-          languages,
-          eras,
-          genres,
-          moods,
-          versionPref,
-          libraryBlend,
-          excludeLibrary,
-          trackCount,
-          verifyPlatforms,
-          ...(customPrompt.trim() ? { customPrompt: customPrompt.trim() } : {}),
-        };
-        const step1Count = languages.length + eras.length + genres.length;
-        const step2Count = moods.length;
-        const totalTagCount = step1Count + step2Count;
-        const previewTags = [...languages, ...eras, ...genres, ...moods];
+      {/* Inspiration-First Warm Linen Mixtape Atelier */}
+      <section className="rounded-2xl bg-gradient-to-br from-[#faf6ee] via-[#f6f1e7] to-[#efe8da] dark:from-[#211e1b] dark:via-[#1c1a17] dark:to-[#171513] border border-[#e3dac9] dark:border-zinc-800 shadow-[0_8px_24px_rgba(45,35,20,0.06)] p-5 space-y-4">
+        {/* Quiet Atelier Header Bar */}
+        <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10px] font-mono font-semibold tracking-wider">
+                {t('aiCurator.atelierEyebrow')}
+              </span>
+              {status?.cloudReady && status.cloudModel && (
+                <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                  {status.cloudModel}
+                </span>
+              )}
+              {status && (
+                <>
+                  <span className="text-stone-300 dark:text-zinc-700">·</span>
+                  <span className="text-[11px] text-stone-500 dark:text-zinc-400">
+                    {t('aiCurator.dnaSummary', {
+                      count: status.totalLibraryTracks,
+                      lang: status.languageSummary,
+                    })}
+                  </span>
+                </>
+              )}
+            </div>
+            <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug">
+              {t('aiCurator.heroPromptHeadline')}
+            </h2>
+          </div>
 
-        if (!studioExpanded) {
-          return (
-            <Card>
-              <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="size-8 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 inline-grid place-items-center shrink-0">
-                    <Wand2 className="size-4" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                      {t('aiCurator.panelTitle')}
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                      {previewTags.slice(0, 4).map((tag) => {
-                        const key = ALL_CHIP_LABEL_MAP.get(tag);
-                        return (
-                          <span
-                            key={tag}
-                            className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
-                          >
-                            {key ? t(key) : tag}
-                          </span>
-                        );
-                      })}
-                      {previewTags.length > 4 && (
-                        <span className="text-slate-400 dark:text-zinc-500">
-                          +{previewTags.length - 4}
-                        </span>
-                      )}
-                      {verifyPlatforms.map((plat) => (
-                        <span
-                          key={plat}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
-                        >
-                          <PlatformLogo platform={plat} className="size-3.5" />
-                          <span>{getPlatformLabel(plat, isEn)}</span>
-                        </span>
-                      ))}
-                      <span className="text-slate-400 dark:text-zinc-500 font-mono">
-                        {t('dailyDiscovery.trackCountOption', { count: trackCount })}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={generating || !status?.cloudReady}
-                    onClick={() => void handleGenerate()}
-                  >
-                    {generating ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="size-3.5" />
-                    )}
-                    {t('aiCurator.quickGenerateBtn')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setWizardStep(1);
-                      setStudioExpanded(true);
-                    }}
-                  >
-                    <SlidersHorizontal className="size-3.5" />
-                    {t('aiCurator.newPlaylistBtn')}
-                    <ChevronDown className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          );
-        }
+          <button
+            type="button"
+            onClick={handleSparkRandomIdea}
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/85 dark:bg-zinc-900/80 hover:bg-white dark:hover:bg-zinc-900 border border-[#dfd5c3] dark:border-zinc-700 text-stone-800 dark:text-zinc-200 text-xs font-medium shadow-2xs transition-all active:scale-[0.98] cursor-pointer shrink-0"
+          >
+            <Shuffle className="size-3.5 text-[#c97a3d]" />
+            <span>{t('aiCurator.shuffleInspirationBtn')}</span>
+          </button>
+        </div>
 
-        const steps: Array<{
-          id: 1 | 2 | 3;
-          title: string;
-          meta: string;
-        }> = [
-          {
-            id: 1,
-            title: t('aiCurator.step1Title'),
-            meta: t('aiCurator.selectedCount', { count: step1Count }),
-          },
-          {
-            id: 2,
-            title: t('aiCurator.step2Title'),
-            meta:
-              step2Count > 0
-                ? t('aiCurator.selectedCount', { count: step2Count })
-                : t(VERSION_OPTIONS.find((v) => v.value === versionPref)?.labelKey ?? 'aiCurator.verStudio'),
-          },
-          {
-            id: 3,
-            title: t('aiCurator.step3Title'),
-            meta: t('dailyDiscovery.trackCountOption', { count: trackCount }),
-          },
-        ];
+        {/* Centerpiece Free-Form Mood Prompt Note Frame */}
+        <div className="rounded-xl bg-white/95 dark:bg-zinc-900/90 border border-[#ded4c2] dark:border-zinc-700/80 shadow-[inset_0_1px_2px_rgba(45,35,20,0.03)] overflow-hidden">
+          <textarea
+            rows={2}
+            value={customPrompt}
+            onChange={(e) => setCustomPrompt(e.target.value)}
+            placeholder={t('aiCurator.customPromptPlaceholder')}
+            className="w-full px-4 pt-3.5 pb-2 bg-transparent text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 resize-none focus:outline-none leading-relaxed"
+          />
 
-        return (
-          <Card>
-            <CardHeader
-              title={t('aiCurator.panelTitle')}
-              description={t('aiCurator.panelDesc')}
-              action={
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => {
-                      setLanguages([]);
-                      setEras([]);
-                      setGenres([]);
-                      setMoods([]);
-                      setCustomPrompt('');
-                    }}
+          {/* Selected Inspiration Recipe Chips */}
+          {activeTags.length > 0 && (
+            <div className="px-4 pb-2.5 flex items-center gap-1.5 flex-wrap">
+              {activeTags.map((tag) => (
+                <span
+                  key={tag.key}
+                  className="inline-flex items-center gap-1 pl-2 pr-1.5 py-0.5 rounded-md bg-[#f5f0e5] dark:bg-zinc-800 border border-[#e3dac9] dark:border-zinc-700 text-[11px] font-medium text-stone-700 dark:text-zinc-300"
+                >
+                  <span>{tag.label}</span>
+                  <button
+                    type="button"
+                    onClick={tag.onRemove}
+                    aria-label={t('common.delete')}
+                    className="text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
                   >
-                    <X className="size-3" />
-                    {t('aiCurator.clearAll')}
-                  </Button>
-                  {history.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setStudioExpanded(false)}
-                    >
-                      <ChevronUp className="size-3.5" />
-                      {t('aiCurator.collapseStudio')}
-                    </Button>
+                    <X className="size-2.5" />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetKey(null);
+                  setLanguages([]);
+                  setEras([]);
+                  setGenres([]);
+                  setMoods([]);
+                  setCustomPrompt('');
+                }}
+                className="text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 px-1.5 py-0.5 cursor-pointer"
+              >
+                {t('aiCurator.clearAll')}
+              </button>
+            </div>
+          )}
+
+          {/* Composer Action Footer */}
+          <div className="px-3.5 py-2.5 border-t border-[#efe9dc] dark:border-zinc-800 bg-[#fbf8f2]/70 dark:bg-zinc-950/40 flex items-center justify-between gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowFineTune((v) => !v)}
+                aria-expanded={showFineTune}
+                className={cn(
+                  'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer focus:outline-none',
+                  showFineTune
+                    ? 'bg-[#e7e1d4] dark:bg-zinc-800 border-stone-400/70 dark:border-zinc-600 text-stone-900 dark:text-zinc-100'
+                    : 'bg-white dark:bg-zinc-900 border-[#e2d9c8] dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:border-stone-400',
+                )}
+              >
+                <SlidersHorizontal className="size-3.5" />
+                <span>{t('aiCurator.tuneFiltersBtn')}</span>
+                <ChevronDown
+                  className={cn(
+                    'size-3 text-stone-400 transition-transform duration-200',
+                    showFineTune && 'rotate-180',
                   )}
-                </div>
-              }
-            />
+                />
+              </button>
 
-            {/* Stepper Navigation */}
-            <div className="px-5 pt-4">
-              <div className="grid grid-cols-3 gap-2">
-                {steps.map((s) => {
-                  const active = wizardStep === s.id;
-                  const completed = wizardStep > s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setWizardStep(s.id)}
-                      className={cn(
-                        'px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center gap-2.5 min-w-0',
-                        active
-                          ? 'border-stone-900 bg-stone-100/90 dark:border-zinc-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100'
-                          : completed
-                            ? 'border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/60 text-stone-700 dark:text-zinc-200 hover:border-stone-400'
-                            : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'size-5 rounded-full text-[11px] font-semibold inline-grid place-items-center shrink-0',
-                          active
-                            ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                            : completed
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
-                        )}
-                      >
-                        {s.id}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold truncate">{s.title}</div>
-                        <div className="text-[11px] opacity-75 truncate">{s.meta}</div>
-                      </div>
-                    </button>
-                  );
-                })}
+              {/* Inline Track Count Selector */}
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#efe9dc]/80 dark:bg-zinc-900 border border-[#e3dac9] dark:border-zinc-800">
+                {[12, 15, 20, 30].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setTrackCount(n)}
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-[11px] font-mono transition-colors cursor-pointer',
+                      trackCount === n
+                        ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-2xs'
+                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+
+              {/* Active Catalog Platforms Preview */}
+              <div className="hidden md:flex items-center gap-1">
+                {verifyPlatforms.map((plat) => (
+                  <span
+                    key={plat}
+                    title={getPlatformLabel(plat, isEn)}
+                    className="size-6 rounded-md bg-white dark:bg-zinc-900 border border-[#e3dac9] dark:border-zinc-800 grid place-items-center"
+                  >
+                    <PlatformLogo platform={plat} className="size-3.5" />
+                  </span>
+                ))}
               </div>
             </div>
 
-            <CardBody className="space-y-4">
-              {/* Step 1: Quick Presets + Languages + Eras + Genres */}
-              {wizardStep === 1 && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 flex-wrap pb-3 border-b border-slate-100 dark:border-zinc-800">
-                    <span className="text-xs font-medium text-slate-500 dark:text-zinc-400">
-                      {t('aiCurator.presetsLabel')}:
+            <button
+              type="button"
+              disabled={generating || !status?.cloudReady}
+              onClick={() => void handleGenerate()}
+              className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-[#faf6ee] dark:text-zinc-950 text-xs font-semibold shadow-sm active:scale-[0.985] disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
+            >
+              {generating ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Disc3 className="size-3.5" />
+              )}
+              <span>{generating ? t('aiCurator.generating') : t('aiCurator.generateMixtapeBtn')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 6 Curated Scene Inspiration Cards (Mixtape J-Cards) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {INSPIRATION_PRESETS.map((preset) => {
+            const active = activePresetKey === preset.key;
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => applyPresetCard(preset)}
+                className={cn(
+                  'group relative rounded-xl overflow-hidden text-left transition-all duration-150 cursor-pointer focus:outline-none',
+                  'bg-white/85 dark:bg-zinc-900/80 border',
+                  active
+                    ? 'border-stone-900 dark:border-zinc-100 -translate-y-0.5 shadow-[0_6px_16px_rgba(28,25,23,0.1)]'
+                    : 'border-[#e3dac9] dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600 hover:-translate-y-0.5 hover:shadow-xs',
+                )}
+              >
+                <div className={cn('h-[3.5px] w-full', preset.accentBar)} />
+                <div className="p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[9.5px] font-mono text-stone-400 dark:text-zinc-500">
+                      {preset.code}
                     </span>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('millennium')}>
-                      <Sparkles className="size-3 text-amber-500" />
-                      {t('aiCurator.presetMillennium')}
-                    </Button>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('latenight')}>
-                      <Sparkles className="size-3 text-stone-500 dark:text-zinc-400" />
-                      {t('aiCurator.presetLateNight')}
-                    </Button>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('anime')}>
-                      <Sparkles className="size-3 text-sky-500" />
-                      {t('aiCurator.presetAnime')}
-                    </Button>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('gameost')}>
-                      <Sparkles className="size-3 text-stone-500 dark:text-zinc-400" />
-                      {t('aiCurator.presetGameOst')}
-                    </Button>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('live')}>
-                      <Sparkles className="size-3 text-rose-500" />
-                      {t('aiCurator.presetHighLive')}
-                    </Button>
-                    <Button variant="secondary" size="xs" onClick={() => applyPreset('gufeng')}>
-                      <Sparkles className="size-3 text-emerald-500" />
-                      {t('aiCurator.presetGufeng')}
-                    </Button>
                   </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {renderChipGroup(t('aiCurator.dimLanguages'), LANGUAGE_CHIPS, languages, setLanguages)}
-                    {renderChipGroup(t('aiCurator.dimEras'), ERA_CHIPS, eras, setEras)}
+                  <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 leading-snug truncate">
+                    {t(preset.titleKey)}
                   </div>
-
-                  {renderChipGroup(t('aiCurator.dimGenres'), GENRE_CHIPS, genres, setGenres)}
-                </div>
-              )}
-
-              {/* Step 2: Moods + Version + Library Blend */}
-              {wizardStep === 2 && (
-                <div className="space-y-4">
-                  {renderChipGroup(t('aiCurator.dimMoods'), MOOD_CHIPS, moods, setMoods)}
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-zinc-800">
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        {t('aiCurator.dimVersion')}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {VERSION_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setVersionPref(opt.value)}
-                            className={cn(
-                              'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                              versionPref === opt.value
-                                ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
-                                : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-400',
-                            )}
-                          >
-                            {t(opt.labelKey)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        {t('aiCurator.dimBlend')}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {BLEND_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setLibraryBlend(opt.value)}
-                            className={cn(
-                              'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                              libraryBlend === opt.value
-                                ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
-                                : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-400',
-                            )}
-                          >
-                            {t(opt.labelKey)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  <div className="text-[10.5px] text-stone-500 dark:text-zinc-400 leading-relaxed line-clamp-2">
+                    {t(preset.descKey)}
                   </div>
                 </div>
-              )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-              {/* Step 3: Preferred Platforms + Prompt + Track Count + Summary */}
-              {wizardStep === 3 && (
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        {t('aiCurator.dimVerifyPlatforms')}
-                      </div>
-                      <span className="text-[11px] text-slate-400 dark:text-zinc-500">
-                        {t('aiCurator.verifyPlatformsHint')}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {availableVerifyPlatforms.map((plat) => {
-                        const checked = verifyPlatforms.includes(plat);
-                        return (
-                          <button
-                            key={plat}
-                            type="button"
-                            onClick={() => toggleVerifyPlatform(plat)}
-                            className={cn(
-                              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                              checked
-                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                                : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                            )}
-                          >
-                            <PlatformLogo platform={plat} className="size-4" />
-                            <span>{getPlatformLabel(plat, isEn)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+      {/* Collapsible Full Dimension Fine-Tuning Drawer (All Dimensions Accessible in 1 View) */}
+      {showFineTune && (
+        <Card className="animate-ts-panel">
+          <CardBody className="space-y-4 py-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {renderChipGroup(t('aiCurator.dimLanguages'), LANGUAGE_CHIPS, languages, setLanguages)}
+              {renderChipGroup(t('aiCurator.dimEras'), ERA_CHIPS, eras, setEras)}
+            </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-3 border-t border-slate-100 dark:border-zinc-800 items-end">
-                    <div className="lg:col-span-8 space-y-1">
-                      <label className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        {t('aiCurator.customPromptLabel')}
-                      </label>
-                      <Input
-                        value={customPrompt}
-                        onChange={(e) => setCustomPrompt(e.target.value)}
-                        placeholder={t('aiCurator.customPromptPlaceholder')}
-                      />
-                    </div>
+            {renderChipGroup(t('aiCurator.dimGenres'), GENRE_CHIPS, genres, setGenres)}
+            {renderChipGroup(t('aiCurator.dimMoods'), MOOD_CHIPS, moods, setMoods)}
 
-                    <div className="lg:col-span-4 space-y-1">
-                      <label className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        {t('aiCurator.trackCountLabel')}
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        {[12, 15, 20, 30].map((n) => (
-                          <button
-                            key={n}
-                            type="button"
-                            onClick={() => setTrackCount(n)}
-                            className={cn(
-                              'flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                              trackCount === n
-                                ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
-                                : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-400',
-                            )}
-                          >
-                            {t('dailyDiscovery.trackCountOption', { count: n })}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={excludeLibrary}
-                      onChange={(e) => setExcludeLibrary(e.target.checked)}
-                      className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
-                    />
-                    <span>{t('aiCurator.excludeLibrary')}</span>
-                  </label>
-
-                  {(() => {
-                    const summary = renderUsedFilters(currentFilters);
-                    if (!summary) return null;
-                    return (
-                      <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-zinc-950/60 border border-slate-200/70 dark:border-zinc-800">
-                        {summary}
-                      </div>
-                    );
-                  })()}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-stone-200/70 dark:border-zinc-800">
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                  {t('aiCurator.dimVersion')}
                 </div>
-              )}
-
-              {/* Wizard Footer Controls */}
-              <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  {wizardStep > 1 ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setWizardStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}
-                    >
-                      <ChevronLeft className="size-3.5" />
-                      {t('aiCurator.prevStep')}
-                    </Button>
-                  ) : (
-                    <span className="text-xs text-slate-400 dark:text-zinc-500">
-                      {t('aiCurator.selectedCount', { count: totalTagCount })}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {wizardStep < 3 ? (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={generating || !status?.cloudReady}
-                        onClick={() => void handleGenerate()}
-                      >
-                        {generating ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Wand2 className="size-3.5" />
-                        )}
-                        {t('aiCurator.quickGenerateBtn')}
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setWizardStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : s))}
-                      >
-                        {t('aiCurator.nextStep')}
-                        <ChevronRight className="size-3.5" />
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={generating || !status?.cloudReady}
-                      onClick={() => void handleGenerate()}
-                    >
-                      {generating ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Wand2 className="size-4" />
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {VERSION_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setVersionPref(opt.value)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                        versionPref === opt.value
+                          ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-stone-900 dark:border-zinc-100'
+                          : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
                       )}
-                      {generating ? t('aiCurator.generating') : t('aiCurator.generateBtn')}
-                    </Button>
-                  )}
+                    >
+                      {t(opt.labelKey)}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </CardBody>
-          </Card>
-        );
-      })()}
 
-      {/* Curated History Selector */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                  {t('aiCurator.dimBlend')}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {BLEND_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setLibraryBlend(opt.value)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                        libraryBlend === opt.value
+                          ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-stone-900 dark:border-zinc-100'
+                          : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
+                      )}
+                    >
+                      {t(opt.labelKey)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-stone-200/70 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-medium text-stone-600 dark:text-zinc-400">
+                    {t('aiCurator.dimVerifyPlatforms')}
+                  </span>
+                  <span className="text-[11px] text-stone-400 dark:text-zinc-500">
+                    {t('aiCurator.verifyPlatformsHint')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {availableVerifyPlatforms.map((plat) => {
+                    const checked = verifyPlatforms.includes(plat);
+                    return (
+                      <button
+                        key={plat}
+                        type="button"
+                        onClick={() => toggleVerifyPlatform(plat)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                          checked
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        )}
+                      >
+                        <PlatformLogo platform={plat} className="size-3.5" />
+                        <span>{getPlatformLabel(plat, isEn)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-stone-600 dark:text-zinc-300 shrink-0">
+                <VinylCheckButton
+                  variant="inline"
+                  checked={excludeLibrary}
+                  onClick={() => setExcludeLibrary((v) => !v)}
+                  ariaLabel={t('aiCurator.excludeLibrary')}
+                />
+                <button
+                  type="button"
+                  onClick={() => setExcludeLibrary((v) => !v)}
+                  className="cursor-pointer"
+                >
+                  {t('aiCurator.excludeLibrary')}
+                </button>
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* Collected Mixtape Spine History Selector */}
       {history.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 shrink-0">
-            {t('aiCurator.historyTitle')}:
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <span className="text-[11px] font-medium text-stone-400 dark:text-zinc-500 shrink-0 mr-1">
+            {t('aiCurator.historyTitle')}
           </span>
-          {history.map((pl) => {
+          {history.map((pl, idx) => {
             const active = selectedPlaylist?.id === pl.id;
             const isGen = pl.status === 'GENERATING';
             const isFail = pl.status === 'FAILED';
+            const tapeCode = String(history.length - idx).padStart(2, '0');
             return (
               <button
                 key={pl.id}
                 type="button"
                 onClick={() => setSelectedId(pl.id)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer shrink-0',
+                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer shrink-0',
                   active
                     ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
                     : isFail
                       ? 'bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
-                      : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
+                      : 'bg-[#fdfcf9] dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-[#e5dfd4] dark:border-zinc-800 hover:border-stone-400',
                 )}
               >
                 {isGen ? (
                   <Loader2 className="size-3 animate-spin" />
                 ) : (
-                  <Sparkles className="size-3" />
-                )}
-                <span>{pl.title || t('aiCurator.pendingTitle')}</span>
-                {!isGen && (
                   <span
                     className={cn(
-                      'text-[11px] font-mono',
-                      active ? 'text-stone-300 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
+                      'text-[10px] font-mono',
+                      active ? 'text-stone-400 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
                     )}
                   >
-                    {isFail ? `(${t('aiCurator.statusFailed')})` : `(${pl.verifiedCount})`}
+                    #{tapeCode}
+                  </span>
+                )}
+                <span className="max-w-[180px] truncate">
+                  {pl.title || t('aiCurator.pendingTitle')}
+                </span>
+                {!isGen && (
+                  <span className="text-[10.5px] font-mono opacity-65">
+                    {isFail ? t('aiCurator.statusFailed') : pl.verifiedCount}
                   </span>
                 )}
               </button>
@@ -1300,87 +1400,136 @@ export function AiCuratorTab({
         </div>
       )}
 
-      {/* Selected Curated Playlist View */}
+      {/* Selected Curated Mixtape Case & Liner Tracklist */}
       {!selectedPlaylist ? (
-        <Card>
-          <CardBody>
-            <EmptyState
-              illustration={<DiscoveryCompassEmblem />}
-              title={t('aiCurator.emptyTitle')}
-              description={t('aiCurator.emptyDesc')}
-            />
-          </CardBody>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader
-            title={selectedPlaylist.title || t('aiCurator.pendingTitle')}
-            description={selectedPlaylist.description || undefined}
-            action={
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <Pill tone="info">
-                  <Sparkles className="size-3" />
-                  {selectedPlaylist.modelName}
-                </Pill>
-                {selectedPlaylist.status === 'FAILED' ? (
-                  <Pill tone="error">{t('aiCurator.statusFailed')}</Pill>
-                ) : selectedPlaylist.status !== 'GENERATING' ? (
-                  <Pill tone="success">
-                    {t('aiCurator.verifiedBadge', { count: selectedPlaylist.verifiedCount })}
-                  </Pill>
-                ) : null}
-                {selectedPlaylist.droppedUnverifiedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDroppedDetails((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
-                  >
-                    <span>
-                      {t('aiCurator.droppedBadge', {
-                        count: selectedPlaylist.droppedUnverifiedCount,
-                      })}
-                    </span>
-                    {showDroppedDetails ? (
-                      <ChevronUp className="size-3" />
-                    ) : (
-                      <ChevronDown className="size-3" />
-                    )}
-                  </button>
-                )}
-                {selectedPlaylist.status !== 'GENERATING' && (
-                  <>
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      onClick={() => applySavedFiltersToStudio(selectedPlaylist.filters, true)}
-                    >
-                      <SlidersHorizontal className="size-3" />
-                      {t('aiCurator.loadFiltersBtn')}
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="xs"
-                      disabled={generating || !status?.cloudReady}
-                      onClick={() => void handleAnotherBatch(selectedPlaylist)}
-                    >
-                      <RefreshCw className={cn('size-3', generating && 'animate-spin')} />
-                      {selectedPlaylist.status === 'FAILED'
-                        ? t('aiCurator.retryBtn')
-                        : t('aiCurator.anotherBatchBtn')}
-                    </Button>
-                  </>
-                )}
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => void handleDeletePlaylist(selectedPlaylist.id)}
-                  className="text-slate-400 hover:text-rose-600"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-            }
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-11 flex flex-col sm:flex-row items-center justify-center gap-6 shadow-2xs">
+          <MixtapeCassette
+            title={t('aiCurator.pendingTitle')}
+            sideMeta="SIDE A · READY"
+            spinning={false}
           />
+          <div className="max-w-sm text-center sm:text-left space-y-1.5">
+            <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100">
+              {t('aiCurator.emptyTitle')}
+            </h3>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+              {t('aiCurator.emptyDesc')}
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e5e0d6] dark:border-zinc-800 overflow-hidden shadow-2xs">
+          {/* Cassette Showcase Header */}
+          <div className="p-5 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
+              <MixtapeCassette
+                title={selectedPlaylist.title || t('aiCurator.pendingTitle')}
+                sideMeta={
+                  selectedPlaylist.status === 'GENERATING'
+                    ? 'RECORDING...'
+                    : `SIDE A · ${selectedPlaylist.verifiedCount} TRACKS`
+                }
+                spinning={cassetteSpinning}
+              />
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10px] font-mono font-semibold">
+                    {selectedPlaylist.modelName}
+                  </span>
+                  {selectedPlaylist.status === 'FAILED' ? (
+                    <Pill tone="error">{t('aiCurator.statusFailed')}</Pill>
+                  ) : selectedPlaylist.status !== 'GENERATING' ? (
+                    <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                      {t('aiCurator.verifiedBadge', { count: selectedPlaylist.verifiedCount })}
+                    </span>
+                  ) : null}
+                  {selectedPlaylist.droppedUnverifiedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDroppedDetails((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {t('aiCurator.droppedBadge', {
+                          count: selectedPlaylist.droppedUnverifiedCount,
+                        })}
+                      </span>
+                      {showDroppedDetails ? (
+                        <ChevronUp className="size-3" />
+                      ) : (
+                        <ChevronDown className="size-3" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <h3 className="text-lg font-bold text-stone-900 dark:text-zinc-100 leading-snug">
+                  {selectedPlaylist.title || t('aiCurator.pendingTitle')}
+                </h3>
+
+                {selectedPlaylist.description && (
+                  <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                    {selectedPlaylist.description}
+                  </p>
+                )}
+
+                {selectedPlaylist.tasteAnalysis && (
+                  <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed pl-3 border-l-2 border-[#c97a3d]/70">
+                    <span className="font-semibold text-stone-800 dark:text-zinc-100">
+                      {t('aiCurator.tasteAnalysisLabel')}:{' '}
+                    </span>
+                    {selectedPlaylist.tasteAnalysis}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Mixtape Actions */}
+            <div className="flex items-center gap-2 flex-wrap shrink-0 lg:self-start">
+              {selectedPlaylist.status !== 'GENERATING' && (
+                <>
+                  {writableAccounts.length > 0 && selectedPlaylist.status !== 'FAILED' && (
+                    <Button
+                      variant={showExportPanel ? 'primary' : 'secondary'}
+                      size="xs"
+                      onClick={() => setShowExportPanel((v) => !v)}
+                    >
+                      <Upload className="size-3" />
+                      {t('aiCurator.exportDrawerToggle')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => applySavedFiltersToStudio(selectedPlaylist.filters, true)}
+                  >
+                    <SlidersHorizontal className="size-3" />
+                    {t('aiCurator.loadFiltersBtn')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    disabled={generating || !status?.cloudReady}
+                    onClick={() => void handleAnotherBatch(selectedPlaylist)}
+                  >
+                    <RefreshCw className={cn('size-3', generating && 'animate-spin')} />
+                    {selectedPlaylist.status === 'FAILED'
+                      ? t('aiCurator.retryBtn')
+                      : t('aiCurator.anotherBatchBtn')}
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => void handleDeletePlaylist(selectedPlaylist.id)}
+                className="text-stone-400 hover:text-rose-600"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
+          </div>
 
           {selectedPlaylist.status === 'GENERATING' ? (
             <div>
@@ -1388,338 +1537,358 @@ export function AiCuratorTab({
                 const used = renderUsedFilters(selectedPlaylist.filters);
                 if (!used) return null;
                 return (
-                  <div className="px-5 py-3 bg-slate-50/70 dark:bg-zinc-950/50 border-b border-slate-100 dark:border-zinc-800">
+                  <div className="px-5 py-3 bg-[#f7f3ea]/60 dark:bg-zinc-950/50 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800">
                     {used}
                   </div>
                 );
               })()}
-              <CardBody className="py-10 flex items-center justify-center gap-3">
-                <div className="size-9 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 inline-grid place-items-center shrink-0">
-                  <Loader2 className="size-4 animate-spin" />
-                </div>
-                <span className="text-sm font-medium text-slate-700 dark:text-zinc-200">
+              <div className="py-12 px-5 flex items-center justify-center gap-3">
+                <Loader2 className="size-4 animate-spin text-stone-700 dark:text-zinc-300" />
+                <span className="text-sm font-medium text-stone-700 dark:text-zinc-200">
                   {selectedPlaylist.progressMessage || t('aiCurator.generatingCardTitle')}
                 </span>
-              </CardBody>
+              </div>
             </div>
           ) : selectedPlaylist.status === 'FAILED' ? (
-            <CardBody>
+            <div className="p-5">
               <AlertBanner
                 tone="error"
                 title={t('aiCurator.failedCardTitle')}
                 description={selectedPlaylist.errorMessage || t('aiCurator.failedCardTitle')}
               />
-            </CardBody>
+            </div>
           ) : (
             <>
-
-          {/* Expandable Filtered Candidates Details Panel */}
-          {showDroppedDetails && selectedPlaylist.droppedUnverifiedCount > 0 && (
-            <div className="px-5 py-3.5 bg-amber-50/50 dark:bg-amber-950/15 border-b border-amber-200/70 dark:border-amber-900/40 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-                  {t('aiCurator.droppedPanelTitle', {
-                    count:
-                      selectedPlaylist.droppedCandidates?.length ||
-                      selectedPlaylist.droppedUnverifiedCount,
-                  })}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDroppedDetails(false)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 cursor-pointer"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-              {!selectedPlaylist.droppedCandidates ||
-              selectedPlaylist.droppedCandidates.length === 0 ? (
-                <p className="text-xs text-slate-600 dark:text-zinc-400">
-                  {t('aiCurator.droppedLegacyHint')}
-                </p>
-              ) : (
-                <div className="max-h-60 overflow-y-auto divide-y divide-amber-200/40 dark:divide-amber-900/30 rounded-lg border border-amber-200/60 dark:border-amber-900/40 bg-white/80 dark:bg-zinc-900/80">
-                  {selectedPlaylist.droppedCandidates.map((item, idx) => {
-                    const reasonTone: Record<
-                      AiCuratedDroppedReason,
-                      'error' | 'warning' | 'info' | 'neutral'
-                    > = {
-                      COPYRIGHT_UNAVAILABLE: 'error',
-                      NOT_FOUND: 'warning',
-                      VERSION_MISMATCH: 'warning',
-                      IN_LIBRARY: 'info',
-                      BLOCKED: 'neutral',
-                      DUPLICATE_OR_CAP: 'neutral',
-                    };
-                    const reasonLabelKey: Record<AiCuratedDroppedReason, TranslationKey> = {
-                      COPYRIGHT_UNAVAILABLE: 'aiCurator.dropReasonCopyright',
-                      NOT_FOUND: 'aiCurator.dropReasonNotFound',
-                      VERSION_MISMATCH: 'aiCurator.dropReasonVersion',
-                      IN_LIBRARY: 'aiCurator.dropReasonInLibrary',
-                      BLOCKED: 'aiCurator.dropReasonBlocked',
-                      DUPLICATE_OR_CAP: 'aiCurator.dropReasonRecentDup',
-                    };
-                    return (
-                      <div
-                        key={`${item.title}:${item.artist}:${idx}`}
-                        className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
-                      >
-                        <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                          <span className="font-medium text-slate-800 dark:text-zinc-200">
-                            {item.title}
-                          </span>
-                          <span className="text-slate-500 dark:text-zinc-400">{item.artist}</span>
-                          <Pill tone={reasonTone[item.reason] ?? 'neutral'}>
-                            {t(reasonLabelKey[item.reason] ?? 'aiCurator.dropReasonNotFound')}
-                          </Pill>
-                        </div>
-                        <span className="text-[11px] text-slate-500 dark:text-zinc-400 sm:text-right">
-                          {item.detail}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* AI Taste Analysis + Saved Filters Summary + One-Click Export Bar */}
-          <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-zinc-950/50 border-b border-slate-100 dark:border-zinc-800 space-y-3">
-            {renderUsedFilters(selectedPlaylist.filters)}
-            {selectedPlaylist.tasteAnalysis && (
-              <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
-                <span className="font-semibold text-slate-800 dark:text-zinc-100">
-                  {t('aiCurator.tasteAnalysisLabel')}:{' '}
-                </span>
-                {selectedPlaylist.tasteAnalysis}
-              </p>
-            )}
-
-            {writableAccounts.length > 0 && (
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
-                    {t('aiCurator.exportBarTitle')}
-                  </div>
-                  {writableAccounts.length > 1 && (
+              {/* Expandable Filtered Candidates Details Panel */}
+              {showDroppedDetails && selectedPlaylist.droppedUnverifiedCount > 0 && (
+                <div className="px-5 py-3.5 bg-amber-50/50 dark:bg-amber-950/15 border-b border-amber-200/70 dark:border-amber-900/40 space-y-2.5 animate-ts-panel">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                      {t('aiCurator.droppedPanelTitle', {
+                        count:
+                          selectedPlaylist.droppedCandidates?.length ||
+                          selectedPlaylist.droppedUnverifiedCount,
+                      })}
+                    </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (exportAccountIds.length === writableAccounts.length) {
-                          setExportAccountIds([writableAccounts[0]!.id]);
-                        } else {
-                          setExportAccountIds(writableAccounts.map((a) => a.id));
-                        }
-                      }}
-                      className="text-xs font-medium text-stone-700 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline cursor-pointer"
+                      onClick={() => setShowDroppedDetails(false)}
+                      className="text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200 cursor-pointer"
                     >
-                      {exportAccountIds.length === writableAccounts.length
-                        ? t('aiCurator.exportUnselectAll')
-                        : t('aiCurator.exportSelectAll')}
+                      <X className="size-3.5" />
                     </button>
+                  </div>
+                  {!selectedPlaylist.droppedCandidates ||
+                  selectedPlaylist.droppedCandidates.length === 0 ? (
+                    <p className="text-xs text-stone-600 dark:text-zinc-400">
+                      {t('aiCurator.droppedLegacyHint')}
+                    </p>
+                  ) : (
+                    <div className="max-h-60 overflow-y-auto divide-y divide-amber-200/40 dark:divide-amber-900/30 rounded-lg border border-amber-200/60 dark:border-amber-900/40 bg-white/80 dark:bg-zinc-900/80">
+                      {selectedPlaylist.droppedCandidates.map((item, idx) => {
+                        const reasonTone: Record<
+                          AiCuratedDroppedReason,
+                          'error' | 'warning' | 'info' | 'neutral'
+                        > = {
+                          COPYRIGHT_UNAVAILABLE: 'error',
+                          NOT_FOUND: 'warning',
+                          VERSION_MISMATCH: 'warning',
+                          IN_LIBRARY: 'info',
+                          BLOCKED: 'neutral',
+                          DUPLICATE_OR_CAP: 'neutral',
+                        };
+                        const reasonLabelKey: Record<AiCuratedDroppedReason, TranslationKey> = {
+                          COPYRIGHT_UNAVAILABLE: 'aiCurator.dropReasonCopyright',
+                          NOT_FOUND: 'aiCurator.dropReasonNotFound',
+                          VERSION_MISMATCH: 'aiCurator.dropReasonVersion',
+                          IN_LIBRARY: 'aiCurator.dropReasonInLibrary',
+                          BLOCKED: 'aiCurator.dropReasonBlocked',
+                          DUPLICATE_OR_CAP: 'aiCurator.dropReasonRecentDup',
+                        };
+                        return (
+                          <div
+                            key={`${item.title}:${item.artist}:${idx}`}
+                            className="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                          >
+                            <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                              <span className="font-medium text-stone-800 dark:text-zinc-200">
+                                {item.title}
+                              </span>
+                              <span className="text-stone-500 dark:text-zinc-400">{item.artist}</span>
+                              <Pill tone={reasonTone[item.reason] ?? 'neutral'}>
+                                {t(reasonLabelKey[item.reason] ?? 'aiCurator.dropReasonNotFound')}
+                              </Pill>
+                            </div>
+                            <span className="text-[11px] text-stone-500 dark:text-zinc-400 sm:text-right">
+                              {item.detail}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
+              )}
 
-                {/* Multi-select platform account chips */}
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {writableAccounts.map((acc) => {
-                    const checked = exportAccountIds.includes(acc.id);
-                    const platLabel = getPlatformLabel(acc.platform, isEn);
-                    const showDisplayName =
-                      acc.displayName.trim().toLowerCase() !== platLabel.trim().toLowerCase();
-                    return (
-                      <button
-                        key={acc.id}
-                        type="button"
-                        onClick={() => toggleExportAccount(acc.id)}
-                        className={cn(
-                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                          checked
-                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                        )}
-                      >
-                        <PlatformLogo platform={acc.platform} className="size-4" />
-                        <span>{platLabel}</span>
-                        {showDisplayName && (
-                          <span
-                            className={cn(
-                              'text-[11px]',
-                              checked ? 'text-stone-300 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
-                            )}
+              {/* Collapsible Export Drawer + Exported Badges */}
+              {(showExportPanel || selectedPlaylist.exportedTargets.length > 0) && (
+                <div className="px-5 py-3.5 bg-[#f7f3ea]/65 dark:bg-zinc-950/50 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800 space-y-3 animate-ts-panel">
+                  {showExportPanel && writableAccounts.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
+                          {t('aiCurator.exportBarTitle')}
+                        </div>
+                        {writableAccounts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (exportAccountIds.length === writableAccounts.length) {
+                                setExportAccountIds([writableAccounts[0]!.id]);
+                              } else {
+                                setExportAccountIds(writableAccounts.map((a) => a.id));
+                              }
+                            }}
+                            className="text-xs font-medium text-stone-700 dark:text-zinc-300 hover:underline cursor-pointer"
                           >
-                            {acc.displayName}
-                          </span>
+                            {exportAccountIds.length === writableAccounts.length
+                              ? t('aiCurator.exportUnselectAll')
+                              : t('aiCurator.exportSelectAll')}
+                          </button>
                         )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                  <Input
-                    value={exportName}
-                    onChange={(e) => setExportName(e.target.value)}
-                    placeholder={t('aiCurator.exportNamePlaceholder')}
-                    className="flex-1 min-w-[200px]"
-                  />
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={exporting || exportAccountIds.length === 0}
-                    onClick={() => void handleExport()}
-                    className="shrink-0"
-                  >
-                    {exporting ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="size-3.5" />
-                    )}
-                    {exporting
-                      ? t('aiCurator.exporting')
-                      : exportAccountIds.length > 1
-                        ? t('aiCurator.exportBtnCount', { count: exportAccountIds.length })
-                        : t('aiCurator.exportBtn')}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {selectedPlaylist.exportedTargets.length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap text-xs">
-                {selectedPlaylist.exportedTargets.map((ex, idx) => (
-                  <span
-                    key={`${ex.accountId}:${ex.playlistId}:${idx}`}
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-300"
-                  >
-                    <PlatformBadge platform={ex.platform} />
-                    <span>
-                      {t('aiCurator.exportedBadge', {
-                        name: ex.playlistName,
-                        count: ex.addedCount,
-                      })}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Verified Track List */}
-          <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-            {selectedPlaylist.tracks.map((tr) => {
-              const isPlaying = playingTrackId === tr.id;
-              const links = Object.entries(tr.platformLinks ?? {}) as Array<
-                [Platform, { trackId: string; url?: string }]
-              >;
-              return (
-                <div
-                  key={tr.id}
-                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-6 text-xs font-mono text-slate-400 dark:text-zinc-500 text-right shrink-0">
-                      {String(tr.position).padStart(2, '0')}
-                    </span>
-                    <div className="relative size-11 rounded-lg overflow-hidden bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/80 shrink-0 flex items-center justify-center">
-                      {tr.coverUrl ? (
-                        <img
-                          src={tr.coverUrl}
-                          alt={tr.title}
-                          className="size-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <Music2 className="size-5 text-slate-400" />
-                      )}
-                      {tr.previewUrl && (
-                        <button
-                          type="button"
-                          onClick={() => togglePreview(tr)}
-                          title={
-                            isPlaying
-                              ? t('dailyDiscovery.stopPreview')
-                              : t('dailyDiscovery.playPreview')
-                          }
-                          className="absolute inset-0 bg-black/45 text-white flex items-center justify-center opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          {isPlaying ? (
-                            <Pause className="size-4 fill-current" />
-                          ) : (
-                            <Play className="size-4 fill-current" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                          {tr.title}
-                        </span>
-                        {tr.eraTag && <Pill tone="neutral">{tr.eraTag}</Pill>}
-                        {tr.genreTag && <Pill tone="info">{tr.genreTag}</Pill>}
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
-                        {tr.artists.join(' / ')}
-                        {tr.album ? ` · ${tr.album}` : ''}
-                        {tr.durationMs ? ` · ${formatDuration(tr.durationMs)}` : ''}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-slate-500 dark:text-zinc-400">
-                        <span>{tr.reason}</span>
-                        {links.map(([plat, info]) => {
-                          const href = getTrackExternalUrl(plat, info.trackId, info.url);
-                          if (!href) return null;
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {writableAccounts.map((acc) => {
+                          const checked = exportAccountIds.includes(acc.id);
+                          const platLabel = getPlatformLabel(acc.platform, isEn);
+                          const showDisplayName =
+                            acc.displayName.trim().toLowerCase() !== platLabel.trim().toLowerCase();
                           return (
-                            <a
-                              key={plat}
-                              href={href}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors"
+                            <button
+                              key={acc.id}
+                              type="button"
+                              onClick={() => toggleExportAccount(acc.id)}
+                              className={cn(
+                                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                                checked
+                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                                  : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
+                              )}
                             >
-                              <PlatformBadge platform={plat} />
-                              <ExternalLink className="size-3" />
-                            </a>
+                              <PlatformLogo platform={acc.platform} className="size-3.5" />
+                              <span>{platLabel}</span>
+                              {showDisplayName && (
+                                <span className="text-[11px] opacity-65">{acc.displayName}</span>
+                              )}
+                            </button>
                           );
                         })}
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 pl-9 sm:pl-0">
-                    {tr.previewUrl && (
-                      <Button variant="ghost" size="xs" onClick={() => togglePreview(tr)}>
-                        {isPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                      </Button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      disabled={writableAccounts.length === 0}
-                      onClick={() => setSaveTrack(tr)}
-                    >
-                      <Heart className="size-3.5" />
-                      {t('dailyDiscovery.saveToPlaylist')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => void onBlockTrack(tr.title, tr.artists[0] ?? '')}
-                      title={t('dailyDiscovery.dislikeTrack')}
-                      className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      <Ban className="size-3.5" />
-                    </Button>
-                  </div>
+                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                        <Input
+                          value={exportName}
+                          onChange={(e) => setExportName(e.target.value)}
+                          placeholder={t('aiCurator.exportNamePlaceholder')}
+                          className="flex-1 min-w-[200px]"
+                        />
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={exporting || exportAccountIds.length === 0}
+                          onClick={() => void handleExport()}
+                          className="shrink-0"
+                        >
+                          {exporting ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="size-3.5" />
+                          )}
+                          {exporting
+                            ? t('aiCurator.exporting')
+                            : exportAccountIds.length > 1
+                              ? t('aiCurator.exportBtnCount', { count: exportAccountIds.length })
+                              : t('aiCurator.exportBtn')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPlaylist.exportedTargets.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap text-xs">
+                      {selectedPlaylist.exportedTargets.map((ex, idx) => (
+                        <span
+                          key={`${ex.accountId}:${ex.playlistId}:${idx}`}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300"
+                        >
+                          <PlatformBadge platform={ex.platform} />
+                          <span>
+                            {t('aiCurator.exportedBadge', {
+                              name: ex.playlistName,
+                              count: ex.addedCount,
+                            })}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+              )}
+
+              {/* Used Filter Summary Bar */}
+              {(() => {
+                const used = renderUsedFilters(selectedPlaylist.filters);
+                if (!used) return null;
+                return (
+                  <div className="px-5 py-2.5 bg-[#f9f6ef]/70 dark:bg-zinc-950/35 border-b border-dashed border-[#e5dfd4] dark:border-zinc-800">
+                    {used}
+                  </div>
+                );
+              })()}
+
+              {/* Liner-Notes Verified Tracklist */}
+              <div className="divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800">
+                {selectedPlaylist.tracks.map((tr) => {
+                  const isPlaying = playingTrackId === tr.id;
+                  const isMenuOpen = openTrackMenuId === tr.id;
+                  const links = Object.entries(tr.platformLinks ?? {}) as Array<
+                    [Platform, { trackId: string; url?: string }]
+                  >;
+                  return (
+                    <div
+                      key={tr.id}
+                      className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-stone-50/90 dark:hover:bg-zinc-800/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className="w-6 text-[11px] font-mono font-semibold text-stone-400 dark:text-zinc-500 text-right tabular-nums shrink-0">
+                          {String(tr.position).padStart(2, '0')}
+                        </span>
+
+                        <VinylSleeveThumb
+                          size="xs"
+                          coverUrl={tr.coverUrl}
+                          title={tr.title}
+                          seed={`${tr.title}:${tr.artists[0] ?? ''}`}
+                          isPlaying={isPlaying}
+                          overlay={
+                            tr.previewUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => togglePreview(tr)}
+                                title={
+                                  isPlaying
+                                    ? t('dailyDiscovery.stopPreview')
+                                    : t('dailyDiscovery.playPreview')
+                                }
+                                className={cn(
+                                  'absolute inset-0 z-20 bg-black/45 text-white grid place-items-center transition-opacity cursor-pointer',
+                                  isPlaying ? 'opacity-100' : 'opacity-0 group-hover/vinyl:opacity-100',
+                                )}
+                              >
+                                {isPlaying ? (
+                                  <Pause className="size-3.5" />
+                                ) : (
+                                  <Play className="size-3.5 translate-x-[0.5px]" />
+                                )}
+                              </button>
+                            ) : undefined
+                          }
+                        />
+
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                              {tr.title}
+                            </span>
+                            {tr.eraTag && (
+                              <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500">
+                                {tr.eraTag}
+                              </span>
+                            )}
+                            {tr.genreTag && (
+                              <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] text-stone-600 dark:text-zinc-300">
+                                {tr.genreTag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                            {tr.artists.join(' / ')}
+                            {tr.album ? ` · ${tr.album}` : ''}
+                            {tr.durationMs ? ` · ${formatDuration(tr.durationMs)}` : ''}
+                          </div>
+                          {tr.reason && (
+                            <p className="text-[11px] text-stone-500/90 dark:text-zinc-400 leading-relaxed">
+                              {tr.reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 justify-end">
+                        <div className="flex items-center gap-1">
+                          {links.map(([plat, info]) => {
+                            const href = getTrackExternalUrl(plat, info.trackId, info.url);
+                            if (!href) return null;
+                            return (
+                              <a
+                                key={plat}
+                                href={href}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={getPlatformLabel(plat, isEn)}
+                                className="size-7 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center hover:border-stone-400 dark:hover:border-zinc-500 transition-colors"
+                              >
+                                <PlatformLogo platform={plat} className="size-3.5" />
+                              </a>
+                            );
+                          })}
+                        </div>
+
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={writableAccounts.length === 0}
+                          onClick={() => setSaveTrack(tr)}
+                        >
+                          <Heart className="size-3.5" />
+                          {t('dailyDiscovery.saveToPlaylist')}
+                        </Button>
+
+                        <div className="relative" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenTrackMenuId(isMenuOpen ? null : tr.id)}
+                            aria-label={t('recordRoom.moreTrackActions')}
+                            aria-expanded={isMenuOpen}
+                            className="size-7 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </button>
+                          {isMenuOpen && (
+                            <div className="absolute right-0 top-full mt-1 w-36 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-lg p-1 z-30 animate-ts-panel">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenTrackMenuId(null);
+                                  void onBlockTrack(tr.title, tr.artists[0] ?? '');
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer"
+                              >
+                                <Ban className="size-3.5 shrink-0" />
+                                <span>{t('dailyDiscovery.dislikeTrack')}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </>
           )}
-        </Card>
+        </section>
       )}
 
       {/* Save Single Curated Track Modal */}
@@ -1730,18 +1899,18 @@ export function AiCuratorTab({
       >
         {saveTrack && (
           <div className="space-y-4">
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
-              <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+            <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
+              <div className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                 {saveTrack.title}
               </div>
-              <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              <div className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
                 {saveTrack.artists.join(' / ')}
               </div>
             </div>
 
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
+                <label className="text-xs font-medium text-stone-600 dark:text-zinc-300">
                   {t('dailyDiscovery.selectTargetAccount')}
                 </label>
                 <Select
@@ -1757,7 +1926,7 @@ export function AiCuratorTab({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600 dark:text-zinc-300">
+                <label className="text-xs font-medium text-stone-600 dark:text-zinc-300">
                   {t('dailyDiscovery.selectTargetPlaylist')}
                 </label>
                 <Select
