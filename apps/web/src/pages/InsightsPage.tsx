@@ -3,15 +3,12 @@ import {
   Activity,
   BarChart3,
   CheckCircle2,
-  Clock,
-  Disc3,
   Headphones,
   Layers,
   Mic2,
   PieChart,
   RefreshCw,
   ShieldAlert,
-  TrendingUp,
 } from 'lucide-react';
 import type {
   InsightsOverviewDto,
@@ -26,6 +23,7 @@ import { EChartBox, useIsDarkTheme, type TelemetryChartOption } from '../compone
 import { InsightsSpectrumEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
 import { ScrobbleInsightsPanel } from '../components/ScrobbleInsightsPanel';
+import { AnalogVuMeter, VinylSleeveThumb } from '../components/TactileRecordPrimitives';
 import {
   AlertBanner,
   Button,
@@ -37,7 +35,6 @@ import {
   PageTabs,
   Pill,
   SegmentedControl,
-  StatCard,
   cn,
 } from '../components/ui';
 
@@ -716,19 +713,6 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
     };
   }, [data?.copyrightGaps, isDark, isEn, t]);
 
-  const matchRateColorClass = useMemo(() => {
-    if (!data || data.summary.totalMappings === 0) {
-      return 'text-slate-900 dark:text-zinc-100';
-    }
-    if (data.summary.overallMatchRate >= 85) {
-      return 'text-emerald-600 dark:text-emerald-400';
-    }
-    if (data.summary.overallMatchRate >= 65) {
-      return 'text-stone-900 dark:text-zinc-100';
-    }
-    return 'text-amber-600 dark:text-amber-400';
-  }, [data]);
-
   return (
     <div className="space-y-6">
       {!embeddedSection ? (
@@ -828,50 +812,74 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
         />
       ) : data ? (
         <>
-          {/* Top 4 KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard
-              label={t('insights.cachedLibraryTracks')}
-              value={data.summary.totalCachedTracks.toLocaleString()}
-              meta={t('insights.activeAccountsRules', { summaryActiveAccounts: data.summary.activeAccounts, summaryTotalAccounts: data.summary.totalAccounts, summaryEnabledRules: data.summary.enabledRules, summaryTotalRules: data.summary.totalRules })}
-              icon={<Disc3 className="size-4 text-stone-600 dark:text-zinc-300" />}
-            />
+          {/* Top Brushed-Aluminum Hi-Fi Meter Console (精工铝面板 + 模拟指针 VU 表头) */}
+          {(() => {
+            const totalCached = data.summary.totalCachedTracks;
+            const healthPct =
+              totalCached > 0
+                ? Math.max(0, Math.min(100, ((totalCached - data.summary.openDeadTracks) / totalCached) * 100))
+                : 100;
+            return (
+              <section className="ts-hifi-deck rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 xl:gap-0 xl:divide-x xl:divide-stone-900/10 dark:xl:divide-zinc-700/60 items-center">
+                <div className="xl:pr-5 min-w-0">
+                  <div className="text-[11.5px] text-stone-500 dark:text-zinc-400">
+                    {t('insights.cachedLibraryTracks')}
+                  </div>
+                  <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-tight mt-0.5">
+                    {totalCached.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                    {t('insights.activeAccountsRules', {
+                      summaryActiveAccounts: data.summary.activeAccounts,
+                      summaryTotalAccounts: data.summary.totalAccounts,
+                      summaryEnabledRules: data.summary.enabledRules,
+                      summaryTotalRules: data.summary.totalRules,
+                    })}
+                  </div>
+                </div>
 
-            <StatCard
-              label={t('insights.overallMatchRate')}
-              value={
-                <span className={matchRateColorClass}>
-                  {data.summary.overallMatchRate.toFixed(1)}%
-                </span>
-              }
-              meta={t('insights.exactDegradedReview', { summarySyncedMappings: data.summary.syncedMappings, summaryDegradedMappings: data.summary.degradedMappings, summaryReviewMappings: data.summary.reviewMappings })}
-              icon={<CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />}
-            />
+                <div className="xl:px-5 min-w-0">
+                  <AnalogVuMeter
+                    percent={data.summary.overallMatchRate}
+                    label={t('insights.overallMatchRate')}
+                    valueText={`${data.summary.overallMatchRate.toFixed(1)}%`}
+                    subText={t('insights.exactDegradedReview', {
+                      summarySyncedMappings: data.summary.syncedMappings,
+                      summaryDegradedMappings: data.summary.degradedMappings,
+                      summaryReviewMappings: data.summary.reviewMappings,
+                    })}
+                  />
+                </div>
 
-            <StatCard
-              label={t('insights.tracksAddedInRange')}
-              value={`+${data.summary.totalAddedInRange.toLocaleString()}`}
-              meta={t('insights.runsIn', { summaryTotalRunsInRange: data.summary.totalRunsInRange, rangeSubtitle })}
-              icon={<TrendingUp className="size-4 text-sky-600 dark:text-sky-400" />}
-            />
+                <div className="xl:px-5 min-w-0">
+                  <div className="text-[11.5px] text-stone-500 dark:text-zinc-400">
+                    {t('insights.tracksAddedInRange')}
+                  </div>
+                  <div className="text-[28px] font-bold font-mono tabular-nums tracking-tight text-stone-900 dark:text-zinc-100 leading-tight mt-0.5">
+                    +{data.summary.totalAddedInRange.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                    {t('insights.runsIn', {
+                      summaryTotalRunsInRange: data.summary.totalRunsInRange,
+                      rangeSubtitle,
+                    })}{' '}
+                    · {formatDurationHuman(data.summary.avgRunDurationMs)}
+                  </div>
+                </div>
 
-            <StatCard
-              label={t('insights.avgSyncDuration')}
-              value={formatDurationHuman(data.summary.avgRunDurationMs)}
-              meta={
-                <span
-                  className={cn(
-                    data.summary.openDeadTracks > 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-600 dark:text-emerald-400',
-                  )}
-                >
-                  {t('insights.openDeadTracks', { summaryOpenDeadTracks: data.summary.openDeadTracks })}
-                </span>
-              }
-              icon={<Clock className="size-4 text-amber-600 dark:text-amber-400" />}
-            />
-          </div>
+                <div className="xl:pl-5 min-w-0">
+                  <AnalogVuMeter
+                    percent={healthPct}
+                    label={t('recordRoom.catalogHealth')}
+                    valueText={`${healthPct.toFixed(1)}%`}
+                    subText={t('insights.openDeadTracks', {
+                      summaryOpenDeadTracks: data.summary.openDeadTracks,
+                    })}
+                  />
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Full-width Card: Cross-Platform Sync Coverage */}
           <Card className="overflow-hidden">
@@ -1094,209 +1102,229 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             )}
           </Card>
 
-          {/* Middle Two-Column Grid: Top 10 Artists & Version Distribution */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-            {/* Top 10 Artists */}
+          {/* Middle Two-Column Grid: Vinyl Gold/Silver/Bronze Hall of Fame & Vintage FM Tuner Version Scale */}
+          <div className="grid grid-cols-1 lg:grid-cols-[1.18fr_1fr] gap-6 items-stretch">
+            {/* Top 10 Artists: Gold/Silver/Bronze Vinyl Record Shelf + Mechanical Faders */}
             <Card className="flex flex-col overflow-hidden">
               <CardHeader
                 icon={<Mic2 className="size-4" />}
-                title={t('insights.top10Artists')}
+                title={t('recordRoom.residentArtistsHall')}
                 description={t('insights.rankedByDeduplicatedCached')}
+                action={
+                  <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10px] font-mono font-semibold">
+                    GOLD RECORD
+                  </span>
+                }
               />
-              <CardBody className="flex-1 flex flex-col justify-between">
+              <CardBody className="flex-1 flex flex-col justify-between gap-5">
                 {data.topArtists.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 text-center py-10">
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 text-center py-10">
                     {t('insights.noArtistDataCached')}
                   </p>
                 ) : (
-                  <div className="space-y-2.5">
-                    {data.topArtists.map((artist, idx) => {
-                      const pct = Math.max(5, (artist.trackCount / maxArtistTracks) * 100);
-                      const rankClass =
-                        idx === 0
-                          ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : idx === 1
-                            ? 'bg-stone-700 text-white dark:bg-zinc-300 dark:text-zinc-900'
-                            : idx === 2
-                              ? 'bg-stone-500 text-white dark:bg-zinc-500 dark:text-zinc-100'
-                              : 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-300';
-
+                  <>
+                    {/* Top 3 Vinyl Records standing on a warm walnut shelf ledge */}
+                    {data.topArtists.length >= 1 && (() => {
+                      const top3 = data.topArtists.slice(0, 3);
+                      const medalGradients = [
+                        'linear-gradient(135deg, #fde68a 0%, #d97706 100%)',
+                        'linear-gradient(135deg, #f5f5f4 0%, #a8a29e 100%)',
+                        'linear-gradient(135deg, #fed7aa 0%, #b45309 100%)',
+                      ];
                       return (
-                        <div key={`${artist.artist}-${idx}`} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={cn(
-                                  'size-5 rounded-md text-[11px] font-semibold font-mono grid place-items-center shrink-0',
-                                  rankClass,
-                                )}
+                        <div className="ts-wood-wall rounded-xl p-4 pb-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {top3.map((artist, idx) => (
+                              <div
+                                key={`top3-${artist.artist}-${idx}`}
+                                className="flex flex-col items-center"
                               >
-                                {idx + 1}
+                                <VinylSleeveThumb
+                                  size="md"
+                                  title={artist.artist}
+                                  seed={`artist-hall:${artist.artist}`}
+                                  labelBackground={medalGradients[idx]}
+                                  overlay={
+                                    <div className="absolute inset-0 z-10 p-2 flex flex-col justify-between bg-gradient-to-t from-black/65 via-black/15 to-transparent">
+                                      <span className="self-start px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-black/65 text-white leading-none">
+                                        NO.{idx + 1}
+                                      </span>
+                                      <div className="text-[11.5px] font-bold text-white leading-tight line-clamp-2 drop-shadow">
+                                        {artist.artist}
+                                      </div>
+                                    </div>
+                                  }
+                                />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="ts-wood-shelf !h-[12px] -mt-0.5 hidden sm:block" />
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2.5 text-center">
+                            {top3.map((artist, idx) => (
+                              <div key={`top3-meta-${artist.artist}-${idx}`} className="min-w-0">
+                                <div
+                                  className="text-xs font-semibold text-stone-900 dark:text-zinc-100 truncate"
+                                  title={artist.artist}
+                                >
+                                  {artist.artist}
+                                </div>
+                                <div className="text-[10.5px] font-mono text-stone-500 dark:text-zinc-400 mt-0.5">
+                                  {t('insights.trk', { artistTrackCount: artist.trackCount })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* #4 - #10 Recessed Mechanical Fader Bars */}
+                    {data.topArtists.length > 3 && (
+                      <div className="space-y-2.5">
+                        {data.topArtists.slice(3).map((artist, offsetIdx) => {
+                          const idx = offsetIdx + 3;
+                          const pct = Math.max(6, (artist.trackCount / maxArtistTracks) * 100);
+                          return (
+                            <div
+                              key={`${artist.artist}-${idx}`}
+                              className="flex items-center gap-3"
+                            >
+                              <span className="w-5 text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
+                                {String(idx + 1).padStart(2, '0')}
                               </span>
                               <span
-                                className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate"
+                                className="text-xs font-medium text-stone-800 dark:text-zinc-200 truncate w-28 sm:w-32 shrink-0"
                                 title={artist.artist}
                               >
                                 {artist.artist}
                               </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              <div className="flex items-center gap-1">
-                                {artist.platforms.slice(0, 4).map((platform) => (
+                              <div className="flex-1 h-[7px] rounded-full bg-[#efece6] dark:bg-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-stone-700 to-stone-900 dark:from-zinc-400 dark:to-zinc-100 transition-all duration-500"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <div className="hidden sm:flex items-center -space-x-1 shrink-0">
+                                {artist.platforms.slice(0, 3).map((platform) => (
                                   <span
                                     key={platform}
                                     title={getPlatformLabel(platform, isEn)}
-                                    className="inline-flex items-center justify-center size-5 rounded-full bg-slate-100 dark:bg-zinc-800 p-0.5"
+                                    className="inline-flex items-center justify-center size-4 rounded-full bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700"
                                   >
-                                    <PlatformLogo platform={platform} className="size-3.5" />
+                                    <PlatformLogo platform={platform} className="size-2.5" />
                                   </span>
                                 ))}
-                                {artist.platforms.length > 4 && (
-                                  <span className="text-[10.5px] font-mono text-slate-500 dark:text-zinc-400">
-                                    +{artist.platforms.length - 4}
-                                  </span>
-                                )}
                               </div>
-                              <span className="text-xs font-mono font-medium text-slate-700 dark:text-zinc-200 min-w-[3.2rem] text-right tabular-nums">
+                              <span className="text-[11.5px] font-mono tabular-nums text-stone-600 dark:text-zinc-300 w-14 text-right shrink-0">
                                 {t('insights.trk', { artistTrackCount: artist.trackCount })}
                               </span>
                             </div>
-                          </div>
-
-                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-stone-800 dark:bg-zinc-200 transition-all duration-500"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
                 )}
               </CardBody>
             </Card>
 
-            {/* Version Distribution (Studio vs Live) */}
-            <Card className="flex flex-col overflow-hidden">
-              <CardHeader
-                icon={<PieChart className="size-4" />}
-                title={t('insights.versionDistributionStudioVs')}
-                description={t('insights.shareOfStudioLive')}
-              />
-              <CardBody className="flex-1 flex flex-col justify-between gap-5">
+            {/* Right: Vintage Dark FM Tuner Version Scale + Version Breakdown */}
+            <div className="flex flex-col gap-5">
+              {/* Dark Analog FM Tuner Dial for Version Purity */}
+              <section className="ts-hifi-dark-deck rounded-2xl p-5 text-stone-100 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-semibold text-white">
+                    {t('recordRoom.fmTunerScale')}
+                  </span>
+                  <span className="text-[11px] font-mono text-amber-400">
+                    {activeDonutItem
+                      ? `${t(VERSION_VISUALS[activeDonutItem.versionType].shortKey)} · ${activeDonutItem.percentage.toFixed(1)}%`
+                      : `STUDIO · ${(data.versionDistribution.find((d) => d.versionType === 'STUDIO')?.percentage ?? 0).toFixed(1)}%`}
+                  </span>
+                </div>
+
                 {donutGeometry.total === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 text-center py-10">
+                  <p className="text-xs text-stone-400 py-4 text-center">
                     {t('insights.noVersionClassificationData')}
                   </p>
                 ) : (
-                  <>
-                    {/* Top Row: Donut + Primary Studio / Live Highlights */}
-                    <div className="flex flex-col sm:flex-row items-center gap-6">
-                      <div className="relative size-40 shrink-0">
-                        <svg
-                          viewBox="0 0 180 180"
-                          className="size-full -rotate-90"
-                          role="img"
-                          aria-label={t('insights.trackVersionDistributionDonut')}
-                        >
-                          <circle
-                            cx="90"
-                            cy="90"
-                            r={donutGeometry.radius}
-                            fill="none"
-                            strokeWidth="20"
-                            className="stroke-slate-100 dark:stroke-zinc-800"
-                          />
-                          {donutGeometry.segments.map((seg) => {
-                            const isHovered = hoveredVersion === seg.versionType;
-                            const isDimmed = hoveredVersion !== null && !isHovered;
+                  <div className="bg-[#11100f] border border-[#35312e] rounded-xl p-3.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.7)] relative space-y-3">
+                    <div className="relative">
+                      <div className="flex h-3 rounded-md overflow-hidden gap-0.5">
+                        {data.versionDistribution
+                          .filter((item) => item.count > 0)
+                          .map((item) => {
+                            const isStudio = item.versionType === 'STUDIO';
+                            const isHovered = hoveredVersion === item.versionType;
                             return (
-                              <circle
-                                key={seg.versionType}
-                                cx="90"
-                                cy="90"
-                                r={donutGeometry.radius}
-                                fill="none"
-                                stroke={seg.visual.stroke}
-                                strokeWidth={isHovered ? 24 : 20}
-                                strokeDasharray={`${seg.dashLength} ${donutGeometry.circumference}`}
-                                strokeDashoffset={seg.dashOffset}
-                                strokeLinecap="butt"
-                                className="transition-all duration-200 cursor-pointer"
-                                style={{ opacity: isDimmed ? 0.35 : 1 }}
-                                onMouseEnter={() => setHoveredVersion(seg.versionType)}
+                              <button
+                                key={item.versionType}
+                                type="button"
+                                onMouseEnter={() => setHoveredVersion(item.versionType)}
                                 onMouseLeave={() => setHoveredVersion(null)}
+                                title={`${t(VERSION_VISUALS[item.versionType].key)}: ${item.count} (${item.percentage.toFixed(1)}%)`}
+                                style={{
+                                  width: `${Math.max(3, item.percentage)}%`,
+                                  background: isStudio
+                                    ? 'linear-gradient(90deg, #d97706, #f59e0b)'
+                                    : VERSION_VISUALS[item.versionType].stroke,
+                                  opacity: hoveredVersion && !isHovered ? 0.45 : 1,
+                                }}
+                                className="h-full transition-opacity cursor-pointer"
                               />
                             );
                           })}
-                        </svg>
-
-                        {/* Donut Center Readout */}
-                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
-                          {activeDonutItem ? (
-                            <>
-                              <span className="text-lg font-semibold font-mono text-slate-900 dark:text-zinc-100 tabular-nums">
-                                {activeDonutItem.percentage.toFixed(1)}%
-                              </span>
-                              <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-300 truncate max-w-full">
-                                {t(VERSION_VISUALS[activeDonutItem.versionType].shortKey)}
-                              </span>
-                              <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
-                                {activeDonutItem.count.toLocaleString()}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="text-xl font-semibold font-mono text-slate-900 dark:text-zinc-100 tabular-nums">
-                                {donutGeometry.total.toLocaleString()}
-                              </span>
-                              <span className="text-[11px] text-slate-500 dark:text-zinc-400">
-                                {t('insights.totalTracks')}
-                              </span>
-                            </>
-                          )}
-                        </div>
                       </div>
-
-                      {/* Top 2 Dominant Version Callouts */}
-                      <div className="flex-1 w-full grid grid-cols-2 gap-3">
-                        {(['STUDIO', 'LIVE'] as TrackVersionType[]).map((vType) => {
-                          const found = data.versionDistribution.find((d) => d.versionType === vType);
-                          const visual = VERSION_VISUALS[vType];
-                          const isHovered = hoveredVersion === vType;
-                          return (
-                            <button
-                              key={vType}
-                              type="button"
-                              onMouseEnter={() => setHoveredVersion(vType)}
-                              onMouseLeave={() => setHoveredVersion(null)}
-                              className={cn(
-                                'p-3.5 rounded-xl border text-left transition-colors cursor-pointer space-y-1.5',
-                                isHovered
-                                  ? 'border-slate-300 dark:border-zinc-600 bg-slate-100/80 dark:bg-zinc-800/80'
-                                  : 'border-slate-200/80 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 hover:bg-slate-50 dark:hover:bg-zinc-800/40',
-                              )}
-                            >
-                              <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
-                                <span className={cn('size-2 rounded-full shrink-0', visual.dotClass)} />
-                                <span className="truncate font-medium">{t(visual.shortKey)}</span>
-                              </div>
-                              <div className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-zinc-100 leading-tight">
-                                {(found?.percentage ?? 0).toFixed(1)}%
-                              </div>
-                              <div className="text-[11.5px] font-mono tabular-nums text-slate-400 dark:text-zinc-500">
-                                {(found?.count ?? 0).toLocaleString()}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {/* Red Analog FM Tuner Needle */}
+                      <div
+                        className="pointer-events-none absolute -top-1.5 w-[2px] h-6 bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)] transition-all duration-300"
+                        style={{
+                          left: `${Math.min(
+                            94,
+                            Math.max(
+                              6,
+                              data.versionDistribution.find((d) => d.versionType === 'STUDIO')
+                                ?.percentage ?? 50,
+                            ),
+                          )}%`,
+                        }}
+                      />
                     </div>
 
-                    {/* Bottom 2x3 Interactive Breakdown Grid with Proportion Bars */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-slate-100 dark:border-zinc-800/80">
+                    <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-stone-400">
+                      {data.versionDistribution
+                        .filter((item) => item.count > 0)
+                        .slice(0, 4)
+                        .map((item) => (
+                          <span
+                            key={`legend-${item.versionType}`}
+                            className={cn(
+                              item.versionType === 'STUDIO' && 'text-amber-400 font-semibold',
+                            )}
+                          >
+                            {t(VERSION_VISUALS[item.versionType].shortKey)}{' '}
+                            <b className="text-stone-200">{item.percentage.toFixed(0)}%</b>
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* Version Distribution Interactive Breakdown Card */}
+              <Card className="flex-1 flex flex-col overflow-hidden">
+                <CardHeader
+                  icon={<PieChart className="size-4" />}
+                  title={t('insights.versionDistributionStudioVs')}
+                  description={t('insights.shareOfStudioLive')}
+                />
+                <CardBody className="flex-1 flex flex-col justify-between gap-4">
+                  {donutGeometry.total === 0 ? (
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 text-center py-8">
+                      {t('insights.noVersionClassificationData')}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {data.versionDistribution.map((item) => {
                         const visual = VERSION_VISUALS[item.versionType];
                         const isHovered = hoveredVersion === item.versionType;
@@ -1312,27 +1340,27 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                             className={cn(
                               'w-full px-3 py-2.5 rounded-xl border text-left transition-colors space-y-2 cursor-pointer',
                               isHovered
-                                ? 'border-slate-300 dark:border-zinc-600 bg-slate-100/80 dark:bg-zinc-800/80'
-                                : 'border-slate-200/70 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 hover:bg-slate-50 dark:hover:bg-zinc-800/40',
+                                ? 'border-stone-300 dark:border-zinc-600 bg-stone-100/80 dark:bg-zinc-800/80'
+                                : 'border-stone-200/75 dark:border-zinc-800/80 bg-white dark:bg-zinc-900/60 hover:bg-stone-50 dark:hover:bg-zinc-800/40',
                             )}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span className={cn('size-2 rounded-full shrink-0', visual.dotClass)} />
-                                <span className="text-xs font-medium text-slate-700 dark:text-zinc-200 truncate">
+                                <span className="text-xs font-medium text-stone-700 dark:text-zinc-200 truncate">
                                   {t(visual.key)}
                                 </span>
                               </div>
                               <div className="flex items-baseline gap-1.5 shrink-0 font-mono tabular-nums">
-                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                <span className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
                                   {item.count.toLocaleString()}
                                 </span>
-                                <span className="text-[11px] text-slate-400 dark:text-zinc-500">
+                                <span className="text-[11px] text-stone-400 dark:text-zinc-500">
                                   {item.percentage.toFixed(1)}%
                                 </span>
                               </div>
                             </div>
-                            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-zinc-800 overflow-hidden">
                               <div
                                 className="h-full rounded-full transition-all duration-300"
                                 style={{
@@ -1345,10 +1373,10 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                         );
                       })}
                     </div>
-                  </>
-                )}
-              </CardBody>
-            </Card>
+                  )}
+                </CardBody>
+              </Card>
+            </div>
           </div>
 
           {/* Full-Width ECharts Telemetry Card: Sync Activity & Duration Trend */}

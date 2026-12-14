@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   Calendar,
   Check,
+  ChevronDown,
   Clock,
   Compass,
   Disc3,
@@ -39,6 +40,7 @@ import type {
   Platform,
   PlatformAccountDto,
   PlaylistSummary,
+  ReleaseRadarTrackDto,
   SyncRuleDto,
 } from '@tunesync/shared';
 import { api } from '../api';
@@ -52,6 +54,7 @@ import {
 } from '../components/EmptyIllustrations';
 import { PlatformBadge, formatDuration, getPlatformLabel } from '../components/Badges';
 import { PlatformLogo } from '../components/PlatformLogos';
+import { TurntablePlatter, VinylSleeveThumb } from '../components/TactileRecordPrimitives';
 import {
   Button,
   Card,
@@ -230,6 +233,10 @@ export function DailyDiscoveryPage({
   const [loadingBindPlaylists, setLoadingBindPlaylists] = useState(false);
   const [bindingTarget, setBindingTarget] = useState(false);
   const [savedFilter, setSavedFilter] = useState<'all' | 'saved' | 'unsaved'>('all');
+  const [showTuningDrawer, setShowTuningDrawer] = useState(false);
+  const [showHistorySearch, setShowHistorySearch] = useState(false);
+  const [radarPreviewTracks, setRadarPreviewTracks] = useState<ReleaseRadarTrackDto[]>([]);
+  const [radarTotalCount, setRadarTotalCount] = useState(0);
 
   useEffect(() => {
     setSavedFilter('all');
@@ -279,16 +286,24 @@ export function DailyDiscoveryPage({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cfgRes, histRes, artRes, aiRes] = await Promise.all([
+      const [cfgRes, histRes, artRes, aiRes, radarRes] = await Promise.all([
         api.getDailyDiscoveryConfig(),
         api.getDailyDiscoveryHistory({ limit: 45 }),
         api.getDailyDiscoveryArtists(80),
         api.getAiSettings().catch(() => null),
+        api.getReleaseRadarLatest(1).catch(() => null),
       ]);
       setConfig(cfgRes);
       setFocusPromptDraft(cfgRes.focusPrompt ?? '');
       setManualTrackCount((prev) => (prev === 25 && cfgRes.trackCount ? cfgRes.trackCount : prev));
       if (aiRes) setAiSettings(aiRes);
+      if (radarRes?.latest?.tracks) {
+        setRadarPreviewTracks(radarRes.latest.tracks.slice(0, 4));
+        setRadarTotalCount(radarRes.latest.tracks.length);
+      } else {
+        setRadarPreviewTracks([]);
+        setRadarTotalCount(0);
+      }
       setRuns(histRes.runs);
       setSelectedRun((prev) => {
         if (prev) {
@@ -694,7 +709,7 @@ export function DailyDiscoveryPage({
     return <Pill tone="success">{t('dailyDiscovery.sourceSimilar')}</Pill>;
   };
 
-  const renderTrackRow = (tr: DailyDiscoveryTrackDto, showDate = false) => {
+  const renderTrackRow = (tr: DailyDiscoveryTrackDto, showDate = false, sideLabel?: string) => {
     const isPlaying = playingTrackId === tr.id;
     const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
       [Platform, { trackId: string; url?: string }]
@@ -720,66 +735,78 @@ export function DailyDiscoveryPage({
     return (
       <div
         key={tr.id}
-        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
+        className={cn(
+          'px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
+          isPlaying
+            ? 'bg-[#faf8f4] dark:bg-amber-950/20'
+            : 'hover:bg-stone-50/80 dark:hover:bg-zinc-800/40',
+        )}
       >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <span className="w-6 text-xs font-mono text-slate-400 dark:text-zinc-500 text-right shrink-0">
-            {showDate ? tr.runDate.slice(5) : String(tr.position).padStart(2, '0')}
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <span
+            className={cn(
+              'w-7 text-[11px] font-mono font-semibold tabular-nums text-right shrink-0',
+              isPlaying ? 'text-amber-700 dark:text-amber-400' : 'text-stone-400 dark:text-zinc-500',
+            )}
+          >
+            {showDate ? tr.runDate.slice(5) : (sideLabel ?? String(tr.position).padStart(2, '0'))}
           </span>
-          <div className="relative size-11 rounded-lg overflow-hidden bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700/80 shrink-0 flex items-center justify-center">
-            {tr.coverUrl ? (
-              <img
-                src={tr.coverUrl}
-                alt={tr.title}
-                className="size-full object-cover"
-                loading="lazy"
-              />
-            ) : (
-              <Music2 className="size-5 text-slate-400 dark:text-zinc-500" />
-            )}
-            {tr.previewUrl && (
-              <button
-                type="button"
-                onClick={() => togglePreview(tr)}
-                title={isPlaying ? t('dailyDiscovery.stopPreview') : t('dailyDiscovery.playPreview')}
-                className={cn(
-                  'absolute inset-0 flex items-center justify-center bg-black/45 text-white transition-opacity cursor-pointer',
-                  isPlaying ? 'opacity-100' : 'opacity-0 hover:opacity-100',
-                )}
-              >
-                {isPlaying ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
-              </button>
-            )}
-          </div>
+          <VinylSleeveThumb
+            size="xs"
+            coverUrl={tr.coverUrl}
+            title={tr.title}
+            seed={`${tr.title}:${tr.artists[0] ?? ''}`}
+            isPlaying={isPlaying}
+            overlay={
+              tr.previewUrl ? (
+                <button
+                  type="button"
+                  onClick={() => togglePreview(tr)}
+                  title={isPlaying ? t('dailyDiscovery.stopPreview') : t('dailyDiscovery.playPreview')}
+                  className={cn(
+                    'absolute inset-0 z-20 flex items-center justify-center bg-black/45 text-white transition-opacity cursor-pointer',
+                    isPlaying ? 'opacity-100' : 'opacity-0 group-hover/vinyl:opacity-100',
+                  )}
+                >
+                  {isPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5 ml-0.5" />}
+                </button>
+              ) : undefined
+            }
+          />
 
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
+              <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
                 {tr.title}
               </span>
+              {isPlaying && (
+                <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none">
+                  {t('recordRoom.needleOn')}
+                </span>
+              )}
               {renderSourceBadge(tr.sourceKind)}
             </div>
-            <div className="text-xs text-slate-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
+            <div className="text-xs text-stone-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
               <span className="font-medium">{tr.artists.join(' / ')}</span>
               {tr.album && (
                 <>
-                  <span className="text-slate-300 dark:text-zinc-600">·</span>
-                  <span className="truncate max-w-[240px] text-slate-500 dark:text-zinc-400">
+                  <span className="text-stone-300 dark:text-zinc-600">·</span>
+                  <span className="truncate max-w-[220px] text-stone-500 dark:text-zinc-400">
                     {tr.album}
                   </span>
                 </>
               )}
               {tr.durationMs ? (
                 <>
-                  <span className="text-slate-300 dark:text-zinc-600">·</span>
-                  <span className="font-mono text-slate-400 dark:text-zinc-500">
+                  <span className="text-stone-300 dark:text-zinc-600">·</span>
+                  <span className="font-mono text-stone-400 dark:text-zinc-500">
                     {formatDuration(tr.durationMs)}
                   </span>
                 </>
               ) : null}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
-              <span>{tr.reason}</span>
+            <div className="text-[11px] text-stone-500 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
+              <span className="line-clamp-1">{tr.reason}</span>
               {linkEntries.map(([plat, link]) => {
                 const href = getPlatformExternalUrl(plat, link.trackId, link.url);
                 if (!href) return null;
@@ -886,7 +913,7 @@ export function DailyDiscoveryPage({
         title={t('dailyDiscovery.title')}
         description={t('dailyDiscovery.subtitle')}
         actions={
-          subTab === 'today' && todayView === 'official' ? undefined : (
+          subTab === 'today' ? undefined : (
             <div className="flex items-center gap-2 flex-wrap">
               <div className="w-[96px] shrink-0" title={t('dailyDiscovery.trackCount')}>
                 <Select
@@ -972,6 +999,7 @@ export function DailyDiscoveryPage({
         </Card>
       ) : subTab === 'today' ? (
         <div className="space-y-5">
+          {/* Top Compact Mode Switcher + Inline Time-Machine Strip */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <SegmentedControl<'ai' | 'official'>
               value={todayView}
@@ -981,8 +1009,8 @@ export function DailyDiscoveryPage({
                   value: 'ai',
                   label: (
                     <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="size-3.5" />
-                      {t('dailyMix.modeAi')}
+                      <Disc3 className="size-3.5" />
+                      {t('recordRoom.todayVinyl')}
                     </span>
                   ),
                 },
@@ -990,404 +1018,102 @@ export function DailyDiscoveryPage({
                   value: 'official',
                   label: (
                     <span className="inline-flex items-center gap-1.5">
-                      <Disc3 className="size-3.5" />
+                      <Radio className="size-3.5" />
                       {t('dailyMix.modeOfficial')}
                     </span>
                   ),
                 },
               ]}
             />
+
+            {todayView === 'ai' && (
+              <div className="flex items-center gap-1.5 flex-wrap max-w-full">
+                {runs.length > 0 && (() => {
+                  const dateCounts = new Map<string, number>();
+                  for (const r of runs) {
+                    dateCounts.set(r.runDate, (dateCounts.get(r.runDate) ?? 0) + 1);
+                  }
+                  const recentRuns = runs.slice(0, 6);
+                  return (
+                    <div className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5">
+                      <span className="text-[11px] text-stone-400 dark:text-zinc-500 mr-0.5 shrink-0 inline-flex items-center gap-1">
+                        <Calendar className="size-3" />
+                        {t('recordRoom.timeMachine')}
+                      </span>
+                      {recentRuns.map((r) => {
+                        const active = !matchedTracks && selectedRun?.id === r.id;
+                        const showTime = (dateCounts.get(r.runDate) ?? 0) > 1;
+                        const shortDate = r.runDate.slice(5);
+                        const timeStr = showTime
+                          ? new Date(r.createdAt).toLocaleTimeString(undefined, {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '';
+                        return (
+                          <div
+                            key={r.id}
+                            className={cn(
+                              'inline-flex items-center rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                                : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                            )}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMatchedTracks(null);
+                                void handleSelectRun(r.id);
+                              }}
+                              className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 leading-none cursor-pointer font-mono tabular-nums"
+                            >
+                              <span>
+                                {shortDate}
+                                {timeStr ? ` ${timeStr}` : ''}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteRun(r);
+                              }}
+                              title={t('dailyDiscovery.deleteRunTitle')}
+                              aria-label={t('dailyDiscovery.deleteRunTitle')}
+                              className={cn(
+                                'pr-2 pl-0.5 py-1 inline-flex items-center justify-center transition-colors cursor-pointer',
+                                active
+                                  ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
+                                  : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400',
+                              )}
+                            >
+                              <X className="size-2.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                <Button
+                  variant={showHistorySearch || matchedTracks ? 'primary' : 'secondary'}
+                  size="xs"
+                  onClick={() => setShowHistorySearch((prev) => !prev)}
+                  className="rounded-full"
+                >
+                  <Search className="size-3" />
+                  {t('recordRoom.searchArchive')}
+                </Button>
+              </div>
+            )}
           </div>
 
           {todayView === 'official' ? (
             <DailyMixPanel accounts={accounts} onNotify={onNotify} />
-          ) : (
-            <>
-          {/* Lightweight Stage Taste Direction, Obscurity & Weekly Rotation Bar */}
-          {config && (
-            <Card>
-              <CardBody className="space-y-3 py-3.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-medium text-slate-500 dark:text-zinc-400 shrink-0">
-                    {t('dailyDiscovery.focusLabel')}:
-                  </span>
-                  <button
-                    type="button"
-                    disabled={savingPrefs}
-                    onClick={() => void patchTastePrefs({ focusTags: [] })}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                      config.focusTags.length === 0
-                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                        : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                    )}
-                  >
-                    {t('dailyDiscovery.focusBalancedAll')}
-                  </button>
-                  {FOCUS_TAG_OPTIONS.map((opt) => {
-                    const active = config.focusTags.includes(opt.value);
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={savingPrefs}
-                        onClick={() => {
-                          const next = active
-                            ? config.focusTags.filter((x) => x !== opt.value)
-                            : [...config.focusTags, opt.value];
-                          void patchTastePrefs({ focusTags: next });
-                        }}
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                          active
-                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                        )}
-                      >
-                        {t(opt.labelKey)}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-2.5 border-t border-slate-100 dark:border-zinc-800">
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-xs text-slate-500 dark:text-zinc-400 shrink-0">
-                      {t('dailyDiscovery.obscurityLabel')}:
-                    </span>
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 p-0.5">
-                      {OBSCURITY_OPTIONS.map((opt) => {
-                        const active = config.obscurityLevel === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            disabled={savingPrefs}
-                            onClick={() => void patchTastePrefs({ obscurityLevel: opt.value })}
-                            className={cn(
-                              'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                              active
-                                ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200',
-                            )}
-                          >
-                            {t(opt.labelKey)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (focusPromptDraft.trim() !== (config.focusPrompt ?? '')) {
-                        void patchTastePrefs({ focusPrompt: focusPromptDraft.trim() });
-                      }
-                    }}
-                    className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md"
-                  >
-                    <span className="text-xs text-slate-500 dark:text-zinc-400 shrink-0">
-                      {t('dailyDiscovery.focusPromptLabel')}:
-                    </span>
-                    <div className="relative flex-1">
-                      <Input
-                        value={focusPromptDraft}
-                        onChange={(e) => setFocusPromptDraft(e.target.value)}
-                        onBlur={() => {
-                          if (focusPromptDraft.trim() !== (config.focusPrompt ?? '')) {
-                            void patchTastePrefs({ focusPrompt: focusPromptDraft.trim() });
-                          }
-                        }}
-                        placeholder={t('dailyDiscovery.focusPromptPlaceholder')}
-                        className={cn('h-8 text-xs', focusPromptDraft && 'pr-7')}
-                      />
-                      {focusPromptDraft && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFocusPromptDraft('');
-                            void patchTastePrefs({ focusPrompt: '' });
-                          }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 cursor-pointer"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </form>
-
-                  {config.sourceRuleIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSubTab('settings')}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer shrink-0"
-                    >
-                      {t('dailyDiscovery.sourceScopeActiveBadge', {
-                        count: config.sourceRuleIds.length,
-                      })}
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-zinc-800">
-                  <button
-                    type="button"
-                    disabled={savingPrefs}
-                    onClick={() =>
-                      void patchTastePrefs({ weeklyRotation: !config.weeklyRotation })
-                    }
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0',
-                      config.weeklyRotation
-                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                    )}
-                  >
-                    <RefreshCw className="size-3" />
-                    {t('dailyDiscovery.weeklyRotationBadge')}
-                  </button>
-
-                  {config.weeklyRotation && (() => {
-                    const selectedThemes = config.rotationThemes ?? [];
-                    const rotationThemeOptions: Array<{ id: string; labelKey: TranslationKey }> = [
-                      { id: 'hits_catchup', labelKey: 'dailyDiscovery.rotationTheme.hits_catchup' },
-                      { id: 'recent_boost', labelKey: 'dailyDiscovery.rotationTheme.recent_boost' },
-                      { id: 'deep_cuts', labelKey: 'dailyDiscovery.rotationTheme.deep_cuts' },
-                      { id: 'similar_roam', labelKey: 'dailyDiscovery.rotationTheme.similar_roam' },
-                      { id: 'cross_genre', labelKey: 'dailyDiscovery.rotationTheme.cross_genre' },
-                      { id: 'weekend_mix', labelKey: 'dailyDiscovery.rotationTheme.weekend_mix' },
-                      { id: 'nostalgic_gems', labelKey: 'dailyDiscovery.rotationTheme.nostalgic_gems' },
-                    ];
-                    return (
-                      <>
-                        <button
-                          type="button"
-                          disabled={savingPrefs}
-                          onClick={() => void patchTastePrefs({ rotationThemes: [] })}
-                          className={cn(
-                            'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                            selectedThemes.length === 0
-                              ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
-                              : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
-                          )}
-                        >
-                          {t('dailyDiscovery.rotationThemesAll')}
-                        </button>
-                        {rotationThemeOptions.map((opt) => {
-                          const active = selectedThemes.includes(opt.id);
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={savingPrefs}
-                              onClick={() => {
-                                const next = active
-                                  ? selectedThemes.filter((x) => x !== opt.id)
-                                  : [...selectedThemes, opt.id];
-                                void patchTastePrefs({ rotationThemes: next });
-                              }}
-                              className={cn(
-                                'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
-                                active
-                                  ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
-                                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
-                              )}
-                            >
-                              {t(opt.labelKey)}
-                            </button>
-                          );
-                        })}
-                      </>
-                    );
-                  })()}
-                </div>
-              </CardBody>
-            </Card>
-          )}
-
-          {/* Archive Date Strip + Global History Search */}
-          <Card>
-            <CardBody className="space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-zinc-300">
-                  <Calendar className="size-4 text-stone-500 dark:text-zinc-400" />
-                  <span>{t('dailyDiscovery.historyDates')}</span>
-                  {config?.enabled && config.nextRunAt && (
-                    <Pill tone="info">
-                      <Clock className="size-3" />
-                      {t('dailyDiscovery.nextRunAt', { time: formatRunDateTime(config.nextRunAt) })}
-                    </Pill>
-                  )}
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleSearchHistory(searchInput);
-                  }}
-                  className="flex items-center gap-2 w-full sm:w-80"
-                >
-                  <div className="relative flex-1">
-                    <Search className="size-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <Input
-                      value={searchInput}
-                      onChange={(e) => setSearchInput(e.target.value)}
-                      placeholder={t('dailyDiscovery.searchHistoryPlaceholder')}
-                      className="pl-8 h-8 text-xs"
-                    />
-                  </div>
-                  {matchedTracks && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSearchInput('');
-                        setMatchedTracks(null);
-                      }}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  )}
-                  <Button type="submit" variant="secondary" size="sm" disabled={searchingHistory}>
-                    {searchingHistory ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
-                  </Button>
-                </form>
-              </div>
-
-              {runs.length > 0 && (() => {
-                const dateCounts = new Map<string, number>();
-                for (const r of runs) {
-                  dateCounts.set(r.runDate, (dateCounts.get(r.runDate) ?? 0) + 1);
-                }
-                return (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    {runs.map((r) => {
-                      const active = !matchedTracks && selectedRun?.id === r.id;
-                      const showTime = (dateCounts.get(r.runDate) ?? 0) > 1;
-                      const timeStr = showTime
-                        ? new Date(r.createdAt).toLocaleTimeString(undefined, {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : '';
-                      return (
-                        <div
-                          key={r.id}
-                          className={cn(
-                            'inline-flex items-center rounded-lg text-xs font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
-                            active
-                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                              : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
-                          )}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMatchedTracks(null);
-                              void handleSelectRun(r.id);
-                            }}
-                            className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 leading-none cursor-pointer"
-                          >
-                            <span className="font-mono tabular-nums leading-none">
-                              {r.runDate}
-                              {timeStr ? ` ${timeStr}` : ''}
-                            </span>
-                            <span
-                              className={cn(
-                                'inline-flex items-center justify-center px-1.5 h-4 rounded text-[11px] font-mono tabular-nums leading-none',
-                                active
-                                  ? 'bg-white/20 dark:bg-zinc-900/15 text-white dark:text-zinc-900'
-                                  : 'bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
-                              )}
-                            >
-                              {r.trackCount}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleDeleteRun(r);
-                            }}
-                            title={t('dailyDiscovery.deleteRunTitle')}
-                            aria-label={t('dailyDiscovery.deleteRunTitle')}
-                            className={cn(
-                              'pr-2 pl-1 py-1.5 inline-flex items-center justify-center transition-colors cursor-pointer',
-                              active
-                                ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
-                                : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400',
-                            )}
-                          >
-                            <X className="size-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-            </CardBody>
-          </Card>
-
-          {/* Search Matches View OR Selected Daily Run View */}
-          {matchedTracks !== null ? (
-            <Card>
-              <CardHeader
-                title={t('dailyDiscovery.searchMatchesTitle', { count: matchedTracks.length })}
-                action={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSearchInput('');
-                      setMatchedTracks(null);
-                    }}
-                  >
-                    {t('dailyDiscovery.clearSearch')}
-                  </Button>
-                }
-              />
-              {matchedTracks.length === 0 ? (
-                <CardBody>
-                  <EmptyState
-                    illustration={<SearchEmptyEmblem className="size-12" />}
-                    title={t('dailyDiscovery.searchMatchesTitle', { count: 0 })}
-                    description={t('dailyDiscovery.searchHistoryPlaceholder')}
-                  />
-                </CardBody>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                  {matchedTracks.map((tr) => renderTrackRow(tr, true))}
-                </div>
-              )}
-            </Card>
-          ) : !selectedRun ? (
-            <Card>
-              <CardBody>
-                <EmptyState
-                  illustration={<DiscoveryCompassEmblem />}
-                  title={t('dailyDiscovery.emptyTitle')}
-                  description={t('dailyDiscovery.emptyDesc')}
-                  action={
-                    <Button
-                      variant="primary"
-                      disabled={generating}
-                      onClick={() => void handleGenerate(true)}
-                    >
-                      {generating ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <Sparkles className="size-4" />
-                      )}
-                      {t('dailyDiscovery.generateNow')}
-                    </Button>
-                  }
-                />
-              </CardBody>
-            </Card>
           ) : (() => {
-            const allRunTracks = selectedRun.tracks ?? [];
+            const allRunTracks = selectedRun?.tracks ?? [];
             const savedCount = allRunTracks.filter((tr) => tr.savedToPlaylists.length > 0).length;
             const unsavedCount = allRunTracks.length - savedCount;
             const visibleTracks =
@@ -1396,131 +1122,597 @@ export function DailyDiscoveryPage({
                 : savedFilter === 'unsaved'
                   ? allRunTracks.filter((tr) => tr.savedToPlaylists.length === 0)
                   : allRunTracks;
-
-            const heroCovers = allRunTracks
-              .map((tr) => tr.coverUrl)
-              .filter((u): u is string => Boolean(u))
-              .slice(0, 4);
+            const activePlayingTrack = allRunTracks.find((tr) => tr.id === playingTrackId) ?? null;
+            const firstPreviewable = allRunTracks.find((tr) => Boolean(tr.previewUrl)) ?? null;
+            const platterCover =
+              activePlayingTrack?.coverUrl ??
+              allRunTracks.find((tr) => Boolean(tr.coverUrl))?.coverUrl ??
+              null;
+            const totalDurationMs = allRunTracks.reduce((sum, tr) => sum + (tr.durationMs ?? 0), 0);
+            const activeTuningCount =
+              (config?.focusTags.length ?? 0) +
+              (config?.obscurityLevel && config.obscurityLevel !== 'balanced' ? 1 : 0) +
+              (config?.focusPrompt?.trim() ? 1 : 0) +
+              (config?.weeklyRotation ? 1 : 0);
+            const sideSplitIdx = Math.ceil(visibleTracks.length / 2);
 
             return (
-            <Card>
-              <div className="px-5 py-4 border-b border-stone-200/75 dark:border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  {heroCovers.length > 0 && (
-                    <div className="hidden sm:flex items-center -space-x-2.5 shrink-0">
-                      {heroCovers.map((url, idx) => (
-                        <img
-                          key={`${url}:${idx}`}
-                          src={url}
-                          alt=""
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="size-10 rounded-lg object-cover ring-2 ring-white dark:ring-zinc-900 shadow-xs bg-stone-100 dark:bg-zinc-800"
+            <>
+              {/* Expandable History Archive Search Bar */}
+              {(showHistorySearch || matchedTracks !== null) && (
+                <Card className="animate-ts-panel">
+                  <CardBody className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSearchHistory(searchInput);
+                      }}
+                      className="flex items-center gap-2 flex-1 max-w-xl"
+                    >
+                      <div className="relative flex-1">
+                        <Search className="size-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Input
+                          value={searchInput}
+                          onChange={(e) => setSearchInput(e.target.value)}
+                          placeholder={t('dailyDiscovery.searchHistoryPlaceholder')}
+                          className="pl-8 h-8 text-xs"
                         />
-                      ))}
-                    </div>
-                  )}
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-mono tracking-wide text-stone-400 dark:text-zinc-500">
-                        {selectedRun.runDate}
-                      </span>
-                      {selectedRun.themeLabel && (
-                        <>
-                          <span className="text-stone-300 dark:text-zinc-700 text-xs">·</span>
-                          <span className="text-xs font-medium text-stone-700 dark:text-zinc-200">
+                      </div>
+                      <Button type="submit" variant="primary" size="sm" disabled={searchingHistory}>
+                        {searchingHistory ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
+                        {t('recordRoom.searchBtn')}
+                      </Button>
+                      {matchedTracks !== null && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSearchInput('');
+                            setMatchedTracks(null);
+                          }}
+                        >
+                          {t('dailyDiscovery.clearSearch')}
+                        </Button>
+                      )}
+                    </form>
+                    {config?.enabled && config.nextRunAt && (
+                      <Pill tone="info">
+                        <Clock className="size-3" />
+                        {t('dailyDiscovery.nextRunAt', { time: formatRunDateTime(config.nextRunAt) })}
+                      </Pill>
+                    )}
+                  </CardBody>
+                </Card>
+              )}
+
+              {/* HERO: Brushed-Aluminum Turntable Deck (精工黑胶唱片机) */}
+              <section className="ts-hifi-deck rounded-2xl p-4 sm:p-5 relative overflow-hidden">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
+                    <TurntablePlatter
+                      isPlaying={Boolean(playingTrackId)}
+                      coverUrl={platterCover}
+                      seed={selectedRun?.runDate ?? 'daily-vinyl'}
+                      ariaLabel={
+                        playingTrackId
+                          ? t('dailyDiscovery.stopPreview')
+                          : t('dailyDiscovery.playPreview')
+                      }
+                      onToggle={
+                        activePlayingTrack
+                          ? () => stopPreview()
+                          : firstPreviewable
+                            ? () => togglePreview(firstPreviewable)
+                            : undefined
+                      }
+                    />
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold tracking-wide">
+                          SIDE A · {selectedRun?.runDate ?? new Date().toISOString().slice(0, 10)}
+                        </span>
+                        {selectedRun?.themeLabel && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/85 dark:bg-zinc-900/80 border border-stone-200/90 dark:border-zinc-700 text-stone-800 dark:text-zinc-200">
                             {selectedRun.themeLabel}
                           </span>
-                        </>
-                      )}
-                      {selectedRun.aiUsed && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300">
-                          <Sparkles className="size-2.5" />
-                          {t('dailyDiscovery.aiBadge')}
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                      {t('dailyDiscovery.title')}
-                    </h2>
-                    {selectedRun.summary && (
-                      <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
-                        {selectedRun.summary}
+                        )}
+                        {selectedRun?.aiUsed && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/8 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-700 dark:text-zinc-300">
+                            <Sparkles className="size-2.5" />
+                            {t('dailyDiscovery.aiBadge')}
+                          </span>
+                        )}
+                        {savedCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                            {t('dailyDiscovery.statSaved', { count: savedCount })}
+                          </span>
+                        )}
+                      </div>
+
+                      <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug">
+                        {selectedRun
+                          ? t('recordRoom.dailyPressTitle', { count: selectedRun.trackCount })
+                          : t('dailyDiscovery.title')}
+                      </h2>
+
+                      <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                        {activePlayingTrack ? (
+                          <span className="font-medium text-amber-800 dark:text-amber-300">
+                            {t('recordRoom.spinningPrefix', {
+                              title: activePlayingTrack.title,
+                              artists: activePlayingTrack.artists.join(' / '),
+                            })}
+                          </span>
+                        ) : null}
+                        {selectedRun?.summary || t('dailyDiscovery.subtitle')}
                       </p>
+                    </div>
+                  </div>
+
+                  {/* Right Hardware Controls: Rotary Tuning Knob + Generate Actions */}
+                  <div className="flex flex-col xl:items-end gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      {config && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTuningDrawer((prev) => !prev)}
+                          aria-expanded={showTuningDrawer}
+                          className={cn(
+                            'inline-flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer',
+                            showTuningDrawer
+                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-sm'
+                              : 'bg-white/75 dark:bg-zinc-900/75 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none',
+                          )}
+                        >
+                          <span className="ts-metal-knob w-6 h-6 shrink-0" aria-hidden="true" />
+                          <span className="leading-tight">
+                            <span className="flex items-center gap-1 text-xs font-semibold">
+                              {t('recordRoom.tuningDeck')}
+                              {activeTuningCount > 0 && (
+                                <span className="px-1 rounded text-[10px] font-mono bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                                  {activeTuningCount}
+                                </span>
+                              )}
+                              <ChevronDown
+                                className={cn(
+                                  'size-3 transition-transform duration-200',
+                                  showTuningDrawer && 'rotate-180',
+                                )}
+                              />
+                            </span>
+                            <span
+                              className={cn(
+                                'block text-[10px]',
+                                showTuningDrawer
+                                  ? 'text-stone-300 dark:text-zinc-600'
+                                  : 'text-stone-500 dark:text-zinc-400',
+                              )}
+                            >
+                              {t('recordRoom.tuningDeckHint')}
+                            </span>
+                          </span>
+                        </button>
+                      )}
+
+                      <div className="w-[88px] shrink-0" title={t('dailyDiscovery.trackCount')}>
+                        <Select
+                          size="sm"
+                          value={String(manualTrackCount)}
+                          disabled={generating}
+                          onChange={(e) => setManualTrackCount(Number(e.target.value))}
+                        >
+                          {manualTrackCountOptions.map((n) => (
+                            <option key={n} value={String(n)}>
+                              {t('dailyDiscovery.trackCountOption', { count: n })}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={generating}
+                        onClick={() => void handleGenerate(false)}
+                        title={t('dailyDiscovery.generateLocalOnly')}
+                      >
+                        <Sparkles className="size-3.5" />
+                        <span className="hidden sm:inline">{t('dailyDiscovery.generateLocalOnly')}</span>
+                      </Button>
+
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={generating}
+                        onClick={() => void handleGenerate(true)}
+                      >
+                        {generating ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="size-3.5" />
+                        )}
+                        {generating
+                          ? t('dailyDiscovery.generating')
+                          : runs.length > 0
+                            ? t('recordRoom.pressNewVinyl')
+                            : t('dailyDiscovery.generateNow')}
+                      </Button>
+                    </div>
+
+                    {selectedRun && (
+                      <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400 flex-wrap">
+                        <span>
+                          {t('dailyDiscovery.statFamiliar', { count: selectedRun.familiarArtistCount })}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {t('dailyDiscovery.statExplore', { count: selectedRun.exploreArtistCount })}
+                        </span>
+                        {totalDurationMs > 0 && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono tabular-nums">
+                              {Math.round(totalDurationMs / 60000)} min
+                            </span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
+              </section>
 
-                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                  <Pill tone="neutral">
-                    {t('dailyDiscovery.statTracks', { count: selectedRun.trackCount })}
-                  </Pill>
-                  <Pill tone="info">
-                    {t('dailyDiscovery.statFamiliar', { count: selectedRun.familiarArtistCount })}
-                  </Pill>
-                  <Pill tone="success">
-                    {t('dailyDiscovery.statExplore', { count: selectedRun.exploreArtistCount })}
-                  </Pill>
-                  {savedCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSavedFilter((prev) => (prev === 'saved' ? 'all' : 'saved'))
-                      }
-                      title={t('dailyDiscovery.filterSavedTip')}
-                      aria-pressed={savedFilter === 'saved'}
-                      className={cn(
-                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
-                        savedFilter === 'saved'
-                          ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                          : 'bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60',
+              {/* Collapsible Tuning Console Drawer (调音台 · 默认折叠) */}
+              {config && showTuningDrawer && (
+                <Card className="animate-ts-panel">
+                  <CardBody className="space-y-3 py-3.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-medium text-stone-500 dark:text-zinc-400 shrink-0">
+                        {t('dailyDiscovery.focusLabel')}:
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingPrefs}
+                        onClick={() => void patchTastePrefs({ focusTags: [] })}
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                          config.focusTags.length === 0
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        )}
+                      >
+                        {t('dailyDiscovery.focusBalancedAll')}
+                      </button>
+                      {FOCUS_TAG_OPTIONS.map((opt) => {
+                        const active = config.focusTags.includes(opt.value);
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={savingPrefs}
+                            onClick={() => {
+                              const next = active
+                                ? config.focusTags.filter((x) => x !== opt.value)
+                                : [...config.focusTags, opt.value];
+                              void patchTastePrefs({ focusTags: next });
+                            }}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                                : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                            )}
+                          >
+                            {t(opt.labelKey)}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pt-2.5 border-t border-stone-100 dark:border-zinc-800">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs text-stone-500 dark:text-zinc-400 shrink-0">
+                          {t('dailyDiscovery.obscurityLabel')}:
+                        </span>
+                        <div className="inline-flex items-center rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950 p-0.5">
+                          {OBSCURITY_OPTIONS.map((opt) => {
+                            const active = config.obscurityLevel === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                disabled={savingPrefs}
+                                onClick={() => void patchTastePrefs({ obscurityLevel: opt.value })}
+                                className={cn(
+                                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
+                                  active
+                                    ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
+                                    : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                                )}
+                              >
+                                {t(opt.labelKey)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (focusPromptDraft.trim() !== (config.focusPrompt ?? '')) {
+                            void patchTastePrefs({ focusPrompt: focusPromptDraft.trim() });
+                          }
+                        }}
+                        className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md"
+                      >
+                        <span className="text-xs text-stone-500 dark:text-zinc-400 shrink-0">
+                          {t('dailyDiscovery.focusPromptLabel')}:
+                        </span>
+                        <div className="relative flex-1">
+                          <Input
+                            value={focusPromptDraft}
+                            onChange={(e) => setFocusPromptDraft(e.target.value)}
+                            onBlur={() => {
+                              if (focusPromptDraft.trim() !== (config.focusPrompt ?? '')) {
+                                void patchTastePrefs({ focusPrompt: focusPromptDraft.trim() });
+                              }
+                            }}
+                            placeholder={t('dailyDiscovery.focusPromptPlaceholder')}
+                            className={cn('h-8 text-xs', focusPromptDraft && 'pr-7')}
+                          />
+                          {focusPromptDraft && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFocusPromptDraft('');
+                                void patchTastePrefs({ focusPrompt: '' });
+                              }}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 dark:hover:text-zinc-200 cursor-pointer"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </form>
+
+                      {config.sourceRuleIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSubTab('settings')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                        >
+                          {t('dailyDiscovery.sourceScopeActiveBadge', {
+                            count: config.sourceRuleIds.length,
+                          })}
+                        </button>
                       )}
-                    >
-                      <Check className="size-3" />
-                      {t('dailyDiscovery.statSaved', { count: savedCount })}
-                    </button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    disabled={syncingSavedStatus}
-                    onClick={() => void handleSyncSavedStatus()}
-                    title={t('dailyDiscovery.syncSavedStatusTitle')}
-                  >
-                    <RefreshCw
-                      className={cn('size-3', syncingSavedStatus && 'animate-spin')}
-                    />
-                    {syncingSavedStatus
-                      ? t('dailyDiscovery.syncingSavedStatus')
-                      : t('dailyDiscovery.syncSavedStatus')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => void handleDeleteRun(selectedRun)}
-                    title={t('dailyDiscovery.deleteRunTitle')}
-                    className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
+                    </div>
 
-              {(selectedRun.pushedTargets.length > 0 || savedCount > 0) && (
-                <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-zinc-950/60 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-xs">
-                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-stone-100 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        disabled={savingPrefs}
+                        onClick={() =>
+                          void patchTastePrefs({ weeklyRotation: !config.weeklyRotation })
+                        }
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0',
+                          config.weeklyRotation
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                        )}
+                      >
+                        <RefreshCw className="size-3" />
+                        {t('dailyDiscovery.weeklyRotationBadge')}
+                      </button>
+
+                      {config.weeklyRotation && (() => {
+                        const selectedThemes = config.rotationThemes ?? [];
+                        const rotationThemeOptions: Array<{ id: string; labelKey: TranslationKey }> = [
+                          { id: 'hits_catchup', labelKey: 'dailyDiscovery.rotationTheme.hits_catchup' },
+                          { id: 'recent_boost', labelKey: 'dailyDiscovery.rotationTheme.recent_boost' },
+                          { id: 'deep_cuts', labelKey: 'dailyDiscovery.rotationTheme.deep_cuts' },
+                          { id: 'similar_roam', labelKey: 'dailyDiscovery.rotationTheme.similar_roam' },
+                          { id: 'cross_genre', labelKey: 'dailyDiscovery.rotationTheme.cross_genre' },
+                          { id: 'weekend_mix', labelKey: 'dailyDiscovery.rotationTheme.weekend_mix' },
+                          { id: 'nostalgic_gems', labelKey: 'dailyDiscovery.rotationTheme.nostalgic_gems' },
+                        ];
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              disabled={savingPrefs}
+                              onClick={() => void patchTastePrefs({ rotationThemes: [] })}
+                              className={cn(
+                                'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                                selectedThemes.length === 0
+                                  ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
+                                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
+                              )}
+                            >
+                              {t('dailyDiscovery.rotationThemesAll')}
+                            </button>
+                            {rotationThemeOptions.map((opt) => {
+                              const active = selectedThemes.includes(opt.id);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={savingPrefs}
+                                  onClick={() => {
+                                    const next = active
+                                      ? selectedThemes.filter((x) => x !== opt.id)
+                                      : [...selectedThemes, opt.id];
+                                    void patchTastePrefs({ rotationThemes: next });
+                                  }}
+                                  className={cn(
+                                    'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
+                                    active
+                                      ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
+                                      : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
+                                  )}
+                                >
+                                  {t(opt.labelKey)}
+                                </button>
+                              );
+                            })}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  </CardBody>
+                </Card>
+              )}
+
+              {/* Search Matches View OR Main 2-Column Record-Room Layout */}
+              {matchedTracks !== null ? (
+                <Card>
+                  <CardHeader
+                    title={t('dailyDiscovery.searchMatchesTitle', { count: matchedTracks.length })}
+                    action={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setSearchInput('');
+                          setMatchedTracks(null);
+                        }}
+                      >
+                        {t('dailyDiscovery.clearSearch')}
+                      </Button>
+                    }
+                  />
+                  {matchedTracks.length === 0 ? (
+                    <CardBody>
+                      <EmptyState
+                        illustration={<SearchEmptyEmblem className="size-12" />}
+                        title={t('dailyDiscovery.searchMatchesTitle', { count: 0 })}
+                        description={t('dailyDiscovery.searchHistoryPlaceholder')}
+                      />
+                    </CardBody>
+                  ) : (
+                    <div className="divide-y divide-stone-100 dark:divide-zinc-800">
+                      {matchedTracks.map((tr) => renderTrackRow(tr, true))}
+                    </div>
+                  )}
+                </Card>
+              ) : !selectedRun ? (
+                <Card>
+                  <CardBody>
+                    <EmptyState
+                      illustration={<DiscoveryCompassEmblem />}
+                      title={t('dailyDiscovery.emptyTitle')}
+                      description={t('dailyDiscovery.emptyDesc')}
+                      action={
+                        <Button
+                          variant="primary"
+                          disabled={generating}
+                          onClick={() => void handleGenerate(true)}
+                        >
+                          {generating ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <Sparkles className="size-4" />
+                          )}
+                          {t('dailyDiscovery.generateNow')}
+                        </Button>
+                      }
+                    />
+                  </CardBody>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.72fr)_minmax(310px,1fr)] gap-5 items-start">
+                  {/* Left: Vinyl Liner-Notes Tracklist */}
+                  <Card>
+                    <div className="px-5 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-3 flex-wrap bg-[#fcfcfb] dark:bg-zinc-900/50 rounded-t-2xl">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+                          {t('recordRoom.linerTracklist')}
+                        </span>
+                        <span className="text-[11.5px] font-mono text-stone-400 dark:text-zinc-500">
+                          {t('recordRoom.trackCountUnit', { count: allRunTracks.length })}
+                        </span>
+                        {savedCount > 0 && (
+                          <div className="inline-flex items-center rounded-lg border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-0.5 gap-0.5">
+                            {(
+                              [
+                                {
+                                  key: 'all',
+                                  label: t('dailyDiscovery.filterAll', { count: allRunTracks.length }),
+                                },
+                                {
+                                  key: 'unsaved',
+                                  label: t('dailyDiscovery.filterUnsaved', { count: unsavedCount }),
+                                },
+                                {
+                                  key: 'saved',
+                                  label: t('dailyDiscovery.filterSaved', { count: savedCount }),
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = savedFilter === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setSavedFilter(opt.key)}
+                                  className={cn(
+                                    'px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                                    active
+                                      ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
+                                  )}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={syncingSavedStatus}
+                          onClick={() => void handleSyncSavedStatus()}
+                          title={t('dailyDiscovery.syncSavedStatusTitle')}
+                        >
+                          <RefreshCw
+                            className={cn('size-3', syncingSavedStatus && 'animate-spin')}
+                          />
+                          {syncingSavedStatus
+                            ? t('dailyDiscovery.syncingSavedStatus')
+                            : t('dailyDiscovery.syncSavedStatus')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => void handleDeleteRun(selectedRun)}
+                          title={t('dailyDiscovery.deleteRunTitle')}
+                          className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
                     {selectedRun.pushedTargets.length > 0 && (
-                      <>
-                        <span className="text-slate-500 dark:text-zinc-400">
+                      <div className="px-5 py-2.5 bg-stone-50/70 dark:bg-zinc-950/50 border-b border-stone-100 dark:border-zinc-800 flex items-center gap-2 flex-wrap text-xs">
+                        <span className="text-stone-500 dark:text-zinc-400">
                           {t('dailyDiscovery.pushSummary')}
                         </span>
                         {selectedRun.pushedTargets.map((pt, idx) => (
                           <span
                             key={`${pt.accountId}:${pt.playlistId}:${idx}`}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
                           >
                             <PlatformBadge platform={pt.platform} />
-                            <span className="font-medium text-slate-800 dark:text-zinc-200">
+                            <span className="font-medium text-stone-800 dark:text-zinc-200">
                               {pt.playlistName}
                             </span>
                             {pt.status === 'FAILED' ? (
@@ -1534,69 +1726,115 @@ export function DailyDiscoveryPage({
                             )}
                           </span>
                         ))}
-                      </>
+                      </div>
                     )}
-                  </div>
 
-                  {savedCount > 0 && (
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-0.5 gap-0.5">
-                      {(
-                        [
-                          {
-                            key: 'all',
-                            label: t('dailyDiscovery.filterAll', { count: allRunTracks.length }),
-                          },
-                          {
-                            key: 'saved',
-                            label: t('dailyDiscovery.filterSaved', { count: savedCount }),
-                          },
-                          {
-                            key: 'unsaved',
-                            label: t('dailyDiscovery.filterUnsaved', { count: unsavedCount }),
-                          },
-                        ] as const
-                      ).map((opt) => {
-                        const active = savedFilter === opt.key;
-                        return (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            onClick={() => setSavedFilter(opt.key)}
-                            className={cn(
-                              'px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer',
-                              active
-                                ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                                : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/80 dark:hover:bg-zinc-800/80',
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
+                    {loadingRunId === selectedRun.id ? (
+                      <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-stone-500">
+                        <Loader2 className="size-4 animate-spin" />
+                        {t('common.loading')}
+                      </CardBody>
+                    ) : visibleTracks.length === 0 ? (
+                      <CardBody className="py-10 text-center text-sm text-stone-500 dark:text-zinc-400">
+                        {t('dailyDiscovery.filterSavedEmpty')}
+                      </CardBody>
+                    ) : (
+                      <div className="divide-y divide-stone-100 dark:divide-zinc-800/80">
+                        {visibleTracks.map((tr, idx) => {
+                          const sideLabel =
+                            idx < sideSplitIdx
+                              ? `A${idx + 1}`
+                              : `B${idx - sideSplitIdx + 1}`;
+                          return renderTrackRow(tr, false, sideLabel);
+                        })}
+                      </div>
+                    )}
+                  </Card>
+
+                  {/* Right: Warm Walnut New-Release Display Shelf (新碟上架 · 实木陈列架) */}
+                  <aside className="ts-wood-wall rounded-2xl p-4 sm:p-5 space-y-4 xl:sticky xl:top-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+                          {t('recordRoom.woodShelfTitle')}
+                        </h3>
+                        <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+                          {radarTotalCount > 0
+                            ? t('recordRoom.woodShelfCount', { count: radarTotalCount })
+                            : t('recordRoom.woodShelfEmptyHint')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSubTab('radar')}
+                        className="text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 whitespace-nowrap cursor-pointer"
+                      >
+                        {t('recordRoom.woodShelfAllLink')}
+                      </button>
                     </div>
-                  )}
-                </div>
-              )}
 
-              {loadingRunId === selectedRun.id ? (
-                <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('common.loading')}
-                </CardBody>
-              ) : visibleTracks.length === 0 ? (
-                <CardBody className="py-10 text-center text-sm text-slate-500 dark:text-zinc-400">
-                  {t('dailyDiscovery.filterSavedEmpty')}
-                </CardBody>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                  {visibleTracks.map((tr) => renderTrackRow(tr, false))}
+                    {radarPreviewTracks.length === 0 ? (
+                      <div className="py-6 space-y-4 text-center">
+                        <div className="text-xs text-stone-500 dark:text-zinc-400">
+                          {t('recordRoom.woodShelfEmptyBody')}
+                        </div>
+                        <div className="ts-wood-shelf" />
+                        <Button variant="secondary" size="sm" onClick={() => setSubTab('radar')}>
+                          <Radio className="size-3.5" />
+                          {t('recordRoom.openReleaseRadar')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-5">
+                        {[0, 2].map((startIdx) => {
+                          const shelfRow = radarPreviewTracks.slice(startIdx, startIdx + 2);
+                          if (shelfRow.length === 0) return null;
+                          return (
+                            <div key={startIdx}>
+                              <div className="grid grid-cols-2 gap-4 px-2">
+                                {shelfRow.map((rel) => (
+                                  <button
+                                    key={rel.id}
+                                    type="button"
+                                    onClick={() => setSubTab('radar')}
+                                    className="flex flex-col items-center text-left group cursor-pointer"
+                                  >
+                                    <VinylSleeveThumb
+                                      size="md"
+                                      coverUrl={rel.coverUrl}
+                                      title={rel.title}
+                                      seed={`${rel.title}:${rel.artists[0] ?? ''}`}
+                                      overlay={
+                                        <div className="absolute inset-0 z-10 p-2 flex flex-col justify-between bg-gradient-to-t from-black/70 via-black/15 to-transparent">
+                                          <span className="ts-kraft-tag self-start text-[9px] font-semibold px-1.5 py-0.5 rounded leading-none">
+                                            {rel.releaseDate ? rel.releaseDate.slice(5) : t('recordRoom.newReleaseTag')}
+                                          </span>
+                                          <div>
+                                            <div className="text-[11.5px] font-bold text-white leading-tight line-clamp-1 drop-shadow">
+                                              {rel.title}
+                                            </div>
+                                            <div className="text-[9.5px] text-white/85 truncate mt-0.5">
+                                              {rel.artists.join(' / ')}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      }
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="ts-wood-shelf -mt-0.5" />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </aside>
                 </div>
               )}
-            </Card>
+            </>
             );
           })()}
-            </>
-          )}
         </div>
       ) : subTab === 'radar' ? (
         <ReleaseRadarTab accounts={accounts} onNotify={onNotify} />
