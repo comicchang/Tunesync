@@ -76,21 +76,63 @@ export interface DiscoveryPreferencesTabProps {
   onChangeManualBlockArtist: (val: string) => void;
 }
 
-/** Compact grooved mini-vinyl disc badge for each artist row. */
-function ArtistVinylBadge({
+/** Artist portrait avatar with graceful fallback (artist portrait -> album cover -> vinyl initial). */
+function ArtistPortraitAvatar({
   name,
+  avatarUrl,
+  coverUrl,
   pinned,
   blocked,
 }: {
   name: string;
+  avatarUrl?: string;
+  coverUrl?: string;
   pinned: boolean;
   blocked: boolean;
 }) {
+  const [stage, setStage] = useState<'avatar' | 'cover' | 'fallback'>(() =>
+    avatarUrl ? 'avatar' : coverUrl ? 'cover' : 'fallback',
+  );
+
+  const activeSrc =
+    stage === 'avatar' ? avatarUrl : stage === 'cover' ? coverUrl : undefined;
   const initial = (name.trim().charAt(0) || '?').toUpperCase();
+
+  if (activeSrc) {
+    return (
+      <div
+        className={cn(
+          'relative size-10 shrink-0 rounded-full overflow-hidden bg-stone-100 dark:bg-zinc-800 select-none',
+          blocked
+            ? 'grayscale opacity-70 ring-1 ring-stone-300 dark:ring-zinc-700'
+            : pinned
+              ? 'ring-2 ring-[#d99543] shadow-xs'
+              : 'ring-1 ring-stone-200/90 dark:ring-zinc-700',
+        )}
+      >
+        <img
+          src={activeSrc}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (stage === 'avatar' && coverUrl && coverUrl !== avatarUrl) {
+              setStage('cover');
+            } else {
+              setStage('fallback');
+            }
+          }}
+          className="size-full object-cover"
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
-        'relative size-8 shrink-0 rounded-full flex items-center justify-center select-none',
+        'relative size-10 shrink-0 rounded-full flex items-center justify-center select-none',
         blocked
           ? 'bg-stone-200 dark:bg-zinc-800 ring-1 ring-stone-300 dark:ring-zinc-700'
           : 'bg-[#1a1a19] ring-1 ring-black/15 shadow-[inset_0_0_0_2px_rgba(255,255,255,0.06)]',
@@ -106,7 +148,7 @@ function ArtistVinylBadge({
     >
       <span
         className={cn(
-          'size-4 rounded-full flex items-center justify-center text-[9px] font-bold leading-none',
+          'size-5 rounded-full flex items-center justify-center text-[10px] font-bold leading-none',
           blocked
             ? 'bg-stone-300 text-stone-500 dark:bg-zinc-700 dark:text-zinc-400'
             : pinned
@@ -1175,8 +1217,11 @@ export function DiscoveryPreferencesTab({
                         <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 w-5 text-right tabular-nums shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <ArtistVinylBadge
+                        <ArtistPortraitAvatar
+                          key={`${art.name}:${art.avatarUrl ?? ''}:${art.coverUrl ?? ''}`}
                           name={art.name}
+                          avatarUrl={art.avatarUrl}
+                          coverUrl={art.coverUrl}
                           pinned={art.pinned}
                           blocked={art.blocked}
                         />

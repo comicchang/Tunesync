@@ -1636,6 +1636,8 @@ export interface DailyDiscoveryRunDto {
 
 export interface DailyDiscoveryArtistAffinityDto {
   name: string;
+  avatarUrl?: string;
+  coverUrl?: string;
   trackCount: number;
   starredCount: number;
   recentTrackCount?: number;

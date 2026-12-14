@@ -855,6 +855,8 @@ export class DailyDiscoveryService {
       string,
       {
         displayName: string;
+        coverUrl?: string;
+        coverFromStarred?: boolean;
         trackCount: number;
         starredCount: number;
         recentTrackCount: number;
@@ -909,6 +911,10 @@ export class DailyDiscoveryService {
         agg.trackCount += 1;
         if (dto.starred) agg.starredCount += 1;
         if (isRecent) agg.recentTrackCount += 1;
+        if (dto.coverUrl && (!agg.coverUrl || (dto.starred && !agg.coverFromStarred))) {
+          agg.coverUrl = dto.coverUrl;
+          agg.coverFromStarred = Boolean(dto.starred);
+        }
         for (const plat of entry.platforms) {
           agg.platforms.add(plat);
         }
@@ -933,6 +939,40 @@ export class DailyDiscoveryService {
       }
     }
 
+    // Batch-load cached artist portrait URLs & QQ singer mids in a single DB query
+    const cachedAvatarByKey = new Map<string, string>();
+    const cachedMidByKey = new Map<string, string>();
+    const nowMs = Date.now();
+    const cacheKeys: string[] = [];
+    for (const aKey of artistAgg.keys()) {
+      cacheKeys.push(`artist:avatar:${aKey}`, `qq:mid:${aKey}`);
+    }
+    if (cacheKeys.length > 0) {
+      // Chunk IN queries to stay comfortably below SQLite parameter limits
+      for (let i = 0; i < cacheKeys.length; i += 400) {
+        const chunk = cacheKeys.slice(i, i + 400);
+        const rows = this.ctx.db
+          .select()
+          .from(artistDiscoveryCache)
+          .where(inArray(artistDiscoveryCache.cacheKey, chunk))
+          .all();
+        for (const row of rows) {
+          if (nowMs - row.fetchedAt > ARTIST_CACHE_TTL_MS) continue;
+          if (row.cacheKey.startsWith('artist:avatar:')) {
+            const parsed = safeParseJson<{ url?: string | null } | null>(row.payloadJson, null);
+            if (parsed?.url) {
+              cachedAvatarByKey.set(row.cacheKey.slice('artist:avatar:'.length), parsed.url);
+            }
+          } else if (row.cacheKey.startsWith('qq:mid:')) {
+            const parsed = safeParseJson<{ mid?: string | null } | null>(row.payloadJson, null);
+            if (parsed?.mid) {
+              cachedMidByKey.set(row.cacheKey.slice('qq:mid:'.length), parsed.mid);
+            }
+          }
+        }
+      }
+    }
+
     const artists: DailyDiscoveryArtistAffinityDto[] = [];
     for (const [aKey, agg] of artistAgg.entries()) {
       const pinned = pinnedSet.has(aKey);
@@ -948,8 +988,14 @@ export class DailyDiscoveryService {
       const affinityScore = Number(
         (baseScore * recencyMult * saveMult * focusMult + (pinned ? 30 : 0)).toFixed(2),
       );
+      const cachedMid = cachedMidByKey.get(aKey);
+      const avatarUrl =
+        cachedAvatarByKey.get(aKey) ??
+        (cachedMid ? `https://y.gtimg.cn/music/photo_new/T001R300x300M000${cachedMid}.jpg` : undefined);
       artists.push({
         name: agg.displayName,
+        ...(avatarUrl ? { avatarUrl } : {}),
+        ...(agg.coverUrl ? { coverUrl: agg.coverUrl } : {}),
         trackCount: agg.trackCount,
         starredCount: agg.starredCount,
         recentTrackCount: agg.recentTrackCount,
@@ -976,6 +1022,103 @@ export class DailyDiscoveryService {
       ownedTitlesByArtist,
       totalLibraryTracks: lib.entries.length,
     };
+  }
+
+  /**
+   * Resolves real artist portrait URLs (QQ Music T001 singer portraits for CJK artists,
+   * Deezer artist picture_medium for global artists) for uncached top artists and persists
+   * them in artistDiscoveryCache so subsequent visits are instant.
+   */
+  async enrichArtistAvatars(
+    artists: DailyDiscoveryArtistAffinityDto[],
+  ): Promise<DailyDiscoveryArtistAffinityDto[]> {
+    if (
+      artists.length === 0 ||
+      process.env.VITEST ||
+      process.env.NODE_ENV === 'test'
+    ) {
+      return artists;
+    }
+
+    const needLookup: Array<{ idx: number; artist: DailyDiscoveryArtistAffinityDto; key: string }> = [];
+    for (let i = 0; i < artists.length && needLookup.length < 36; i++) {
+      const art = artists[i]!;
+      if (art.avatarUrl) continue;
+      const aKey = normalizeArtistKey(art.name);
+      if (!aKey) continue;
+      const cached = this.readCache<{ url: string | null }>(`artist:avatar:${aKey}`);
+      if (cached) {
+        if (cached.url) art.avatarUrl = cached.url;
+        continue;
+      }
+      needLookup.push({ idx: i, artist: art, key: aKey });
+    }
+
+    if (needLookup.length === 0) return artists;
+
+    const deadline = Date.now() + 3_500;
+    let cursor = 0;
+
+    const resolveSingle = async (artistName: string, aKey: string): Promise<string | null> => {
+      const isCjk = hasCjkChars(artistName);
+      const tryQQ = async (): Promise<string | null> => {
+        const mid = await this.resolveQQSingerMid(artistName);
+        if (!mid) return null;
+        return `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`;
+      };
+      const tryDeezer = async (): Promise<string | null> => {
+        try {
+          const url = `${getDeezerDiscoveryBase()}/search/artist?q=${encodeURIComponent(artistName)}&limit=5`;
+          const res = await fetchWithRetry(
+            url,
+            { headers: { Accept: 'application/json' } },
+            { retries: 0, timeoutMs: 2_800 },
+          );
+          if (!res.ok) return null;
+          const json = (await res.json()) as {
+            data?: Array<{
+              name?: string;
+              picture_medium?: string;
+              picture_big?: string;
+              picture?: string;
+            }>;
+          };
+          const items = json?.data ?? [];
+          const wanted = normalizeArtistKey(artistName);
+          const best =
+            items.find((a) => normalizeArtistKey(a.name ?? '') === wanted) ??
+            items.find((a) => {
+              const k = normalizeArtistKey(a.name ?? '');
+              return Boolean(k && wanted.length >= 3 && (k.includes(wanted) || wanted.includes(k)));
+            });
+          const pic = best?.picture_medium || best?.picture_big || best?.picture || null;
+          if (!pic || pic.includes('/images/artist//')) return null;
+          return pic;
+        } catch {
+          return null;
+        }
+      };
+
+      const found = isCjk
+        ? (await tryQQ()) ?? (await tryDeezer())
+        : (await tryDeezer()) ?? (await tryQQ());
+      this.writeCache(`artist:avatar:${aKey}`, { url: found });
+      return found;
+    };
+
+    const worker = async () => {
+      while (cursor < needLookup.length && Date.now() < deadline) {
+        const item = needLookup[cursor++]!;
+        const url = await resolveSingle(item.artist.name, item.key);
+        if (url) {
+          item.artist.avatarUrl = url;
+        }
+      }
+    };
+
+    const workers = Array.from({ length: Math.min(6, needLookup.length) }, () => worker());
+    await Promise.all(workers);
+    return artists;
   }
 
   // ---------------------------------------------------------------------------

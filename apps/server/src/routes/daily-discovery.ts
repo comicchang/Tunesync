@@ -187,6 +187,7 @@ export function registerDailyDiscoveryRoutes(
     const query = req.query as { limit?: string };
     const limit = Math.max(10, Math.min(120, Number(query.limit) || 60));
     const affinity = dailyDiscoveryService.computeArtistAffinities(limit);
+    await dailyDiscoveryService.enrichArtistAvatars(affinity.artists);
     return {
       artists: affinity.artists,
       totalLibraryTracks: affinity.totalLibraryTracks,
