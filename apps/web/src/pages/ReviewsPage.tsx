@@ -69,7 +69,40 @@ interface OutgoingGatefoldGhost {
   artists: string;
   coverUrl?: string;
   seed: string;
+  stampKind?: 'approved' | 'ignored';
   candidates: Array<{ title: string; subtitle: string; scorePct: number; duration: string }>;
+}
+
+function buildReviewGroups(items: ReviewItemDto[]) {
+  const normGroupToken = (raw: string) =>
+    raw
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\s\p{P}]+/gu, '')
+      .trim();
+  const groups: Array<{
+    key: string;
+    sourceTrack: CanonicalTrack;
+    items: ReviewItemDto[];
+  }> = [];
+  const byKey = new Map<string, (typeof groups)[number]>();
+  for (const item of items) {
+    const normTitle = normGroupToken(item.sourceTrack.title);
+    const normArtists = normGroupToken(item.sourceTrack.artists.join('/'));
+    const key =
+      normTitle && normArtists
+        ? `${item.sourceTrack.platform}::${normTitle}::${normArtists}::${item.sourceTrack.versionType}`
+        : `${item.sourceTrack.platform}::${item.sourceTrack.trackId}`;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      const entry = { key, sourceTrack: item.sourceTrack, items: [item] };
+      byKey.set(key, entry);
+      groups.push(entry);
+    }
+  }
+  return groups;
 }
 
 interface ArchivedLedgerEntry {
@@ -492,7 +525,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   }, [stopAudio, clearMotionTimers]);
 
   const loadList = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean }): Promise<ReviewListResponseDto | null> => {
       const seq = ++fetchSeqRef.current;
       if (!opts?.silent) setLoadingList(true);
       try {
@@ -505,15 +538,17 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           page,
           pageSize,
         });
-        if (seq !== fetchSeqRef.current) return;
+        if (seq !== fetchSeqRef.current) return null;
         setListData(res);
         setJumpInput(String(res.page));
         if (res.page !== page) {
           setPage(res.page);
         }
+        return res;
       } catch (err) {
-        if (seq !== fetchSeqRef.current) return;
+        if (seq !== fetchSeqRef.current) return null;
         onNotify(err instanceof Error ? err.message : String(err), true);
+        return null;
       } finally {
         if (seq === fetchSeqRef.current) {
           setLoadingList(false);
@@ -547,37 +582,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const totalUnresolved = counts.actionable + counts.unmatched;
   const isResolvedBucket = activeBucket === 'resolved';
 
-  const reviewGroups = useMemo(() => {
-    const normGroupToken = (raw: string) =>
-      raw
-        .normalize('NFKC')
-        .toLowerCase()
-        .replace(/[\s\p{P}]+/gu, '')
-        .trim();
-    const groups: Array<{
-      key: string;
-      sourceTrack: CanonicalTrack;
-      items: ReviewItemDto[];
-    }> = [];
-    const byKey = new Map<string, (typeof groups)[number]>();
-    for (const item of items) {
-      const normTitle = normGroupToken(item.sourceTrack.title);
-      const normArtists = normGroupToken(item.sourceTrack.artists.join('/'));
-      const key =
-        normTitle && normArtists
-          ? `${item.sourceTrack.platform}::${normTitle}::${normArtists}::${item.sourceTrack.versionType}`
-          : `${item.sourceTrack.platform}::${item.sourceTrack.trackId}`;
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.items.push(item);
-      } else {
-        const entry = { key, sourceTrack: item.sourceTrack, items: [item] };
-        byKey.set(key, entry);
-        groups.push(entry);
-      }
-    }
-    return groups;
-  }, [items]);
+  const reviewGroups = useMemo(() => buildReviewGroups(items), [items]);
 
   useEffect(() => {
     const validIds = new Set(items.map((r) => r.id));
@@ -672,7 +677,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   };
 
   const launchOutgoingGhost = useCallback(
-    (dir: 'next' | 'prev') => {
+    (dir: 'next' | 'prev', stampKind?: 'approved' | 'ignored') => {
       const outgoingGroup = reviewGroups[focusedIndex];
       const outgoingItem = outgoingGroup
         ? outgoingGroup.items.find((it) => it.id === activeGroupItemId[outgoingGroup.key]) ??
@@ -688,6 +693,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         artists: outgoingItem.sourceTrack.artists.join(' / '),
         coverUrl: outgoingItem.sourceTrack.coverUrl,
         seed: outgoingGroup.key,
+        stampKind,
         candidates: outgoingItem.candidates.slice(0, 5).map((c) => ({
           title: c.track.title,
           subtitle: c.track.artists.join(' / '),
@@ -698,7 +704,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       ghostTimerRef.current = window.setTimeout(() => {
         setOutgoingGhost(null);
         ghostTimerRef.current = null;
-      }, 310);
+      }, 320);
     },
     [reviewGroups, focusedIndex, activeGroupItemId, page, pageSize, clearMotionTimers],
   );
@@ -721,7 +727,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     [reviewGroups.length, focusedIndex, stopAudio, launchOutgoingGhost],
   );
 
-  // Stamp -> smoothly slide vinyl into pocket -> glide archived gatefold off -> next gatefold settles & slides vinyl out
+  // Stamp & retract vinyl -> load fresh queue -> smoothly glide stamped gatefold off & auto-advance to next vinyl record!
   const performVinylArchive = useCallback(
     async (
       groupKey: string,
@@ -733,11 +739,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       stopAudio();
       clearMotionTimers();
       setOpenEmbedKey(null);
+      setSearchOpenFor(null);
       setBusyId(item.id);
       setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'stamp' });
       try {
-        await Promise.all([mutation(), sleep(220)]);
-        setArchiveAnim({ groupKey, reviewId: item.id, kind, phase: 'fold' });
+        await Promise.all([mutation(), sleep(240)]);
         setSessionArchived((prev) => [
           {
             id: `${item.id}-${Date.now()}`,
@@ -747,10 +753,40 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
           },
           ...prev.slice(0, 8),
         ]);
-        await sleep(300);
+
+        // Fetch fresh list BEFORE releasing stamp so there is zero snap-back flicker
+        const freshRes = await loadList({ silent: true });
+        void onRefresh();
+
+        // Launch stamped outgoing gatefold gliding smoothly off-left while next vinyl glides in underneath
+        launchOutgoingGhost('next', kind);
         setArchiveAnim(null);
+
+        if (freshRes) {
+          const nextGroups = buildReviewGroups(freshRes.items);
+          const curAtSameSlot = nextGroups[focusedIndex];
+          if (curAtSameSlot && curAtSameSlot.key === groupKey) {
+            // Merged multi-target group still has another platform target at this slot: auto-turn to next song!
+            if (focusedIndex + 1 < nextGroups.length) {
+              setFocusedIndex(focusedIndex + 1);
+            } else if (freshRes.page < freshRes.totalPages) {
+              setFocusedIndex(0);
+              setPage(freshRes.page + 1);
+            }
+          } else if (focusedIndex >= nextGroups.length && nextGroups.length > 0) {
+            if (freshRes.page < freshRes.totalPages) {
+              setFocusedIndex(0);
+              setPage(freshRes.page + 1);
+            } else {
+              setFocusedIndex(nextGroups.length - 1);
+            }
+          } else if (nextGroups.length === 0 && freshRes.page < freshRes.totalPages) {
+            setFocusedIndex(0);
+            setPage(freshRes.page + 1);
+          }
+        }
+
         setVinylPullNonce((n) => n + 1);
-        await refreshBoth();
         onNotify(successMsg);
       } catch (err) {
         setArchiveAnim(null);
@@ -759,7 +795,15 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         setBusyId(null);
       }
     },
-    [stopAudio, clearMotionTimers, refreshBoth, onNotify],
+    [
+      stopAudio,
+      clearMotionTimers,
+      loadList,
+      onRefresh,
+      launchOutgoingGhost,
+      focusedIndex,
+      onNotify,
+    ],
   );
 
   const runBatchResolve = async (
@@ -2090,6 +2134,22 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         </div>
                       </div>
                       <div className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-7 ts-gatefold-spine" />
+                      {outgoingGhost.stampKind && (
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-white/20 dark:bg-black/20">
+                          <div
+                            className={cn(
+                              'border-[2px] px-5 py-2 font-mono text-sm sm:text-base font-bold tracking-[0.2em] uppercase bg-white/95 dark:bg-zinc-950/95 shadow-sm -rotate-3',
+                              outgoingGhost.stampKind === 'approved'
+                                ? 'border-[#c94a22] text-[#c94a22]'
+                                : 'border-[#141413] text-[#141413] dark:border-zinc-200 dark:text-zinc-200',
+                            )}
+                          >
+                            {outgoingGhost.stampKind === 'approved'
+                              ? t('reviews.vinylResolvedStamp')
+                              : t('reviews.vinylIgnoredStamp')}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
