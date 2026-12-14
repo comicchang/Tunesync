@@ -1563,10 +1563,10 @@ export function LibraryAuditPanel({
                           type="button"
                           onClick={() => toggleSelectKey(activeDecks.deckA!.key)}
                           className={cn(
-                            'inline-flex items-center gap-1.5 h-8 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer',
+                            'group/key inline-flex items-center gap-2.5 h-9 px-4 rounded-[8px] text-xs font-medium tracking-wide border transition-all duration-150 cursor-pointer select-none',
                             deckAEjected
-                              ? 'bg-[#c94a22]/15 text-[#f9734c] border border-[#f9734c]/35 hover:bg-[#c94a22]/25'
-                              : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 hover:bg-emerald-500/25 shadow-[0_0_16px_rgba(16,185,129,0.12)]',
+                              ? 'bg-[#121215] text-zinc-400 border-white/[0.07] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)] translate-y-[1px] hover:text-zinc-200'
+                              : 'bg-gradient-to-b from-[#2c2c33] to-[#1f1f25] hover:from-[#33333b] hover:to-[#24242b] text-zinc-100 border-white/[0.11] shadow-[0_3px_0_#0a0a0c,0_6px_14px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] active:translate-y-[2px] active:shadow-[0_1px_0_#0a0a0c]',
                           )}
                           title={
                             deckAEjected
@@ -1574,27 +1574,30 @@ export function LibraryAuditPanel({
                               : t('library.audit.toggleRemoveAlt')
                           }
                         >
-                          {deckAEjected ? (
-                            <>
-                              <RotateCcw className="size-3.5" aria-hidden="true" />
-                              <span>{t('library.audit.ejectedBtn')}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
-                              <span>{t('library.audit.keepThisBtn')}</span>
-                            </>
-                          )}
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'w-1.5 h-3.5 rounded-[2px] transition-all',
+                              deckAEjected
+                                ? 'bg-[#f9734c]/70 shadow-[0_0_6px_rgba(249,115,76,0.5)]'
+                                : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]',
+                            )}
+                          />
+                          <span>
+                            {deckAEjected
+                              ? t('library.audit.ejectedBtn')
+                              : t('library.audit.keepThisBtn')}
+                          </span>
                         </button>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-medium bg-white/[0.06] border border-white/[0.08] text-zinc-200">
+                        <span className="inline-flex items-center gap-2 h-9 px-3.5 rounded-[8px] text-xs font-medium bg-[#141418] border border-white/[0.08] text-zinc-300 shadow-[inset_0_1px_4px_rgba(0,0,0,0.55)]">
                           <PlatformLogo platform={activeDecks.deckA.platform} className="size-3.5" />
                           <span>{getPlatformLabel(activeDecks.deckA.platform, isEn)}</span>
                         </span>
                       )}
 
                       {!activeDecks.deckA.isPairedSource && (
-                        <div className="[&_a]:text-zinc-400 [&_a:hover]:text-white [&_a:hover]:bg-white/10">
+                        <div className="[&_a]:text-zinc-500 [&_a:hover]:text-zinc-200 [&_a:hover]:bg-white/[0.08]">
                           <TrackOpenLinks
                             compact
                             track={{
@@ -1884,20 +1887,26 @@ export function LibraryAuditPanel({
                             toggleSelectKey(activeDecks.deckB!.key, { autoAdvance: !deckBEjected })
                           }
                           className={cn(
-                            'inline-flex items-center gap-1.5 h-8 px-4 rounded-full text-xs font-semibold transition-all cursor-pointer active:scale-[0.98]',
+                            'group/key inline-flex items-center gap-2.5 h-9 px-4 rounded-[8px] text-xs font-medium tracking-wide border transition-all duration-150 cursor-pointer select-none',
                             deckBEjected
-                              ? 'bg-white/[0.08] text-zinc-200 border border-white/[0.14] hover:bg-white/[0.14]'
-                              : 'bg-[#c94a22] hover:bg-[#dc562b] text-white shadow-[0_4px_16px_rgba(201,74,34,0.42)]',
+                              ? 'bg-[#121215] text-zinc-400 border-white/[0.07] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)] translate-y-[1px] hover:text-zinc-200'
+                              : 'bg-gradient-to-b from-[#2c2c33] to-[#1f1f25] hover:from-[#34343c] hover:to-[#25252c] text-zinc-100 border-white/[0.11] hover:border-[#f9734c]/40 shadow-[0_3px_0_#0a0a0c,0_6px_14px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] active:translate-y-[2px] active:shadow-[0_1px_0_#0a0a0c]',
                           )}
                         >
-                          {deckBEjected ? (
-                            <>
-                              <RotateCcw className="size-3.5" aria-hidden="true" />
-                              <span>{t('library.audit.ejectedBtn')}</span>
-                            </>
-                          ) : (
-                            <span>{t('library.audit.ejectBtn')}</span>
-                          )}
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'w-1.5 h-3.5 rounded-[2px] transition-all',
+                              deckBEjected
+                                ? 'bg-zinc-500'
+                                : 'bg-[#f9734c] shadow-[0_0_8px_rgba(249,115,76,0.9)]',
+                            )}
+                          />
+                          <span>
+                            {deckBEjected
+                              ? t('library.audit.ejectedBtn')
+                              : t('library.audit.ejectBtn')}
+                          </span>
                         </button>
                       ) : (
                         <span className="text-[11px] text-zinc-500">
@@ -1905,7 +1914,7 @@ export function LibraryAuditPanel({
                         </span>
                       )}
 
-                      <div className="[&_a]:text-zinc-400 [&_a:hover]:text-white [&_a:hover]:bg-white/10">
+                      <div className="[&_a]:text-zinc-500 [&_a:hover]:text-zinc-200 [&_a:hover]:bg-white/[0.08]">
                         <TrackOpenLinks
                           compact
                           track={{
