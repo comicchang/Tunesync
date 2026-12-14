@@ -848,6 +848,8 @@ export interface InsightsOverviewDto {
     artist: string;
     trackCount: number;
     platforms: Platform[];
+    avatarUrl?: string;
+    coverUrl?: string;
   }>;
   versionDistribution: Array<{
     versionType: TrackVersionType;

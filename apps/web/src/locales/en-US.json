@@ -1205,6 +1205,7 @@
   "insights.noLibraryAnalyticsAvailable": "No Library Analytics Available Yet",
   "insights.noMissingGrayedOut": "No missing, grayed-out, or degraded tracks detected across your connected platforms.",
   "insights.noPlatformCoverageData": "No platform coverage data yet",
+  "insights.inactivePlatformsFooter": "No sync data yet: {{platforms}}",
   "insights.noSyncRunsRecorded": "No sync runs recorded in this time range",
   "insights.noVersionClassificationData": "No version classification data yet",
   "insights.notFound": "Not Found",

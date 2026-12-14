@@ -1205,6 +1205,7 @@
   "insights.noLibraryAnalyticsAvailable": "还没有可分析的曲库统计数据",
   "insights.noMissingGrayedOut": "目前没有未找到、变灰下架或版本降级的曲目记录，跨平台同步完整度表现良好。",
   "insights.noPlatformCoverageData": "暂无平台覆盖率数据",
+  "insights.inactivePlatformsFooter": "暂无同步数据的平台：{{platforms}}",
   "insights.noSyncRunsRecorded": "当前时间区间内没有同步执行记录",
   "insights.noVersionClassificationData": "暂无版本分类统计",
   "insights.notFound": "未找到 (NOT_FOUND)",

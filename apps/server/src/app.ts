@@ -286,7 +286,14 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerDailyMixRoutes(app, dailyMixService, scheduler);
   registerDashboardRoutes(app, dashboardHomeService);
   registerReleaseRadarRoutes(app, releaseRadarService, scheduler);
-  registerInsightsRoutes(app, ctx, adapters, syncService, playlistTransferService);
+  registerInsightsRoutes(
+    app,
+    ctx,
+    adapters,
+    syncService,
+    playlistTransferService,
+    dailyDiscoveryService,
+  );
   registerTransferRoutes(app, playlistTransferService);
   registerInboxRoutes(app, musicInboxService);
   registerJobRoutes(app);

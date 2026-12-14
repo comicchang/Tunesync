@@ -1,5 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
+import { toSimplifiedChinese } from './classifier/rules.js';
+import { getArtistAliases } from './matcher.js';
 import {
   PlatformSchema,
   TrackVersionTypeSchema,
@@ -56,8 +58,30 @@ function parseArtistsJson(raw: string): string[] {
 }
 
 function normalizeKeyPart(text: string): string {
-  return text.trim().toLowerCase().replace(/\s+/g, ' ');
+  return toSimplifiedChinese(text).trim().toLowerCase().replace(/\s+/g, ' ');
 }
+
+function compactAliasToken(text: string): string {
+  return toSimplifiedChinese(text)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s.·\-_'’`()（）【】[\]]+/g, '');
+}
+
+function resolveCanonicalArtistKey(rawName: string): string {
+  const aliases = getArtistAliases(rawName);
+  const tokens = new Set<string>();
+  const base = compactAliasToken(rawName);
+  if (base) tokens.add(base);
+  for (const alias of aliases) {
+    const t = compactAliasToken(alias);
+    if (t) tokens.add(t);
+  }
+  const sorted = Array.from(tokens).sort();
+  return sorted[0] ?? base;
+}
+
+const CJK_RE = /[\u4e00-\u9fff]/;
 
 function formatLocalDateKey(ts: number): string {
   const d = new Date(ts);
@@ -121,6 +145,7 @@ interface ArtistAccumulator {
   displayCounts: Map<string, number>;
   trackKeys: Set<string>;
   platforms: Set<Platform>;
+  coverUrl?: string;
 }
 
 interface DailyRunAccumulator {
@@ -262,23 +287,23 @@ export function computeInsightsOverview(
     const artists = parseArtistsJson(row.artistsJson);
     if (artists.length > 0) {
       const normTitle = normalizeKeyPart(row.title);
-      const normPrimaryArtist = normalizeKeyPart(artists[0] ?? '');
-      const dedupTrackKey = normTitle ? `${normTitle}|${normPrimaryArtist}` : row.cacheKey;
+      const canonicalPrimaryArtist = resolveCanonicalArtistKey(artists[0] ?? '');
+      const dedupTrackKey = normTitle ? `${normTitle}|${canonicalPrimaryArtist}` : row.cacheKey;
 
       const seenArtistsInTrack = new Set<string>();
       for (const displayName of artists) {
-        const normArtist = normalizeKeyPart(displayName);
-        if (!normArtist || seenArtistsInTrack.has(normArtist)) continue;
-        seenArtistsInTrack.add(normArtist);
+        const canonicalArtist = resolveCanonicalArtistKey(displayName);
+        if (!canonicalArtist || seenArtistsInTrack.has(canonicalArtist)) continue;
+        seenArtistsInTrack.add(canonicalArtist);
 
-        let artistAcc = artistMap.get(normArtist);
+        let artistAcc = artistMap.get(canonicalArtist);
         if (!artistAcc) {
           artistAcc = {
             displayCounts: new Map<string, number>(),
             trackKeys: new Set<string>(),
             platforms: new Set<Platform>(),
           };
-          artistMap.set(normArtist, artistAcc);
+          artistMap.set(canonicalArtist, artistAcc);
         }
 
         artistAcc.displayCounts.set(
@@ -288,6 +313,9 @@ export function computeInsightsOverview(
         artistAcc.trackKeys.add(dedupTrackKey);
         if (platform) {
           artistAcc.platforms.add(platform);
+        }
+        if (!artistAcc.coverUrl && row.coverUrl?.trim()) {
+          artistAcc.coverUrl = row.coverUrl.trim();
         }
       }
     }
@@ -475,21 +503,26 @@ export function computeInsightsOverview(
       return a.platform.localeCompare(b.platform);
     });
 
-  // Finalize Top 10 artists
+  // Finalize Top 10 artists (canonicalized across Simplified/Traditional & bilingual aliases)
   const topArtists = Array.from(artistMap.values())
     .map((acc) => {
       let bestDisplay = '';
-      let bestCount = -1;
+      let bestScore = -1;
       for (const [displayName, count] of acc.displayCounts.entries()) {
-        if (count > bestCount || (count === bestCount && displayName < bestDisplay)) {
+        // Prefer Simplified Chinese canonical display names when bilingual variants exist
+        const hasCjk = CJK_RE.test(displayName);
+        const isSimplified = hasCjk && toSimplifiedChinese(displayName) === displayName;
+        const score = count + (isSimplified ? 2.5 : hasCjk ? 1.5 : 0);
+        if (score > bestScore || (score === bestScore && displayName < bestDisplay)) {
           bestDisplay = displayName;
-          bestCount = count;
+          bestScore = score;
         }
       }
       return {
         artist: bestDisplay,
         trackCount: acc.trackKeys.size,
         platforms: Array.from(acc.platforms).sort((a, b) => a.localeCompare(b)),
+        ...(acc.coverUrl ? { coverUrl: acc.coverUrl } : {}),
       };
     })
     .sort((a, b) => {

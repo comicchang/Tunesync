@@ -16,6 +16,7 @@ import {
   testScrobbleConnection,
   updateScrobbleSettings,
 } from '../core/scrobble.js';
+import type { DailyDiscoveryService } from '../core/daily-discovery.js';
 import type { PlaylistTransferService } from '../core/playlist-transfer.js';
 import type { SyncService } from '../core/sync-engine.js';
 import { runMaybeAsync } from '../core/async-jobs.js';
@@ -26,6 +27,7 @@ export function registerInsightsRoutes(
   adapters: AdapterRegistry,
   syncService: SyncService,
   transferService: PlaylistTransferService,
+  dailyDiscoveryService?: DailyDiscoveryService,
 ): void {
   app.get('/api/insights/overview', async (req, reply) => {
     const query = req.query as { range?: string };
@@ -38,7 +40,21 @@ export function registerInsightsRoutes(
       });
     }
 
-    return computeInsightsOverview(ctx, parsed.data);
+    const overview = computeInsightsOverview(ctx, parsed.data);
+    if (dailyDiscoveryService && overview.topArtists.length > 0) {
+      try {
+        const avatars = await dailyDiscoveryService.resolveArtistAvatarUrls(
+          overview.topArtists.map((a) => a.artist),
+        );
+        for (const item of overview.topArtists) {
+          const avatarUrl = avatars.get(item.artist);
+          if (avatarUrl) item.avatarUrl = avatarUrl;
+        }
+      } catch {
+        // Non-fatal: fall back cleanly to cached album covers
+      }
+    }
+    return overview;
   });
 
   // 9.3 Last.fm / ListenBrainz Scrobble Integration
