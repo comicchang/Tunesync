@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Check,
@@ -248,7 +249,7 @@ function resolveGroupDecks(
   };
 }
 
-/** Dark anodized DJ turntable platter + brushed silver S-tonearm with physical disc-swap animation */
+/** Dark anodized DJ turntable platter + brushed silver S-tonearm with physical disc-swap & drag-to-eject */
 function TurntablePlatter({
   side,
   slot,
@@ -257,7 +258,10 @@ function TurntablePlatter({
   isLoading,
   isEjected,
   isSwapping,
+  isDraggingOut,
+  canDragOut,
   onClickPlatter,
+  onPlatterPointerDown,
   playTooltip,
 }: {
   side: 'A' | 'B';
@@ -267,7 +271,10 @@ function TurntablePlatter({
   isLoading: boolean;
   isEjected: boolean;
   isSwapping: boolean;
+  isDraggingOut: boolean;
+  canDragOut: boolean;
   onClickPlatter: () => void;
+  onPlatterPointerDown?: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   playTooltip: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -277,8 +284,8 @@ function TurntablePlatter({
   }, [slot?.coverUrl]);
 
   // Calibrated to platter geometry (center r=47px label, r=99px vinyl outer rim):
-  // -3deg places stylus at r≈74px (dead-center of black grooves), -21deg parks outside rim, -28deg swings wide during swap
-  const armAngle = isSwapping ? -28 : isSpinning ? -3 : isEjected ? -26 : -21;
+  // -3deg places stylus at r≈74px (dead-center of black grooves), -21deg parks outside rim, -28deg swings wide during swap or lift
+  const armAngle = isSwapping || isDraggingOut ? -28 : isSpinning ? -3 : isEjected ? -26 : -21;
   const accentGlow =
     side === 'A'
       ? 'shadow-[0_0_0_1px_rgba(52,211,153,0.3),0_14px_34px_rgba(0,0,0,0.58)]'
@@ -291,10 +298,15 @@ function TurntablePlatter({
         type="button"
         disabled={!slot}
         onClick={onClickPlatter}
+        onPointerDown={onPlatterPointerDown}
         title={slot ? playTooltip : undefined}
         className={cn(
           'group/platter relative size-[196px] sm:size-[216px] rounded-full p-[9px] transition-all duration-300 ease-out focus:outline-none',
-          slot ? 'cursor-pointer' : 'cursor-default opacity-45',
+          !slot
+            ? 'cursor-default opacity-45'
+            : canDragOut
+              ? 'cursor-grab active:cursor-grabbing touch-none'
+              : 'cursor-pointer',
           isEjected
             ? 'translate-y-1.5 opacity-55 grayscale-[45%] shadow-[0_8px_22px_rgba(0,0,0,0.45)]'
             : isSpinning
@@ -317,12 +329,23 @@ function TurntablePlatter({
           }}
         />
 
+        {/* Exposed Bare Platter Rubber Slipmat & Center Chrome Spindle when Vinyl is Lifted Off */}
+        {isDraggingOut && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[10px] rounded-full bg-gradient-to-b from-[#17171b] to-[#0f0f12] border border-dashed border-white/[0.14] grid place-items-center shadow-[inset_0_4px_16px_rgba(0,0,0,0.85)]"
+          >
+            <span className="size-3 rounded-full bg-gradient-to-br from-zinc-200 via-zinc-400 to-zinc-600 ring-2 ring-black/70 shadow-[0_1px_4px_rgba(0,0,0,0.75)]" />
+          </span>
+        )}
+
         {/* Swappable Vinyl Disc Wrapper (re-mounts cleanly on slot.key to play drop-onto-platter animation) */}
         <div
           key={slot?.key ?? `empty-${side}`}
           className={cn(
-            'size-full rounded-full',
+            'size-full rounded-full transition-all duration-150',
             slot && (side === 'A' ? 'animate-ts-deck-load-a' : 'animate-ts-deck-load-b'),
+            isDraggingOut && 'opacity-0 scale-95',
           )}
         >
           {/* Spinning Grooved Matte-Black Vinyl Disc (uses global @keyframes ts-vinyl-spin) */}
@@ -371,7 +394,7 @@ function TurntablePlatter({
         </div>
 
         {/* Hover / Playing / Loading Subtle Center Transport Overlay */}
-        {slot && (
+        {slot && !isDraggingOut && (
           <span
             className={cn(
               'pointer-events-none absolute inset-0 m-auto size-11 rounded-full bg-black/65 backdrop-blur-[2px] border border-white/15 text-white grid place-items-center transition-opacity duration-200',
@@ -938,11 +961,118 @@ export function LibraryAuditPanel({
   };
 
   const handlePlaySide = (side: 'A' | 'B') => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     const slot = side === 'A' ? activeDecks.deckA : activeDecks.deckB;
     if (!slot) return;
     setActiveDeckSide(side);
     onPlayPreview(slot.libraryDto);
   };
+
+  // Physical pointer drag-vinyl-off-platter-to-crate interaction
+  const crateRef = useRef<HTMLElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const [dragVinyl, setDragVinyl] = useState<{
+    side: 'A' | 'B';
+    slot: DeckSlot;
+    x: number;
+    y: number;
+    tilt: number;
+    overCrate: boolean;
+  } | null>(null);
+
+  const toggleSelectKeyRef = useRef(toggleSelectKey);
+  toggleSelectKeyRef.current = toggleSelectKey;
+  const onStopPreviewRef = useRef(onStopPreview);
+  onStopPreviewRef.current = onStopPreview;
+
+  const startVinylDrag = useCallback(
+    (side: 'A' | 'B', slot: DeckSlot | null, isAlreadyEjected: boolean) =>
+      (e: ReactPointerEvent<HTMLButtonElement>) => {
+        if (!slot || !slot.canRemove || isAlreadyEjected) return;
+        if (e.button !== 0) return;
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let lastX = startX;
+        let dragging = false;
+
+        const checkOverCrate = (cx: number, cy: number): boolean => {
+          const rect = crateRef.current?.getBoundingClientRect();
+          if (!rect) return false;
+          const pad = 32;
+          return (
+            cx >= rect.left - pad &&
+            cx <= rect.right + pad &&
+            cy >= rect.top - pad &&
+            cy <= rect.bottom + pad
+          );
+        };
+
+        const handlePointerMove = (ev: PointerEvent) => {
+          const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+          if (!dragging) {
+            if (dist < 8) return;
+            dragging = true;
+            suppressNextClickRef.current = true;
+            document.body.style.userSelect = 'none';
+            onStopPreviewRef.current?.();
+          }
+
+          const vx = ev.clientX - lastX;
+          lastX = ev.clientX;
+          const tilt = Math.max(-16, Math.min(16, vx * 0.45));
+          const overCrate = checkOverCrate(ev.clientX, ev.clientY);
+
+          setDragVinyl({
+            side,
+            slot,
+            x: ev.clientX,
+            y: ev.clientY,
+            tilt,
+            overCrate,
+          });
+        };
+
+        const cleanup = () => {
+          window.removeEventListener('pointermove', handlePointerMove);
+          window.removeEventListener('pointerup', handlePointerUp);
+          window.removeEventListener('pointercancel', handlePointerCancel);
+          document.body.style.userSelect = '';
+        };
+
+        const handlePointerUp = (ev: PointerEvent) => {
+          cleanup();
+          if (dragging) {
+            const droppedInCrate = checkOverCrate(ev.clientX, ev.clientY);
+            setDragVinyl(null);
+            if (droppedInCrate) {
+              toggleSelectKeyRef.current(slot.key, { autoAdvance: true });
+            }
+            window.setTimeout(() => {
+              suppressNextClickRef.current = false;
+            }, 60);
+          }
+        };
+
+        const handlePointerCancel = () => {
+          cleanup();
+          if (dragging) {
+            setDragVinyl(null);
+            window.setTimeout(() => {
+              suppressNextClickRef.current = false;
+            }, 60);
+          }
+        };
+
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerCancel);
+      },
+    [],
+  );
 
   const handleSwitchCrossfader = (side: 'A' | 'B') => {
     const targetSlot = side === 'A' ? activeDecks.deckA : activeDecks.deckB;
@@ -1628,7 +1758,10 @@ export function LibraryAuditPanel({
                   isLoading={deckALoading}
                   isEjected={deckAEjected}
                   isSwapping={isSwappingDiscs}
+                  isDraggingOut={dragVinyl?.side === 'A'}
+                  canDragOut={Boolean(activeDecks.deckA?.canRemove && !deckAEjected)}
                   onClickPlatter={() => handlePlaySide('A')}
+                  onPlatterPointerDown={startVinylDrag('A', activeDecks.deckA, deckAEjected)}
                   playTooltip={t('library.play')}
                 />
 
@@ -1950,7 +2083,10 @@ export function LibraryAuditPanel({
                   isLoading={deckBLoading}
                   isEjected={deckBEjected}
                   isSwapping={isSwappingDiscs}
+                  isDraggingOut={dragVinyl?.side === 'B'}
+                  canDragOut={Boolean(activeDecks.deckB?.canRemove && !deckBEjected)}
                   onClickPlatter={() => handlePlaySide('B')}
+                  onPlatterPointerDown={startVinylDrag('B', activeDecks.deckB, deckBEjected)}
                   playTooltip={t('library.play')}
                 />
 
@@ -2214,8 +2350,18 @@ export function LibraryAuditPanel({
           </div>
           </div>
 
-          {/* RIGHT COLUMN: Sculptural Physical Vinyl Discard Crate (Persisted in localStorage) */}
-          <aside className="rounded-[28px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_10px_30px_rgba(20,20,19,0.05)] overflow-hidden flex flex-col xl:sticky xl:top-4">
+          {/* RIGHT COLUMN: Sculptural Physical Vinyl Discard Crate (Persisted in localStorage + Drag Drop Target) */}
+          <aside
+            ref={crateRef}
+            className={cn(
+              'rounded-[28px] bg-white dark:bg-zinc-900 border shadow-[0_10px_30px_rgba(20,20,19,0.05)] overflow-hidden flex flex-col xl:sticky xl:top-4 transition-all duration-200',
+              dragVinyl?.overCrate
+                ? 'border-[#c94a22] ring-2 ring-[#c94a22]/30 scale-[1.015] shadow-[0_16px_38px_rgba(201,74,34,0.16)]'
+                : dragVinyl
+                  ? 'border-[#c94a22]/55 ring-2 ring-[#c94a22]/15'
+                  : 'border-stone-200/85 dark:border-zinc-800',
+            )}
+          >
             {/* Crate Header */}
             <div className="px-4 py-3.5 border-b border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -2246,10 +2392,26 @@ export function LibraryAuditPanel({
             </div>
 
             {/* Physical Sculptural Record Box Visual (Vinyls Drop Inside!) */}
-            <div className="px-4 pt-4 pb-3 bg-stone-50/55 dark:bg-zinc-950/35 border-b border-stone-100 dark:border-zinc-800/80">
+            <div
+              className={cn(
+                'px-4 pt-4 pb-3 border-b border-stone-100 dark:border-zinc-800/80 transition-colors duration-200',
+                dragVinyl?.overCrate
+                  ? 'bg-[#c94a22]/[0.06] dark:bg-[#c94a22]/15'
+                  : 'bg-stone-50/55 dark:bg-zinc-950/35',
+              )}
+            >
               <div className="relative h-[142px] w-full flex flex-col justify-end select-none">
                 {/* Back Recessed Crate Interior Wall */}
-                <div className="absolute inset-x-2 bottom-2 h-[96px] rounded-xl bg-gradient-to-b from-stone-200/85 to-stone-100/90 dark:from-zinc-950 dark:to-zinc-900 border border-stone-200/90 dark:border-zinc-800 shadow-[inset_0_4px_12px_rgba(20,20,19,0.08)]" />
+                <div
+                  className={cn(
+                    'absolute inset-x-2 bottom-2 h-[96px] rounded-xl bg-gradient-to-b from-stone-200/85 to-stone-100/90 dark:from-zinc-950 dark:to-zinc-900 border shadow-[inset_0_4px_12px_rgba(20,20,19,0.08)] transition-all duration-200',
+                    dragVinyl?.overCrate
+                      ? 'border-[#c94a22]/60 ring-1 ring-[#c94a22]/30'
+                      : dragVinyl
+                        ? 'border-dashed border-[#c94a22]/45'
+                        : 'border-stone-200/90 dark:border-zinc-800',
+                  )}
+                />
 
                 {/* Dropped Matte-Black Grooved Vinyl Discs Stacked Inside the Crate */}
                 {queuedCrateTracks.length > 0 ? (
@@ -2336,10 +2498,23 @@ export function LibraryAuditPanel({
                 </svg>
               </div>
 
-              <div className="mt-1 text-center text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                {selectedRemovableCount > 0
-                  ? t('library.audit.crateCountLabel', { count: selectedRemovableCount })
-                  : t('library.audit.crateEmptyHint')}
+              <div
+                className={cn(
+                  'mt-1 text-center text-[11px] font-mono transition-colors',
+                  dragVinyl?.overCrate
+                    ? 'text-[#c94a22] font-semibold'
+                    : dragVinyl
+                      ? 'text-[#c94a22]/80'
+                      : 'text-stone-400 dark:text-zinc-500',
+                )}
+              >
+                {dragVinyl?.overCrate
+                  ? t('library.audit.crateDropPrompt')
+                  : dragVinyl
+                    ? t('library.audit.crateDragHereHint')
+                    : selectedRemovableCount > 0
+                      ? t('library.audit.crateCountLabel', { count: selectedRemovableCount })
+                      : t('library.audit.crateEmptyHint')}
               </div>
             </div>
 
@@ -2468,6 +2643,51 @@ export function LibraryAuditPanel({
           </div>
         </div>
       </Modal>
+      {/* Floating 12" Grooved Vinyl Record While Dragging Off Platter Toward Discard Crate */}
+      {dragVinyl &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed top-0 left-0 z-[95]"
+            style={{
+              transform: `translate3d(${dragVinyl.x - 86}px, ${dragVinyl.y - 86}px, 0)`,
+              willChange: 'transform',
+            }}
+          >
+            <div
+              className="size-[172px] rounded-full overflow-hidden ring-1 ring-white/15 shadow-[0_26px_54px_rgba(12,12,16,0.52)] grid place-items-center transition-transform duration-150 ease-out"
+              style={{
+                transform: `scale(${dragVinyl.overCrate ? 0.64 : 0.92}) rotate(${dragVinyl.overCrate ? -8 : dragVinyl.tilt}deg)`,
+                background:
+                  'repeating-radial-gradient(circle at 50% 50%, #111113 0px, #111113 2.1px, #1f1f23 2.9px, #0b0b0c 4.1px)',
+              }}
+            >
+              {/* Specular groove sheen */}
+              <div
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background:
+                    'conic-gradient(from 28deg, rgba(255,255,255,0.2) 0deg, transparent 48deg, transparent 168deg, rgba(255,255,255,0.14) 208deg, transparent 262deg, rgba(255,255,255,0.2) 360deg)',
+                }}
+              />
+              {/* Circular album artwork center label */}
+              <div className="relative size-[78px] rounded-full overflow-hidden ring-[3px] ring-[#0c0c0e] bg-[#242429] shadow-[0_3px_12px_rgba(0,0,0,0.65)] grid place-items-center">
+                {dragVinyl.slot.coverUrl ? (
+                  <img
+                    src={dragVinyl.slot.coverUrl}
+                    alt={dragVinyl.slot.title}
+                    referrerPolicy="no-referrer"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <PlatformLogo platform={dragVinyl.slot.platform} className="size-6" />
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
