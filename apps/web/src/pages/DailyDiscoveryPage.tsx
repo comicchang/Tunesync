@@ -789,7 +789,7 @@ export function DailyDiscoveryPage({
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline"
+                    className="inline-flex items-center gap-0.5 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline"
                   >
                     <PlatformBadge platform={plat} />
                     <ExternalLink className="size-2.5" />
@@ -1018,8 +1018,8 @@ export function DailyDiscoveryPage({
                     className={cn(
                       'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                       config.focusTags.length === 0
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                        : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     {t('dailyDiscovery.focusBalancedAll')}
@@ -1040,8 +1040,8 @@ export function DailyDiscoveryPage({
                         className={cn(
                           'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                           active
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                            : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                         )}
                       >
                         {t(opt.labelKey)}
@@ -1121,7 +1121,7 @@ export function DailyDiscoveryPage({
                     <button
                       type="button"
                       onClick={() => setSubTab('settings')}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:text-blue-600 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer shrink-0"
                     >
                       {t('dailyDiscovery.sourceScopeActiveBadge', {
                         count: config.sourceRuleIds.length,
@@ -1140,8 +1140,8 @@ export function DailyDiscoveryPage({
                     className={cn(
                       'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer shrink-0',
                       config.weeklyRotation
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-indigo-400',
+                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                        : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                     )}
                   >
                     <RefreshCw className="size-3" />
@@ -1168,8 +1168,8 @@ export function DailyDiscoveryPage({
                           className={cn(
                             'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                             selectedThemes.length === 0
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
-                              : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:border-indigo-400',
+                              ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
+                              : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
                           )}
                         >
                           {t('dailyDiscovery.rotationThemesAll')}
@@ -1190,8 +1190,8 @@ export function DailyDiscoveryPage({
                               className={cn(
                                 'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                                 active
-                                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
-                                  : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:border-indigo-400',
+                                  ? 'bg-stone-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 border-stone-300 dark:border-zinc-600 font-semibold'
+                                  : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
                               )}
                             >
                               {t(opt.labelKey)}
@@ -1211,7 +1211,7 @@ export function DailyDiscoveryPage({
             <CardBody className="space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-zinc-300">
-                  <Calendar className="size-4 text-blue-600 dark:text-blue-400" />
+                  <Calendar className="size-4 text-stone-500 dark:text-zinc-400" />
                   <span>{t('dailyDiscovery.historyDates')}</span>
                   {config?.enabled && config.nextRunAt && (
                     <Pill tone="info">
@@ -1277,8 +1277,8 @@ export function DailyDiscoveryPage({
                           className={cn(
                             'inline-flex items-center rounded-lg text-xs font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
                             active
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                              : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                              : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                           )}
                         >
                           <button
@@ -1297,8 +1297,8 @@ export function DailyDiscoveryPage({
                               className={cn(
                                 'inline-flex items-center justify-center px-1.5 h-4 rounded text-[11px] font-mono tabular-nums leading-none',
                                 active
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
+                                  ? 'bg-white/20 dark:bg-zinc-900/15 text-white dark:text-zinc-900'
+                                  : 'bg-stone-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
                               )}
                             >
                               {r.trackCount}
@@ -1315,8 +1315,8 @@ export function DailyDiscoveryPage({
                             className={cn(
                               'pr-2 pl-1 py-1.5 inline-flex items-center justify-center transition-colors cursor-pointer',
                               active
-                                ? 'text-blue-100 hover:text-white'
-                                : 'text-slate-400 hover:text-rose-600 dark:hover:text-rose-400',
+                                ? 'text-stone-300 hover:text-white dark:text-zinc-500 dark:hover:text-zinc-900'
+                                : 'text-stone-400 hover:text-rose-600 dark:hover:text-rose-400',
                             )}
                           >
                             <X className="size-3" />
@@ -1397,76 +1397,114 @@ export function DailyDiscoveryPage({
                   ? allRunTracks.filter((tr) => tr.savedToPlaylists.length === 0)
                   : allRunTracks;
 
+            const heroCovers = allRunTracks
+              .map((tr) => tr.coverUrl)
+              .filter((u): u is string => Boolean(u))
+              .slice(0, 4);
+
             return (
             <Card>
-              <CardHeader
-                title={`${selectedRun.runDate} · ${t('dailyDiscovery.title')}`}
-                description={selectedRun.summary}
-                action={
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <Pill tone="neutral">
-                      {t('dailyDiscovery.statTracks', { count: selectedRun.trackCount })}
-                    </Pill>
-                    {selectedRun.themeLabel && (
-                      <Pill tone="info">{selectedRun.themeLabel}</Pill>
+              <div className="px-5 py-4 border-b border-stone-200/75 dark:border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {heroCovers.length > 0 && (
+                    <div className="hidden sm:flex items-center -space-x-2.5 shrink-0">
+                      {heroCovers.map((url, idx) => (
+                        <img
+                          key={`${url}:${idx}`}
+                          src={url}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="size-10 rounded-lg object-cover ring-2 ring-white dark:ring-zinc-900 shadow-xs bg-stone-100 dark:bg-zinc-800"
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-mono tracking-wide text-stone-400 dark:text-zinc-500">
+                        {selectedRun.runDate}
+                      </span>
+                      {selectedRun.themeLabel && (
+                        <>
+                          <span className="text-stone-300 dark:text-zinc-700 text-xs">·</span>
+                          <span className="text-xs font-medium text-stone-700 dark:text-zinc-200">
+                            {selectedRun.themeLabel}
+                          </span>
+                        </>
+                      )}
+                      {selectedRun.aiUsed && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 text-[10.5px] font-medium text-stone-600 dark:text-zinc-300">
+                          <Sparkles className="size-2.5" />
+                          {t('dailyDiscovery.aiBadge')}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                      {t('dailyDiscovery.title')}
+                    </h2>
+                    {selectedRun.summary && (
+                      <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                        {selectedRun.summary}
+                      </p>
                     )}
-                    <Pill tone="info">
-                      {t('dailyDiscovery.statFamiliar', { count: selectedRun.familiarArtistCount })}
-                    </Pill>
-                    <Pill tone="success">
-                      {t('dailyDiscovery.statExplore', { count: selectedRun.exploreArtistCount })}
-                    </Pill>
-                    {selectedRun.aiUsed && (
-                      <Pill tone="warning">
-                        <Sparkles className="size-3" />
-                        {t('dailyDiscovery.aiBadge')}
-                      </Pill>
-                    )}
-                    {savedCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSavedFilter((prev) => (prev === 'saved' ? 'all' : 'saved'))
-                        }
-                        title={t('dailyDiscovery.filterSavedTip')}
-                        aria-pressed={savedFilter === 'saved'}
-                        className={cn(
-                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
-                          savedFilter === 'saved'
-                            ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                            : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60',
-                        )}
-                      >
-                        <Check className="size-3" />
-                        {t('dailyDiscovery.statSaved', { count: savedCount })}
-                      </button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      disabled={syncingSavedStatus}
-                      onClick={() => void handleSyncSavedStatus()}
-                      title={t('dailyDiscovery.syncSavedStatusTitle')}
-                    >
-                      <RefreshCw
-                        className={cn('size-3', syncingSavedStatus && 'animate-spin')}
-                      />
-                      {syncingSavedStatus
-                        ? t('dailyDiscovery.syncingSavedStatus')
-                        : t('dailyDiscovery.syncSavedStatus')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => void handleDeleteRun(selectedRun)}
-                      title={t('dailyDiscovery.deleteRunTitle')}
-                      className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
                   </div>
-                }
-              />
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <Pill tone="neutral">
+                    {t('dailyDiscovery.statTracks', { count: selectedRun.trackCount })}
+                  </Pill>
+                  <Pill tone="info">
+                    {t('dailyDiscovery.statFamiliar', { count: selectedRun.familiarArtistCount })}
+                  </Pill>
+                  <Pill tone="success">
+                    {t('dailyDiscovery.statExplore', { count: selectedRun.exploreArtistCount })}
+                  </Pill>
+                  {savedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSavedFilter((prev) => (prev === 'saved' ? 'all' : 'saved'))
+                      }
+                      title={t('dailyDiscovery.filterSavedTip')}
+                      aria-pressed={savedFilter === 'saved'}
+                      className={cn(
+                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
+                        savedFilter === 'saved'
+                          ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                          : 'bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60',
+                      )}
+                    >
+                      <Check className="size-3" />
+                      {t('dailyDiscovery.statSaved', { count: savedCount })}
+                    </button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={syncingSavedStatus}
+                    onClick={() => void handleSyncSavedStatus()}
+                    title={t('dailyDiscovery.syncSavedStatusTitle')}
+                  >
+                    <RefreshCw
+                      className={cn('size-3', syncingSavedStatus && 'animate-spin')}
+                    />
+                    {syncingSavedStatus
+                      ? t('dailyDiscovery.syncingSavedStatus')
+                      : t('dailyDiscovery.syncSavedStatus')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => void handleDeleteRun(selectedRun)}
+                    title={t('dailyDiscovery.deleteRunTitle')}
+                    className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
 
               {(selectedRun.pushedTargets.length > 0 || savedCount > 0) && (
                 <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-zinc-950/60 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap text-xs">
@@ -1657,10 +1695,10 @@ export function DailyDiscoveryPage({
                             className={cn(
                               'h-full rounded-full transition-all',
                               art.blocked
-                                ? 'bg-slate-300 dark:bg-zinc-700'
+                                ? 'bg-stone-300 dark:bg-zinc-700'
                                 : art.pinned
-                                  ? 'bg-blue-600'
-                                  : 'bg-blue-500/75',
+                                  ? 'bg-stone-900 dark:bg-zinc-100'
+                                  : 'bg-stone-500 dark:bg-zinc-400',
                             )}
                             style={{ width: `${pct}%` }}
                           />
@@ -1687,8 +1725,8 @@ export function DailyDiscoveryPage({
                           onClick={() => void handleBlockArtist(art.name, !art.blocked)}
                           className={
                             art.blocked
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-slate-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400'
+                              ? 'text-stone-700 dark:text-zinc-200'
+                              : 'text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400'
                           }
                         >
                           <Ban className="size-3.5" />
@@ -1819,8 +1857,8 @@ export function DailyDiscoveryPage({
               ) : (
                 <>
                   {/* 1-Click Create Dedicated Playlist */}
-                  <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/50 space-y-3">
-                    <div className="text-xs font-semibold text-blue-900 dark:text-blue-200">
+                  <div className="p-3.5 rounded-xl bg-stone-50/90 dark:bg-zinc-900/80 border border-stone-200/80 dark:border-zinc-800 space-y-3">
+                    <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
                       {t('dailyDiscovery.quickCreateTitle')}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2018,7 +2056,7 @@ export function DailyDiscoveryPage({
                     type="checkbox"
                     checked={config.enabled}
                     onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                   />
                   <span className="font-medium">{t('dailyDiscovery.enableSchedule')}</span>
                 </label>
@@ -2097,22 +2135,22 @@ export function DailyDiscoveryPage({
                       >
                         {t('dailyDiscovery.exploreRatio')}
                       </label>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[11px] font-mono font-semibold tabular-nums leading-none">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-200 text-[11px] font-mono font-semibold tabular-nums leading-none">
                         {config.exploreRatio}%
                       </span>
                     </div>
                     <div className="h-9 flex flex-col justify-center">
                       <div className="relative h-5 flex items-center">
-                        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                        <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-[width] duration-75"
+                            className="h-full rounded-full bg-stone-900 dark:bg-zinc-100 transition-[width] duration-75"
                             style={{
                               width: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
                             }}
                           />
                         </div>
                         <div
-                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-4 rounded-full bg-white dark:bg-zinc-900 border-2 border-blue-600 dark:border-blue-400 shadow-sm transition-[left] duration-75"
+                          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-4 rounded-full bg-white dark:bg-zinc-900 border-2 border-stone-900 dark:border-zinc-100 shadow-sm transition-[left] duration-75"
                           style={{
                             left: `${Math.max(0, Math.min(100, (config.exploreRatio / 80) * 100))}%`,
                           }}
@@ -2146,7 +2184,7 @@ export function DailyDiscoveryPage({
                         type="checkbox"
                         checked={config.useAiExplore}
                         onChange={(e) => setConfig({ ...config, useAiExplore: e.target.checked })}
-                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                       />
                       <span>{t('dailyDiscovery.useAiExplore')}</span>
                     </label>
@@ -2181,7 +2219,7 @@ export function DailyDiscoveryPage({
                       onChange={(e) =>
                         setConfig({ ...config, preferStudioOnly: e.target.checked })
                       }
-                      className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                     />
                     <span>{t('dailyDiscovery.preferStudioOnly')}</span>
                   </label>
@@ -2193,7 +2231,7 @@ export function DailyDiscoveryPage({
                       onChange={(e) =>
                         setConfig({ ...config, weeklyRotation: e.target.checked })
                       }
-                      className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="mt-0.5 rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                     />
                     <span>{t('dailyDiscovery.weeklyRotationDesc')}</span>
                   </label>
@@ -2208,7 +2246,7 @@ export function DailyDiscoveryPage({
                           <button
                             type="button"
                             onClick={() => setConfig({ ...config, sourceRuleIds: [] })}
-                            className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            className="text-[11px] text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline cursor-pointer"
                           >
                             {t('dailyDiscovery.sourceScopeAll')}
                           </button>
@@ -2224,8 +2262,8 @@ export function DailyDiscoveryPage({
                           className={cn(
                             'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                             config.sourceRuleIds.length === 0
-                              ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                              : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                              : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                           )}
                         >
                           {t('dailyDiscovery.sourceScopeAll')}
@@ -2245,8 +2283,8 @@ export function DailyDiscoveryPage({
                               className={cn(
                                 'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                                 active
-                                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                                  : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                               )}
                             >
                               {r.name}

@@ -59,44 +59,44 @@ const VERSION_VISUALS: Record<TrackVersionType, VersionVisualMeta> = {
   STUDIO: {
     key: 'insights.version.STUDIO',
     shortKey: 'badges.version.STUDIO',
-    stroke: '#2563eb',
-    dotClass: 'bg-blue-600 dark:bg-blue-500',
-    badgeClass: 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300',
+    stroke: '#292524',
+    dotClass: 'bg-stone-800 dark:bg-zinc-200',
+    badgeClass: 'bg-stone-100 text-stone-800 dark:bg-zinc-800 dark:text-zinc-200',
   },
   LIVE: {
     key: 'insights.version.LIVE',
     shortKey: 'badges.version.LIVE',
-    stroke: '#f59e0b',
-    dotClass: 'bg-amber-500',
-    badgeClass: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+    stroke: '#d97706',
+    dotClass: 'bg-amber-600',
+    badgeClass: 'bg-amber-50/85 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
   },
   ACOUSTIC: {
     key: 'insights.version.ACOUSTIC',
     shortKey: 'badges.version.ACOUSTIC',
-    stroke: '#14b8a6',
-    dotClass: 'bg-teal-500',
-    badgeClass: 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300',
+    stroke: '#0d9488',
+    dotClass: 'bg-teal-600',
+    badgeClass: 'bg-teal-50/80 text-teal-800 dark:bg-teal-950/50 dark:text-teal-300',
   },
   REMIX: {
     key: 'insights.version.REMIX',
     shortKey: 'badges.version.REMIX',
-    stroke: '#0ea5e9',
-    dotClass: 'bg-sky-500',
-    badgeClass: 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300',
+    stroke: '#64748b',
+    dotClass: 'bg-slate-500',
+    badgeClass: 'bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-zinc-300',
   },
   INSTRUMENTAL: {
     key: 'insights.version.INSTRUMENTAL',
     shortKey: 'badges.version.INSTRUMENTAL',
-    stroke: '#10b981',
-    dotClass: 'bg-emerald-500',
-    badgeClass: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+    stroke: '#15803d',
+    dotClass: 'bg-emerald-700',
+    badgeClass: 'bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
   },
   UNKNOWN: {
     key: 'insights.version.UNKNOWN',
     shortKey: 'badges.version.UNKNOWN',
-    stroke: '#94a3b8',
-    dotClass: 'bg-slate-400 dark:bg-zinc-500',
-    badgeClass: 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300',
+    stroke: '#a8a29e',
+    dotClass: 'bg-stone-400 dark:bg-zinc-500',
+    badgeClass: 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-300',
   },
 };
 
@@ -323,6 +323,8 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
 
     const showEverySymbol = points.length <= 16;
 
+    const primaryStroke = isDark ? '#e4e4e7' : '#1c1917';
+    const secondaryStroke = isDark ? '#34d399' : '#0f766e';
     const series: TelemetryChartOption['series'] = [];
     if (showAdded) {
       series.push({
@@ -336,19 +338,19 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
         symbolSize: 6,
         itemStyle: {
           color: pointFill,
-          borderColor: '#2563eb',
+          borderColor: primaryStroke,
           borderWidth: 2,
         },
         emphasis: {
           scale: 1.3,
           itemStyle: {
-            color: '#2563eb',
+            color: primaryStroke,
             borderColor: pointFill,
             borderWidth: 2,
           },
         },
         lineStyle: {
-          color: '#2563eb',
+          color: primaryStroke,
           width: 2,
         },
         areaStyle: {
@@ -359,8 +361,8 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(37, 99, 235, 0.16)' },
-              { offset: 1, color: isDark ? 'rgba(59, 130, 246, 0.01)' : 'rgba(37, 99, 235, 0.01)' },
+              { offset: 0, color: isDark ? 'rgba(228, 228, 231, 0.16)' : 'rgba(28, 25, 23, 0.10)' },
+              { offset: 1, color: isDark ? 'rgba(228, 228, 231, 0.01)' : 'rgba(28, 25, 23, 0.01)' },
             ],
           },
         },
@@ -379,19 +381,19 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
         symbolSize: dualAxis ? 5 : 6,
         itemStyle: {
           color: pointFill,
-          borderColor: '#10b981',
+          borderColor: secondaryStroke,
           borderWidth: 2,
         },
         emphasis: {
           scale: 1.3,
           itemStyle: {
-            color: '#10b981',
+            color: secondaryStroke,
             borderColor: pointFill,
             borderWidth: 2,
           },
         },
         lineStyle: {
-          color: '#10b981',
+          color: secondaryStroke,
           width: 1.8,
           type: dualAxis ? 'dashed' : 'solid',
         },
@@ -465,7 +467,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             lines.push(
               `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px;">` +
                 `<span style="display:inline-flex;align-items:center;gap:6px;color:${mutedColor};">` +
-                `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:#2563eb;"></span>${addedLabel}</span>` +
+                `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:${primaryStroke};"></span>${addedLabel}</span>` +
                 `<span style="font-family:ui-monospace,SFMono-Regular,monospace;font-weight:600;">+${pt.addedTracks.toLocaleString()}</span></div>`,
             );
           }
@@ -477,7 +479,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             lines.push(
               `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px;margin-top:3px;">` +
                 `<span style="display:inline-flex;align-items:center;gap:6px;color:${mutedColor};">` +
-                `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:#10b981;"></span>${runsLabel}</span>` +
+                `<span style="display:inline-block;width:7px;height:7px;border-radius:9999px;background:${secondaryStroke};"></span>${runsLabel}</span>` +
                 `<span style="font-family:ui-monospace,SFMono-Regular,monospace;font-weight:600;">${pt.runs}${failNote}</span></div>`,
             );
           }
@@ -612,10 +614,10 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
               `<span style="display:inline-flex;align-items:center;gap:6px;color:${muted};"><span style="width:7px;height:7px;border-radius:9999px;background:#f43f5e;display:inline-block;"></span>${notFoundLabel}</span>` +
               `<span style="font-family:ui-monospace,SFMono-Regular,monospace;font-weight:600;">${gap.notFoundCount}</span></div>`,
             `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;font-size:12px;margin-top:3px;">` +
-              `<span style="display:inline-flex;align-items:center;gap:6px;color:${muted};"><span style="width:7px;height:7px;border-radius:9999px;background:#f59e0b;display:inline-block;"></span>${deadLabel}</span>` +
+              `<span style="display:inline-flex;align-items:center;gap:6px;color:${muted};"><span style="width:7px;height:7px;border-radius:9999px;background:#d97706;display:inline-block;"></span>${deadLabel}</span>` +
               `<span style="font-family:ui-monospace,SFMono-Regular,monospace;font-weight:600;">${gap.openDeadCount}</span></div>`,
             `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;font-size:12px;margin-top:3px;">` +
-              `<span style="display:inline-flex;align-items:center;gap:6px;color:${muted};"><span style="width:7px;height:7px;border-radius:9999px;background:#2563eb;display:inline-block;"></span>${degradedLabel}</span>` +
+              `<span style="display:inline-flex;align-items:center;gap:6px;color:${muted};"><span style="width:7px;height:7px;border-radius:9999px;background:#57534e;display:inline-block;"></span>${degradedLabel}</span>` +
               `<span style="font-family:ui-monospace,SFMono-Regular,monospace;font-weight:600;">${gap.degradedCount}</span></div>`,
           ].join('');
         },
@@ -674,7 +676,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             return {
               value: g.openDeadCount,
               itemStyle: {
-                color: '#f59e0b',
+                color: '#d97706',
                 borderRadius: [
                   isFirst ? 5 : 0,
                   isLast ? 5 : 0,
@@ -695,7 +697,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
             return {
               value: g.degradedCount,
               itemStyle: {
-                color: '#2563eb',
+                color: isDark ? '#a1a1aa' : '#57534e',
                 borderRadius: isFirst ? [5, 5, 5, 5] : [0, 5, 5, 0],
               },
               label: {
@@ -722,7 +724,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
       return 'text-emerald-600 dark:text-emerald-400';
     }
     if (data.summary.overallMatchRate >= 65) {
-      return 'text-blue-600 dark:text-blue-400';
+      return 'text-stone-900 dark:text-zinc-100';
     }
     return 'text-amber-600 dark:text-amber-400';
   }, [data]);
@@ -832,7 +834,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
               label={t('insights.cachedLibraryTracks')}
               value={data.summary.totalCachedTracks.toLocaleString()}
               meta={t('insights.activeAccountsRules', { summaryActiveAccounts: data.summary.activeAccounts, summaryTotalAccounts: data.summary.totalAccounts, summaryEnabledRules: data.summary.enabledRules, summaryTotalRules: data.summary.totalRules })}
-              icon={<Disc3 className="size-4 text-blue-600 dark:text-blue-400" />}
+              icon={<Disc3 className="size-4 text-stone-600 dark:text-zinc-300" />}
             />
 
             <StatCard
@@ -966,7 +968,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                                 : row.matchRate >= 85
                                   ? 'text-emerald-600 dark:text-emerald-400'
                                   : row.matchRate >= 65
-                                    ? 'text-blue-600 dark:text-blue-400'
+                                    ? 'text-stone-900 dark:text-zinc-100'
                                     : 'text-amber-600 dark:text-amber-400',
                             )}
                           >
@@ -1077,7 +1079,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                                 : row.matchRate >= 85
                                   ? 'text-emerald-600 dark:text-emerald-400'
                                   : row.matchRate >= 65
-                                    ? 'text-blue-600 dark:text-blue-400'
+                                    ? 'text-stone-900 dark:text-zinc-100'
                                     : 'text-amber-600 dark:text-amber-400',
                             )}
                           >
@@ -1112,12 +1114,12 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                       const pct = Math.max(5, (artist.trackCount / maxArtistTracks) * 100);
                       const rankClass =
                         idx === 0
-                          ? 'bg-blue-600 text-white dark:bg-blue-500'
+                          ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                           : idx === 1
-                            ? 'bg-blue-500/85 text-white dark:bg-blue-500/80'
+                            ? 'bg-stone-700 text-white dark:bg-zinc-300 dark:text-zinc-900'
                             : idx === 2
-                              ? 'bg-sky-500 text-white'
-                              : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300';
+                              ? 'bg-stone-500 text-white dark:bg-zinc-500 dark:text-zinc-100'
+                              : 'bg-stone-100 text-stone-600 dark:bg-zinc-800 dark:text-zinc-300';
 
                       return (
                         <div key={`${artist.artist}-${idx}`} className="space-y-1">
@@ -1164,7 +1166,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
 
                           <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400 dark:from-blue-500 dark:to-sky-400 transition-all duration-500"
+                              className="h-full rounded-full bg-stone-800 dark:bg-zinc-200 transition-all duration-500"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -1365,7 +1367,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                 <div className="flex items-center gap-3.5 text-xs text-slate-500 dark:text-zinc-400">
                   {(trendMetric === 'all' || trendMetric === 'added') && (
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-blue-600" />
+                      <span className="size-2 rounded-full bg-stone-800 dark:bg-zinc-200" />
                       {t('insights.addedTracks')}
                     </span>
                   )}
@@ -1427,7 +1429,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                         <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                           {t('insights.dailyPeakLabel')}
                         </div>
-                        <div className="text-sm font-semibold font-mono tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+                        <div className="text-sm font-semibold font-mono tabular-nums text-stone-900 dark:text-zinc-100 mt-0.5">
                           {formatShortDate(trendSummary.peakPoint.date)} (+
                           {trendSummary.peakPoint.addedTracks.toLocaleString()})
                         </div>
@@ -1499,7 +1501,7 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
                       {t('insights.deadTracks')}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-blue-600" />
+                      <span className="size-2 rounded-full bg-stone-800 dark:bg-zinc-200" />
                       {t('insights.degraded')}
                     </span>
                   </div>

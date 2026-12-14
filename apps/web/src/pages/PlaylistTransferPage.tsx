@@ -1432,7 +1432,7 @@ export function PlaylistTransferPage({
         <div
           role="tablist"
           aria-label={t('transfer.playlistImportAndExport')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 w-full sm:w-auto"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 w-full sm:w-auto"
         >
           <button
             type="button"
@@ -1440,7 +1440,7 @@ export function PlaylistTransferPage({
             aria-selected={activeTab === 'import'}
             onClick={() => setActiveTab('import')}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
               activeTab === 'import'
                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
@@ -1450,13 +1450,13 @@ export function PlaylistTransferPage({
               className={cn(
                 'size-4 shrink-0',
                 activeTab === 'import'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
+                  ? 'text-stone-900 dark:text-zinc-100'
+                  : 'text-stone-400 dark:text-zinc-500',
               )}
             />
             <span>{t('inbox.tabCaptureImport')}</span>
             {parseResult && importSubView === 'batch' && (
-              <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+              <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
                 {parseResult.tracks.length}
               </span>
             )}
@@ -1471,7 +1471,7 @@ export function PlaylistTransferPage({
               setActiveTab('export');
             }}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
               activeTab === 'export'
                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
@@ -1481,8 +1481,8 @@ export function PlaylistTransferPage({
               className={cn(
                 'size-4 shrink-0',
                 activeTab === 'export'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
+                  ? 'text-stone-900 dark:text-zinc-100'
+                  : 'text-stone-400 dark:text-zinc-500',
               )}
             />
             <span>{t('transfer.exportPlaylist')}</span>
@@ -1497,7 +1497,7 @@ export function PlaylistTransferPage({
               setActiveTab('local_folders');
             }}
             className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+              'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20 dark:focus-visible:ring-zinc-100/25',
               activeTab === 'local_folders'
                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
@@ -1507,8 +1507,8 @@ export function PlaylistTransferPage({
               className={cn(
                 'size-4 shrink-0',
                 activeTab === 'local_folders'
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 dark:text-zinc-500',
+                  ? 'text-stone-900 dark:text-zinc-100'
+                  : 'text-stone-400 dark:text-zinc-500',
               )}
             />
             <span>{t('transfer.tabLocalFolders')}</span>
@@ -1603,9 +1603,9 @@ export function PlaylistTransferPage({
                         }
                       }}
                       className={cn(
-                        'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                        'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20',
                         active
-                          ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/25'
+                          ? 'border-stone-900 dark:border-zinc-200 bg-stone-50/90 dark:bg-zinc-800/60 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
                           : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
                       )}
                     >
@@ -1615,7 +1615,7 @@ export function PlaylistTransferPage({
                             className={cn(
                               'size-7 rounded-lg inline-grid place-items-center shrink-0',
                               active
-                                ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400'
+                                ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                 : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                             )}
                           >
@@ -1627,7 +1627,7 @@ export function PlaylistTransferPage({
                           className={cn(
                             'size-4 rounded-full border inline-grid place-items-center shrink-0',
                             active
-                              ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                              ? 'border-stone-900 dark:border-zinc-100 bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
                               : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                           )}
                           aria-hidden="true"
@@ -1664,10 +1664,10 @@ export function PlaylistTransferPage({
                       }
                     }}
                     className={cn(
-                      'rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                      'rounded-2xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20',
                       draggingFile
-                        ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/30'
-                        : 'border-slate-200 dark:border-zinc-700 bg-slate-50/60 dark:bg-zinc-950/40 hover:border-slate-300 dark:hover:border-zinc-600',
+                        ? 'border-stone-900 dark:border-zinc-200 bg-stone-100/80 dark:bg-zinc-800/50'
+                        : 'border-stone-200 dark:border-zinc-700 bg-stone-50/60 dark:bg-zinc-950/40 hover:border-stone-300 dark:hover:border-zinc-600',
                     )}
                   >
                     <input
@@ -1680,7 +1680,7 @@ export function PlaylistTransferPage({
 
                     {fileName ? (
                       <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                        <div className="size-9 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0">
+                        <div className="size-9 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 grid place-items-center shrink-0">
                           <FileText className="size-4" />
                         </div>
                         <div className="text-left min-w-0">
@@ -1823,8 +1823,8 @@ export function PlaylistTransferPage({
               {importMode === 'link' && (
                 activeVideoChapterUrl ? (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3 flex-wrap px-3.5 py-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/60">
-                      <div className="flex items-center gap-2 text-xs font-medium text-blue-800 dark:text-blue-200">
+                    <div className="flex items-center justify-between gap-3 flex-wrap px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200/80 dark:border-zinc-800">
+                      <div className="flex items-center gap-2 text-xs font-medium text-stone-800 dark:text-zinc-200">
                         <ListVideo className="size-4 shrink-0" />
                         <span>{t('transfer.videoChaptersDetectedHint')}</span>
                       </div>
@@ -1949,7 +1949,7 @@ export function PlaylistTransferPage({
                               setParseError(null);
                             }}
                             className={cn(
-                              'px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                              'px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20',
                               active
                                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
                                 : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200',
@@ -2013,7 +2013,7 @@ export function PlaylistTransferPage({
                                 loading={savingDiscogsSettings}
                                 disabled={clearingDiscogsToken}
                                 onClick={() => void handleSaveDiscogsSettings()}
-                                className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                                className="text-stone-700 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100"
                               >
                                 {!savingDiscogsSettings && <Save className="size-3" />}
                                 {t('transfer.saveCredentials')}
@@ -2062,7 +2062,7 @@ export function PlaylistTransferPage({
                                 loading={loadingDiscogsFolders}
                                 disabled={!discogsUsername.trim()}
                                 onClick={() => void handleLoadDiscogsFolders()}
-                                className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                                className="text-stone-700 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100"
                               >
                                 {!loadingDiscogsFolders && <FolderOpen className="size-3" />}
                                 {t('transfer.loadFolders')}
@@ -2230,8 +2230,8 @@ export function PlaylistTransferPage({
                           className={cn(
                             'px-2.5 py-1 rounded-full text-[11.5px] font-medium border cursor-pointer',
                             active
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-blue-400',
+                              ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                              : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
                           )}
                         >
                           {label} ({pl.trackCount})
@@ -2277,7 +2277,7 @@ export function PlaylistTransferPage({
                               type="checkbox"
                               checked={allParsedSelected}
                               onChange={toggleAllParsed}
-                              className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                              className="rounded border-stone-300 dark:border-zinc-600 accent-stone-900 dark:accent-zinc-100 cursor-pointer"
                             />
                             <span>
                               {t('transfer.selectAll', { tracksLength: parseResult.tracks.length })}
@@ -2338,7 +2338,7 @@ export function PlaylistTransferPage({
                                     className={cn(
                                       'cursor-pointer transition-colors',
                                       checked
-                                        ? 'bg-blue-50/30 dark:bg-blue-950/15 hover:bg-blue-50/60 dark:hover:bg-blue-950/25'
+                                        ? 'bg-stone-100/65 dark:bg-zinc-800/45 hover:bg-stone-100 dark:hover:bg-zinc-800/70'
                                         : 'hover:bg-slate-50 dark:hover:bg-zinc-800/40 opacity-65',
                                     )}
                                   >
@@ -2351,7 +2351,7 @@ export function PlaylistTransferPage({
                                         checked={checked}
                                         onChange={() => toggleOneParsed(track.index)}
                                         aria-label={t('common.select', { trackTitle: track.title })}
-                                        className="rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                        className="rounded border-stone-300 dark:border-zinc-600 accent-stone-900 dark:accent-zinc-100 cursor-pointer"
                                       />
                                     </td>
                                     <td className="py-2 px-2 font-mono text-slate-400 dark:text-zinc-500">
@@ -2767,7 +2767,7 @@ export function PlaylistTransferPage({
                           className={cn(
                             'p-3.5 sm:px-4 space-y-2.5 transition-colors',
                             isChecked
-                              ? 'bg-blue-50/25 dark:bg-blue-950/15'
+                              ? 'bg-stone-100/60 dark:bg-zinc-800/40'
                               : 'bg-white dark:bg-zinc-900',
                           )}
                         >
@@ -2785,7 +2785,7 @@ export function PlaylistTransferPage({
                                   }))
                                 }
                                 aria-label={t('transfer.selectToWrite', { inputTitle: item.input.title })}
-                                className="mt-1 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                                className="mt-1 rounded border-stone-300 dark:border-zinc-600 accent-stone-900 dark:accent-zinc-100 cursor-pointer disabled:cursor-not-allowed shrink-0"
                               />
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -2872,8 +2872,8 @@ export function PlaylistTransferPage({
                                     >
                                       {isPlaying ? (
                                         <>
-                                          <Pause className="size-3.5 text-blue-600 dark:text-blue-400" />
-                                          <Volume2 className="size-3.5 text-blue-600 dark:text-blue-400 animate-pulse" />
+                                          <Pause className="size-3.5 text-stone-900 dark:text-zinc-100" />
+                                          <Volume2 className="size-3.5 text-stone-900 dark:text-zinc-100 animate-pulse" />
                                         </>
                                       ) : (
                                         <>
@@ -3044,9 +3044,9 @@ export function PlaylistTransferPage({
                         setExportPreview(null);
                       }}
                       className={cn(
-                        'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                        'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20',
                         active
-                          ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/25'
+                          ? 'border-stone-900 dark:border-zinc-200 bg-stone-50/90 dark:bg-zinc-800/60 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
                           : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
                       )}
                     >
@@ -3056,7 +3056,7 @@ export function PlaylistTransferPage({
                             className={cn(
                               'size-7 rounded-lg inline-grid place-items-center shrink-0',
                               active
-                                ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400'
+                                ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                 : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                             )}
                           >
@@ -3068,7 +3068,7 @@ export function PlaylistTransferPage({
                           className={cn(
                             'size-4 rounded-full border inline-grid place-items-center shrink-0',
                             active
-                              ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                              ? 'border-stone-900 dark:border-zinc-100 bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
                               : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                           )}
                           aria-hidden="true"
@@ -3272,9 +3272,9 @@ export function PlaylistTransferPage({
                           setExportPreview(null);
                         }}
                         className={cn(
-                          'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
+                          'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/20',
                           active
-                            ? 'border-blue-500 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-500/25'
+                            ? 'border-stone-900 dark:border-zinc-200 bg-stone-50/90 dark:bg-zinc-800/60 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
                             : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
                         )}
                       >
@@ -3284,7 +3284,7 @@ export function PlaylistTransferPage({
                               className={cn(
                                 'size-7 rounded-lg inline-grid place-items-center shrink-0',
                                 active
-                                  ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400'
+                                  ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                   : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
                               )}
                             >
@@ -3296,7 +3296,7 @@ export function PlaylistTransferPage({
                             className={cn(
                               'size-4 rounded-full border inline-grid place-items-center shrink-0',
                               active
-                                ? 'border-blue-600 dark:border-blue-500 bg-blue-600 dark:bg-blue-500 text-white'
+                                ? 'border-stone-900 dark:border-zinc-100 bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
                                 : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                             )}
                             aria-hidden="true"

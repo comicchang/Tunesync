@@ -1716,8 +1716,8 @@ export function LibraryPage({
                   className={cn(
                     'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer select-none',
                     searchLyrics
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-blue-400',
+                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                      : 'bg-stone-50 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
                   )}
                 >
                   <FileText className="size-3" aria-hidden="true" />
@@ -1808,7 +1808,7 @@ export function LibraryPage({
           showArchived) && (
           <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-100 dark:border-zinc-800/80">
             {artistDrilldown && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-stone-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-200 border border-stone-200/90 dark:border-zinc-700">
                 <User className="size-3" aria-hidden="true" />
                 {t('library.artistDrilldownChip', { name: artistDrilldown })}
                 <button
@@ -1824,7 +1824,7 @@ export function LibraryPage({
               </span>
             )}
             {albumDrilldown && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-stone-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-200 border border-stone-200/90 dark:border-zinc-700">
                 <Disc3 className="size-3" aria-hidden="true" />
                 {t('library.albumDrilldownChip', { name: albumDrilldown })}
                 <button
@@ -2030,7 +2030,7 @@ export function LibraryPage({
                     'px-2 py-0.5 rounded-md text-xs border transition-colors cursor-pointer',
                     !tagFilter
                       ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent font-medium'
-                      : 'bg-slate-50 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-blue-400',
+                      : 'bg-stone-50 dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
                   )}
                 >
                   {t('library.allTags')}
@@ -2048,8 +2048,8 @@ export function LibraryPage({
                       className={cn(
                         'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs border transition-colors cursor-pointer',
                         active
-                          ? 'bg-blue-600 text-white border-blue-600 font-medium'
-                          : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-blue-400',
+                          ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 font-medium'
+                          : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700 hover:border-stone-400',
                       )}
                     >
                       <Tag className="size-2.5 opacity-70" aria-hidden="true" />
@@ -2081,7 +2081,7 @@ export function LibraryPage({
                 className="inline-flex items-center gap-1.5 h-7 px-2 rounded-full text-xs font-medium text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
               >
                 {allPageSelected ? (
-                  <CheckSquare className="size-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <CheckSquare className="size-3.5 text-stone-900 dark:text-zinc-100" aria-hidden="true" />
                 ) : (
                   <Square className="size-3.5 text-slate-400 dark:text-zinc-500" aria-hidden="true" />
                 )}
@@ -2164,7 +2164,7 @@ export function LibraryPage({
                 type="button"
                 disabled={organizing}
                 onClick={() => setAddToPlaylistOpen(true)}
-                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400 text-white shadow-xs disabled:opacity-50 cursor-pointer transition-transform duration-100 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-medium bg-stone-900 hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 shadow-2xs disabled:opacity-50 cursor-pointer transition-transform duration-100 active:scale-[0.98]"
               >
                 <ListPlus className="size-3.5" aria-hidden="true" />
                 <span>{t('library.addToPlaylistAction')}</span>
@@ -2188,7 +2188,7 @@ export function LibraryPage({
       {dimension === 'artists' ? (
         loading && artistsList.length === 0 ? (
           <Card padded className="py-16 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400" />
+            <Loader2 className="size-6 animate-spin text-stone-600 dark:text-zinc-300" />
             <p className="text-xs text-slate-500 dark:text-zinc-400">
               {t('library.loadingLibraryTracks')}
             </p>
@@ -2208,7 +2208,7 @@ export function LibraryPage({
       ) : dimension === 'albums' ? (
         loading && albumsList.length === 0 ? (
           <Card padded className="py-16 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400" />
+            <Loader2 className="size-6 animate-spin text-stone-600 dark:text-zinc-300" />
             <p className="text-xs text-slate-500 dark:text-zinc-400">
               {t('library.loadingLibraryTracks')}
             </p>
@@ -2227,7 +2227,7 @@ export function LibraryPage({
         )
       ) : loading && tracks.length === 0 ? (
         <Card padded className="py-16 flex flex-col items-center justify-center gap-3">
-          <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400" />
+          <Loader2 className="size-6 animate-spin text-stone-600 dark:text-zinc-300" />
           <p className="text-xs text-slate-500 dark:text-zinc-400">
             {t('library.loadingLibraryTracks')}
           </p>
@@ -2276,12 +2276,12 @@ export function LibraryPage({
               <div
                 key={track.cacheKey}
                 className={cn(
-                  'group bg-white dark:bg-zinc-900 border rounded-xl shadow-xs overflow-hidden flex flex-col',
+                  'group bg-white dark:bg-zinc-900 border rounded-2xl shadow-2xs overflow-hidden flex flex-col transition-shadow',
                   isSelected
-                    ? 'border-blue-500 ring-1 ring-blue-500/30'
+                    ? 'border-stone-900/75 dark:border-zinc-200/70 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
                     : isCurrentPlayer
-                      ? 'border-blue-400 dark:border-blue-500 ring-1 ring-blue-500/25 shadow-sm'
-                      : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700',
+                      ? 'border-stone-700 dark:border-zinc-300 ring-1 ring-stone-900/12 dark:ring-zinc-100/15 shadow-sm'
+                      : 'border-stone-200/85 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-xs',
                 )}
               >
                 {/* Cover Art: strictly locked square + hairline bottom separator so white covers align evenly */}
@@ -2306,10 +2306,10 @@ export function LibraryPage({
                         className={cn(
                           'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
                           isSelected
-                            ? 'w-5 bg-blue-600 text-white opacity-100'
+                            ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
                             : selectedKeys.size > 0
-                              ? 'w-5 bg-slate-950/60 text-white/90 opacity-100 hover:bg-blue-600'
-                              : 'w-0 -mr-1 opacity-0 bg-slate-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-blue-600',
+                              ? 'w-5 bg-stone-950/60 text-white/90 opacity-100 hover:bg-stone-900'
+                              : 'w-0 -mr-1 opacity-0 bg-stone-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-stone-900',
                         )}
                       >
                         {isSelected ? (
@@ -2373,7 +2373,7 @@ export function LibraryPage({
                       type="button"
                       onClick={() => setVersionsModalTrack(track)}
                       title={t('library.viewOtherVersions')}
-                      className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-medium bg-slate-950/75 hover:bg-blue-600 text-white backdrop-blur-xs shadow-xs transition-colors cursor-pointer"
+                      className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-medium bg-stone-950/75 hover:bg-stone-900 text-white backdrop-blur-xs shadow-xs transition-colors cursor-pointer"
                     >
                       <Layers className="size-3 shrink-0" aria-hidden="true" />
                       <span>
@@ -2395,8 +2395,8 @@ export function LibraryPage({
                     className={cn(
                       'absolute bottom-2 right-2 size-8 rounded-full flex items-center justify-center shadow-lg transition-[opacity,transform] duration-150 ease-out active:scale-90 cursor-pointer',
                       isTrackPlaying
-                        ? 'bg-blue-600 text-white opacity-100 translate-y-0 scale-100'
-                        : 'bg-blue-600/95 hover:bg-blue-700 text-white opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
+                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 translate-y-0 scale-100'
+                        : 'bg-stone-900/90 hover:bg-stone-900 text-white dark:bg-zinc-100/95 dark:hover:bg-white dark:text-zinc-900 backdrop-blur-xs opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
                     )}
                   >
                     {isPreviewLoading ? (
@@ -2417,7 +2417,7 @@ export function LibraryPage({
                       {isCurrentPlayer && (
                         <AudioEqualizer
                           playing={isPlaying}
-                          className="text-blue-600 dark:text-blue-400"
+                          className="text-stone-900 dark:text-zinc-100"
                         />
                       )}
                       <h3
@@ -2425,7 +2425,7 @@ export function LibraryPage({
                         className={cn(
                           'text-[13px] font-semibold truncate leading-snug',
                           isCurrentPlayer
-                            ? 'text-blue-700 dark:text-blue-300'
+                            ? 'text-stone-900 dark:text-zinc-100'
                             : 'text-slate-900 dark:text-zinc-100',
                         )}
                       >
@@ -2441,7 +2441,7 @@ export function LibraryPage({
                     {track.matchedLyricSnippet && (
                       <p
                         title={track.matchedLyricSnippet}
-                        className="text-[10.5px] text-blue-600 dark:text-blue-400 truncate pt-0.5"
+                        className="text-[10.5px] text-stone-600 dark:text-zinc-300 truncate pt-0.5"
                       >
                         {t('library.lyricMatchPrefix')} {track.matchedLyricSnippet}
                       </p>
@@ -2464,7 +2464,7 @@ export function LibraryPage({
                             setTagFilter(tag);
                             setPage(1);
                           }}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/60 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:bg-stone-200/80 hover:text-stone-900 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                         >
                           <Tag className="size-2.5 opacity-65" aria-hidden="true" />
                           {tag}
@@ -2515,7 +2515,7 @@ export function LibraryPage({
                         onClick={() => void fetchLyricsForTrack(track, false)}
                         title={t('library.lyrics')}
                         aria-label={t('library.lyrics')}
-                        className="inline-grid place-items-center size-6 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:text-zinc-500 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                        className="inline-grid place-items-center size-6 rounded-md text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       >
                         <FileText className="size-3.5" aria-hidden="true" />
                       </button>
@@ -2527,7 +2527,7 @@ export function LibraryPage({
                         }
                         title={t('library.editTagsBtn')}
                         aria-label={t('library.editTagsBtn')}
-                        className="inline-grid place-items-center size-6 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:text-zinc-500 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                        className="inline-grid place-items-center size-6 rounded-md text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       >
                         <Tag className="size-3.5" aria-hidden="true" />
                       </button>
@@ -2549,10 +2549,10 @@ export function LibraryPage({
               type="button"
               onClick={toggleSelectAllOnPage}
               aria-label={t('library.selectPageAll')}
-              className="shrink-0 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+              className="shrink-0 text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
             >
               {allPageSelected ? (
-                <CheckSquare className="size-4 text-blue-600 dark:text-blue-400" />
+                <CheckSquare className="size-4 text-stone-900 dark:text-zinc-100" />
               ) : (
                 <Square className="size-4" />
               )}
@@ -2580,10 +2580,10 @@ export function LibraryPage({
                   className={cn(
                     'px-4 py-2.5 flex flex-col gap-2.5 md:flex-row md:items-center md:gap-3 transition-colors',
                     isSelected
-                      ? 'bg-blue-50/60 dark:bg-blue-950/35'
+                      ? 'bg-stone-100/75 dark:bg-zinc-800/50'
                       : isCurrentPlayer
-                        ? 'bg-blue-50/50 dark:bg-blue-950/25'
-                        : 'hover:bg-slate-50/80 dark:hover:bg-zinc-800/40',
+                        ? 'bg-stone-100/60 dark:bg-zinc-800/40'
+                        : 'hover:bg-stone-50/80 dark:hover:bg-zinc-800/40',
                   )}
                 >
                   {/* Col 1: Select + Cover + Track Info */}
@@ -2592,10 +2592,10 @@ export function LibraryPage({
                       type="button"
                       onClick={(e) => toggleTrackSelection(track.cacheKey, trackIdx, e)}
                       aria-label={t('library.selectPageAll')}
-                      className="shrink-0 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                      className="shrink-0 text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
                     >
                       {isSelected ? (
-                        <CheckSquare className="size-4 text-blue-600 dark:text-blue-400" />
+                        <CheckSquare className="size-4 text-stone-900 dark:text-zinc-100" />
                       ) : (
                         <Square className="size-4" />
                       )}
@@ -2653,7 +2653,7 @@ export function LibraryPage({
                             className={cn(
                               'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium shrink-0 transition-colors cursor-pointer',
                               isVersionsExpanded
-                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300'
+                                ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700',
                             )}
                           >
@@ -2698,7 +2698,7 @@ export function LibraryPage({
                               setTagFilter(tag);
                               setPage(1);
                             }}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] bg-stone-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 shrink-0 cursor-pointer"
                           >
                             <Tag className="size-2.5 opacity-65" aria-hidden="true" />
                             {tag}
@@ -2706,7 +2706,7 @@ export function LibraryPage({
                         ))}
                       </div>
                       {track.matchedLyricSnippet && (
-                        <div className="text-[11px] text-blue-600 dark:text-blue-400 truncate">
+                        <div className="text-[11px] text-stone-600 dark:text-zinc-300 truncate">
                           {t('library.lyricMatchPrefix')} {track.matchedLyricSnippet}
                         </div>
                       )}
@@ -2779,7 +2779,7 @@ export function LibraryPage({
                           setTagModalTarget({ keys: [track.cacheKey], initialTags: track.tags })
                         }
                         title={t('library.editTagsBtn')}
-                        className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:text-zinc-500 dark:hover:text-blue-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        className="p-1 rounded-md text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-500 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                       >
                         <Tag className="size-3.5" aria-hidden="true" />
                       </button>
@@ -2817,7 +2817,7 @@ export function LibraryPage({
                 {isVersionsExpanded && otherVersions.length > 0 && (
                   <div className="bg-slate-50/80 dark:bg-zinc-950/60 border-t border-slate-100 dark:border-zinc-800/80 px-4 py-2.5 md:pl-16 space-y-2 animate-ts-panel">
                     <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
-                      <Layers className="size-3 text-blue-600 dark:text-blue-400" />
+                      <Layers className="size-3 text-stone-600 dark:text-zinc-300" />
                       {t('library.alternateVersionsHeading', { count: otherVersions.length })}
                     </div>
                     <div className="space-y-1.5">
@@ -2835,7 +2835,7 @@ export function LibraryPage({
                             className={cn(
                               'rounded-lg border px-3 py-2 flex flex-col gap-2 md:flex-row md:items-center md:gap-3 bg-white dark:bg-zinc-900/90',
                               isVarCurrent
-                                ? 'border-blue-400 dark:border-blue-500'
+                                ? 'border-stone-900/70 dark:border-zinc-200/70'
                                 : 'border-slate-200/80 dark:border-zinc-800',
                             )}
                           >
@@ -2946,7 +2946,7 @@ export function LibraryPage({
                     className={cn(
                       'min-w-8 h-8 px-2 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer disabled:opacity-50',
                       entry === page
-                        ? 'bg-blue-600 text-white font-semibold shadow-2xs'
+                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold shadow-2xs'
                         : 'text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800',
                     )}
                   >
@@ -2988,7 +2988,7 @@ export function LibraryPage({
                   onChange={(e) => setJumpPageInput(e.target.value)}
                   placeholder={String(page)}
                   aria-label={t('library.jumpToPage')}
-                  className="w-14 h-8 px-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono tabular-nums text-center text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
+                  className="w-14 h-8 px-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono tabular-nums text-center text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10 dark:focus:ring-zinc-100/15"
                 />
                 <span className="text-xs text-slate-400 dark:text-zinc-500 font-mono tabular-nums">
                   / {totalPages}
@@ -3024,7 +3024,7 @@ export function LibraryPage({
                   alt={playerTrack.title}
                   className={cn(
                     'size-11 rounded-lg transition-transform duration-300',
-                    isPlaying && 'ring-2 ring-blue-500/35',
+                    isPlaying && 'ring-2 ring-stone-900/25 dark:ring-zinc-100/30',
                   )}
                   iconClassName="size-5"
                 />
@@ -3036,7 +3036,7 @@ export function LibraryPage({
                     className={cn(
                       'transition-colors duration-200',
                       isPlaying
-                        ? 'text-blue-600 dark:text-blue-400'
+                        ? 'text-stone-900 dark:text-zinc-100'
                         : 'text-slate-300 dark:text-zinc-600',
                     )}
                   />
@@ -3128,12 +3128,12 @@ export function LibraryPage({
                 >
                   <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
                     <div
-                      className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                      className="h-full rounded-full bg-stone-900 dark:bg-zinc-100"
                       style={{ width: `${progressPct}%` }}
                     />
                     <span
                       className={cn(
-                        'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                        'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-stone-900 dark:bg-zinc-100 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
                         scrubTimeMs !== null
                           ? 'scale-115 opacity-100'
                           : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 group-focus-visible/bar:scale-100 group-focus-visible/bar:opacity-100',
@@ -3229,12 +3229,12 @@ export function LibraryPage({
                 >
                   <div className="relative h-1.5 group-hover/vol:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
                     <div
-                      className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                      className="h-full rounded-full bg-stone-900 dark:bg-zinc-100"
                       style={{ width: `${volumePct}%` }}
                     />
                     <span
                       className={cn(
-                        'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                        'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-stone-900 dark:bg-zinc-100 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
                         draggingVolume
                           ? 'scale-115 opacity-100'
                           : 'scale-0 opacity-0 group-hover/vol:scale-100 group-hover/vol:opacity-100 group-focus-visible/vol:scale-100 group-focus-visible/vol:opacity-100',
@@ -3387,7 +3387,7 @@ export function LibraryPage({
             {/* Lyrics Body */}
             {lyricsLoading && !lyricsData ? (
               <div className="py-16 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400" />
+                <Loader2 className="size-6 animate-spin text-stone-600 dark:text-zinc-300" />
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
                   {t('library.fetchingSyncedLyricsFrom')}
                 </p>
@@ -3400,22 +3400,22 @@ export function LibraryPage({
                 description={t('library.thisTrackIsMarked')}
               />
             ) : lyricsData?.synced && lyricsData.lines.length > 0 ? (
-              <div className="space-y-1 max-h-[52vh] overflow-y-auto pr-1">
-                <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/70 dark:border-zinc-800 rounded-lg px-3 py-2 mb-2">
+              <div className="space-y-1 max-h-[52vh] overflow-y-auto rounded-2xl border border-stone-200/80 dark:border-zinc-800 bg-[#FAF9F5]/85 dark:bg-zinc-950/50 p-3">
+                <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 bg-white/80 dark:bg-zinc-900/70 border border-stone-200/70 dark:border-zinc-800 rounded-xl px-3 py-2 mb-2">
                   {t('library.previewClipDisclaimer')}
                 </p>
                 {lyricsData.lines.map((line, index) => (
                   <div
                     key={`${line.timeMs}-${index}`}
-                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800/50 text-slate-800 dark:text-zinc-200 transition-colors flex items-start gap-3"
+                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-white/80 dark:hover:bg-zinc-800/50 text-stone-800 dark:text-zinc-200 transition-colors flex items-start gap-3"
                   >
-                    <span className="text-[11px] font-mono tabular-nums pt-0.5 shrink-0 w-11 text-slate-400 dark:text-zinc-500">
+                    <span className="text-[11px] font-mono tabular-nums pt-0.5 shrink-0 w-11 text-stone-400 dark:text-zinc-500">
                       {formatLrcTime(line.timeMs)}
                     </span>
                     <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="block text-sm leading-relaxed">{line.text}</span>
+                      <span className="block text-[14.5px] leading-relaxed">{line.text}</span>
                       {showTranslation && line.translation && (
-                        <span className="block text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                        <span className="block text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
                           {line.translation}
                         </span>
                       )}
@@ -3425,15 +3425,15 @@ export function LibraryPage({
               </div>
             ) : lyricsData?.plainLyrics ? (
               <div className="space-y-4 max-h-[52vh] overflow-y-auto pr-1">
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-slate-800 dark:text-zinc-200 bg-slate-50/70 dark:bg-zinc-950/50 border border-slate-100 dark:border-zinc-800 rounded-xl p-4">
+                <pre className="whitespace-pre-wrap font-sans text-[14.5px] leading-7 text-stone-800 dark:text-zinc-200 bg-[#FAF9F5]/85 dark:bg-zinc-950/50 border border-stone-200/80 dark:border-zinc-800 rounded-2xl p-5">
                   {lyricsData.plainLyrics}
                 </pre>
                 {showTranslation && lyricsData.translatedLyrics && (
                   <div className="space-y-1.5">
-                    <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                    <div className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                       {t('library.translation')}
                     </div>
-                    <pre className="whitespace-pre-wrap font-sans text-xs leading-6 text-slate-600 dark:text-zinc-300 bg-slate-50/50 dark:bg-zinc-950/30 border border-slate-100 dark:border-zinc-800 rounded-xl p-4">
+                    <pre className="whitespace-pre-wrap font-sans text-xs leading-6 text-stone-600 dark:text-zinc-300 bg-stone-50/70 dark:bg-zinc-950/30 border border-stone-200/70 dark:border-zinc-800 rounded-2xl p-4">
                       {lyricsData.translatedLyrics}
                     </pre>
                   </div>
@@ -3482,7 +3482,7 @@ export function LibraryPage({
         {versionsModalTrack && (
           <div className="space-y-4">
             {/* Primary Version Card */}
-            <div className="rounded-xl border border-blue-200/80 dark:border-blue-900/70 bg-blue-50/40 dark:bg-blue-950/20 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-stone-50/75 dark:bg-zinc-900/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <CoverArt
                   src={versionsModalTrack.coverUrl}

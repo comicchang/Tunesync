@@ -933,7 +933,7 @@ export function MusicInboxPanel({
                 <button
                   type="button"
                   onClick={() => void handleUndoCapture()}
-                  className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-stone-700 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline cursor-pointer"
                 >
                   <Undo2 className="size-3.5" />
                   {t('inbox.undoCapture')}
@@ -1155,7 +1155,7 @@ export function MusicInboxPanel({
                                     onChange={(e) =>
                                       void toggleTrackSelected(item, singleRow, e.target.checked)
                                     }
-                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                                    className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
                                   />
                                 )}
                                 <button
@@ -1193,7 +1193,7 @@ export function MusicInboxPanel({
                                     {playerTrack?.id === singleRow.id && isPlaying && (
                                       <AudioEqualizer
                                         playing
-                                        className="text-blue-600 dark:text-blue-400"
+                                        className="text-stone-900 dark:text-zinc-100"
                                       />
                                     )}
                                     <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
@@ -1242,7 +1242,7 @@ export function MusicInboxPanel({
                                 ) : (
                                   <span className="size-7 rounded-lg bg-slate-100 dark:bg-zinc-800 grid place-items-center text-slate-500 shrink-0">
                                     {item.parseStatus === 'PARSING' ? (
-                                      <Loader2 className="size-3.5 animate-spin text-blue-600" />
+                                      <Loader2 className="size-3.5 animate-spin text-stone-600 dark:text-zinc-300" />
                                     ) : (
                                       <Music2 className="size-3.5" />
                                     )}
@@ -1533,12 +1533,12 @@ export function MusicInboxPanel({
                                     <div
                                       key={tr.id}
                                       className={cn(
-                                        'group bg-white dark:bg-zinc-900 border rounded-xl shadow-xs overflow-hidden flex flex-col transition-all',
+                                        'group bg-white dark:bg-zinc-900 border rounded-2xl shadow-2xs overflow-hidden flex flex-col transition-all',
                                         tr.selected
-                                          ? 'border-blue-500 ring-1 ring-blue-500/30'
+                                          ? 'border-stone-900/75 dark:border-zinc-200/70 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
                                           : isCurrentPlayer
-                                            ? 'border-blue-400 dark:border-blue-500 ring-1 ring-blue-500/25 shadow-sm'
-                                            : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700',
+                                            ? 'border-stone-700 dark:border-zinc-300 ring-1 ring-stone-900/12 dark:ring-zinc-100/15 shadow-sm'
+                                            : 'border-stone-200/85 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-xs',
                                         rowProcessed && 'opacity-65',
                                       )}
                                     >
@@ -1566,10 +1566,10 @@ export function MusicInboxPanel({
                                                 className={cn(
                                                   'h-5 rounded-md flex items-center justify-center backdrop-blur-xs overflow-hidden transition-[width,margin,opacity] duration-150 cursor-pointer shrink-0',
                                                   tr.selected
-                                                    ? 'w-5 bg-blue-600 text-white opacity-100'
+                                                    ? 'w-5 bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100'
                                                     : counts.selectedTracks > 0
-                                                      ? 'w-5 bg-slate-950/60 text-white/90 opacity-100 hover:bg-blue-600'
-                                                      : 'w-0 -mr-1 opacity-0 bg-slate-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-blue-600',
+                                                      ? 'w-5 bg-stone-950/60 text-white/90 opacity-100 hover:bg-stone-900'
+                                                      : 'w-0 -mr-1 opacity-0 bg-stone-950/55 text-white/90 group-hover:w-5 group-hover:mr-0 group-hover:opacity-100 focus-visible:w-5 focus-visible:mr-0 focus-visible:opacity-100 hover:bg-stone-900',
                                                 )}
                                               >
                                                 {tr.selected ? (
@@ -1599,8 +1599,8 @@ export function MusicInboxPanel({
                                           className={cn(
                                             'absolute bottom-2 right-2 size-8 rounded-full flex items-center justify-center shadow-lg transition-[opacity,transform] duration-150 ease-out active:scale-90 cursor-pointer',
                                             isTrackPlaying || isPreviewLoading
-                                              ? 'bg-blue-600 text-white opacity-100 translate-y-0 scale-100'
-                                              : 'bg-blue-600/95 hover:bg-blue-700 text-white opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
+                                              ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 translate-y-0 scale-100'
+                                              : 'bg-stone-900/90 hover:bg-stone-900 text-white dark:bg-zinc-100/95 dark:hover:bg-white dark:text-zinc-900 backdrop-blur-xs opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
                                           )}
                                         >
                                           {isPreviewLoading ? (
@@ -1620,14 +1620,14 @@ export function MusicInboxPanel({
                                             {isCurrentPlayer && (
                                               <AudioEqualizer
                                                 playing={isPlaying}
-                                                className="text-blue-600 dark:text-blue-400 shrink-0"
+                                                className="text-stone-900 dark:text-zinc-100 shrink-0"
                                               />
                                             )}
                                             <h3
                                               className={cn(
                                                 'text-[13px] font-semibold truncate leading-snug',
                                                 isCurrentPlayer
-                                                  ? 'text-blue-700 dark:text-blue-300'
+                                                  ? 'text-stone-900 dark:text-zinc-100'
                                                   : 'text-slate-900 dark:text-zinc-100',
                                               )}
                                               title={tr.track.title}
@@ -1653,7 +1653,7 @@ export function MusicInboxPanel({
                                               type="button"
                                               onClick={() => openCommitModal([tr.id])}
                                               title={t('inbox.addToPlaylistBtn')}
-                                              className="size-6 rounded-md inline-grid place-items-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
+                                              className="size-6 rounded-md inline-grid place-items-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                                             >
                                               <ListPlus className="size-3.5" />
                                             </button>
@@ -1689,7 +1689,7 @@ export function MusicInboxPanel({
                                       key={tr.id}
                                       className={cn(
                                         'px-4 py-2 flex items-center justify-between gap-3 text-xs hover:bg-white/70 dark:hover:bg-zinc-900/60',
-                                        isCurrentPlayer && 'bg-blue-50/40 dark:bg-blue-950/20',
+                                        isCurrentPlayer && 'bg-stone-100/70 dark:bg-zinc-800/45',
                                         rowProcessed && 'opacity-60',
                                       )}
                                     >
@@ -1701,7 +1701,7 @@ export function MusicInboxPanel({
                                           onChange={(e) =>
                                             void toggleTrackSelected(item, tr, e.target.checked)
                                           }
-                                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                                          className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
                                         />
                                         <span className="w-6 font-mono text-[11px] text-slate-400 dark:text-zinc-500 text-right shrink-0">
                                           {tr.sourceIndex + 1}
@@ -1739,7 +1739,7 @@ export function MusicInboxPanel({
                                             {isTrackPlaying && (
                                               <AudioEqualizer
                                                 playing
-                                                className="text-blue-600 dark:text-blue-400 shrink-0"
+                                                className="text-stone-900 dark:text-zinc-100 shrink-0"
                                               />
                                             )}
                                             <span className="font-medium text-slate-800 dark:text-zinc-100 truncate">
@@ -1763,7 +1763,7 @@ export function MusicInboxPanel({
                                           type="button"
                                           onClick={() => openCommitModal([tr.id])}
                                           title={t('inbox.addToPlaylistBtn')}
-                                          className="text-slate-400 hover:text-blue-600 cursor-pointer"
+                                          className="text-stone-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer"
                                         >
                                           <ListPlus className="size-3.5" />
                                         </button>
@@ -1835,7 +1835,7 @@ export function MusicInboxPanel({
           )}
         >
           <div className="text-xs font-medium flex items-center gap-2">
-            <CheckCircle2 className="size-4 text-blue-400 shrink-0" />
+            <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
             <span>
               {t('inbox.selectionSummary', {
                 tracks: counts.selectedTracks,
@@ -1913,7 +1913,7 @@ export function MusicInboxPanel({
                   alt={playerTrack.track.title}
                   className={cn(
                     'size-11 rounded-lg shrink-0 transition-transform duration-300',
-                    isPlaying && 'ring-2 ring-blue-500/35',
+                    isPlaying && 'ring-2 ring-stone-900/25 dark:ring-zinc-100/30',
                   )}
                   iconClassName="size-5"
                 />
@@ -1924,7 +1924,7 @@ export function MusicInboxPanel({
                       className={cn(
                         'transition-colors duration-200 shrink-0',
                         isPlaying
-                          ? 'text-blue-600 dark:text-blue-400'
+                          ? 'text-stone-900 dark:text-zinc-100'
                           : 'text-slate-300 dark:text-zinc-600',
                       )}
                     />
@@ -2007,12 +2007,12 @@ export function MusicInboxPanel({
                   >
                     <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
                       <div
-                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                        className="h-full rounded-full bg-stone-900 dark:bg-zinc-100"
                         style={{ width: `${progressPct}%` }}
                       />
                       <span
                         className={cn(
-                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-stone-900 dark:bg-zinc-100 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
                           scrubTimeMs !== null
                             ? 'scale-115 opacity-100'
                             : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100',

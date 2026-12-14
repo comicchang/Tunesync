@@ -430,7 +430,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 type="checkbox"
                 checked={onlyNewInLibrary}
                 onChange={(e) => setOnlyNewInLibrary(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
               />
               {t('releaseRadar.onlyUncollected')}
             </label>
@@ -473,7 +473,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
       {showSettings && config && (
         <Card>
           <CardHeader
-            icon={<Settings2 className="size-4 text-blue-600 dark:text-blue-400" />}
+            icon={<Settings2 className="size-4 text-stone-600 dark:text-zinc-300" />}
             title={t('releaseRadar.scheduleAndTargets')}
             action={
               config.nextRunAt ? (
@@ -491,7 +491,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   type="checkbox"
                   checked={config.enabled}
                   onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                 />
                 {t('releaseRadar.enableSchedule')}
               </label>
@@ -548,7 +548,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   type="checkbox"
                   checked={config.includeSingles}
                   onChange={(e) => setConfig({ ...config, includeSingles: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                 />
                 {t('releaseRadar.includeSingles')}
               </label>
@@ -557,7 +557,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   type="checkbox"
                   checked={config.includeAlbums}
                   onChange={(e) => setConfig({ ...config, includeAlbums: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                 />
                 {t('releaseRadar.includeAlbums')}
               </label>
@@ -566,7 +566,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   type="checkbox"
                   checked={config.notifyOnNew}
                   onChange={(e) => setConfig({ ...config, notifyOnNew: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                 />
                 <Bell className="size-3.5 text-slate-400" />
                 {t('releaseRadar.notifyOnNew')}
@@ -675,8 +675,8 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 className={cn(
                   'inline-flex items-center rounded-full text-xs font-medium border transition-colors shrink-0',
                   active
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800',
+                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                    : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-800',
                 )}
               >
                 <button
@@ -696,7 +696,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   aria-label={t('common.delete')}
                   className={cn(
                     'pr-2 pl-0.5 py-1 cursor-pointer opacity-70 hover:opacity-100',
-                    active ? 'text-white' : 'text-slate-400 hover:text-rose-500',
+                    active ? 'text-white dark:text-zinc-900' : 'text-stone-400 hover:text-rose-500',
                   )}
                 >
                   <X className="size-3" />
@@ -727,7 +727,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
       ) : (
         <Card>
           <CardHeader
-            icon={<Disc3 className="size-4 text-blue-600 dark:text-blue-400" />}
+            icon={<Disc3 className="size-4 text-stone-600 dark:text-zinc-300" />}
             title={t('releaseRadar.latestTitle')}
             description={t('releaseRadar.summaryStats', {
               artists: selectedRun.scannedArtists,
@@ -769,7 +769,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
           {selectedRun.status === 'RUNNING' ? (
             <CardBody className="py-12 text-center space-y-2">
-              <Loader2 className="size-6 animate-spin text-blue-600 dark:text-blue-400 mx-auto" />
+              <Loader2 className="size-6 animate-spin text-stone-700 dark:text-zinc-300 mx-auto" />
               <div className="text-sm font-medium text-slate-800 dark:text-zinc-100">
                 {selectedRun.progressMessage || t('releaseRadar.scanning')}
               </div>
@@ -802,7 +802,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="relative size-11 rounded-lg overflow-hidden bg-slate-100 dark:bg-zinc-800 shrink-0 flex items-center justify-center">
+                      <div className="relative size-12 rounded-xl overflow-hidden bg-stone-100 dark:bg-zinc-800 ring-1 ring-stone-200/80 dark:ring-zinc-700/80 shrink-0 flex items-center justify-center shadow-2xs">
                         {tr.coverUrl ? (
                           <img
                             src={tr.coverUrl}

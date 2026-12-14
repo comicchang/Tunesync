@@ -1217,7 +1217,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                 className={cn(
                   'group relative flex flex-col rounded-xl border bg-white dark:bg-zinc-900/90 overflow-hidden transition-all duration-150',
                   checked
-                    ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-sm'
+                    ? 'border-stone-900/75 dark:border-zinc-200/70 ring-2 ring-stone-900/12 dark:ring-zinc-100/15 shadow-sm'
                     : showOverlap
                       ? 'border-amber-300/90 dark:border-amber-600/50 ring-1 ring-amber-400/25 shadow-xs hover:shadow-md'
                       : 'border-slate-200/85 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-sm',
@@ -1249,7 +1249,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleSelectGroup(grp.groupKey)}
-                        className="size-3.5 rounded accent-blue-600 cursor-pointer"
+                        className="size-3.5 rounded accent-stone-900 dark:accent-zinc-100 cursor-pointer"
                       />
                     </label>
                     {showOverlap ? (
@@ -1279,7 +1279,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                     onClick={() => void handlePlayGroup(grp)}
                     aria-label={isActivePlayer && isPlaying ? t('library.pause') : t('library.play')}
                     className={cn(
-                      'absolute bottom-2 right-2 size-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-md grid place-items-center transition-all duration-150 cursor-pointer',
+                      'absolute bottom-2 right-2 size-8 rounded-full bg-stone-900/90 hover:bg-stone-900 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-900 shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
                       isActivePlayer || isLoadingPreview
                         ? 'opacity-100 scale-100'
                         : 'opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
@@ -1300,7 +1300,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
                       {isActivePlayer && isPlaying && (
-                        <AudioEqualizer playing className="text-blue-600 dark:text-blue-400" />
+                        <AudioEqualizer playing className="text-stone-900 dark:text-zinc-100" />
                       )}
                       <h3
                         className="text-[13px] font-semibold text-slate-900 dark:text-zinc-100 truncate"
@@ -1341,7 +1341,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         <button
                           type="button"
                           onClick={() => toggleExpandGroup(grp.groupKey)}
-                          className="text-[11px] text-slate-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer truncate"
+                          className="text-[11px] text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 cursor-pointer truncate"
                         >
                           {isExpanded ? t('dailyMix.collapseDetails') : t('dailyMix.expandDetails')}
                         </button>
@@ -1352,7 +1352,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         type="button"
                         onClick={() => openCommitModal([grp.groupKey])}
                         title={t('dailyMix.addToPlaylistBtn')}
-                        className="size-6 rounded-md text-slate-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
+                        className="size-6 rounded-md text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
                       >
                         <ListPlus className="size-3.5" />
                       </button>
@@ -1405,7 +1405,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                                   href={href}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5"
+                                  className="text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline inline-flex items-center gap-0.5"
                                 >
                                   {t('dailyMix.openSourceLink')}
                                   <ExternalLink className="size-2.5" />
@@ -1448,7 +1448,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   className={cn(
                     'transition-colors',
                     showOverlap && 'bg-amber-50/35 dark:bg-amber-950/15',
-                    checked && 'bg-blue-50/45 dark:bg-blue-950/20',
+                    checked && 'bg-stone-100/75 dark:bg-zinc-800/55',
                   )}
                 >
                   <div className="px-4 py-2.5 flex items-center gap-3 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40">
@@ -1456,7 +1456,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleSelectGroup(grp.groupKey)}
-                      className="size-4 rounded accent-blue-600 cursor-pointer shrink-0"
+                      className="size-4 rounded accent-stone-900 dark:accent-zinc-100 cursor-pointer shrink-0"
                     />
 
                     <button
@@ -1491,7 +1491,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         {isActivePlayer && isPlaying && (
-                          <AudioEqualizer playing className="text-blue-600 dark:text-blue-400" />
+                          <AudioEqualizer playing className="text-stone-900 dark:text-zinc-100" />
                         )}
                         <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
                           {grp.title}
@@ -1591,7 +1591,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                                 href={href}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-blue-600 dark:text-blue-400 hover:underline text-[11px] inline-flex items-center gap-1 shrink-0"
+                                className="text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline text-[11px] inline-flex items-center gap-1 shrink-0"
                               >
                                 {t('dailyMix.openSourceLink')}
                                 <ExternalLink className="size-3" />
@@ -1618,7 +1618,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
           )}
         >
           <div className="text-xs font-medium flex items-center gap-2">
-            <CheckCircle2 className="size-4 text-blue-400 shrink-0" />
+            <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
             <span>{t('dailyMix.selectionSummary', { count: selectedKeys.size })}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -1683,7 +1683,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   alt={playerGroup.title}
                   className={cn(
                     'size-11 rounded-lg shrink-0 transition-transform duration-300',
-                    isPlaying && 'ring-2 ring-blue-500/35',
+                    isPlaying && 'ring-2 ring-stone-900/25 dark:ring-zinc-100/30',
                   )}
                   iconClassName="size-5"
                 />
@@ -1694,7 +1694,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                       className={cn(
                         'transition-colors duration-200 shrink-0',
                         isPlaying
-                          ? 'text-blue-600 dark:text-blue-400'
+                          ? 'text-stone-900 dark:text-zinc-100'
                           : 'text-slate-300 dark:text-zinc-600',
                       )}
                     />
@@ -1777,12 +1777,12 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                   >
                     <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-slate-200 dark:bg-zinc-800 transition-[height] duration-150">
                       <div
-                        className="h-full rounded-full bg-blue-600 dark:bg-blue-500"
+                        className="h-full rounded-full bg-stone-900 dark:bg-zinc-100"
                         style={{ width: `${progressPct}%` }}
                       />
                       <span
                         className={cn(
-                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-blue-600 dark:bg-blue-400 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
+                          'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3.5 rounded-full bg-stone-900 dark:bg-zinc-100 ring-2 ring-white dark:ring-zinc-900 shadow-sm transition-transform duration-100',
                           scrubTimeMs !== null
                             ? 'scale-115 opacity-100'
                             : 'scale-0 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100',

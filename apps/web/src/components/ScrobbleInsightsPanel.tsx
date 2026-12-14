@@ -282,7 +282,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
           data: series.map((s) => s.count),
           barMaxWidth: 28,
           itemStyle: {
-            color: '#2563eb',
+            color: isDark ? '#e4e4e7' : '#1c1917',
             borderRadius: [5, 5, 0, 0],
           },
         },
@@ -318,7 +318,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
       {(configExpanded || !settings?.configured) && (
         <Card>
           <CardHeader
-            icon={<Headphones className="size-4 text-blue-600 dark:text-blue-400" />}
+            icon={<Headphones className="size-4 text-stone-600 dark:text-zinc-300" />}
             title={t('scrobble.connectTitle')}
             description={t('scrobble.connectDesc')}
             action={
@@ -437,7 +437,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   href={overview.profileUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[12px] text-blue-600 dark:text-blue-400 hover:underline px-2"
+                  className="inline-flex items-center gap-1 text-[12px] text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline px-2"
                 >
                   {overview.provider === 'listenbrainz' ? 'ListenBrainz' : 'Last.fm'}:{' '}
                   {overview.username}
@@ -472,7 +472,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   openSyncModal('1month', 30, t('scrobble.monthlyDefaultName'))
                 }
               >
-                <Sparkles className="size-3.5 text-blue-600 dark:text-blue-400" />
+                <Sparkles className="size-3.5 text-stone-600 dark:text-zinc-300" />
                 {t('scrobble.presetMonthly')}
               </Button>
               <Button
@@ -497,7 +497,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   label={t('scrobble.totalScrobbles')}
                   value={overview.totalScrobbles.toLocaleString()}
                   meta={overview.username}
-                  icon={<Headphones className="size-4 text-blue-600 dark:text-blue-400" />}
+                  icon={<Headphones className="size-4 text-stone-600 dark:text-zinc-300" />}
                 />
                 <StatCard
                   label={t('scrobble.libraryOverlap')}
@@ -531,7 +531,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
               {activityChartOption && (
                 <Card>
                   <CardHeader
-                    icon={<Activity className="size-4 text-blue-600 dark:text-blue-400" />}
+                    icon={<Activity className="size-4 text-stone-600 dark:text-zinc-300" />}
                     title={t('scrobble.activityTitle')}
                     description={t('scrobble.activityDesc')}
                   />
@@ -552,7 +552,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                   {/* Top Tracks */}
                   <Card className="xl:col-span-7">
                     <CardHeader
-                      icon={<Disc3 className="size-4 text-blue-600 dark:text-blue-400" />}
+                      icon={<Disc3 className="size-4 text-stone-600 dark:text-zinc-300" />}
                       title={t('scrobble.topTracksTitle')}
                       action={
                         <Button
@@ -613,7 +613,7 @@ export function ScrobbleInsightsPanel({ accounts, onNotify }: ScrobbleInsightsPa
                             <div className="pl-8">
                               <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                                 <div
-                                  className="h-full rounded-full bg-blue-500/80 dark:bg-blue-500"
+                                  className="h-full rounded-full bg-stone-800 dark:bg-zinc-200"
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>

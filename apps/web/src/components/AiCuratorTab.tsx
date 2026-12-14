@@ -698,8 +698,8 @@ export function AiCuratorTab({
               className={cn(
                 'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                 active
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400 dark:hover:border-blue-500',
+                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                  : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
               )}
             >
               {t(opt.labelKey)}
@@ -740,7 +740,7 @@ export function AiCuratorTab({
           <PlatformBadge key={plat} platform={plat} />
         ))}
         {f.customPrompt && (
-          <span className="px-2 py-0.5 rounded-md bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 text-blue-700 dark:text-blue-300">
+          <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-stone-700 dark:text-zinc-200">
             "{f.customPrompt}"
           </span>
         )}
@@ -824,7 +824,7 @@ export function AiCuratorTab({
             <Card>
               <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="size-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 inline-grid place-items-center shrink-0">
+                  <div className="size-8 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 inline-grid place-items-center shrink-0">
                     <Wand2 className="size-4" />
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
@@ -969,9 +969,9 @@ export function AiCuratorTab({
                       className={cn(
                         'px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center gap-2.5 min-w-0',
                         active
-                          ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/35 text-blue-700 dark:text-blue-300'
+                          ? 'border-stone-900 bg-stone-100/90 dark:border-zinc-100 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100'
                           : completed
-                            ? 'border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/60 text-slate-700 dark:text-zinc-200 hover:border-blue-300'
+                            ? 'border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/60 text-stone-700 dark:text-zinc-200 hover:border-stone-400'
                             : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-700',
                       )}
                     >
@@ -979,7 +979,7 @@ export function AiCuratorTab({
                         className={cn(
                           'size-5 rounded-full text-[11px] font-semibold inline-grid place-items-center shrink-0',
                           active
-                            ? 'bg-blue-600 text-white'
+                            ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                             : completed
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                               : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
@@ -1010,7 +1010,7 @@ export function AiCuratorTab({
                       {t('aiCurator.presetMillennium')}
                     </Button>
                     <Button variant="secondary" size="xs" onClick={() => applyPreset('latenight')}>
-                      <Sparkles className="size-3 text-indigo-500" />
+                      <Sparkles className="size-3 text-stone-500 dark:text-zinc-400" />
                       {t('aiCurator.presetLateNight')}
                     </Button>
                     <Button variant="secondary" size="xs" onClick={() => applyPreset('anime')}>
@@ -1018,7 +1018,7 @@ export function AiCuratorTab({
                       {t('aiCurator.presetAnime')}
                     </Button>
                     <Button variant="secondary" size="xs" onClick={() => applyPreset('gameost')}>
-                      <Sparkles className="size-3 text-violet-500" />
+                      <Sparkles className="size-3 text-stone-500 dark:text-zinc-400" />
                       {t('aiCurator.presetGameOst')}
                     </Button>
                     <Button variant="secondary" size="xs" onClick={() => applyPreset('live')}>
@@ -1118,8 +1118,8 @@ export function AiCuratorTab({
                             className={cn(
                               'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                               checked
-                                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400 dark:hover:border-blue-500',
+                                ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                                : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                             )}
                           >
                             <PlatformLogo platform={plat} className="size-4" />
@@ -1171,7 +1171,7 @@ export function AiCuratorTab({
                       type="checkbox"
                       checked={excludeLibrary}
                       onChange={(e) => setExcludeLibrary(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded border-stone-300 accent-stone-900 dark:accent-zinc-100"
                     />
                     <span>{t('aiCurator.excludeLibrary')}</span>
                   </label>
@@ -1272,10 +1272,10 @@ export function AiCuratorTab({
                 className={cn(
                   'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer shrink-0',
                   active
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
                     : isFail
                       ? 'bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
-                      : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400',
+                      : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400',
                 )}
               >
                 {isGen ? (
@@ -1288,7 +1288,7 @@ export function AiCuratorTab({
                   <span
                     className={cn(
                       'text-[11px] font-mono',
-                      active ? 'text-blue-100' : 'text-slate-400 dark:text-zinc-500',
+                      active ? 'text-stone-300 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
                     )}
                   >
                     {isFail ? `(${t('aiCurator.statusFailed')})` : `(${pl.verifiedCount})`}
@@ -1394,7 +1394,7 @@ export function AiCuratorTab({
                 );
               })()}
               <CardBody className="py-10 flex items-center justify-center gap-3">
-                <div className="size-9 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 inline-grid place-items-center shrink-0">
+                <div className="size-9 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200 inline-grid place-items-center shrink-0">
                   <Loader2 className="size-4 animate-spin" />
                 </div>
                 <span className="text-sm font-medium text-slate-700 dark:text-zinc-200">
@@ -1512,7 +1512,7 @@ export function AiCuratorTab({
                           setExportAccountIds(writableAccounts.map((a) => a.id));
                         }
                       }}
-                      className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="text-xs font-medium text-stone-700 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:underline cursor-pointer"
                     >
                       {exportAccountIds.length === writableAccounts.length
                         ? t('aiCurator.exportUnselectAll')
@@ -1536,8 +1536,8 @@ export function AiCuratorTab({
                         className={cn(
                           'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer',
                           checked
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                            : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-blue-400 dark:hover:border-blue-500',
+                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
                         )}
                       >
                         <PlatformLogo platform={acc.platform} className="size-4" />
@@ -1546,7 +1546,7 @@ export function AiCuratorTab({
                           <span
                             className={cn(
                               'text-[11px]',
-                              checked ? 'text-blue-100' : 'text-slate-400 dark:text-zinc-500',
+                              checked ? 'text-stone-300 dark:text-zinc-500' : 'text-stone-400 dark:text-zinc-500',
                             )}
                           >
                             {acc.displayName}
@@ -1677,7 +1677,7 @@ export function AiCuratorTab({
                               href={href}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                              className="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors"
                             >
                               <PlatformBadge platform={plat} />
                               <ExternalLink className="size-3" />
