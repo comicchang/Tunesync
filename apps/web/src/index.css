@@ -777,6 +777,46 @@ html.dark .ts-emblem {
   }
 }
 
+@keyframes ts-notepad-flip-up {
+  0% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(0deg);
+    filter: brightness(1);
+    box-shadow: 0 14px 28px -12px rgba(28, 25, 23, 0.22);
+  }
+  42% {
+    opacity: 0.98;
+    transform: perspective(1400px) rotateX(48deg);
+    filter: brightness(0.94);
+    box-shadow: 0 28px 44px -10px rgba(28, 25, 23, 0.28);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1400px) rotateX(94deg);
+    filter: brightness(0.84);
+    box-shadow: 0 4px 10px rgba(28, 25, 23, 0.05);
+  }
+}
+
+@keyframes ts-notepad-flip-down {
+  0% {
+    opacity: 0.35;
+    transform: perspective(1400px) rotateX(78deg);
+    filter: brightness(0.92);
+    box-shadow: 0 26px 40px -10px rgba(28, 25, 23, 0.24);
+  }
+  70% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(-1.5deg);
+    filter: brightness(1);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+
 .animate-ts-stamp-slam {
   animation: ts-stamp-slam 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -788,6 +828,18 @@ html.dark .ts-emblem {
 
 .animate-ts-sheet-reveal {
   animation: ts-sheet-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ts-notepad-flip-up {
+  transform-origin: top center;
+  backface-visibility: hidden;
+  animation: ts-notepad-flip-up 380ms cubic-bezier(0.36, 0.06, 0.22, 1) forwards;
+}
+
+.animate-ts-notepad-flip-down {
+  transform-origin: top center;
+  backface-visibility: hidden;
+  animation: ts-notepad-flip-down 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .ts-thin-scroll {
@@ -812,7 +864,9 @@ html.dark .ts-emblem {
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,
-  .animate-ts-sheet-reveal {
+  .animate-ts-sheet-reveal,
+  .animate-ts-notepad-flip-up,
+  .animate-ts-notepad-flip-down {
     animation: none !important;
   }
 }

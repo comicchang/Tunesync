@@ -79,6 +79,17 @@ interface TornLedgerEntry {
   kind: 'approved' | 'ignored';
 }
 
+interface FlipSnapshot {
+  key: string;
+  orderNum: string;
+  ruleName: string;
+  title: string;
+  artists: string;
+  album?: string;
+  coverUrl?: string;
+  reasonLabel: string;
+}
+
 function normCompareText(s: string): string {
   return s
     .toLowerCase()
@@ -251,10 +262,14 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const lastClickedIndexRef = useRef<number | null>(null);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  // Stamp & Tear-off Animation + Session Torn Ledger
+  // Stamp & Tear-off Animation + 3D Page Flip + Session Torn Ledger
   const [tearAnim, setTearAnim] = useState<TearAnimationState | null>(null);
   const [revealNonce, setRevealNonce] = useState(0);
   const [sessionTorn, setSessionTorn] = useState<TornLedgerEntry[]>([]);
+  const [flipUpOverlay, setFlipUpOverlay] = useState<FlipSnapshot | null>(null);
+  const [flipDownNonce, setFlipDownNonce] = useState(0);
+  const [lastFlipDir, setLastFlipDir] = useState<'reveal' | 'up' | 'down'>('reveal');
+  const flipTimerRef = useRef<number | null>(null);
 
   // AI Triage state
   const [triageLoading, setTriageLoading] = useState(false);
@@ -313,6 +328,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   useEffect(() => {
     return () => {
       stopAudio();
+      if (flipTimerRef.current !== null) {
+        window.clearTimeout(flipTimerRef.current);
+      }
     };
   }, [stopAudio]);
 
@@ -522,6 +540,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         ]);
         await sleep(420);
         setTearAnim(null);
+        setLastFlipDir('reveal');
         setRevealNonce((n) => n + 1);
         await refreshBoth();
         onNotify(successMsg);
@@ -849,6 +868,56 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
   };
 
+  const flipToSheet = useCallback(
+    (nextIndex: number) => {
+      if (reviewGroups.length === 0) return;
+      const clamped = Math.max(0, Math.min(reviewGroups.length - 1, nextIndex));
+      if (clamped === focusedIndex) return;
+
+      const outgoingGroup = reviewGroups[focusedIndex];
+      const outgoingItem = outgoingGroup
+        ? outgoingGroup.items.find((it) => it.id === activeGroupItemId[outgoingGroup.key]) ??
+          outgoingGroup.items[0]
+        : null;
+
+      if (flipTimerRef.current !== null) {
+        window.clearTimeout(flipTimerRef.current);
+        flipTimerRef.current = null;
+      }
+
+      if (clamped > focusedIndex && outgoingGroup && outgoingItem) {
+        const cfg =
+          outgoingItem.reason in REASON_CONFIG
+            ? REASON_CONFIG[outgoingItem.reason as KnownReason]
+            : undefined;
+        setLastFlipDir('up');
+        setFlipUpOverlay({
+          key: `${outgoingGroup.key}-${Date.now()}`,
+          orderNum: String((page - 1) * pageSize + focusedIndex + 1).padStart(3, '0'),
+          ruleName: outgoingItem.ruleName,
+          title: outgoingItem.sourceTrack.title,
+          artists: outgoingItem.sourceTrack.artists.join(' / '),
+          album: outgoingItem.sourceTrack.album,
+          coverUrl: outgoingItem.sourceTrack.coverUrl,
+          reasonLabel: cfg ? t(cfg.key) : outgoingItem.reason,
+        });
+        flipTimerRef.current = window.setTimeout(() => {
+          setFlipUpOverlay(null);
+          flipTimerRef.current = null;
+        }, 390);
+      } else if (clamped < focusedIndex) {
+        setFlipUpOverlay(null);
+        setLastFlipDir('down');
+        setFlipDownNonce((n) => n + 1);
+      }
+
+      setFocusedIndex(clamped);
+      setOpenEmbedKey(null);
+      setSearchOpenFor(null);
+    },
+    [reviewGroups, focusedIndex, activeGroupItemId, page, pageSize, t],
+  );
+
   // Keyboard shortcuts for rapid sheet-by-sheet triage
   useEffect(() => {
     if (isResolvedBucket || reviewGroups.length === 0) return;
@@ -875,10 +944,10 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
       const key = e.key.toLowerCase();
       if (key === 'j') {
         e.preventDefault();
-        setFocusedIndex((prev) => Math.min(reviewGroups.length - 1, prev + 1));
+        flipToSheet(focusedIndex + 1);
       } else if (key === 'k') {
         e.preventDefault();
-        setFocusedIndex((prev) => Math.max(0, prev - 1));
+        flipToSheet(focusedIndex - 1);
       } else if (key === 'a') {
         if (current.candidates.length > 0) {
           e.preventDefault();
@@ -918,6 +987,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     handleSelectCandidate,
     handleIgnore,
     handleBlockCandidateArtist,
+    flipToSheet,
   ]);
 
   const handleJumpPage = () => {
@@ -1708,14 +1778,38 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
             >
               {/* LEFT: Warm Linen Desk Surface & Brass-Rivet Cotton-Paper Notepad */}
               <div className="rounded-2xl bg-[#f1ece2] dark:bg-zinc-900/75 border border-[#e3ddd1] dark:border-zinc-800 px-4 py-5 sm:px-6 sm:py-6 shadow-[inset_0_1px_8px_rgba(28,25,23,0.04)] overflow-x-clip flex flex-col justify-between">
-                {/* Desk meta caption */}
+                {/* Desk meta caption + tactile sheet flip buttons */}
                 <div className="mb-3.5 flex items-center justify-between gap-3 flex-wrap text-[11.5px] text-stone-500 dark:text-zinc-400">
-                  <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300 font-medium">
-                    {t('reviews.notepadPageCounter', {
-                      current: String(focusedIndex + 1).padStart(2, '0'),
-                      total: String(reviewGroups.length).padStart(2, '0'),
-                    })}
-                  </span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono tabular-nums text-stone-700 dark:text-zinc-300 font-medium">
+                      {t('reviews.notepadPageCounter', {
+                        current: String(focusedIndex + 1).padStart(2, '0'),
+                        total: String(reviewGroups.length).padStart(2, '0'),
+                      })}
+                    </span>
+                    {reviewGroups.length > 1 && (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={focusedIndex <= 0 || isBusy}
+                          onClick={() => flipToSheet(focusedIndex - 1)}
+                          title={t('common.prevPage')}
+                          className="size-6 rounded border border-[#d8d1c4] dark:border-zinc-700 bg-[#fffdf8] dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 dark:hover:border-zinc-300 disabled:opacity-35 cursor-pointer transition-colors"
+                        >
+                          <ChevronLeft className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={focusedIndex >= reviewGroups.length - 1 || isBusy}
+                          onClick={() => flipToSheet(focusedIndex + 1)}
+                          title={t('common.nextPage')}
+                          className="size-6 rounded border border-[#d8d1c4] dark:border-zinc-700 bg-[#fffdf8] dark:bg-zinc-900 inline-flex items-center justify-center text-stone-600 dark:text-zinc-300 hover:border-stone-900 dark:hover:border-zinc-300 disabled:opacity-35 cursor-pointer transition-colors"
+                        >
+                          <ChevronRight className="size-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <span>{t('reviews.notepadTearHint')}</span>
                 </div>
 
@@ -1760,16 +1854,77 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     />
                   </div>
 
-                  {/* Active Cotton-Paper Sheet (animates tear-off along top perforation!) */}
+                  {/* 3D Top-Bound Outgoing Page Flip Overlay (Hinges upward from brass spine!) */}
+                  {flipUpOverlay && (
+                    <div
+                      key={flipUpOverlay.key}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-0 right-0 top-8 bottom-3.5 z-30 bg-[#fffdf8] dark:bg-[#191816] border-x border-b border-[#dcd5c7] dark:border-zinc-800 rounded-b-[3px] animate-ts-notepad-flip-up overflow-hidden"
+                    >
+                      <div className="px-6 py-2 border-b-[1.5px] border-dashed border-[#d3cab9] dark:border-zinc-700/90 flex items-center justify-between gap-2 font-mono text-[10px] tracking-[0.08em] text-stone-400 dark:text-zinc-500">
+                        <span>{t('reviews.notepadTearLine', { num: flipUpOverlay.orderNum })}</span>
+                        <span className="truncate max-w-[60%] text-right">{flipUpOverlay.ruleName}</span>
+                      </div>
+                      <div className="px-6 sm:px-7 py-5 flex items-start justify-between gap-4 border-b-[1.5px] border-stone-900/20 dark:border-zinc-700">
+                        <div className="flex items-start gap-4 min-w-0">
+                          <div className="size-[62px] shrink-0 p-[3px] bg-white dark:bg-zinc-900 border border-[#d8d1c4] dark:border-zinc-700">
+                            {flipUpOverlay.coverUrl ? (
+                              <img
+                                src={flipUpOverlay.coverUrl}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover block"
+                              />
+                            ) : (
+                              <div className="size-full bg-[#2c2724] text-[#f5efe6] flex items-center justify-center font-semibold text-lg">
+                                {getInitialChar(flipUpOverlay.title)}
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-[19px] font-bold text-stone-900 dark:text-zinc-100 truncate">
+                              {flipUpOverlay.title}
+                            </div>
+                            <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                              {flipUpOverlay.artists}
+                              {flipUpOverlay.album ? ` · ${flipUpOverlay.album}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="shrink-0 border-[1.5px] border-[#b84a20] text-[#b84a20] rounded-[3px] px-2.5 py-1 font-mono text-[11px] font-bold tracking-[0.1em] -rotate-2 opacity-80">
+                          {flipUpOverlay.reasonLabel}
+                        </div>
+                      </div>
+                      {/* Subtle lifting curl shadow across bottom of flipping paper */}
+                      <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-stone-900/12 to-transparent dark:from-black/35" />
+                    </div>
+                  )}
+
+                  {/* Active Cotton-Paper Sheet (animates tear-off or 3D flip-down!) */}
                   <div
-                    key={`${group.key}-${revealNonce}`}
+                    key={`${group.key}-${revealNonce}-${flipDownNonce}`}
                     className={cn(
                       'relative z-10 bg-[#fffdf8] dark:bg-[#191816] border-x border-b border-[#dcd5c7] dark:border-zinc-800 rounded-b-[3px] shadow-[0_16px_30px_-14px_rgba(28,25,23,0.22)] dark:shadow-[0_18px_34px_-14px_rgba(0,0,0,0.55)]',
                       isTearingCurrent && tearAnim?.phase === 'tear'
                         ? 'animate-ts-page-tear-off pointer-events-none'
-                        : 'animate-ts-sheet-reveal',
+                        : lastFlipDir === 'down'
+                          ? 'animate-ts-notepad-flip-down'
+                          : lastFlipDir === 'reveal'
+                            ? 'animate-ts-sheet-reveal'
+                            : '',
                     )}
                   >
+                    {/* Sawtooth Torn Top Edge revealed during tear-off phase */}
+                    {isTearingCurrent && tearAnim?.phase === 'tear' && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute -top-2 inset-x-0 h-2 bg-[#fffdf8] dark:bg-[#191816]"
+                        style={{
+                          clipPath:
+                            'polygon(0% 100%, 2.5% 0%, 5% 100%, 7.5% 0%, 10% 100%, 12.5% 0%, 15% 100%, 17.5% 0%, 20% 100%, 22.5% 0%, 25% 100%, 27.5% 0%, 30% 100%, 32.5% 0%, 35% 100%, 37.5% 0%, 40% 100%, 42.5% 0%, 45% 100%, 47.5% 0%, 50% 100%, 52.5% 0%, 55% 100%, 57.5% 0%, 60% 100%, 62.5% 0%, 65% 100%, 67.5% 0%, 70% 100%, 72.5% 0%, 75% 100%, 77.5% 0%, 80% 100%, 82.5% 0%, 85% 100%, 87.5% 0%, 90% 100%, 92.5% 0%, 95% 100%, 97.5% 0%, 100% 100%)',
+                        }}
+                      />
+                    )}
                     {/* Slammed Rubber Stamp Overlay on Complete/Ignore */}
                     {isTearingCurrent && tearAnim && (
                       <div
@@ -2328,7 +2483,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() =>
-                                  setFocusedIndex((prev) => (prev + 1) % reviewGroups.length)
+                                  flipToSheet((focusedIndex + 1) % reviewGroups.length)
                                 }
                                 className="text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
                               >
@@ -2410,11 +2565,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     return (
                       <div
                         key={g.key}
-                        onClick={() => {
-                          setFocusedIndex(gIdx);
-                          setOpenEmbedKey(null);
-                          setSearchOpenFor(null);
-                        }}
+                        onClick={() => flipToSheet(gIdx)}
                         className={cn(
                           'py-3 px-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
                           isCurrent
