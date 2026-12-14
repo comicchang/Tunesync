@@ -114,11 +114,19 @@ function ReleaseSignalTimeline({
   tracks,
   windowDays,
   isSweeping,
+  signalPrompt,
+  signalEmptyDay,
+  formatDropCount,
 }: {
   tracks: ReleaseRadarTrackDto[];
   windowDays: number;
   isSweeping: boolean;
+  signalPrompt: string;
+  signalEmptyDay: string;
+  formatDropCount: (count: number) => string;
 }) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const buckets = useMemo(() => {
     const slotCount = windowDays <= 14 ? 14 : 30;
     const daysPerSlot = windowDays / slotCount;
@@ -151,11 +159,54 @@ function ReleaseSignalTimeline({
   }, [tracks, windowDays]);
 
   const maxCount = Math.max(1, ...buckets.map((b) => b.tracks.length));
+  const activeBucket = hoveredIdx !== null ? buckets[hoveredIdx] ?? null : null;
 
   return (
-    <div className="mx-5 mb-4 rounded-xl bg-[#0e1512] border border-[#24322c] shadow-[inset_0_2px_10px_rgba(0,0,0,0.72)] px-4 pt-3 pb-2.5 select-none">
-      {/* Vertical Signal Bars Strip */}
-      <div className="relative h-9 flex items-end gap-[3px] sm:gap-1">
+    <div
+      onMouseLeave={() => setHoveredIdx(null)}
+      className="mx-5 mb-4 rounded-xl bg-[#0e1512] border border-[#24322c] shadow-[inset_0_2px_10px_rgba(0,0,0,0.72)] px-4 pt-2.5 pb-2.5 select-none"
+    >
+      {/* Live Oscilloscope Readout Header */}
+      <div className="mb-2 flex items-center justify-between gap-3 text-[11px] font-mono min-h-[18px]">
+        {activeBucket ? (
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={cn(
+                'font-semibold tabular-nums shrink-0',
+                activeBucket.tracks.length > 0 && activeBucket.isFreshZone
+                  ? 'text-[#f08b5a]'
+                  : activeBucket.tracks.length > 0
+                    ? 'text-white'
+                    : 'text-[#8aa397]',
+              )}
+            >
+              {activeBucket.dateHint}
+            </span>
+            <span className="text-[#3e524a]">·</span>
+            {activeBucket.tracks.length > 0 ? (
+              <span className="text-[#d6e4dc] truncate">
+                <span className="text-[#f0b464] mr-1.5">
+                  {formatDropCount(activeBucket.tracks.length)}
+                </span>
+                {activeBucket.tracks
+                  .slice(0, 3)
+                  .map((tr) => `${tr.artists[0] ?? ''} - ${tr.title}`)
+                  .join(' / ')}
+              </span>
+            ) : (
+              <span className="text-[#6e877b]">{signalEmptyDay}</span>
+            )}
+          </div>
+        ) : (
+          <span className="text-[#789185] text-[10.5px]">{signalPrompt}</span>
+        )}
+        <span className="text-[9.5px] text-[#5c7469] tracking-wider uppercase shrink-0 hidden sm:inline">
+          SIGNAL MONITOR
+        </span>
+      </div>
+
+      {/* Interactive Vertical Signal Bars Strip */}
+      <div className="relative h-10 flex items-end gap-[3px] sm:gap-1">
         {/* Subtle horizontal baseline */}
         <div
           aria-hidden="true"
@@ -164,30 +215,37 @@ function ReleaseSignalTimeline({
 
         {buckets.map((bucket) => {
           const count = bucket.tracks.length;
+          const isHovered = hoveredIdx === bucket.index;
           const heightPct =
-            count === 0 ? 14 : Math.max(36, Math.round((count / maxCount) * 100));
-          const summary =
-            count > 0
-              ? `${bucket.dateHint} · ${bucket.tracks
-                  .slice(0, 3)
-                  .map((tr) => `${tr.artists[0] ?? ''} - ${tr.title}`)
-                  .join(' / ')}`
-              : bucket.dateHint;
+            count === 0 ? 15 : Math.max(38, Math.round((count / maxCount) * 100));
           return (
             <div
               key={bucket.index}
-              title={summary}
-              className="flex-1 h-full flex items-end justify-center group/bar"
+              onMouseEnter={() => setHoveredIdx(bucket.index)}
+              className="relative flex-1 h-full flex items-end justify-center cursor-crosshair"
             >
+              {/* Instant vertical crosshair guide on hover */}
+              {isHovered && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-white/25"
+                />
+              )}
               <span
                 style={{ height: `${heightPct}%` }}
                 className={cn(
-                  'w-full max-w-[12px] rounded-t-[2px] transition-all duration-200',
+                  'relative z-10 w-full max-w-[12px] rounded-t-[2px] transition-all duration-150',
                   count === 0
-                    ? 'bg-[#26342e]/85'
+                    ? isHovered
+                      ? 'bg-[#5a766a]'
+                      : 'bg-[#26342e]/85'
                     : bucket.isFreshZone
-                      ? 'bg-[#e07443] group-hover/bar:bg-[#f08b5a]'
-                      : 'bg-[#bfd3c8] group-hover/bar:bg-white',
+                      ? isHovered
+                        ? 'bg-[#ff9462] scale-x-110'
+                        : 'bg-[#e07443]'
+                      : isHovered
+                        ? 'bg-white scale-x-110'
+                        : 'bg-[#bfd3c8]',
                 )}
               />
             </div>
@@ -913,6 +971,9 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           tracks={visibleTracks}
           windowDays={activeWindowDays}
           isSweeping={isRunSweeping}
+          signalPrompt={t('releaseRadar.signalPrompt')}
+          signalEmptyDay={t('releaseRadar.signalEmptyDay')}
+          formatDropCount={(count) => t('releaseRadar.signalDropCount', { count })}
         />
 
         {/* Bottom Integrated Radar Range & View Control Rail */}
