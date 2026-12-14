@@ -57,6 +57,7 @@ interface Props {
   previewLoadingKey: string | null;
   isPlaying: boolean;
   onPlayPreview: (track: LibraryTrackDto) => void;
+  onStopPreview?: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
   onLibraryChanged?: () => Promise<void> | void;
 }
@@ -490,6 +491,7 @@ export function LibraryAuditPanel({
   previewLoadingKey,
   isPlaying,
   onPlayPreview,
+  onStopPreview,
   onNotify,
   onLibraryChanged,
 }: Props) {
@@ -698,6 +700,7 @@ export function LibraryAuditPanel({
   useEffect(() => {
     setDeckBIndex(0);
     if (activeGroup?.id && prevLoadedGroupIdRef.current && prevLoadedGroupIdRef.current !== activeGroup.id) {
+      onStopPreview?.();
       setIsSwappingDiscs(true);
       if (swapTimerRef.current !== null) {
         window.clearTimeout(swapTimerRef.current);
@@ -707,7 +710,7 @@ export function LibraryAuditPanel({
       }, 320);
     }
     prevLoadedGroupIdRef.current = activeGroup?.id ?? null;
-  }, [activeGroup?.id]);
+  }, [activeGroup?.id, onStopPreview]);
 
   // Keep bottom queue card scrolled into view smoothly
   useEffect(() => {
