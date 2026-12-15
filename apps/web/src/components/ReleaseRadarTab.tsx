@@ -293,12 +293,12 @@ function RecordShopArrivalsBin({
         />
 
         {/* Warm Recessed Light-Oak 3-Bay Display Trough */}
-        <div className="relative rounded-[6px] bg-gradient-to-b from-[#C7B293] via-[#D6C4A7] to-[#DFD0B7] dark:from-[#1D1814] dark:via-[#251F19] dark:to-[#2D261F] shadow-[inset_0_10px_18px_-8px_rgba(64,44,20,0.34)] dark:shadow-[inset_0_8px_16px_rgba(0,0,0,0.6)]">
+        <div className="relative rounded-[5px] overflow-hidden bg-gradient-to-b from-[#C7B293] via-[#D6C4A7] to-[#DFD0B7] dark:from-[#1D1814] dark:via-[#251F19] dark:to-[#2D261F] shadow-[inset_0_10px_18px_-8px_rgba(64,44,20,0.34)] dark:shadow-[inset_0_8px_16px_rgba(0,0,0,0.6)]">
           {/* Top Brushed-Aluminum Inner Lip */}
           <div
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute inset-x-0 top-0 h-[5px] rounded-t-[6px] bg-gradient-to-b from-[#F4F5F7] via-[#D8DCE0] to-[#B8BFC6] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-10 shadow-[0_1px_3px_rgba(48,34,16,0.18)]',
+              'pointer-events-none absolute inset-x-0 top-0 h-[5px] bg-gradient-to-b from-[#F4F5F7] via-[#D8DCE0] to-[#B8BFC6] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-10 shadow-[0_1px_3px_rgba(48,34,16,0.18)]',
               isSweeping && 'animate-pulse',
             )}
           />
@@ -470,7 +470,7 @@ function RecordShopArrivalsBin({
           {/* Bottom Front Brushed-Aluminum Retaining Lip (All sleeves rest level behind it) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[8px] rounded-b-[6px] bg-gradient-to-b from-[#F2F3F5] via-[#D4D8DD] to-[#B9C0C7] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-1px_4px_rgba(44,30,14,0.22),inset_0_1px_0_rgba(255,255,255,0.85)]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[8px] bg-gradient-to-b from-[#F2F3F5] via-[#D4D8DD] to-[#B9C0C7] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-1px_4px_rgba(44,30,14,0.22),inset_0_1px_0_rgba(255,255,255,0.85)]"
           />
         </div>
       </div>
