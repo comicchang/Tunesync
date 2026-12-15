@@ -394,7 +394,6 @@ function RecordShopArrivalsBin({
                         const isPlaying = entry.tracks.some((tr) => tr.id === playingTrackId);
                         const isMultiTrack = entry.tracks.length > 1;
 
-                        // Determine focal sleeve index within this bay (hover takes priority over active filter)
                         const selectedIdxInBay =
                           binFilter?.type === 'release'
                             ? visibleSleeves.findIndex((it) => it.key === binFilter.releaseKey)
@@ -402,32 +401,31 @@ function RecordShopArrivalsBin({
                         const bayHoveredIdx = hovered?.bayIdx === bayIdx ? hovered.sIdx : null;
                         const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : selectedIdxInBay;
                         const isHoverMode = bayHoveredIdx !== null;
-                        const isFocalLast = focalIdx === visibleSleeves.length - 1;
 
-                        // Pure horizontal parting on level baseline; extra right clearance for side-peeking vinyl disc
+                        // Exact separation math so the 22px side-peeking black vinyl sits cleanly over the pale-oak background
+                        // with ZERO overlap onto neighboring album artwork
+                        const count = visibleSleeves.length;
+                        const isFocalLast = focalIdx === count - 1;
+                        const isExpanded = isSelected || isHovered;
+                        const hasFocalOpen = focalIdx !== -1;
+
                         let shiftX = 0;
-                        let tiltDeg = 0;
-                        if (focalIdx !== -1) {
+                        if (hasFocalOpen) {
+                          // Total separation needed = current negative overlap + 30px clear oak gap for the 22px peeking disc
+                          const overlapPx = count >= 4 ? 40 : count === 3 ? 28 : count === 2 ? 18 : 0;
+                          const targetClearGap = isSelected || isHoverMode ? 30 : 26;
+                          const totalRightSpread = overlapPx + targetClearGap;
+                          const leftPull = isFocalLast ? 18 : Math.min(20, Math.round(totalRightSpread * 0.34));
+                          const rightPush = totalRightSpread - leftPull;
+
                           if (sIdx < focalIdx) {
-                            shiftX = isFocalLast
-                              ? isHoverMode
-                                ? -22
-                                : -20
-                              : isHoverMode
-                                ? -14
-                                : -10;
-                            tiltDeg = isHoverMode ? -1.1 : -0.6;
+                            shiftX = -(leftPull + (isFocalLast ? 6 : 4));
                           } else if (sIdx === focalIdx) {
-                            // If rightmost sleeve in bay opens its right-side vinyl, nudge left slightly to stay inside bay
-                            shiftX = isFocalLast ? (isSelected ? -12 : -8) : 0;
+                            shiftX = -leftPull;
                           } else {
-                            shiftX = isSelected ? 36 : isHoverMode ? 32 : 28;
-                            tiltDeg = isHoverMode ? 1.1 : 0.6;
+                            shiftX = rightPush;
                           }
                         }
-
-                        const isDimmedByOtherSelection =
-                          binFilter?.type === 'release' && !isSelected && !isHovered;
 
                         return (
                           <button
@@ -447,52 +445,51 @@ function RecordShopArrivalsBin({
                             aria-pressed={isSelected}
                             title={`${entry.artist} - ${entry.album}`}
                             style={{
-                              transform: `translate3d(${shiftX}px, 0px, 0) rotate(${tiltDeg}deg)`,
+                              transform: `translate3d(${shiftX}px, 0px, 0)`,
                             }}
                             className={cn(
                               'group/sleeve relative size-[82px] sm:size-[90px] shrink-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none will-change-transform',
-                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-[44px] lg:-ml-[40px]',
-                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-[32px] lg:-ml-[28px]',
-                              visibleSleeves.length === 2 && sIdx > 0 && '-ml-[18px]',
+                              count >= 4 && sIdx > 0 && '-ml-[44px] lg:-ml-[40px]',
+                              count === 3 && sIdx > 0 && '-ml-[30px] lg:-ml-[28px]',
+                              count === 2 && sIdx > 0 && '-ml-[18px]',
                               isHovered
                                 ? 'z-[24]'
                                 : isSelected
                                   ? 'z-[23]'
                                   : 'z-[20]',
-                              isDimmedByOtherSelection && 'opacity-55 hover:opacity-100',
                             )}
                           >
-                            {/* Grooved 12" Black Vinyl Disc sliding sideways out of the right jacket opening */}
+                            {/* Grooved 12" Black Vinyl Disc sliding sideways into the parted oak space */}
                             <span
                               aria-hidden="true"
                               className={cn(
-                                'pointer-events-none absolute top-1/2 -translate-y-1/2 left-[4px] size-[76px] sm:size-[84px] rounded-full bg-[radial-gradient(circle_at_50%_50%,#262523_0%,#131312_40%,#22211F_43%,#0E0E0D_56%,#1E1D1B_59%,#0D0D0C_74%,#1B1A18_77%,#0A0A09_100%)] shadow-[2px_3px_10px_rgba(18,12,6,0.42)] grid place-items-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                'pointer-events-none absolute top-1/2 -translate-y-1/2 left-[4px] size-[74px] sm:size-[82px] rounded-full bg-[radial-gradient(circle_at_50%_50%,#282725_0%,#121211_38%,#242321_42%,#0D0D0C_56%,#21201E_60%,#0D0D0C_74%,#1F1E1C_78%,#0B0B0A_100%)] ring-1 ring-white/15 shadow-[2px_3px_10px_rgba(24,16,8,0.38)] grid place-items-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                                 isSelected
-                                  ? 'translate-x-[24px] opacity-100 scale-100'
+                                  ? 'translate-x-[23px] opacity-100 scale-100'
                                   : isHovered
-                                    ? 'translate-x-[15px] opacity-95 scale-[0.98]'
+                                    ? 'translate-x-[17px] opacity-100 scale-[0.99]'
                                     : 'translate-x-0 opacity-0 scale-95',
                               )}
                             >
-                              {/* Subtle vinyl gloss reflection */}
-                              <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_20deg,transparent_0deg,rgba(255,255,255,0.14)_34deg,transparent_72deg,transparent_200deg,rgba(255,255,255,0.10)_232deg,transparent_270deg)]" />
+                              {/* Crisp vinyl specular sheen */}
+                              <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_18deg,transparent_0deg,rgba(255,255,255,0.18)_32deg,transparent_68deg,transparent_195deg,rgba(255,255,255,0.12)_230deg,transparent_268deg)]" />
                               {/* Center LP record label */}
                               <span
                                 className={cn(
-                                  'relative size-[26px] sm:size-[28px] rounded-full grid place-items-center shadow-inner',
-                                  entry.age <= 7 ? 'bg-[#C94A22]' : 'bg-[#DED8CC]',
+                                  'relative size-[24px] sm:size-[26px] rounded-full grid place-items-center shadow-inner',
+                                  entry.age <= 7 ? 'bg-[#C94A22]' : 'bg-[#E2DCD0]',
                                 )}
                               >
-                                <span className="size-[4.5px] rounded-full bg-[#151413]" />
+                                <span className="size-[4px] rounded-full bg-[#151413]" />
                               </span>
                             </span>
 
-                            {/* Dark inner cardboard sleeve cavity exposed on the right when jacket hinges slightly open */}
+                            {/* Slightly opened right-side jacket slit + cream inner liner edge (parallel & flush, zero warp) */}
                             <span
                               aria-hidden="true"
                               className={cn(
-                                'pointer-events-none absolute inset-y-[1px] right-0 w-[10px] rounded-r-[3px] bg-gradient-to-r from-[#1A1816] via-[#26221E] to-[#3B352E] transition-opacity duration-300',
-                                isSelected || isHovered ? 'opacity-100' : 'opacity-0',
+                                'pointer-events-none absolute inset-y-[1px] -right-[3px] w-[4px] rounded-r-[2px] bg-gradient-to-r from-[#1A1714] via-[#2B2621] to-[#EDE8DE] transition-opacity duration-250',
+                                isExpanded ? 'opacity-100' : 'opacity-0',
                               )}
                             />
 
@@ -502,23 +499,15 @@ function RecordShopArrivalsBin({
                               className="pointer-events-none absolute -top-[1.5px] inset-x-[2px] h-[2px] rounded-t-[2px] bg-gradient-to-b from-[#EDE9DF] to-[#C8C2B6] opacity-85"
                             />
 
-                            {/* Physical 12" LP Cardboard Jacket Front Cover (slightly hinged open in 3D when selected/hovered) */}
+                            {/* Physical 12" LP Cardboard Jacket Front Cover (perfectly square & parallel to shelf rails) */}
                             <span
-                              style={{
-                                transformOrigin: 'left center',
-                                transform: isSelected
-                                  ? 'perspective(440px) rotateY(-13deg)'
-                                  : isHovered
-                                    ? 'perspective(440px) rotateY(-6deg)'
-                                    : 'perspective(440px) rotateY(0deg)',
-                              }}
                               className={cn(
-                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                                 isSelected
-                                  ? 'shadow-[6px_6px_16px_rgba(24,16,8,0.38),-2px_2px_6px_rgba(24,16,8,0.2)] ring-1 ring-black/28'
+                                  ? 'shadow-[4px_6px_16px_rgba(24,16,8,0.34),-2px_2px_6px_rgba(24,16,8,0.18)] ring-1 ring-black/28'
                                   : isHovered
-                                    ? 'shadow-[4px_6px_16px_rgba(28,18,8,0.32),-2px_2px_6px_rgba(24,16,8,0.18)] ring-1 ring-black/26'
-                                    : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.28)] ring-1 ring-black/20',
+                                    ? 'shadow-[3px_5px_14px_rgba(28,18,8,0.28),-2px_2px_6px_rgba(24,16,8,0.16)] ring-1 ring-black/24'
+                                    : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.26)] ring-1 ring-black/18',
                               )}
                             >
                               {entry.coverUrl ? (
