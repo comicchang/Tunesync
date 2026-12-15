@@ -3983,5 +3983,22 @@
   "playlistPolish.cueWriteSortBtn": "写入新排序",
   "playlistPolish.cueSideLabel": "SIDE {{side}}",
   "playlistPolish.cueTracksCount": "{{count}} 首",
-  "playlistPolish.cueReadOnlyHint": "当前平台暂不支持远端重排写入"
+  "playlistPolish.cueReadOnlyHint": "当前平台暂不支持远端重排写入",
+  "playlistPolish.upgradeQueueTitle": "可升级曲目清单",
+  "playlistPolish.upgradeQueueCount": "{{count}} 首",
+  "playlistPolish.upgradeSelectAll": "全选",
+  "playlistPolish.upgradeBatchAction": "批量升级 ({{count}})",
+  "playlistPolish.upgradeIncludeToggle": "包含在本次升级中",
+  "playlistPolish.upgradeReplaceOneBtn": "立即替换此首",
+  "playlistPolish.upgradeTargetHeader": "升级目标 · 推荐版本",
+  "playlistPolish.upgradeSpecAlbum": "所属专辑",
+  "playlistPolish.upgradeSpecYear": "发行年份",
+  "playlistPolish.upgradeSpecDuration": "曲目时长",
+  "playlistPolish.upgradeSpecScore": "匹配置信度",
+  "playlistPolish.upgradeKindShortCompilation": "精选→原专",
+  "playlistPolish.upgradeKindShortLive": "现场→原版",
+  "playlistPolish.upgradeKindShortRemaster": "母带重制",
+  "playlistPolish.upgradeEmptyScanTitle": "版本升级巡检",
+  "playlistPolish.upgradeEmptyScanDesc": "选择歌单与升级策略并开始扫描，对比精选集、现场版与原版首发行规格。",
+  "playlistPolish.upgradeSelectedSummary": "已选 {{selected}} / {{total}} 首"
 }
