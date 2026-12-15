@@ -150,8 +150,8 @@ function RevoxTapeTransport({
   const rightRotorRef = useRef<SVGGElement | null>(null);
   const leftRollerRef = useRef<SVGGElement | null>(null);
   const rightRollerRef = useRef<SVGGElement | null>(null);
-  const vuLeftNeedleRef = useRef<SVGLineElement | null>(null);
-  const vuRightNeedleRef = useRef<SVGLineElement | null>(null);
+  const vuLeftNeedleRef = useRef<SVGGElement | null>(null);
+  const vuRightNeedleRef = useRef<SVGGElement | null>(null);
 
   const angleRef = useRef<number>(18);
   const velocityRef = useRef<number>(0); // deg/sec
@@ -257,13 +257,13 @@ function RevoxTapeTransport({
       if (vuLeftNeedleRef.current) {
         vuLeftNeedleRef.current.setAttribute(
           'transform',
-          `rotate(${vuLRef.current.toFixed(1)} 338 78)`,
+          `rotate(${vuLRef.current.toFixed(1)} 336 79)`,
         );
       }
       if (vuRightNeedleRef.current) {
         vuRightNeedleRef.current.setAttribute(
           'transform',
-          `rotate(${vuRRef.current.toFixed(1)} 422 78)`,
+          `rotate(${vuRRef.current.toFixed(1)} 424 79)`,
         );
       }
 
@@ -328,12 +328,12 @@ function RevoxTapeTransport({
   const maxTracks = Math.max(1, sourceTrackCount ?? 100, targetTrackCount ?? 100);
   const leftPackR =
     sourceTrackCount != null
-      ? Math.round(44 + (sourceTrackCount / maxTracks) * 28)
-      : 62;
+      ? Math.round(45 + (sourceTrackCount / maxTracks) * 28)
+      : 64;
   const rightPackR =
     targetTrackCount != null
-      ? Math.round(44 + (targetTrackCount / maxTracks) * 28)
-      : 62;
+      ? Math.round(45 + (targetTrackCount / maxTracks) * 28)
+      : 64;
 
   // Real tangential anchor points on the bottom-inner edges of left & right tape packs
   const leftTapeX = (138 + leftPackR * 0.42).toFixed(1);
@@ -342,649 +342,866 @@ function RevoxTapeTransport({
   const rightTapeY = (104 + rightPackR * 0.91).toFixed(1);
 
   const isEngaged = isSyncing || windMode !== null || draggingReel !== null;
+  const tapePathD = `M ${leftTapeX} ${leftTapeY} L 242 171 Q 250 176 260 176 L 500 176 Q 510 176 518 171 L ${rightTapeX} ${rightTapeY}`;
+
+  // Reusable sculpted 3D NAB aluminum flange + trident hub renderer
+  const renderNabFlange = (cx: number, maskId: string) => (
+    <>
+      {/* Outer machined silver disc with anisotropic brushed butterfly reflections */}
+      <circle cx={cx} cy="104" r="82" fill="url(#ts-revox-metal-base)" mask={`url(#${maskId})`} />
+      {/* Conical anisotropic butterfly specular sheen (caught at 10 o'clock & 4 o'clock) */}
+      <g mask={`url(#${maskId})`} opacity="0.58">
+        <path
+          d={`M ${cx} 104 L ${cx - 86} 34 L ${cx - 12} 14 Z`}
+          fill="url(#ts-revox-cone-light)"
+        />
+        <path
+          d={`M ${cx} 104 L ${cx + 86} 174 L ${cx + 12} 194 Z`}
+          fill="url(#ts-revox-cone-light)"
+        />
+        <path
+          d={`M ${cx} 104 L ${cx + 82} 34 L ${cx + 88} 96 Z`}
+          fill="url(#ts-revox-cone-dark)"
+        />
+        <path
+          d={`M ${cx} 104 L ${cx - 82} 174 L ${cx - 88} 112 Z`}
+          fill="url(#ts-revox-cone-dark)"
+        />
+      </g>
+      {/* Fine concentric lathe-turned micro-grooves on brushed aluminum flange */}
+      <g mask={`url(#${maskId})`} fill="none">
+        {[34, 41, 48, 55, 62, 69, 75, 79].map((r, i) => (
+          <circle
+            key={r}
+            cx={cx}
+            cy="104"
+            r={r}
+            stroke={i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(20,24,30,0.16)'}
+            strokeWidth="0.6"
+          />
+        ))}
+      </g>
+      {/* 3D chamfered inner cutout bevel walls (2mm solid aluminum plate thickness) */}
+      {[0, 120, 240].map((deg) => (
+        <path
+          key={deg}
+          d={`M ${cx - 22} 38 A 66 66 0 0 1 ${cx + 22} 38 L ${cx + 11} 72 A 33 33 0 0 0 ${cx - 11} 72 Z`}
+          fill="none"
+          stroke="rgba(12,14,18,0.62)"
+          strokeWidth="1.5"
+          transform={`rotate(${deg} ${cx} 104)`}
+        />
+      ))}
+      {/* Outer machined rim highlight & bevel */}
+      <circle cx={cx} cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.68)" strokeWidth="1.1" />
+      <circle cx={cx} cy="104" r="80.6" fill="none" stroke="rgba(18,20,24,0.48)" strokeWidth="1.1" />
+
+      {/* 3D Sculpted NAB Trident Center Clamping Hub */}
+      <circle cx={cx} cy="104" r="30.5" fill="rgba(0,0,0,0.45)" />
+      <circle cx={cx} cy="104" r="29" fill="url(#ts-revox-hub-well)" stroke="rgba(255,255,255,0.24)" strokeWidth="1" />
+      <circle cx={cx} cy="104" r="22.5" fill="url(#ts-revox-metal-base)" stroke="rgba(0,0,0,0.42)" strokeWidth="0.9" />
+      {/* Three machined radial NAB locking lugs */}
+      {[0, 120, 240].map((deg) => (
+        <rect
+          key={deg}
+          x={cx - 2.3}
+          y="85.5"
+          width="4.6"
+          height="7.5"
+          rx="1.2"
+          fill="#22252A"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="0.6"
+          transform={`rotate(${deg} ${cx} 104)`}
+        />
+      ))}
+      {/* Recessed central locking cap + steel spindle pin */}
+      <circle cx={cx} cy="104" r="11.5" fill="#1E2024" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
+      <circle cx={cx} cy="104" r="5.5" fill="url(#ts-revox-chrome)" stroke="#0E0F11" strokeWidth="0.8" />
+      {[60, 180, 300].map((deg) => (
+        <circle
+          key={deg}
+          cx={cx}
+          cy="78.5"
+          r="2.1"
+          fill="#626872"
+          stroke="#1E2025"
+          strokeWidth="0.7"
+          transform={`rotate(${deg} ${cx} 104)`}
+        />
+      ))}
+    </>
+  );
 
   return (
-    <div className="relative bg-gradient-to-b from-[#232529] via-[#191B1F] to-[#131417] text-stone-100 border-b border-black/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.09),inset_0_-10px_24px_rgba(0,0,0,0.45)] overflow-hidden select-none">
-      {/* Subtle overhead studio spotlight & brushed gunmetal grain */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_60%_at_50%_0%,rgba(255,255,255,0.075)_0%,transparent_72%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.14]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0px, rgba(255,255,255,0.16) 1px, transparent 1px, transparent 3px)',
-        }}
-      />
-
-      {/* Four precision machined corner chassis screws */}
-      {(
-        [
-          { pos: 'top-2.5 left-2.5', rot: 'rotate-[18deg]' },
-          { pos: 'top-2.5 right-2.5', rot: 'rotate-[52deg]' },
-          { pos: 'bottom-2.5 left-2.5', rot: '-rotate-[24deg]' },
-          { pos: 'bottom-2.5 right-2.5', rot: 'rotate-[36deg]' },
-        ] as const
-      ).map((sc) => (
-        <span
-          key={sc.pos}
+    /* Outer Milled Brushed-Aluminum & Gunmetal Bezel Chassis Frame */
+    <div className="p-[5px] bg-gradient-to-b from-[#666B73] via-[#3A3E44] to-[#23262A] border-b border-black/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.38)] select-none">
+      <div className="relative rounded-[11px] bg-gradient-to-b from-[#25272C] via-[#1A1C20] to-[#121316] text-stone-100 shadow-[inset_0_3px_16px_rgba(0,0,0,0.82),inset_0_0_0_1px_rgba(255,255,255,0.08)] overflow-hidden">
+        {/* Directional overhead studio lighting + fine anodized powder-coat grain */}
+        <div
           aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute z-20 size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_35%,#686D76_0%,#34373D_58%,#17191C_100%)] shadow-[inset_0_0.5px_1px_rgba(255,255,255,0.28),0_1px_2px_rgba(0,0,0,0.7)] grid place-items-center',
-            sc.pos,
-          )}
-        >
-          <span className={cn('relative block size-1.5 opacity-65', sc.rot)}>
-            <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-black" />
-            <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-black" />
-          </span>
-        </span>
-      ))}
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_58%_at_50%_-8%,rgba(255,255,255,0.11)_0%,transparent_70%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.16]"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(0deg, rgba(255,255,255,0.14) 0px, rgba(255,255,255,0.14) 1px, transparent 1px, transparent 2.5px)',
+          }}
+        />
 
-      {/* Top Engraved Deck Title Bar */}
-      <div className="relative z-10 px-6 sm:px-7 pt-3.5 pb-1 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/[0.11] text-[10px] font-mono tracking-wider text-stone-300 shrink-0 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]">
-            CH {String(ruleIndex + 1).padStart(2, '0')}
-          </span>
-          <h3
-            className="text-[15px] sm:text-[16px] font-semibold tracking-tight text-white truncate"
-            title={ruleName}
-          >
-            {ruleName}
-          </h3>
-          {isMultiSource && (
-            <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-white/[0.07] text-[10px] font-mono text-stone-300 shrink-0">
-              {t('rules.multiSource1', { sourcesLength: sourcesCount })}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          {/* Mechanical 4-digit odometer tape counter */}
-          <span className="hidden sm:inline-flex items-center gap-[1px] px-1.5 py-0.5 rounded bg-[#0C0D0F] border border-white/[0.1] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] font-mono text-[10.5px] tabular-nums tracking-[0.16em] text-stone-200">
-            {String(tapeCounter).padStart(4, '0')}
-          </span>
+        {/* Four precision countersunk corner chassis screws */}
+        {(
+          [
+            { pos: 'top-2.5 left-2.5', rot: 'rotate-[18deg]' },
+            { pos: 'top-2.5 right-2.5', rot: 'rotate-[52deg]' },
+            { pos: 'bottom-2.5 left-2.5', rot: '-rotate-[24deg]' },
+            { pos: 'bottom-2.5 right-2.5', rot: 'rotate-[36deg]' },
+          ] as const
+        ).map((sc) => (
           <span
+            key={sc.pos}
+            aria-hidden="true"
             className={cn(
-              'text-[10.5px] font-mono tracking-wider uppercase',
-              isSyncing
-                ? 'text-[#F07A50]'
-                : enabled
-                  ? 'text-stone-300'
-                  : 'text-stone-500',
+              'pointer-events-none absolute z-20 size-3 rounded-full bg-[radial-gradient(circle_at_30%_30%,#868C96_0%,#41454C_55%,#181A1E_100%)] shadow-[inset_0_0.5px_1px_rgba(255,255,255,0.36),0_1px_2px_rgba(0,0,0,0.85)] grid place-items-center',
+              sc.pos,
             )}
           >
-            {isSyncing
-              ? liveProgressPct != null
-                ? `${liveProgressPct}%`
-                : t('app.syncing')
-              : enabled
-                ? t('common.enabled')
-                : t('rules.deckPaused')}
+            <span className={cn('relative block size-1.5 opacity-75', sc.rot)}>
+              <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-black" />
+              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-black" />
+            </span>
           </span>
-          <Switch
-            size="sm"
-            checked={enabled}
-            onChange={onToggleEnabled}
-            aria-label={
-              enabled
-                ? t('rules.clickToPauseScheduled')
-                : t('rules.clickToEnableScheduled')
-            }
-          />
-        </div>
-      </div>
+        ))}
 
-      {/* Unified Physical 3D Revox Reel-to-Reel SVG Transport */}
-      <div className="relative z-10 px-3 sm:px-5">
-        <svg
-          ref={svgRef}
-          viewBox="0 0 760 216"
-          className="w-full h-auto max-h-[218px] block overflow-visible"
-        >
-          <defs>
-            <linearGradient id="ts-revox-metal" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#F2F4F7" />
-              <stop offset="28%" stopColor="#B8BEC7" />
-              <stop offset="52%" stopColor="#ECEFF2" />
-              <stop offset="78%" stopColor="#868D97" />
-              <stop offset="100%" stopColor="#D3D7DD" />
-            </linearGradient>
-            <linearGradient id="ts-revox-headplate" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#DDE1E6" />
-              <stop offset="50%" stopColor="#C1C6CE" />
-              <stop offset="100%" stopColor="#9FA5AE" />
-            </linearGradient>
-            <linearGradient id="ts-revox-chrome" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#7A808A" />
-              <stop offset="35%" stopColor="#F1F3F6" />
-              <stop offset="65%" stopColor="#B5BBC3" />
-              <stop offset="100%" stopColor="#6D737C" />
-            </linearGradient>
-            <radialGradient id="ts-revox-tape-pack" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#1B1512" />
-              <stop offset="68%" stopColor="#2D221C" />
-              <stop offset="94%" stopColor="#1E1612" />
-              <stop offset="100%" stopColor="#120D0A" />
-            </radialGradient>
-            <radialGradient id="ts-revox-reel-shadow" cx="50%" cy="50%" r="50%">
-              <stop offset="62%" stopColor="rgba(0,0,0,0.68)" />
-              <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-            </radialGradient>
-            <linearGradient id="ts-revox-vu-glass" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#F3EFE4" />
-              <stop offset="100%" stopColor="#DDD6C5" />
-            </linearGradient>
-            <mask id="ts-revox-flange-mask-l">
-              <circle cx="138" cy="104" r="82" fill="white" />
-              {[0, 120, 240].map((deg) => (
-                <path
-                  key={deg}
-                  d="M 116 38 A 66 66 0 0 1 160 38 L 149 72 A 33 33 0 0 0 127 72 Z"
-                  fill="black"
-                  transform={`rotate(${deg} 138 104)`}
-                />
-              ))}
-            </mask>
-            <mask id="ts-revox-flange-mask-r">
-              <circle cx="622" cy="104" r="82" fill="white" />
-              {[0, 120, 240].map((deg) => (
-                <path
-                  key={deg}
-                  d="M 600 38 A 66 66 0 0 1 644 38 L 633 72 A 33 33 0 0 0 611 72 Z"
-                  fill="black"
-                  transform={`rotate(${deg} 622 104)`}
-                />
-              ))}
-            </mask>
-          </defs>
-
-          {/* Subtle recessed brushed-aluminum mounting plate behind center VU & headblock */}
-          <rect
-            x="272"
-            y="18"
-            width="216"
-            height="174"
-            rx="12"
-            fill="#141518"
-            stroke="rgba(255,255,255,0.08)"
-            strokeWidth="1"
-          />
-
-          {/* Twin Recessed Warm-Backlit Analog VU Meters (Upper Center) */}
-          <g aria-hidden="true">
-            {[
-              { cx: 338, x: 292, label: 'CH L' },
-              { cx: 422, x: 376, label: 'CH R' },
-            ].map((vu, idx) => (
-              <g key={vu.label}>
-                {/* Deep bezel */}
-                <rect
-                  x={vu.x}
-                  y="30"
-                  width="76"
-                  height="48"
-                  rx="6"
-                  fill="#0B0C0E"
-                  stroke="rgba(255,255,255,0.14)"
-                  strokeWidth="1"
-                />
-                {/* Warm backlit paper dial */}
-                <rect
-                  x={vu.x + 3}
-                  y="33"
-                  width="70"
-                  height="42"
-                  rx="4"
-                  fill="url(#ts-revox-vu-glass)"
-                  opacity={enabled || isEngaged ? 0.94 : 0.42}
-                />
-                {/* Calibrated dB arc & overload red zone */}
-                <path
-                  d={`M ${vu.cx - 25} 58 A 30 30 0 0 1 ${vu.cx + 12} 47`}
-                  fill="none"
-                  stroke="#2B2926"
-                  strokeWidth="1.2"
-                />
-                <path
-                  d={`M ${vu.cx + 13} 47 A 30 30 0 0 1 ${vu.cx + 25} 58`}
-                  fill="none"
-                  stroke="#C94A22"
-                  strokeWidth="1.8"
-                />
-                {/* Tiny VU tick hairlines */}
-                {[-32, -16, 0, 14, 28].map((deg) => (
-                  <line
-                    key={deg}
-                    x1={vu.cx}
-                    y1="44"
-                    x2={vu.cx}
-                    y2="47.5"
-                    stroke={deg >= 14 ? '#C94A22' : '#3A3732'}
-                    strokeWidth="0.9"
-                    transform={`rotate(${deg} ${vu.cx} 76)`}
-                  />
-                ))}
-                <text
-                  x={vu.cx}
-                  y="66"
-                  textAnchor="middle"
-                  fontSize="7"
-                  fontFamily="ui-monospace, SFMono-Regular, monospace"
-                  fontWeight="700"
-                  fill="#544F46"
-                  letterSpacing="0.8"
-                >
-                  VU · {idx === 0 ? 'L' : 'R'}
-                </text>
-                {/* Live spring-damped needle */}
-                <line
-                  ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}
-                  x1={vu.cx}
-                  y1="75"
-                  x2={vu.cx}
-                  y2="41"
-                  stroke="#171614"
-                  strokeWidth="1.35"
-                  strokeLinecap="round"
-                  transform={`rotate(-36 ${vu.cx} 78)`}
-                />
-                {/* Lower needle pivot shroud */}
-                <path
-                  d={`M ${vu.cx - 8} 75 A 8 8 0 0 1 ${vu.cx + 8} 75 Z`}
-                  fill="#191A1D"
-                />
-                {/* Top specular glass glint */}
-                <rect
-                  x={vu.x + 3}
-                  y="33"
-                  width="70"
-                  height="15"
-                  rx="3"
-                  fill="rgba(255,255,255,0.22)"
-                />
-              </g>
-            ))}
-          </g>
-
-          {/* Cast depth shadows under both reels */}
-          <circle cx="141" cy="110" r="89" fill="url(#ts-revox-reel-shadow)" />
-          <circle cx="625" cy="110" r="89" fill="url(#ts-revox-reel-shadow)" />
-
-          {/* Continuous Physical Ferric Magnetic Tape Path (connected tangentially to BOTH tape packs!) */}
-          <g aria-hidden="true">
-            <path
-              d={`M ${leftTapeX} ${leftTapeY} L 243 172 Q 250 176 260 176 L 500 176 Q 510 176 517 172 L ${rightTapeX} ${rightTapeY}`}
-              fill="none"
-              stroke="#2C221D"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-            />
-            <path
-              d={`M ${leftTapeX} ${leftTapeY} L 243 172 Q 250 176 260 176 L 500 176 Q 510 176 517 172 L ${rightTapeX} ${rightTapeY}`}
-              fill="none"
-              stroke={isSyncing ? '#DE5526' : 'rgba(236,222,208,0.26)'}
-              strokeWidth={isSyncing ? '1.3' : '0.9'}
-              strokeDasharray={isSyncing ? '6 5' : undefined}
-              strokeLinecap="round"
-            />
-          </g>
-
-          {/* Three Polished Chrome Magnetic Tape Heads along the lower tape path */}
-          <g aria-hidden="true">
-            {[320, 380, 440].map((hx) => (
-              <g key={hx}>
-                <rect
-                  x={hx - 12}
-                  y="156"
-                  width="24"
-                  height="18"
-                  rx="4"
-                  fill="url(#ts-revox-chrome)"
-                  stroke="#1A1C1F"
-                  strokeWidth="1"
-                />
-                {/* Vertical magnetic gap slit */}
-                <line x1={hx} y1="158" x2={hx} y2="173" stroke="#18191B" strokeWidth="1.2" />
-              </g>
-            ))}
-
-            {/* Capstan Steel Spindle + Articulated Rubber Pinch Roller (snaps UP when engaged!) */}
-            <circle cx="472" cy="166" r="4.2" fill="url(#ts-revox-chrome)" stroke="#111214" strokeWidth="1" />
-            <g
-              className="transition-transform duration-250 ease-out"
-              style={{ transform: isEngaged ? 'translateY(-5px)' : 'translateY(0px)' }}
+        {/* Top Engraved Silkscreen Deck Bar */}
+        <div className="relative z-10 px-6 sm:px-7 pt-3.5 pb-1 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="px-1.5 py-0.5 rounded bg-black/45 border border-white/[0.12] text-[10px] font-mono tracking-wider text-stone-300 shrink-0 shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)]">
+              CH {String(ruleIndex + 1).padStart(2, '0')}
+            </span>
+            <h3
+              className="text-[15px] sm:text-[16px] font-semibold tracking-tight text-white truncate drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
+              title={ruleName}
             >
-              <circle cx="472" cy="186" r="10.5" fill="#18191B" stroke="#36393F" strokeWidth="1.2" />
-              <circle cx="472" cy="186" r="4.6" fill="url(#ts-revox-metal)" />
-              <circle cx="472" cy="186" r="1.8" fill="#18191B" />
-            </g>
-          </g>
-
-          {/* Machined Brushed-Aluminum Revox Headblock Cover Plate */}
-          <g>
-            <rect
-              x="284"
-              y="92"
-              width="192"
-              height="68"
-              rx="8"
-              fill="url(#ts-revox-headplate)"
-              stroke="rgba(255,255,255,0.45)"
-              strokeWidth="0.9"
-            />
-            {/* Recessed inner dark OLED/enamel badge window on headblock */}
-            <rect
-              x="298"
-              y="102"
-              width="164"
-              height="48"
-              rx="6"
-              fill="#17191D"
-              stroke="rgba(0,0,0,0.45)"
-              strokeWidth="1"
-            />
-            {/* Four corner headblock screws */}
-            {[
-              [291, 99],
-              [469, 99],
-              [291, 153],
-              [469, 153],
-            ].map(([sx, sy]) => (
-              <circle
-                key={`${sx}-${sy}`}
-                cx={sx}
-                cy={sy}
-                r="2.4"
-                fill="#767C86"
-                stroke="#43474E"
-                strokeWidth="0.7"
-              />
-            ))}
-
-            {/* Headblock status text */}
-            <text
-              x="380"
-              y="122"
-              textAnchor="middle"
-              fontSize="11"
-              fontWeight="600"
-              fill="#F4F5F7"
-            >
-              {syncMode === 'BIDIRECTIONAL' ? '⇄ ' : '→ '}
-              {syncModeLabel}
-            </text>
-            {isSyncing ? (
-              <>
-                <rect x="314" y="131" width="132" height="4" rx="2" fill="rgba(255,255,255,0.12)" />
-                <rect
-                  x="314"
-                  y="131"
-                  width={Math.max(18, Math.round(((liveProgressPct ?? 35) / 100) * 132))}
-                  height="4"
-                  rx="2"
-                  fill="#DE5526"
-                />
-                <text
-                  x="380"
-                  y="145"
-                  textAnchor="middle"
-                  fontSize="9"
-                  fontFamily="ui-monospace, SFMono-Regular, monospace"
-                  fill="#A5AAB2"
-                >
-                  {liveSubtitle.slice(0, 22)}
-                </text>
-              </>
-            ) : (
-              <text
-                x="380"
-                y="140"
-                textAnchor="middle"
-                fontSize="10.5"
-                fontFamily="ui-monospace, SFMono-Regular, monospace"
-                fontWeight={parityHasGap ? '700' : '500'}
-                fill={!enabled ? '#737882' : parityHasGap ? '#F08358' : '#B5BAC2'}
-              >
-                {parityText}
-              </text>
+              {ruleName}
+            </h3>
+            {isMultiSource && (
+              <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-white/[0.07] text-[10px] font-mono text-stone-300 shrink-0">
+                {t('rules.multiSource1', { sourcesLength: sourcesCount })}
+              </span>
             )}
-          </g>
+          </div>
 
-          {/* Left & Right Rotating Stainless Tension Guide Rollers */}
-          {[
-            { cx: 250, ref: leftRollerRef },
-            { cx: 510, ref: rightRollerRef },
-          ].map((roller) => (
-            <g key={roller.cx} ref={roller.ref} transform={`rotate(0 ${roller.cx} 162)`}>
-              <circle
-                cx={roller.cx}
-                cy="162"
-                r="12"
-                fill="url(#ts-revox-metal)"
-                stroke="#111215"
-                strokeWidth="1.2"
-              />
-              <circle cx={roller.cx} cy="162" r="8.2" fill="#2A2D33" />
-              <circle cx={roller.cx} cy="162" r="4" fill="#D2D6DC" />
-              {/* Tiny machined radial dot so rotation is visibly smooth */}
-              <circle cx={roller.cx} cy="155.5" r="1.2" fill="#B8BEC6" />
-            </g>
-          ))}
-
-          {/* LEFT SCULPTURAL 3-SPOKE ALUMINUM MASTER REEL (Interactive Pointer-Draggable!) */}
-          <g>
-            {/* Wound ferric magnetic tape pack */}
-            <circle cx="138" cy="104" r={leftPackR} fill="url(#ts-revox-tape-pack)" />
-            <circle
-              cx="138"
-              cy="104"
-              r={Math.max(30, leftPackR - 7)}
-              fill="none"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="0.9"
-            />
-            <g ref={leftRotorRef} transform="rotate(18 138 104)">
-              <circle
-                cx="138"
-                cy="104"
-                r="82"
-                fill="url(#ts-revox-metal)"
-                mask="url(#ts-revox-flange-mask-l)"
-              />
-              <circle cx="138" cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
-              <circle cx="138" cy="104" r="80.2" fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth="0.9" />
-              {/* NAB 3-screw machined hub */}
-              <circle cx="138" cy="104" r="28" fill="#212327" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
-              <circle cx="138" cy="104" r="19" fill="url(#ts-revox-metal)" />
-              <circle cx="138" cy="104" r="8" fill="#121316" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-              {[30, 150, 270].map((deg) => (
-                <circle
-                  key={deg}
-                  cx="138"
-                  cy="80.5"
-                  r="2.2"
-                  fill="#8F96A0"
-                  transform={`rotate(${deg} 138 104)`}
-                />
-              ))}
-            </g>
-            {/* Interactive drag target over Left Reel */}
-            <circle
-              cx="138"
-              cy="104"
-              r="84"
-              fill="transparent"
-              className={cn(
-                'touch-none',
-                draggingReel === 'left' ? 'cursor-grabbing' : 'cursor-grab',
-              )}
-              onPointerDown={(e) => handleReelPointerDown(e, 'left')}
-              onPointerMove={(e) => handleReelPointerMove(e, 'left')}
-              onPointerUp={handleReelPointerUp}
-              onPointerCancel={handleReelPointerUp}
-            />
-          </g>
-
-          {/* RIGHT SCULPTURAL 3-SPOKE ALUMINUM COPY REEL (Interactive Pointer-Draggable!) */}
-          <g>
-            <circle cx="622" cy="104" r={rightPackR} fill="url(#ts-revox-tape-pack)" />
-            <circle
-              cx="622"
-              cy="104"
-              r={Math.max(30, rightPackR - 7)}
-              fill="none"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="0.9"
-            />
-            <g ref={rightRotorRef} transform="rotate(44 622 104)">
-              <circle
-                cx="622"
-                cy="104"
-                r="82"
-                fill="url(#ts-revox-metal)"
-                mask="url(#ts-revox-flange-mask-r)"
-              />
-              <circle cx="622" cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
-              <circle cx="622" cy="104" r="80.2" fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth="0.9" />
-              <circle cx="622" cy="104" r="28" fill="#212327" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
-              <circle cx="622" cy="104" r="19" fill="url(#ts-revox-metal)" />
-              <circle cx="622" cy="104" r="8" fill="#121316" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
-              {[30, 150, 270].map((deg) => (
-                <circle
-                  key={deg}
-                  cx="622"
-                  cy="80.5"
-                  r="2.2"
-                  fill="#8F96A0"
-                  transform={`rotate(${deg} 622 104)`}
-                />
-              ))}
-            </g>
-            <circle
-              cx="622"
-              cy="104"
-              r="84"
-              fill="transparent"
-              className={cn(
-                'touch-none',
-                draggingReel === 'right' ? 'cursor-grabbing' : 'cursor-grab',
-              )}
-              onPointerDown={(e) => handleReelPointerDown(e, 'right')}
-              onPointerMove={(e) => handleReelPointerMove(e, 'right')}
-              onPointerUp={handleReelPointerUp}
-              onPointerCancel={handleReelPointerUp}
-            />
-          </g>
-        </svg>
-      </div>
-
-      {/* Bottom Silkscreen Channel Plate: Source Spec · Tactile REW/PLAY/FF Keys · Target Spec */}
-      <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
-        {/* Left: Source silkscreen label */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="size-7 rounded-lg bg-white/[0.06] border border-white/[0.1] grid place-items-center shrink-0">
-            <PlatformLogo platform={sourcePlatforms[0]!} className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
-              <span>{isMultiSource ? `SOURCES · ${sourcesCount}` : 'SOURCE'}</span>
-              {sourceTrackCount != null && (
-                <>
-                  <span className="text-stone-600">·</span>
-                  <span className="text-stone-200 tabular-nums">
-                    {t('recordRoom.trackCountUnit', { count: sourceTrackCount })}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Mechanical 4-wheel recessed odometer counter */}
+            <span className="hidden sm:inline-flex items-center gap-[2px] px-1.5 py-0.5 rounded-[5px] bg-[#090A0C] border border-white/[0.12] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]">
+              {String(tapeCounter)
+                .padStart(4, '0')
+                .split('')
+                .map((digit, dIdx) => (
+                  <span
+                    key={dIdx}
+                    className="w-[13px] h-[17px] rounded-[2px] bg-gradient-to-b from-[#17181B] via-[#26282D] to-[#121316] text-[10.5px] font-mono font-semibold tabular-nums text-stone-100 grid place-items-center shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                  >
+                    {digit}
                   </span>
-                </>
+                ))}
+            </span>
+            <span
+              className={cn(
+                'text-[10.5px] font-mono tracking-wider uppercase',
+                isSyncing
+                  ? 'text-[#F07A50]'
+                  : enabled
+                    ? 'text-stone-300'
+                    : 'text-stone-500',
               )}
-            </div>
-            <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={sourceTitle}>
-              {sourceTitle}
-            </div>
+            >
+              {isSyncing
+                ? liveProgressPct != null
+                  ? `${liveProgressPct}%`
+                  : t('app.syncing')
+                : enabled
+                  ? t('common.enabled')
+                  : t('rules.deckPaused')}
+            </span>
+            <Switch
+              size="sm"
+              checked={enabled}
+              onChange={onToggleEnabled}
+              aria-label={
+                enabled
+                  ? t('rules.clickToPauseScheduled')
+                  : t('rules.clickToEnableScheduled')
+              }
+            />
           </div>
         </div>
 
-        {/* Center: Tactile Mechanical Hardware Transport Switches (Hold/Click REW · SYNC · FF) */}
-        <div className="flex items-center justify-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onPointerDown={() => setWindMode('rew')}
-            onPointerUp={() => setWindMode(null)}
-            onPointerLeave={() => setWindMode(null)}
-            onPointerCancel={() => setWindMode(null)}
-            title="REW"
-            aria-label="REW"
-            className={cn(
-              'h-7 w-9 rounded-md border grid place-items-center transition-all cursor-pointer',
-              windMode === 'rew'
-                ? 'bg-[#D6DAE0] border-white text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] translate-y-[0.5px]'
-                : 'bg-gradient-to-b from-[#33363C] to-[#232529] border-white/[0.12] text-stone-300 hover:text-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]',
-            )}
+        {/* Unified Photorealistic 3D Revox Reel-to-Reel SVG Transport */}
+        <div className="relative z-10 px-3 sm:px-5">
+          <svg
+            ref={svgRef}
+            viewBox="0 0 760 216"
+            className="w-full h-auto max-h-[222px] block overflow-visible"
           >
-            <Rewind className="size-3.5" />
-          </button>
+            <defs>
+              <linearGradient id="ts-revox-metal-base" x1="12%" y1="4%" x2="88%" y2="96%">
+                <stop offset="0%" stopColor="#E6E9EE" />
+                <stop offset="30%" stopColor="#B9BFC8" />
+                <stop offset="52%" stopColor="#DFE3E8" />
+                <stop offset="78%" stopColor="#8E959F" />
+                <stop offset="100%" stopColor="#C9CED6" />
+              </linearGradient>
+              <linearGradient id="ts-revox-cone-light" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0.72)" />
+                <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+              </linearGradient>
+              <linearGradient id="ts-revox-cone-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="rgba(16,19,24,0.42)" />
+                <stop offset="100%" stopColor="rgba(16,19,24,0)" />
+              </linearGradient>
+              <radialGradient id="ts-revox-hub-well" cx="40%" cy="35%" r="65%">
+                <stop offset="0%" stopColor="#3B3F46" />
+                <stop offset="65%" stopColor="#1E2025" />
+                <stop offset="100%" stopColor="#111215" />
+              </radialGradient>
+              <linearGradient id="ts-revox-headplate" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#E3E6EB" />
+                <stop offset="14%" stopColor="#CED3DA" />
+                <stop offset="56%" stopColor="#B8BEC7" />
+                <stop offset="92%" stopColor="#9DA3AD" />
+                <stop offset="100%" stopColor="#7C828C" />
+              </linearGradient>
+              <linearGradient id="ts-revox-chrome" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#5D636C" />
+                <stop offset="28%" stopColor="#F5F7FA" />
+                <stop offset="52%" stopColor="#C4C9D1" />
+                <stop offset="78%" stopColor="#8C929C" />
+                <stop offset="100%" stopColor="#4F545D" />
+              </linearGradient>
+              <radialGradient id="ts-revox-tape-pack" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#191310" />
+                <stop offset="58%" stopColor="#2F231C" />
+                <stop offset="86%" stopColor="#231914" />
+                <stop offset="100%" stopColor="#110C09" />
+              </radialGradient>
+              <radialGradient id="ts-revox-reel-shadow" cx="50%" cy="48%" r="50%">
+                <stop offset="58%" stopColor="rgba(0,0,0,0.78)" />
+                <stop offset="84%" stopColor="rgba(0,0,0,0.34)" />
+                <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+              </radialGradient>
+              <radialGradient id="ts-revox-vu-bulb" cx="50%" cy="92%" r="78%">
+                <stop offset="0%" stopColor="#FFF7DF" />
+                <stop offset="48%" stopColor="#ECE1C4" />
+                <stop offset="100%" stopColor="#C4B694" />
+              </radialGradient>
+              <linearGradient id="ts-revox-vu-shadow" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="rgba(0,0,0,0.42)" />
+                <stop offset="26%" stopColor="rgba(0,0,0,0)" />
+              </linearGradient>
+              <filter id="ts-revox-tape-blur" x="-10%" y="-40%" width="120%" height="220%">
+                <feGaussianBlur stdDeviation="2.6" />
+              </filter>
+              <filter id="ts-revox-soft-drop" x="-15%" y="-15%" width="130%" height="145%">
+                <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#000000" floodOpacity="0.6" />
+              </filter>
+              <mask id="ts-revox-flange-mask-l">
+                <circle cx="138" cy="104" r="82" fill="white" />
+                {[0, 120, 240].map((deg) => (
+                  <path
+                    key={deg}
+                    d="M 116 38 A 66 66 0 0 1 160 38 L 149 72 A 33 33 0 0 0 127 72 Z"
+                    fill="black"
+                    transform={`rotate(${deg} 138 104)`}
+                  />
+                ))}
+              </mask>
+              <mask id="ts-revox-flange-mask-r">
+                <circle cx="622" cy="104" r="82" fill="white" />
+                {[0, 120, 240].map((deg) => (
+                  <path
+                    key={deg}
+                    d="M 600 38 A 66 66 0 0 1 644 38 L 633 72 A 33 33 0 0 0 611 72 Z"
+                    fill="black"
+                    transform={`rotate(${deg} 622 104)`}
+                  />
+                ))}
+              </mask>
+            </defs>
 
-          <button
-            type="button"
-            onClick={isSyncing ? onCancelSync : onSyncNow}
-            title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
-            aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
-            className={cn(
-              'h-7 px-3 rounded-md border inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold tracking-wider transition-all cursor-pointer',
-              isSyncing
-                ? 'bg-[#C94A22] border-[#E8734A] text-white shadow-[inset_0_1px_3px_rgba(0,0,0,0.3)]'
-                : 'bg-gradient-to-b from-[#3A3E45] to-[#26292E] border-white/[0.15] text-stone-100 hover:from-[#464B54] hover:to-[#2F3339] shadow-[0_2px_5px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)]',
-            )}
-          >
-            {isSyncing ? (
-              <Square className="size-2.5 fill-current" />
-            ) : (
-              <Play className="size-2.5 fill-current text-[#F07A50]" />
-            )}
-            <span>{isSyncing ? 'STOP' : 'RUN'}</span>
-          </button>
+            {/* Recessed circular machined wells under left & right reels */}
+            <circle cx="138" cy="104" r="88" fill="#111215" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
+            <circle cx="622" cy="104" r="88" fill="#111215" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
 
-          <button
-            type="button"
-            onPointerDown={() => setWindMode('ff')}
-            onPointerUp={() => setWindMode(null)}
-            onPointerLeave={() => setWindMode(null)}
-            onPointerCancel={() => setWindMode(null)}
-            title="FF"
-            aria-label="FF"
-            className={cn(
-              'h-7 w-9 rounded-md border grid place-items-center transition-all cursor-pointer',
-              windMode === 'ff'
-                ? 'bg-[#D6DAE0] border-white text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] translate-y-[0.5px]'
-                : 'bg-gradient-to-b from-[#33363C] to-[#232529] border-white/[0.12] text-stone-300 hover:text-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]',
-            )}
-          >
-            <FastForward className="size-3.5" />
-          </button>
+            {/* Recessed central instrumentation bay */}
+            <rect
+              x="268"
+              y="14"
+              width="224"
+              height="184"
+              rx="12"
+              fill="#111316"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="1"
+            />
+            <rect
+              x="270"
+              y="16"
+              width="220"
+              height="180"
+              rx="10"
+              fill="none"
+              stroke="rgba(0,0,0,0.75)"
+              strokeWidth="2"
+            />
+
+            {/* Twin Incandescent Backlit Studio Analog VU Meters (L / R) */}
+            <g aria-hidden="true">
+              {[
+                { cx: 336, x: 288, ch: 'L' },
+                { cx: 424, x: 376, ch: 'R' },
+              ].map((vu, idx) => (
+                <g key={vu.ch}>
+                  {/* Chamfered outer dark-metal bezel */}
+                  <rect
+                    x={vu.x}
+                    y="24"
+                    width="84"
+                    height="56"
+                    rx="7"
+                    fill="#090A0C"
+                    stroke="rgba(255,255,255,0.14)"
+                    strokeWidth="1"
+                  />
+                  {/* Warm tungsten bulb illuminated dial card */}
+                  <rect
+                    x={vu.x + 3.5}
+                    y="27.5"
+                    width="77"
+                    height="49"
+                    rx="4.5"
+                    fill="url(#ts-revox-vu-bulb)"
+                    opacity={enabled || isEngaged ? 0.96 : 0.38}
+                  />
+                  {/* Calibrated VU arc & red overload sector */}
+                  <path
+                    d={`M ${vu.cx - 28} 54 A 34 34 0 0 1 ${vu.cx + 12} 41`}
+                    fill="none"
+                    stroke="#2B2722"
+                    strokeWidth="1.2"
+                  />
+                  <path
+                    d={`M ${vu.cx + 13} 41 A 34 34 0 0 1 ${vu.cx + 28} 54`}
+                    fill="none"
+                    stroke="#C94A22"
+                    strokeWidth="2"
+                  />
+                  {/* Fine scale ticks + mini numerals cleanly above arc */}
+                  {[
+                    { deg: -36, lbl: '-20' },
+                    { deg: -18, lbl: '-7' },
+                    { deg: 0, lbl: '-3' },
+                    { deg: 16, lbl: '0' },
+                    { deg: 34, lbl: '+3' },
+                  ].map((tk) => (
+                    <g key={tk.deg} transform={`rotate(${tk.deg} ${vu.cx} 79)`}>
+                      <line
+                        x1={vu.cx}
+                        y1="38.5"
+                        x2={vu.cx}
+                        y2="42.5"
+                        stroke={tk.deg >= 16 ? '#C94A22' : '#35312B'}
+                        strokeWidth="0.9"
+                      />
+                    </g>
+                  ))}
+                  <text
+                    x={vu.cx - 24}
+                    y="36.5"
+                    fontSize="5.5"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                    fill="#5C554B"
+                  >
+                    -20
+                  </text>
+                  <text
+                    x={vu.cx + 10}
+                    y="36.5"
+                    fontSize="5.5"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                    fontWeight="700"
+                    fill="#C94A22"
+                  >
+                    0 +3
+                  </text>
+                  <text
+                    x={vu.cx}
+                    y="61"
+                    textAnchor="middle"
+                    fontSize="7"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                    fontWeight="700"
+                    fill="#5A5349"
+                    letterSpacing="0.9"
+                  >
+                    VU {vu.ch}
+                  </text>
+
+                  {/* Spring-damped needle + offset cast shadow on dial paper */}
+                  <g
+                    ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}
+                    transform={`rotate(-36 ${vu.cx} 79)`}
+                  >
+                    {/* Cast shadow line */}
+                    <line
+                      x1={vu.cx + 1.8}
+                      y1="77"
+                      x2={vu.cx + 1.8}
+                      y2="37"
+                      stroke="rgba(40,30,16,0.22)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                    {/* Tapered black metal pointer */}
+                    <line
+                      x1={vu.cx}
+                      y1="76"
+                      x2={vu.cx}
+                      y2="36"
+                      stroke="#161513"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                    />
+                  </g>
+
+                  {/* Lower curved black needle pivot cap */}
+                  <path
+                    d={`M ${vu.cx - 10} 76.5 A 10 10 0 0 1 ${vu.cx + 10} 76.5 Z`}
+                    fill="#141518"
+                  />
+                  {/* Recessed inner glass top shadow + diagonal glass reflection */}
+                  <rect
+                    x={vu.x + 3.5}
+                    y="27.5"
+                    width="77"
+                    height="49"
+                    rx="4.5"
+                    fill="url(#ts-revox-vu-shadow)"
+                  />
+                  <path
+                    d={`M ${vu.x + 5} 28 L ${vu.x + 48} 28 L ${vu.x + 26} 76 L ${vu.x + 5} 76 Z`}
+                    fill="rgba(255,255,255,0.11)"
+                  />
+                </g>
+              ))}
+            </g>
+
+            {/* Realistic cast shadows beneath both 3D aluminum reels */}
+            <circle cx="142" cy="112" r="90" fill="url(#ts-revox-reel-shadow)" />
+            <circle cx="626" cy="112" r="90" fill="url(#ts-revox-reel-shadow)" />
+
+            {/* Suspended Ferric Magnetic Tape Cast Shadow onto Deck Plate (creates real 3D hover depth!) */}
+            <path
+              d={tapePathD}
+              fill="none"
+              stroke="rgba(0,0,0,0.72)"
+              strokeWidth="5.5"
+              strokeLinecap="round"
+              transform="translate(0 5.5)"
+              filter="url(#ts-revox-tape-blur)"
+            />
+
+            {/* Continuous Physical Ferric Magnetic Tape Ribbon */}
+            <g aria-hidden="true">
+              <path
+                d={tapePathD}
+                fill="none"
+                stroke="#2E221B"
+                strokeWidth="4.4"
+                strokeLinecap="round"
+              />
+              <path
+                d={tapePathD}
+                fill="none"
+                stroke={isSyncing ? '#E45C2E' : 'rgba(245,228,210,0.34)'}
+                strokeWidth={isSyncing ? '1.35' : '0.9'}
+                strokeDasharray={isSyncing ? '7 5' : undefined}
+                strokeLinecap="round"
+              />
+            </g>
+
+            {/* Recessed Lower Head Cavity + 3 Sculpted Domed Chrome Magnetic Heads + Lever Pinch Roller */}
+            <g aria-hidden="true">
+              <rect
+                x="294"
+                y="152"
+                width="172"
+                height="28"
+                rx="6"
+                fill="#0B0C0E"
+                stroke="rgba(255,255,255,0.06)"
+                strokeWidth="0.8"
+              />
+              {[322, 380, 438].map((hx) => (
+                <g key={hx} filter="url(#ts-revox-soft-drop)">
+                  <rect
+                    x={hx - 13}
+                    y="154"
+                    width="26"
+                    height="20"
+                    rx="5"
+                    fill="url(#ts-revox-chrome)"
+                    stroke="#17191C"
+                    strokeWidth="1"
+                  />
+                  {/* Polished head core laminations & gap slit */}
+                  <rect x={hx - 4} y="156" width="8" height="16" rx="1.5" fill="rgba(20,22,26,0.28)" />
+                  <line x1={hx} y1="156" x2={hx} y2="173" stroke="#111215" strokeWidth="1.2" />
+                </g>
+              ))}
+
+              {/* Capstan steel shaft */}
+              <circle cx="476" cy="166" r="4.6" fill="url(#ts-revox-chrome)" stroke="#0B0C0E" strokeWidth="1" />
+              <circle cx="476" cy="166" r="1.5" fill="#1D2025" />
+
+              {/* Articulated Steel Pivot Arm + Black Rubber Pinch Roller (clicks UP onto capstan when engaged!) */}
+              <g
+                className="transition-transform duration-250 ease-out"
+                style={{ transform: isEngaged ? 'translateY(-6px)' : 'translateY(0px)' }}
+              >
+                <path
+                  d="M 442 192 L 476 187"
+                  stroke="#646A74"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+                <circle cx="476" cy="187" r="11.5" fill="#191A1D" stroke="#363A42" strokeWidth="1.2" />
+                <circle cx="476" cy="187" r="9.5" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
+                <circle cx="476" cy="187" r="4.8" fill="url(#ts-revox-chrome)" />
+                <circle cx="476" cy="187" r="1.8" fill="#151619" />
+              </g>
+            </g>
+
+            {/* Machined Satin Brushed-Aluminum Revox Headblock Plate */}
+            <g filter="url(#ts-revox-soft-drop)">
+              <rect
+                x="284"
+                y="90"
+                width="192"
+                height="67"
+                rx="7"
+                fill="url(#ts-revox-headplate)"
+                stroke="rgba(255,255,255,0.55)"
+                strokeWidth="0.9"
+              />
+              {/* Bottom metallic chamfer shadow lip */}
+              <line
+                x1="289"
+                y1="156"
+                x2="471"
+                y2="156"
+                stroke="rgba(0,0,0,0.45)"
+                strokeWidth="1.2"
+              />
+              {/* Recessed dark-enamel glass display inset */}
+              <rect
+                x="298"
+                y="100"
+                width="164"
+                height="47"
+                rx="5.5"
+                fill="#141619"
+                stroke="rgba(0,0,0,0.6)"
+                strokeWidth="1.2"
+              />
+              {/* Subtle top glass reflection on display */}
+              <rect
+                x="300"
+                y="101.5"
+                width="160"
+                height="16"
+                rx="4"
+                fill="rgba(255,255,255,0.045)"
+              />
+              {/* Four slotted stainless screws on headblock */}
+              {[
+                { x: 291, y: 97, r: 22 },
+                { x: 469, y: 97, r: -35 },
+                { x: 291, y: 150, r: 58 },
+                { x: 469, y: 150, r: -14 },
+              ].map((s) => (
+                <g key={`${s.x}-${s.y}`} transform={`rotate(${s.r} ${s.x} ${s.y})`}>
+                  <circle cx={s.x} cy={s.y} r="2.7" fill="#8B919C" stroke="#454950" strokeWidth="0.7" />
+                  <line x1={s.x - 1.8} y1={s.y} x2={s.x + 1.8} y2={s.y} stroke="#2E3136" strokeWidth="0.7" />
+                </g>
+              ))}
+
+              {/* Headblock status readout */}
+              <text
+                x="380"
+                y="120"
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="600"
+                fill="#F4F5F7"
+              >
+                {syncMode === 'BIDIRECTIONAL' ? '⇄ ' : '→ '}
+                {syncModeLabel}
+              </text>
+              {isSyncing ? (
+                <>
+                  <rect x="314" y="129" width="132" height="4" rx="2" fill="rgba(255,255,255,0.12)" />
+                  <rect
+                    x="314"
+                    y="129"
+                    width={Math.max(18, Math.round(((liveProgressPct ?? 35) / 100) * 132))}
+                    height="4"
+                    rx="2"
+                    fill="#DE5526"
+                  />
+                  <text
+                    x="380"
+                    y="142"
+                    textAnchor="middle"
+                    fontSize="8.8"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                    fill="#A5AAB2"
+                  >
+                    {liveSubtitle.slice(0, 22)}
+                  </text>
+                </>
+              ) : (
+                <text
+                  x="380"
+                  y="138"
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fontFamily="ui-monospace, SFMono-Regular, monospace"
+                  fontWeight={parityHasGap ? '700' : '500'}
+                  fill={!enabled ? '#737882' : parityHasGap ? '#F08358' : '#B5BAC2'}
+                >
+                  {parityText}
+                </text>
+              )}
+            </g>
+
+            {/* Left & Right Pivoted Tension Arm Assemblies + Rotating Stainless Guide Rollers */}
+            {[
+              { cx: 250, armX: 232, ref: leftRollerRef },
+              { cx: 510, armX: 528, ref: rightRollerRef },
+            ].map((roller) => (
+              <g key={roller.cx} filter="url(#ts-revox-soft-drop)">
+                {/* Brushed steel tension arm link */}
+                <line
+                  x1={roller.armX}
+                  y1="186"
+                  x2={roller.cx}
+                  y2="162"
+                  stroke="#5F656F"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <circle cx={roller.armX} cy="186" r="3.5" fill="#9AA0AA" stroke="#181A1E" strokeWidth="1" />
+                <g ref={roller.ref} transform={`rotate(0 ${roller.cx} 162)`}>
+                  <circle
+                    cx={roller.cx}
+                    cy="162"
+                    r="12.5"
+                    fill="url(#ts-revox-metal-base)"
+                    stroke="#0F1013"
+                    strokeWidth="1.2"
+                  />
+                  <circle cx={roller.cx} cy="162" r="8.2" fill="#22252A" />
+                  <circle cx={roller.cx} cy="162" r="4.2" fill="url(#ts-revox-chrome)" />
+                  <circle cx={roller.cx} cy="155.5" r="1.3" fill="#CED3DA" />
+                </g>
+              </g>
+            ))}
+
+            {/* LEFT 3D LATHE-TURNED NAB ALUMINUM MASTER REEL (Pointer-Draggable!) */}
+            <g>
+              {/* Layered ferric magnetic tape pack wound inside the reel */}
+              <circle cx="138" cy="104" r={leftPackR} fill="url(#ts-revox-tape-pack)" />
+              {[0.92, 0.84, 0.76, 0.68].map((ratio) => (
+                <circle
+                  key={ratio}
+                  cx="138"
+                  cy="104"
+                  r={Math.round(leftPackR * ratio)}
+                  fill="none"
+                  stroke="rgba(255,235,215,0.06)"
+                  strokeWidth="0.7"
+                />
+              ))}
+              <g ref={leftRotorRef} transform="rotate(18 138 104)">
+                {renderNabFlange(138, 'ts-revox-flange-mask-l')}
+              </g>
+              <circle
+                cx="138"
+                cy="104"
+                r="84"
+                fill="transparent"
+                className={cn(
+                  'touch-none',
+                  draggingReel === 'left' ? 'cursor-grabbing' : 'cursor-grab',
+                )}
+                onPointerDown={(e) => handleReelPointerDown(e, 'left')}
+                onPointerMove={(e) => handleReelPointerMove(e, 'left')}
+                onPointerUp={handleReelPointerUp}
+                onPointerCancel={handleReelPointerUp}
+              />
+            </g>
+
+            {/* RIGHT 3D LATHE-TURNED NAB ALUMINUM COPY REEL (Pointer-Draggable!) */}
+            <g>
+              <circle cx="622" cy="104" r={rightPackR} fill="url(#ts-revox-tape-pack)" />
+              {[0.92, 0.84, 0.76, 0.68].map((ratio) => (
+                <circle
+                  key={ratio}
+                  cx="622"
+                  cy="104"
+                  r={Math.round(rightPackR * ratio)}
+                  fill="none"
+                  stroke="rgba(255,235,215,0.06)"
+                  strokeWidth="0.7"
+                />
+              ))}
+              <g ref={rightRotorRef} transform="rotate(44 622 104)">
+                {renderNabFlange(622, 'ts-revox-flange-mask-r')}
+              </g>
+              <circle
+                cx="622"
+                cy="104"
+                r="84"
+                fill="transparent"
+                className={cn(
+                  'touch-none',
+                  draggingReel === 'right' ? 'cursor-grabbing' : 'cursor-grab',
+                )}
+                onPointerDown={(e) => handleReelPointerDown(e, 'right')}
+                onPointerMove={(e) => handleReelPointerMove(e, 'right')}
+                onPointerUp={handleReelPointerUp}
+                onPointerCancel={handleReelPointerUp}
+              />
+            </g>
+          </svg>
         </div>
 
-        {/* Right: Target silkscreen label */}
-        <div className="flex items-center sm:flex-row-reverse gap-2.5 min-w-0 sm:text-right">
-          <span className="size-7 rounded-lg bg-white/[0.06] border border-white/[0.1] grid place-items-center shrink-0">
-            <PlatformLogo platform={targetPlatform} className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center sm:justify-end gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
-              <span>TARGET</span>
-              {targetTrackCount != null && (
-                <>
-                  <span className="text-stone-600">·</span>
-                  <span className="text-stone-200 tabular-nums">
-                    {t('recordRoom.trackCountUnit', { count: targetTrackCount })}
-                  </span>
-                </>
-              )}
+        {/* Bottom Silkscreen Channel Plate + Recessed Piano-Key Transport Bay */}
+        <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          {/* Left: Source silkscreen plate */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="size-7 rounded-lg bg-black/40 border border-white/[0.11] shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)] grid place-items-center shrink-0">
+              <PlatformLogo platform={sourcePlatforms[0]!} className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
+                <span>{isMultiSource ? `SOURCES · ${sourcesCount}` : 'SOURCE'}</span>
+                {sourceTrackCount != null && (
+                  <>
+                    <span className="text-stone-600">·</span>
+                    <span className="text-stone-200 tabular-nums">
+                      {t('recordRoom.trackCountUnit', { count: sourceTrackCount })}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={sourceTitle}>
+                {sourceTitle}
+              </div>
             </div>
-            <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={targetTitle}>
-              {targetTitle}
+          </div>
+
+          {/* Center: Recessed Milled Switch Well with 3D Tactile Aluminum Piano Keys */}
+          <div className="inline-flex items-center justify-center gap-1 p-1 rounded-lg bg-[#0A0B0D] border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] shrink-0">
+            <button
+              type="button"
+              onPointerDown={() => setWindMode('rew')}
+              onPointerUp={() => setWindMode(null)}
+              onPointerLeave={() => setWindMode(null)}
+              onPointerCancel={() => setWindMode(null)}
+              title="REW"
+              aria-label="REW"
+              className={cn(
+                'h-7 w-9 rounded-[5px] border grid place-items-center transition-all cursor-pointer',
+                windMode === 'rew'
+                  ? 'bg-gradient-to-b from-[#B4BAC2] to-[#D6DAE0] border-white/80 text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.38)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#454951] via-[#31343A] to-[#23252A] border-white/[0.16] text-stone-200 hover:text-white shadow-[0_3px_5px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)]',
+              )}
+            >
+              <Rewind className="size-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={isSyncing ? onCancelSync : onSyncNow}
+              title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+              aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+              className={cn(
+                'h-7 px-3.5 rounded-[5px] border inline-flex items-center gap-1.5 text-[10.5px] font-mono font-semibold tracking-wider transition-all cursor-pointer',
+                isSyncing
+                  ? 'bg-gradient-to-b from-[#B6411B] to-[#DE5526] border-[#F0865E] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.45)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#4E535C] via-[#363A41] to-[#26292E] border-white/[0.18] text-stone-100 hover:from-[#5B616B] hover:to-[#2D3138] shadow-[0_3px_6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.26)]',
+              )}
+            >
+              <span
+                className={cn(
+                  'size-1.5 rounded-full transition-colors',
+                  isSyncing
+                    ? 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]'
+                    : 'bg-[#E66335] shadow-[0_0_5px_rgba(230,99,53,0.75)]',
+                )}
+              />
+              {isSyncing ? (
+                <Square className="size-2.5 fill-current" />
+              ) : (
+                <Play className="size-2.5 fill-current" />
+              )}
+              <span>{isSyncing ? 'STOP' : 'RUN'}</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={() => setWindMode('ff')}
+              onPointerUp={() => setWindMode(null)}
+              onPointerLeave={() => setWindMode(null)}
+              onPointerCancel={() => setWindMode(null)}
+              title="FF"
+              aria-label="FF"
+              className={cn(
+                'h-7 w-9 rounded-[5px] border grid place-items-center transition-all cursor-pointer',
+                windMode === 'ff'
+                  ? 'bg-gradient-to-b from-[#B4BAC2] to-[#D6DAE0] border-white/80 text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.38)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#454951] via-[#31343A] to-[#23252A] border-white/[0.16] text-stone-200 hover:text-white shadow-[0_3px_5px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)]',
+              )}
+            >
+              <FastForward className="size-3.5" />
+            </button>
+          </div>
+
+          {/* Right: Target silkscreen plate */}
+          <div className="flex items-center sm:flex-row-reverse gap-2.5 min-w-0 sm:text-right">
+            <span className="size-7 rounded-lg bg-black/40 border border-white/[0.11] shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)] grid place-items-center shrink-0">
+              <PlatformLogo platform={targetPlatform} className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center sm:justify-end gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
+                <span>TARGET</span>
+                {targetTrackCount != null && (
+                  <>
+                    <span className="text-stone-600">·</span>
+                    <span className="text-stone-200 tabular-nums">
+                      {t('recordRoom.trackCountUnit', { count: targetTrackCount })}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={targetTitle}>
+                {targetTitle}
+              </div>
             </div>
           </div>
         </div>
