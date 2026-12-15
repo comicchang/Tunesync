@@ -1309,6 +1309,22 @@ html.dark .ts-gatefold-panel-right {
   }
 }
 
+@keyframes ts-film-splice-draw {
+  0% {
+    stroke-dashoffset: 140;
+    opacity: 0.4;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.92;
+  }
+}
+
+.animate-ts-film-splice {
+  stroke-dasharray: 140;
+  animation: ts-film-splice-draw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .animate-ts-cd-rise-left {
   animation: ts-cd-rise-left 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

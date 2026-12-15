@@ -399,6 +399,32 @@ export function MusicPurifierPanel({
     nextVerdict: MusicContentVerdict,
   ) => {
     const key = item.classification.trackKey;
+    const prevClassification = item.classification;
+    const prevSelected = selectedIds.has(item.track.trackId);
+    const nextCategory: MusicContentCategory =
+      nextVerdict === 'MUSIC'
+        ? prevClassification.category === 'other'
+          ? 'song'
+          : prevClassification.category
+        : prevClassification.category;
+
+    // 1. Optimistic instant UI flip (zero blocking spinner!)
+    applyLocalOverrides([
+      {
+        trackKey: key,
+        verdict: nextVerdict,
+        category: nextCategory,
+        reason: prevClassification.reason,
+      },
+    ]);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (nextVerdict === 'MUSIC') next.add(item.track.trackId);
+      else next.delete(item.track.trackId);
+      return next;
+    });
+
+    // 2. Persist override quietly in background; roll back cleanly on failure
     setSavingOverrideKeys((prev) => new Set(prev).add(key));
     try {
       const res = await api.overrideMusicPurifier({
@@ -407,20 +433,42 @@ export function MusicPurifierPanel({
             platform: item.track.platform,
             trackId: item.track.trackId,
             verdict: nextVerdict,
-            category: nextVerdict === 'MUSIC' ? 'song' : 'other',
+            category: nextCategory,
           },
         ],
       });
       applyLocalOverrides(res.items);
-      // Sync selection checkbox automatically when flipping verdict
+    } catch (err) {
+      // Roll back optimistic state on error
+      setScanResult((prev) => {
+        if (!prev) return prev;
+        let musicCount = 0;
+        let nonMusicCount = 0;
+        let uncertainCount = 0;
+        let manualCount = 0;
+        const rolledItems = prev.items.map((it) => {
+          const cls = it.classification.trackKey === key ? prevClassification : it.classification;
+          if (cls.verdict === 'MUSIC') musicCount += 1;
+          else if (cls.verdict === 'NON_MUSIC') nonMusicCount += 1;
+          else uncertainCount += 1;
+          if (cls.source === 'MANUAL') manualCount += 1;
+          return it.classification.trackKey === key ? { ...it, classification: prevClassification } : it;
+        });
+        return {
+          ...prev,
+          musicCount,
+          nonMusicCount,
+          uncertainCount,
+          manualCount,
+          items: rolledItems,
+        };
+      });
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        if (nextVerdict === 'MUSIC') next.add(item.track.trackId);
+        if (prevSelected) next.add(item.track.trackId);
         else next.delete(item.track.trackId);
         return next;
       });
-      onNotify(t('purifier.overrideSaved', { count: res.updated }));
-    } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
       setSavingOverrideKeys((prev) => {
@@ -787,10 +835,13 @@ export function MusicPurifierPanel({
                       void handleToggleItemVerdict(item, isMusic ? 'NON_MUSIC' : 'MUSIC');
                     };
 
+                    const showNamedCategory =
+                      classification.category !== 'other' && classification.category !== 'song';
+
                     return (
                       <article
                         key={classification.trackKey}
-                        className="flex flex-col bg-[#0a0b0e] select-none"
+                        className="group/cell flex flex-col bg-[#0a0b0e] select-none"
                       >
                         {/* Top 35mm Film Edge: Frame Number + Timecode + Square Sprocket Perforations */}
                         <div className="px-2 pt-1.5 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-t border-white/[0.05]">
@@ -809,7 +860,7 @@ export function MusicPurifierPanel({
                           <FilmSprocketRow holes={8} />
                         </div>
 
-                        {/* Center 16:9 Cinema Frame (click anywhere on frame to keep / cut audio track) */}
+                        {/* Center 16:9 Cinema Frame (instant optimistic keep/cut + crisp hover affordance) */}
                         <div
                           role="button"
                           tabIndex={0}
@@ -820,9 +871,6 @@ export function MusicPurifierPanel({
                               handleFlipFrame();
                             }
                           }}
-                          title={
-                            isMusic ? t('purifier.filmCutCue') : t('purifier.filmRestoreCue')
-                          }
                           className="group/frame relative aspect-video mx-[3px] rounded-[4px] overflow-hidden bg-[#15171d] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f9734c]"
                         >
                           {/* Video Frame Cover Art */}
@@ -834,11 +882,11 @@ export function MusicPurifierPanel({
                               referrerPolicy="no-referrer"
                               className={cn(
                                 'size-full object-cover transition-all duration-300',
-                                isMusic && 'group-hover/frame:scale-[1.03] brightness-95',
+                                isMusic && 'group-hover/cell:scale-[1.03] brightness-95',
                                 isNonMusic &&
-                                  'grayscale brightness-[0.52] contrast-[0.95] group-hover/frame:brightness-[0.66]',
+                                  'grayscale brightness-[0.46] contrast-[0.95] group-hover/cell:brightness-[0.62]',
                                 isUncertain &&
-                                  'saturate-[0.65] brightness-[0.78] group-hover/frame:brightness-90',
+                                  'saturate-[0.65] brightness-[0.78] group-hover/cell:brightness-90',
                               )}
                             />
                           ) : (
@@ -850,10 +898,10 @@ export function MusicPurifierPanel({
                           {/* Bottom Editorial Scrim for Crisp Title Legibility */}
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/90 via-black/45 to-transparent"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/92 via-black/45 to-transparent"
                           />
 
-                          {/* Diagonal Vermilion Film-Editor Splice Cut Line + Cut Stamp when NON_MUSIC */}
+                          {/* Animated Thin Diagonal Editorial Splice Line + Clean Top-Left Cut Tag (never blocks faces!) */}
                           {isNonMusic && (
                             <>
                               <svg
@@ -863,42 +911,43 @@ export function MusicPurifierPanel({
                                 className="pointer-events-none absolute inset-0 size-full"
                               >
                                 <line
-                                  x1="108"
+                                  x1="126"
                                   y1="0"
-                                  x2="52"
+                                  x2="34"
                                   y2="90"
                                   stroke="#d95326"
-                                  strokeWidth="1.6"
-                                  strokeOpacity="0.9"
+                                  strokeWidth="1.5"
+                                  className="animate-ts-film-splice"
                                 />
                               </svg>
-                              <div className="pointer-events-none absolute inset-0 grid place-items-center pb-4">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] bg-[#c94a22]/95 text-white text-[11px] font-semibold shadow-[0_4px_14px_rgba(0,0,0,0.5)]">
-                                  <Scissors className="size-3 shrink-0" aria-hidden="true" />
-                                  <span>
-                                    {t('purifier.filmCutLabel')} · {categoryLabel}
-                                  </span>
+                              <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-black/78 border border-[#d95326]/55 text-[#ff8b66] text-[10px] font-medium backdrop-blur-xs">
+                                <Scissors className="size-2.5 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {showNamedCategory
+                                    ? `${t('purifier.filmCutLabel')} · ${categoryLabel}`
+                                    : t('purifier.filmCutLabel')}
                                 </span>
-                              </div>
+                              </span>
                             </>
                           )}
 
                           {/* Uncertain Frame Corner Indicator */}
                           {isUncertain && (
-                            <span className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 border border-amber-400/45 text-[10px] font-medium text-amber-200 backdrop-blur-xs">
+                            <span className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-[4px] bg-black/75 border border-amber-400/45 text-[10px] font-medium text-amber-200 backdrop-blur-xs">
                               {t('purifier.filmUncertainLabel')} · {categoryLabel}
                             </span>
                           )}
 
-                          {/* Saving Spinner Overlay */}
-                          {isSaving && (
-                            <span className="absolute inset-0 bg-black/55 grid place-items-center z-20">
-                              <Loader2 className="size-5 animate-spin text-[#f9734c]" />
+                          {/* Clear Hover Action Cue Before Clicking (top-left on MUSIC frames, never mysterious!) */}
+                          {isMusic && (
+                            <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-black/75 border border-white/15 text-zinc-100 text-[10px] font-medium backdrop-blur-xs opacity-0 group-hover/cell:opacity-100 transition-opacity duration-150">
+                              <Scissors className="size-2.5 text-[#f9734c]" aria-hidden="true" />
+                              <span>{t('purifier.filmCutCue')}</span>
                             </span>
                           )}
 
                           {/* Top-Right Compact Utility Actions (Preview Audio + External Video Link) */}
-                          <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover/frame:opacity-100 transition-opacity">
+                          <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover/cell:opacity-100 transition-opacity">
                             {track.previewUrl && (
                               <button
                                 type="button"
@@ -947,7 +996,7 @@ export function MusicPurifierPanel({
                             <div
                               className={cn(
                                 'text-[12px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-                                isNonMusic ? 'text-zinc-300/85' : 'text-white',
+                                isNonMusic ? 'text-zinc-300/80' : 'text-white',
                               )}
                             >
                               {track.title}
@@ -962,15 +1011,14 @@ export function MusicPurifierPanel({
                         <div className="px-[3px] pt-[5px] pb-[4px] bg-[#0a0b0e]">
                           <button
                             type="button"
-                            disabled={isSaving}
                             onClick={handleFlipFrame}
                             className={cn(
-                              'w-full h-[28px] rounded-[4px] px-2 flex items-center justify-between gap-2 transition-all cursor-pointer disabled:opacity-50',
+                              'w-full h-[28px] rounded-[4px] px-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer',
                               isMusic
                                 ? 'bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.3),inset_0_1px_0_rgba(255,255,255,0.18)]'
                                 : isUncertain
                                   ? 'bg-[#1d1c17] hover:bg-[#27241c] border border-dashed border-amber-400/40 text-amber-200'
-                                  : 'bg-[#16181f] hover:bg-[#1e212b] border border-white/[0.06] text-zinc-500',
+                                  : 'bg-[#16181f] hover:bg-[#232631] border border-white/[0.06] hover:border-white/[0.16] text-zinc-500 hover:text-zinc-200',
                             )}
                           >
                             <span className="inline-flex items-center gap-1 text-[10.5px] font-medium whitespace-nowrap truncate">
@@ -986,9 +1034,15 @@ export function MusicPurifierPanel({
                                   ? {t('purifier.filmUncertainLabel')}
                                 </span>
                               ) : (
-                                <span className="font-mono text-[9.5px] uppercase tracking-wider text-zinc-500">
-                                  {t('purifier.filmMuteTag')}
-                                </span>
+                                <>
+                                  <span className="group-hover/cell:hidden font-mono text-[9.5px] tracking-wider text-zinc-500">
+                                    {t('purifier.filmMuteTag')}
+                                  </span>
+                                  <span className="hidden group-hover/cell:inline-flex items-center gap-1 text-[10.5px] text-zinc-200">
+                                    <Music2 className="size-3 text-[#f9734c]" aria-hidden="true" />
+                                    <span>{t('purifier.filmRestoreCue')}</span>
+                                  </span>
+                                </>
                               )}
                             </span>
 
