@@ -892,7 +892,7 @@ export const EphemeralArchivePanel = forwardRef<
 
                       {/* 4. Schedule Plate + Toggle + Direct Hardware Actions */}
                       <div className="flex items-center justify-between xl:justify-end gap-2.5 shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-stone-300/60 dark:border-zinc-700/60">
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-stone-200/75 dark:bg-zinc-800/90 border border-stone-300/70 dark:border-zinc-700 px-2 py-1 text-[11.5px] font-mono text-stone-600 dark:text-zinc-300 tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 h-7 rounded-md bg-stone-200/75 dark:bg-zinc-800/90 border border-stone-300/70 dark:border-zinc-700 px-2 text-[11.5px] font-mono text-stone-600 dark:text-zinc-300 tabular-nums leading-none">
                           <span>{scheduleLabel}</span>
                           {arch.idleSyncOnly && (
                             <>
@@ -907,6 +907,7 @@ export const EphemeralArchivePanel = forwardRef<
 
                         <div className="flex items-center gap-2">
                           <div
+                            className="inline-flex items-center h-8"
                             title={
                               arch.enabled
                                 ? t('rules.clickToPauseScheduled')
