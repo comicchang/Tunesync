@@ -59,6 +59,7 @@ import {
   type VersionPriorityValue,
 } from '../components/VersionPriorityPicker';
 import { EphemeralArchivePanel } from '../components/EphemeralArchivePanel';
+import { ReelToReelRulesDeck } from '../components/ReelToReelRulesDeck';
 import { SyncRulesEmblem } from '../components/EmptyIllustrations';
 import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
 import { HistoryPage } from './HistoryPage';
@@ -1702,7 +1703,8 @@ export function RulesPage({
 
       {rulesTab === 'standard' && (
       <>
-      {/* Create Rule Form (collapsed by default when rules already exist) */}
+      {/* Create Rule Form (only rendered when creating or when no rules exist yet) */}
+      {(createOpen || rules.length === 0) && (
       <form onSubmit={handleCreate}>
         <Card>
           <div
@@ -2397,8 +2399,9 @@ export function RulesPage({
           )}
         </Card>
       </form>
+      )}
 
-      {/* Configured Rules List */}
+      {/* Configured Rules Studio Deck */}
       {rules.length === 0 ? (
         <EmptyState
           illustration={<SyncRulesEmblem />}
@@ -2406,383 +2409,44 @@ export function RulesPage({
           description={t('rules.connectYourSourceAnd')}
         />
       ) : (
-        <Card>
-          <CardHeader
-            title={t('rules.configuredRules')}
-            description={t('rules.editModesAndPolicies')}
-            action={
-              <Pill tone="neutral" mono>
-                {t('rules.rules', { rulesLength: rules.length })}
-              </Pill>
-            }
-          />
-
-          <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-            {orderedRules.map((rule, ruleIdx) => {
-              const isDryRunning = dryRunLoadingId === rule.id;
-              const isDiffLoading = diffLoadingId === rule.id;
-              const isRetryingNotFound = retryingNotFoundRuleId === rule.id;
-              const isSyncing = busyRuleIds.has(rule.id) || Boolean(rule.isRunning);
-              const isMultiSource = (rule.sources?.length ?? 1) > 1;
-              const uniqueSourcePlatforms = isMultiSource
-                ? [...new Set(rule.sources!.map((s) => s.platform))]
-                : [rule.sourcePlatform];
-              const hasCounts =
-                rule.sourceTrackCount != null && rule.targetTrackCount != null;
-              const countGap = hasCounts
-                ? rule.sourceTrackCount! - rule.targetTrackCount!
-                : null;
-              const isDragging = draggingRuleId === rule.id;
-              const isDragOver = dragOverRuleId === rule.id && draggingRuleId !== rule.id;
-
-              return (
-                <div
-                  key={rule.id}
-                  draggable={orderedRules.length > 1 && !reorderingRules}
-                  onDragStart={(e) => {
-                    setDraggingRuleId(rule.id);
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', rule.id);
-                  }}
-                  onDragOver={(e) => {
-                    if (!draggingRuleId || draggingRuleId === rule.id) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    if (dragOverRuleId !== rule.id) setDragOverRuleId(rule.id);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverRuleId === rule.id) setDragOverRuleId(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    handleRuleDrop(rule.id);
-                  }}
-                  onDragEnd={() => {
-                    setDraggingRuleId(null);
-                    setDragOverRuleId(null);
-                  }}
-                  className={cn(
-                    'px-4 py-4 sm:px-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition-colors',
-                    isDragging && 'opacity-50',
-                    isDragOver && 'border-t-2 border-t-blue-500 bg-stone-100/40 dark:bg-zinc-800/20',
-                  )}
-                >
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    {orderedRules.length > 1 && (
-                      <div className="flex flex-col items-center gap-0.5 pt-0.5 shrink-0 select-none">
-                        <button
-                          type="button"
-                          disabled={ruleIdx === 0 || reorderingRules}
-                          onClick={() => moveRuleByOffset(ruleIdx, -1)}
-                          title={t('rules.moveUp')}
-                          aria-label={t('rules.moveUp')}
-                          className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/70 dark:hover:bg-zinc-700/70 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                        >
-                          <ChevronUp className="size-3.5" />
-                        </button>
-                        <span
-                          title={t('rules.dragToReorder')}
-                          className="p-0.5 text-slate-300 dark:text-zinc-600 cursor-grab active:cursor-grabbing"
-                        >
-                          <GripVertical className="size-3.5" />
-                        </span>
-                        <button
-                          type="button"
-                          disabled={ruleIdx === orderedRules.length - 1 || reorderingRules}
-                          onClick={() => moveRuleByOffset(ruleIdx, 1)}
-                          title={t('rules.moveDown')}
-                          aria-label={t('rules.moveDown')}
-                          className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-200/70 dark:hover:bg-zinc-700/70 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                        >
-                          <ChevronDown className="size-3.5" />
-                        </button>
-                      </div>
-                    )}
-                    <div className="min-w-0 space-y-1.5 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                        {rule.name}
-                      </span>
-                      {isMultiSource ? (
-                        <>
-                          <span className="inline-flex items-center gap-1 flex-wrap">
-                            {uniqueSourcePlatforms.map((platform) => (
-                              <PlatformBadge key={platform} platform={platform} />
-                            ))}
-                          </span>
-                          <Pill tone="info" mono>
-                            {t('rules.multiSource1', { sourcesLength: rule.sources!.length })}
-                          </Pill>
-                        </>
-                      ) : (
-                        <PlatformBadge platform={rule.sourcePlatform} />
-                      )}
-                      <span className="inline-flex items-center gap-1.5 shrink-0">
-                        {rule.syncMode === 'BIDIRECTIONAL' ? (
-                          <ArrowLeftRight
-                            className="size-3.5 text-[#b9481d] dark:text-[#ee8358] shrink-0"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <ArrowRight
-                            className="size-3.5 text-slate-400 dark:text-zinc-500 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <PlatformBadge platform={rule.targetPlatform} />
-                      </span>
-                      <SyncModeBadge mode={rule.syncMode} />
-                      {(() => {
-                        const resolved = resolveRuleVersionPreferences(rule);
-                        const hasCustomPriorities =
-                          Array.isArray(rule.versionPriorities) && rule.versionPriorities.length > 0;
-                        const label = hasCustomPriorities
-                          ? `${resolved.followSourceFirst ? `${t('rules.versionPriority.badgeFollow')} · ` : ''}${resolved.priorities
-                              .slice(0, 3)
-                              .map((p) => t(`rules.versionPriority.short.${p}` as TranslationKey))
-                              .join(' > ')}${resolved.priorities.length > 3 ? '…' : ''}${
-                              resolved.strictOnly ? ` (${t('rules.versionPriority.badgeStrict')})` : ''
-                            }`
-                          : getVersionPolicyLabel(rule.versionPolicy, isEn);
-                        return <Pill tone="info">{label}</Pill>;
-                      })()}
-                      {isVideoPlatform(rule.targetPlatform) && rule.videoOptions && (() => {
-                        const priorities = resolveVideoContentPriorities(rule.videoOptions);
-                        const modeLabel =
-                          priorities.length > 0
-                            ? priorities
-                                .map((p) => t(`rules.videoOptions.modeBadge.${p}` as TranslationKey))
-                                .join(' > ')
-                            : t('rules.videoOptions.modeBadge.ANY');
-                        return (
-                          <Pill tone="neutral">
-                            {modeLabel}
-                            {(rule.videoOptions.minQuality ?? 'HD_720P') !== 'ANY'
-                              ? ` · ${t(`rules.videoOptions.qualityBadge.${rule.videoOptions.minQuality ?? 'HD_720P'}` as TranslationKey)}`
-                              : ''}
-                            {(rule.videoOptions.preferredCreators?.length ?? 0) > 0
-                              ? ` · ${t('rules.videoOptions.creatorCount', { count: rule.videoOptions.preferredCreators!.length })}`
-                              : ''}
-                            {(rule.videoOptions.blockedCreators?.length ?? 0) > 0
-                              ? ` · ${t('rules.videoOptions.blockedCount', { count: rule.videoOptions.blockedCreators!.length })}`
-                              : ''}
-                          </Pill>
-                        );
-                      })()}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
-                      {isMultiSource ? (
-                        <span
-                          className="min-w-0 truncate max-w-2xl"
-                          title={rule.sources!
-                            .map((s) => s.playlistName || s.playlistId)
-                            .join(' + ')}
-                        >
-                          {t('rules.sources', { sourcesLength: rule.sources!.length })}
-                          <span className="font-mono text-slate-700 dark:text-zinc-200">
-                            {rule.sources!
-                              .map((s) => s.playlistName || s.playlistId)
-                              .join(' + ')}
-                          </span>
-                          {rule.sourceTrackCount != null && (
-                            <span className="ml-1 font-mono text-slate-900 dark:text-zinc-100 font-medium">
-                              {t('rules.merged', { ruleSourceTrackCount: rule.sourceTrackCount })}
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="min-w-0 truncate">
-                          {t('rules.source')}
-                          <span className="font-mono text-slate-700 dark:text-zinc-200">
-                            {rule.sourcePlaylistName || rule.sourcePlaylistId}
-                          </span>
-                          {rule.sourceTrackCount != null && (
-                            <span className="ml-1 font-mono text-slate-900 dark:text-zinc-100 font-medium">
-                              {t('rules.tracks3', { ruleSourceTrackCount: rule.sourceTrackCount })}
-                            </span>
-                          )}
-                        </span>
-                      )}
-                      <span className="min-w-0 truncate">
-                        {t('rules.target')}
-                        <span className="font-mono text-slate-700 dark:text-zinc-200">
-                          {rule.targetPlaylistName || rule.targetPlaylistId}
-                        </span>
-                        {rule.targetTrackCount != null && (
-                          <span className="ml-1 font-mono text-slate-900 dark:text-zinc-100 font-medium">
-                            {t('rules.tracks4', { ruleTargetTrackCount: rule.targetTrackCount })}
-                          </span>
-                        )}
-                      </span>
-                      {hasCounts && (
-                        <Pill tone={countGap === 0 ? 'success' : 'warning'} mono>
-                          {countGap === 0
-                            ? t('rules.inSync')
-                            : countGap! > 0
-                              ? t('rules.source2', { countGap })
-                              : t('rules.target2', { absCountGap: Math.abs(countGap!) })}
-                        </Pill>
-                      )}
-                      <span className="font-mono whitespace-nowrap">
-                        {t('rules.everyM', { rulePollIntervalMinutes: rule.pollIntervalMinutes })}
-                      </span>
-                      {rule.idleSyncOnly && (
-                        <Pill tone="info" mono>
-                          <Moon className="size-3" />
-                          {t('rules.idleWindowBadge', {
-                            start: rule.idleStartTime || '00:00',
-                            end: rule.idleEndTime || '07:00',
-                          })}
-                        </Pill>
-                      )}
-                      {rule.skipInstrumental && (
-                        <Pill tone="neutral">{t('rules.skipInstrumental')}</Pill>
-                      )}
-                      {rule.skipRemix && (
-                        <Pill tone="neutral">{t('rules.skipRemix')}</Pill>
-                      )}
-                      {rule.skipNonMusic && (
-                        <Pill tone="info">{t('rules.skipNonMusic')}</Pill>
-                      )}
-                      {rule.excludeKeywords?.trim() && (
-                        <Pill tone="neutral">{t('rules.keywordFilter')}</Pill>
-                      )}
-                      {(rule.syncMode === 'MIRROR' || rule.syncMode === 'BIDIRECTIONAL') &&
-                        rule.deleteCircuitRatio != null &&
-                        rule.deleteCircuitRatio !== 30 && (
-                          <Pill tone="neutral" mono>
-                            {t('rules.breaker', { ruleDeleteCircuitRatio: rule.deleteCircuitRatio })}
-                          </Pill>
-                        )}
-                    </div>
-                    {rule.notes?.trim() && (
-                      <div className="text-xs text-slate-400 dark:text-zinc-500 truncate max-w-2xl">
-                        {t('rules.notes')}
-                        {rule.notes}
-                      </div>
-                    )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <div
-                      className="inline-flex items-center pr-2 mr-0.5 border-r border-slate-200/80 dark:border-zinc-800"
-                      title={
-                        rule.enabled
-                          ? t('rules.clickToPauseScheduled')
-                          : t('rules.clickToEnableScheduled')
-                      }
-                    >
-                      <Switch
-                        size="sm"
-                        checked={rule.enabled}
-                        onChange={() => void handleToggle(rule)}
-                        aria-label={
-                          rule.enabled
-                            ? t('rules.clickToPauseScheduled')
-                            : t('rules.clickToEnableScheduled')
-                        }
-                      />
-                    </div>
-
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={isDiffLoading}
-                      onClick={() => handleOpenDiff(rule.id)}
-                    >
-                      {!isDiffLoading && <GitCompareArrows className="size-3.5" />}
-                      {isDiffLoading ? t('rules.loading') : t('rules.diff')}
-                    </Button>
-
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={isDryRunning}
-                      onClick={() => handleDryRun(rule.id)}
-                    >
-                      {!isDryRunning && <Eye className="size-3.5" />}
-                      {isDryRunning ? t('rules.previewing') : t('rules.dryRun')}
-                    </Button>
-
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={isRetryingNotFound}
-                      disabled={isSyncing || isRetryingNotFound}
-                      onClick={() => handleRetryRuleNotFound(rule)}
-                      title={
-                        isLocalMediaPlatform(rule.targetPlatform)
-                          ? t('rules.triggerLocalLibraryScan')
-                          : t('rules.bypassRetryCooldownAnd')
-                      }
-                    >
-                      {!isRetryingNotFound && (
-                        <RotateCcw className="size-3.5 text-sky-600 dark:text-sky-400" />
-                      )}
-                      {isRetryingNotFound ? t('rules.retrying') : t('rules.backfill')}
-                    </Button>
-
-                    {isSyncing ? (
-                      <Button
-                        variant="danger-soft"
-                        size="sm"
-                        onClick={() => onCancelSyncRule(rule.id)}
-                      >
-                        <Square className="size-3 fill-current" />
-                        {t('rules.stopSync')}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onSyncRule(rule.id)}
-                      >
-                        <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                        {t('common.syncNow')}
-                      </Button>
-                    )}
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => handleCloneRule(rule)}
-                      aria-label={t('rules.duplicateRule', { ruleName: rule.name })}
-                      title={t('rules.duplicateAsNewRule')}
-                    >
-                      <Copy className="size-3.5" />
-                    </Button>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => openEditModal(rule)}
-                      aria-label={t('rules.editRule', { ruleName: rule.name })}
-                      title={t('rules.editRule2')}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => handleDelete(rule)}
-                      aria-label={t('rules.deleteRule', { ruleName: rule.name })}
-                      title={t('rules.deleteRule2')}
-                      className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
+        <ReelToReelRulesDeck
+          orderedRules={orderedRules}
+          runs={runs}
+          events={events}
+          busyRuleIds={busyRuleIds}
+          dryRunLoadingId={dryRunLoadingId}
+          diffLoadingId={diffLoadingId}
+          retryingNotFoundRuleId={retryingNotFoundRuleId}
+          draggingRuleId={draggingRuleId}
+          dragOverRuleId={dragOverRuleId}
+          reorderingRules={reorderingRules}
+          isEn={isEn}
+          locale={locale}
+          syncModeLabels={syncModeLabels}
+          t={t}
+          onDragStartRule={setDraggingRuleId}
+          onDragOverRule={(id) => {
+            if (dragOverRuleId !== id) setDragOverRuleId(id);
+          }}
+          onDragLeaveRule={(id) => {
+            if (dragOverRuleId === id) setDragOverRuleId(null);
+          }}
+          onDropRule={handleRuleDrop}
+          onDragEndRule={() => {
+            setDraggingRuleId(null);
+            setDragOverRuleId(null);
+          }}
+          onMoveRuleByOffset={moveRuleByOffset}
+          onToggleRule={(rule) => void handleToggle(rule)}
+          onOpenDiff={(id) => void handleOpenDiff(id)}
+          onDryRun={(id) => void handleDryRun(id)}
+          onRetryNotFound={(rule) => void handleRetryRuleNotFound(rule)}
+          onSyncRule={onSyncRule}
+          onCancelSyncRule={onCancelSyncRule}
+          onCloneRule={handleCloneRule}
+          onEditRule={openEditModal}
+          onDeleteRule={(rule) => void handleDelete(rule)}
+        />
       )}
 
       {/* Edit Rule Modal */}

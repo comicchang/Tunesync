@@ -1342,6 +1342,20 @@ html.dark .ts-gatefold-panel-right {
   }
 }
 
+@keyframes ts-reel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-ts-reel-spin {
+  animation: ts-reel-spin 4.2s linear infinite;
+  will-change: transform;
+}
+
 .animate-ts-osc-scan {
   animation: ts-osc-sweep 2.2s linear infinite;
   will-change: transform;
@@ -1370,6 +1384,7 @@ html.dark .ts-gatefold-panel-right {
   .animate-ts-cd-rise-left,
   .animate-ts-cd-rise-right,
   .animate-ts-osc-scan,
+  .animate-ts-reel-spin,
   .animate-ts-cassette-jam-spool {
     animation: none !important;
   }
