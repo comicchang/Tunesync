@@ -106,18 +106,55 @@ const WINDOW_OPTIONS = [
   { value: 60, labelKey: 'releaseRadar.window60' as TranslationKey },
 ];
 
+type BinBayId = 'bay0' | 'bay1' | 'bay2';
+type BinFilter =
+  | { type: 'bay'; bayId: BinBayId }
+  | { type: 'release'; releaseKey: string }
+  | null;
+
+function getReleaseSleeveKey(tr: ReleaseRadarTrackDto): string {
+  return `${(tr.album || tr.title).toLowerCase()}::${(tr.artists[0] ?? '').toLowerCase()}`;
+}
+
+function getBinBayDefs(windowDays: number): Array<{
+  id: BinBayId;
+  labelKey: TranslationKey;
+  minAge: number;
+  maxAge: number;
+}> {
+  if (windowDays <= 14) {
+    return [
+      { id: 'bay0', labelKey: 'releaseRadar.binTab3d', minAge: 0, maxAge: 3 },
+      { id: 'bay1', labelKey: 'releaseRadar.binTab7d', minAge: 4, maxAge: 7 },
+      { id: 'bay2', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 999 },
+    ];
+  }
+  if (windowDays <= 30) {
+    return [
+      { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
+      { id: 'bay1', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 14 },
+      { id: 'bay2', labelKey: 'releaseRadar.binTab30d', minAge: 15, maxAge: 999 },
+    ];
+  }
+  return [
+    { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
+    { id: 'bay1', labelKey: 'releaseRadar.binTab30d', minAge: 8, maxAge: 30 },
+    { id: 'bay2', labelKey: 'releaseRadar.binTab60d', minAge: 31, maxAge: 999 },
+  ];
+}
+
 /**
  * Tokyo record-store pale-oak & brushed-aluminum slotted new-arrivals display bin:
- * - Three raised matte-white plastic index divider tabs partitioning releases by recency
- * - Natural pale-oak timber box with top/bottom brushed-aluminum retaining rails
- * - Real deduplicated vinyl sleeves tucked behind the front aluminum rail
- * - Selecting any sleeve pulls it smoothly upward & forward out of the slot with a vermilion
- *   arrival date sticker and floating archival spec slip
+ * - Clicking a divider tab filters the track list below to that recency band (click again to clear)
+ * - Clicking any LP jacket filters the track list below directly to that release (click again to clear)
+ * - All sleeves rest level inside the oak slot; hovering parts neighboring jackets horizontally
  */
 function RecordShopArrivalsBin({
   tracks,
   windowDays,
   isSweeping,
+  binFilter,
+  onChangeFilter,
   playingTrackId,
   onTogglePreview,
   onSaveTrack,
@@ -128,6 +165,8 @@ function RecordShopArrivalsBin({
   tracks: ReleaseRadarTrackDto[];
   windowDays: number;
   isSweeping: boolean;
+  binFilter: BinFilter;
+  onChangeFilter: (next: BinFilter) => void;
   playingTrackId: string | null;
   onTogglePreview: (track: ReleaseRadarTrackDto) => void;
   onSaveTrack: (track: ReleaseRadarTrackDto) => void;
@@ -138,179 +177,87 @@ function RecordShopArrivalsBin({
   // Deduplicate tracks into distinct album/single sleeves (newest first)
   const sleeves = useMemo(() => {
     const seen = new Set<string>();
-    const list: Array<{ track: ReleaseRadarTrackDto; age: number }> = [];
+    const list: Array<{ key: string; track: ReleaseRadarTrackDto; age: number }> = [];
     for (const tr of tracks) {
-      const key = `${(tr.album || tr.title).toLowerCase()}::${(tr.artists[0] ?? '').toLowerCase()}`;
+      const key = getReleaseSleeveKey(tr);
       if (seen.has(key)) continue;
       seen.add(key);
       const age = daysSinceRelease(tr.releaseDate) ?? windowDays;
-      list.push({ track: tr, age });
+      list.push({ key, track: tr, age });
     }
     list.sort((a, b) => a.age - b.age);
     return list;
   }, [tracks, windowDays]);
 
-  // Partition sleeves cleanly into 3 chronological record-shop bays based on windowDays
-  const bays = useMemo(() => {
-    const defs: Array<{
-      id: 'bay0' | 'bay1' | 'bay2';
-      labelKey: TranslationKey;
-      minAge: number;
-      maxAge: number;
-    }> =
-      windowDays <= 14
-        ? [
-            { id: 'bay0', labelKey: 'releaseRadar.binTab3d', minAge: 0, maxAge: 3 },
-            { id: 'bay1', labelKey: 'releaseRadar.binTab7d', minAge: 4, maxAge: 7 },
-            { id: 'bay2', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 999 },
-          ]
-        : windowDays <= 30
-          ? [
-              { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
-              { id: 'bay1', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 14 },
-              { id: 'bay2', labelKey: 'releaseRadar.binTab30d', minAge: 15, maxAge: 999 },
-            ]
-          : [
-              { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
-              { id: 'bay1', labelKey: 'releaseRadar.binTab30d', minAge: 8, maxAge: 30 },
-              { id: 'bay2', labelKey: 'releaseRadar.binTab60d', minAge: 31, maxAge: 999 },
-            ];
+  const bays = useMemo(
+    () =>
+      getBinBayDefs(windowDays).map((def) => ({
+        ...def,
+        items: sleeves.filter((s) => s.age >= def.minAge && s.age <= def.maxAge),
+      })),
+    [sleeves, windowDays],
+  );
 
-    return defs.map((def) => ({
-      ...def,
-      items: sleeves.filter((s) => s.age >= def.minAge && s.age <= def.maxAge),
-    }));
-  }, [sleeves, windowDays]);
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeBayIdx, setActiveBayIdx] = useState<number>(0);
   const [hovered, setHovered] = useState<{ bayIdx: number; sIdx: number } | null>(null);
-
-  // Keep active sleeve synced with newest available release whenever tracks/window change
-  const activeEntry = useMemo(() => {
-    if (selectedId) {
-      for (let bIdx = 0; bIdx < bays.length; bIdx++) {
-        const found = bays[bIdx]!.items.find((it) => it.track.id === selectedId);
-        if (found) return { ...found, bayIdx: bIdx };
-      }
-    }
-    for (let bIdx = 0; bIdx < bays.length; bIdx++) {
-      const first = bays[bIdx]!.items[0];
-      if (first) return { ...first, bayIdx: bIdx };
-    }
-    return null;
-  }, [bays, selectedId]);
-
-  const effectiveBayIdx = activeEntry ? activeEntry.bayIdx : activeBayIdx;
 
   const formatMmDd = (releaseDate: string) =>
     releaseDate.length >= 10 ? releaseDate.slice(5, 10) : releaseDate;
 
-  const handleSelectBay = (bayIdx: number) => {
-    setActiveBayIdx(bayIdx);
-    const first = bays[bayIdx]?.items[0];
-    if (first) {
-      setSelectedId(first.track.id);
+  const hoveredEntry =
+    hovered !== null ? (bays[hovered.bayIdx]?.items[hovered.sIdx] ?? null) : null;
+
+  const selectedReleaseEntry = useMemo(() => {
+    if (binFilter?.type !== 'release') return null;
+    for (const bay of bays) {
+      const found = bay.items.find((it) => it.key === binFilter.releaseKey);
+      if (found) return found;
+    }
+    return null;
+  }, [bays, binFilter]);
+
+  const selectedBay =
+    binFilter?.type === 'bay' ? (bays.find((b) => b.id === binFilter.bayId) ?? null) : null;
+
+  const placardEntry = hoveredEntry ?? selectedReleaseEntry;
+
+  const handleToggleBay = (bayId: BinBayId) => {
+    if (binFilter?.type === 'bay' && binFilter.bayId === bayId) {
+      onChangeFilter(null);
+    } else {
+      onChangeFilter({ type: 'bay', bayId });
     }
   };
 
-  const renderPlacardBar = (entry: { track: ReleaseRadarTrackDto; age: number }) => {
-    const tr = entry.track;
-    const isPlaying = playingTrackId === tr.id;
-    const isVeryFresh = entry.age <= 7;
-    const statusLabel = tr.inLibrary
-      ? t('releaseRadar.inLibrary')
-      : t('releaseRadar.uncollectedTag');
-
-    return (
-      <div className="mt-3 px-0.5 flex items-center justify-between gap-3 min-h-[28px]">
-        <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
-          <span
-            className={cn(
-              'px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-mono font-semibold leading-none shrink-0',
-              isVeryFresh
-                ? 'bg-[#D94E26] text-white'
-                : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
-            )}
-          >
-            {formatMmDd(tr.releaseDate)}
-          </span>
-          <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[140px] truncate">
-            {tr.artists[0] ?? tr.seedArtist}
-          </span>
-          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0">·</span>
-          <span className="text-[#36373A] dark:text-zinc-300 truncate" title={tr.title}>
-            {tr.title}
-          </span>
-          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
-          <span className="text-[11.5px] text-[#7A7D82] dark:text-zinc-400 shrink-0 hidden sm:inline">
-            {getReleaseTypeLabel(tr.releaseType)}
-          </span>
-          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
-          <span
-            className={cn(
-              'text-[11.5px] font-medium shrink-0 hidden sm:inline',
-              tr.inLibrary
-                ? 'text-[#7A7D82] dark:text-zinc-400'
-                : 'text-[#C94A22] dark:text-[#EA7651]',
-            )}
-          >
-            {statusLabel}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {tr.previewUrl && (
-            <button
-              type="button"
-              onClick={() => onTogglePreview(tr)}
-              aria-label={isPlaying ? t('library.pause') : t('library.play')}
-              className={cn(
-                'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium border transition-colors cursor-pointer',
-                isPlaying
-                  ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
-                  : 'bg-white dark:bg-zinc-900 border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800',
-              )}
-            >
-              {isPlaying ? (
-                <Pause className="size-3" />
-              ) : (
-                <Play className="size-3 translate-x-[0.5px]" />
-              )}
-              <span>{isPlaying ? t('library.pause') : t('library.play')}</span>
-            </button>
-          )}
-          {canSave && (
-            <button
-              type="button"
-              onClick={() => onSaveTrack(tr)}
-              className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-white dark:bg-zinc-900 border border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <BookmarkPlus className="size-3 text-[#6B6E74] dark:text-zinc-400" />
-              <span>{t('releaseRadar.saveBtn')}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
+  const handleToggleRelease = (releaseKey: string) => {
+    if (binFilter?.type === 'release' && binFilter.releaseKey === releaseKey) {
+      onChangeFilter(null);
+    } else {
+      onChangeFilter({ type: 'release', releaseKey });
+    }
   };
 
   return (
     <div className="px-5 sm:px-6 pb-4 select-none">
       {/* Row 1: Raised Record-Shop Plastic Index Divider Tabs */}
       <div className="grid grid-cols-3 gap-2 px-2 sm:px-3 relative z-10 -mb-[1px]">
-        {bays.map((bay, idx) => {
-          const isActive = effectiveBayIdx === idx;
+        {bays.map((bay) => {
+          const isBaySelected = binFilter?.type === 'bay' && binFilter.bayId === bay.id;
+          const hasSelectedSleeve =
+            binFilter?.type === 'release' &&
+            bay.items.some((it) => it.key === binFilter.releaseKey);
+          const isHighlighted = isBaySelected || hasSelectedSleeve;
+
           return (
             <button
               key={bay.id}
               type="button"
-              onClick={() => handleSelectBay(idx)}
+              onClick={() => handleToggleBay(bay.id)}
+              aria-pressed={isBaySelected}
               className={cn(
                 'relative flex items-center justify-center gap-1.5 rounded-t-[10px] border transition-colors cursor-pointer focus:outline-none',
-                isActive
-                  ? 'bg-white dark:bg-zinc-900 border-[#D5D3CD] dark:border-zinc-700 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.03)]'
-                  : 'mt-0.5 bg-[#F6F5F2] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E5E3DD] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#767A80] dark:text-zinc-400',
+                isHighlighted
+                  ? 'bg-white dark:bg-zinc-900 border-[#CFCBC3] dark:border-zinc-600 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.04)]'
+                  : 'mt-0.5 bg-[#F6F5F2] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E5E3DD] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#6B6F75] dark:text-zinc-400',
               )}
             >
               <span className="truncate">{t(bay.labelKey)}</span>
@@ -318,9 +265,9 @@ function RecordShopArrivalsBin({
                 <span
                   className={cn(
                     'text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none',
-                    isActive
-                      ? 'bg-[#F0EFEA] dark:bg-zinc-800 text-[#45474C] dark:text-zinc-300'
-                      : 'text-[#9A9DA2] dark:text-zinc-500',
+                    isHighlighted
+                      ? 'bg-[#141413] dark:bg-zinc-200 text-white dark:text-zinc-950'
+                      : 'bg-[#ECEAE4] dark:bg-zinc-700/70 text-[#66696F] dark:text-zinc-400',
                   )}
                 >
                   {bay.items.length}
@@ -357,15 +304,20 @@ function RecordShopArrivalsBin({
           />
 
           {/* Three Balanced Wooden Bays */}
-          <div className="relative grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x-[6px] divide-[#D7C3A4] dark:divide-[#382F26] min-h-[118px] sm:min-h-[126px]">
+          <div className="relative grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x-[6px] divide-[#D7C3A4] dark:divide-[#382F26] min-h-[112px] sm:min-h-[118px]">
             {bays.map((bay, bayIdx) => {
               const visibleSleeves = bay.items.slice(0, 4);
+              const isOtherBayDimmed =
+                binFilter?.type === 'bay' && binFilter.bayId !== bay.id;
 
               return (
                 <div
                   key={bay.id}
-                  onClick={() => handleSelectBay(bayIdx)}
-                  className="relative flex items-end justify-center px-4 sm:px-5 pt-6 pb-[3px] min-h-[118px] sm:min-h-[126px]"
+                  onClick={() => handleToggleBay(bay.id)}
+                  className={cn(
+                    'relative flex items-end justify-center px-4 sm:px-5 pt-4 pb-[3px] min-h-[112px] sm:min-h-[118px] cursor-pointer transition-opacity duration-200',
+                    isOtherBayDimmed && 'opacity-50 hover:opacity-85',
+                  )}
                 >
                   {/* Subtle shelf-floor ambient shadow */}
                   <div
@@ -381,36 +333,35 @@ function RecordShopArrivalsBin({
                       className="relative flex items-end justify-center w-full"
                     >
                       {visibleSleeves.map((entry, sIdx) => {
-                        const isActive = activeEntry?.track.id === entry.track.id;
+                        const isSelected =
+                          binFilter?.type === 'release' && binFilter.releaseKey === entry.key;
                         const isHovered = hovered?.bayIdx === bayIdx && hovered.sIdx === sIdx;
-                        const isVeryFresh = entry.age <= 7;
                         const isPlaying = playingTrackId === entry.track.id;
 
-                        // Determine focal sleeve index within this bay (hover takes priority over active selection)
-                        const activeIdxInBay = visibleSleeves.findIndex(
-                          (it) => it.track.id === activeEntry?.track.id,
-                        );
+                        // Determine focal sleeve index within this bay (hover takes priority over active filter)
+                        const selectedIdxInBay =
+                          binFilter?.type === 'release'
+                            ? visibleSleeves.findIndex((it) => it.key === binFilter.releaseKey)
+                            : -1;
                         const bayHoveredIdx = hovered?.bayIdx === bayIdx ? hovered.sIdx : null;
-                        const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : activeIdxInBay;
+                        const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : selectedIdxInBay;
                         const isHoverMode = bayHoveredIdx !== null;
 
-                        // Smooth physical parting of neighboring LP jackets inside the oak bin
+                        // Pure horizontal parting on level baseline (zero awkward vertical floating)
                         let shiftX = 0;
-                        let shiftY = 0;
                         let tiltDeg = 0;
                         if (focalIdx !== -1) {
                           if (sIdx < focalIdx) {
-                            shiftX = isHoverMode ? -14 : -5;
-                            tiltDeg = isHoverMode ? -1.4 : -0.5;
+                            shiftX = isHoverMode ? -14 : -8;
+                            tiltDeg = isHoverMode ? -1.1 : -0.6;
                           } else if (sIdx > focalIdx) {
-                            shiftX = isHoverMode ? 24 : 14;
-                            tiltDeg = isHoverMode ? 1.4 : 0.6;
-                          } else {
-                            shiftY = isHoverMode ? -7 : -5;
+                            shiftX = isHoverMode ? 24 : 18;
+                            tiltDeg = isHoverMode ? 1.1 : 0.6;
                           }
                         }
 
-                        const isRaised = isHovered || (bayHoveredIdx === null && isActive);
+                        const isDimmedByOtherSelection =
+                          binFilter?.type === 'release' && !isSelected && !isHovered;
 
                         return (
                           <button
@@ -425,12 +376,12 @@ function RecordShopArrivalsBin({
                             }
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveBayIdx(bayIdx);
-                              setSelectedId(entry.track.id);
+                              handleToggleRelease(entry.key);
                             }}
+                            aria-pressed={isSelected}
                             title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
                             style={{
-                              transform: `translate3d(${shiftX}px, ${shiftY}px, 0) rotate(${tiltDeg}deg)`,
+                              transform: `translate3d(${shiftX}px, 0px, 0) rotate(${tiltDeg}deg)`,
                             }}
                             className={cn(
                               'group/sleeve relative size-[82px] sm:size-[90px] shrink-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none will-change-transform',
@@ -439,33 +390,27 @@ function RecordShopArrivalsBin({
                               visibleSleeves.length === 2 && sIdx > 0 && '-ml-[18px]',
                               isHovered
                                 ? 'z-[24]'
-                                : isActive
+                                : isSelected
                                   ? 'z-[23]'
                                   : 'z-[20]',
+                              isDimmedByOtherSelection && 'opacity-55 hover:opacity-100',
                             )}
                           >
-                            {/* Peeking 12" matte grooved black vinyl emerging from the jacket's top opening */}
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'pointer-events-none absolute left-1/2 -translate-x-1/2 w-[78%] aspect-square rounded-full bg-[radial-gradient(circle_at_50%_50%,#252422_0%,#141413_46%,#1F1E1C_49%,#10100F_66%,#1D1C1A_69%,#0C0C0B_100%)] shadow-[0_2px_6px_rgba(0,0,0,0.36)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-                                isRaised ? '-top-[12px] opacity-100' : 'top-[2px] opacity-0',
-                              )}
-                            />
-
                             {/* Top 2-ply LP jacket opening lip (subtle cream cardboard slit edge) */}
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute -top-[1.5px] inset-x-[2px] h-[2px] rounded-t-[2px] bg-gradient-to-b from-[#EDE9DF] to-[#C8C2B6] opacity-85"
                             />
 
-                            {/* Physical 12" LP Cardboard Jacket Sleeve */}
+                            {/* Physical 12" LP Cardboard Jacket Sleeve (level & grounded behind front aluminum rail) */}
                             <span
                               className={cn(
-                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-300',
-                                isRaised
-                                  ? 'shadow-[0_10px_20px_rgba(32,22,10,0.38),-3px_2px_8px_rgba(24,16,8,0.22)] ring-1 ring-black/28'
-                                  : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.28)] ring-1 ring-black/20',
+                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-250',
+                                isSelected
+                                  ? 'shadow-[0_8px_18px_rgba(32,22,10,0.36),-3px_2px_8px_rgba(24,16,8,0.22)] ring-[1.5px] ring-[#C94A22]'
+                                  : isHovered
+                                    ? 'shadow-[0_8px_18px_rgba(32,22,10,0.34),-3px_2px_8px_rgba(24,16,8,0.2)] ring-1 ring-black/28'
+                                    : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.28)] ring-1 ring-black/20',
                               )}
                             >
                               {entry.track.coverUrl ? (
@@ -486,7 +431,7 @@ function RecordShopArrivalsBin({
                                 </div>
                               )}
 
-                              {/* Left folded cardboard LP spine crease + light edge */}
+                              {/* Left folded cardboard LP spine crease */}
                               <span
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-y-0 left-0 w-[6px] bg-gradient-to-r from-black/30 via-white/18 to-transparent border-r border-black/18"
@@ -500,13 +445,6 @@ function RecordShopArrivalsBin({
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-y-0 right-0 w-[2px] bg-gradient-to-l from-black/22 to-transparent"
                               />
-
-                              {/* Compact Corner Arrival Sticker on very fresh active sleeve */}
-                              {isActive && isVeryFresh && (
-                                <span className="absolute top-1.5 right-1.5 rounded-[3px] px-1 py-0.5 bg-[#D94E26] text-white text-[8px] font-mono font-bold leading-none shadow-xs">
-                                  NEW
-                                </span>
-                              )}
 
                               {/* Tiny playing indicator when auditioning this sleeve */}
                               {isPlaying && (
@@ -529,7 +467,7 @@ function RecordShopArrivalsBin({
             })}
           </div>
 
-          {/* Bottom Front Brushed-Aluminum Retaining Lip (Unselected sleeves tuck cleanly behind it) */}
+          {/* Bottom Front Brushed-Aluminum Retaining Lip (All sleeves rest level behind it) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[8px] rounded-b-[6px] bg-gradient-to-b from-[#F2F3F5] via-[#D4D8DD] to-[#B9C0C7] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-1px_4px_rgba(44,30,14,0.22),inset_0_1px_0_rgba(255,255,255,0.85)]"
@@ -537,8 +475,125 @@ function RecordShopArrivalsBin({
         </div>
       </div>
 
-      {/* Calm Single-Line Shelf Placard Below Bin (Zero Overlap with Covers) */}
-      {activeEntry && renderPlacardBar(activeEntry)}
+      {/* Fixed-Height Single-Line Shelf Placard Bar (live hover preview + active filter indicator + clear button) */}
+      <div className="mt-3 px-0.5 flex items-center justify-between gap-3 min-h-[28px]">
+        {placardEntry ? (
+          <>
+            <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
+              <span
+                className={cn(
+                  'px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-mono font-semibold leading-none shrink-0',
+                  placardEntry.age <= 7
+                    ? 'bg-[#D94E26] text-white'
+                    : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
+                )}
+              >
+                {formatMmDd(placardEntry.track.releaseDate)}
+              </span>
+              <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[140px] truncate">
+                {placardEntry.track.artists[0] ?? placardEntry.track.seedArtist}
+              </span>
+              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0">·</span>
+              <span
+                className="text-[#36373A] dark:text-zinc-300 truncate"
+                title={placardEntry.track.title}
+              >
+                {placardEntry.track.title}
+              </span>
+              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+              <span className="text-[11.5px] text-[#7A7D82] dark:text-zinc-400 shrink-0 hidden sm:inline">
+                {getReleaseTypeLabel(placardEntry.track.releaseType)}
+              </span>
+              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+              <span
+                className={cn(
+                  'text-[11.5px] font-medium shrink-0 hidden sm:inline',
+                  placardEntry.track.inLibrary
+                    ? 'text-[#7A7D82] dark:text-zinc-400'
+                    : 'text-[#C94A22] dark:text-[#EA7651]',
+                )}
+              >
+                {placardEntry.track.inLibrary
+                  ? t('releaseRadar.inLibrary')
+                  : t('releaseRadar.uncollectedTag')}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {placardEntry.track.previewUrl && (
+                <button
+                  type="button"
+                  onClick={() => onTogglePreview(placardEntry.track)}
+                  aria-label={
+                    playingTrackId === placardEntry.track.id ? t('library.pause') : t('library.play')
+                  }
+                  className={cn(
+                    'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium border transition-colors cursor-pointer',
+                    playingTrackId === placardEntry.track.id
+                      ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                      : 'bg-white dark:bg-zinc-900 border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800',
+                  )}
+                >
+                  {playingTrackId === placardEntry.track.id ? (
+                    <Pause className="size-3" />
+                  ) : (
+                    <Play className="size-3 translate-x-[0.5px]" />
+                  )}
+                  <span>
+                    {playingTrackId === placardEntry.track.id
+                      ? t('library.pause')
+                      : t('library.play')}
+                  </span>
+                </button>
+              )}
+              {canSave && (
+                <button
+                  type="button"
+                  onClick={() => onSaveTrack(placardEntry.track)}
+                  className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-white dark:bg-zinc-900 border border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <BookmarkPlus className="size-3 text-[#6B6E74] dark:text-zinc-400" />
+                  <span>{t('releaseRadar.saveBtn')}</span>
+                </button>
+              )}
+              {binFilter && (
+                <button
+                  type="button"
+                  onClick={() => onChangeFilter(null)}
+                  className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-[#F3F2EE] hover:bg-[#E7E5DF] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#45474C] dark:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <X className="size-3" />
+                  <span>{t('common.resetFilters')}</span>
+                </button>
+              )}
+            </div>
+          </>
+        ) : selectedBay ? (
+          <>
+            <div className="flex items-center gap-2 min-w-0 text-[12px] text-[#36373A] dark:text-zinc-300">
+              <span className="font-semibold text-[#141413] dark:text-zinc-100">
+                {t(selectedBay.labelKey)}
+              </span>
+              <span className="text-[#BDBBB5] dark:text-zinc-600">·</span>
+              <span className="font-mono tabular-nums text-[#6B6F75] dark:text-zinc-400">
+                {t('releaseRadar.statReleases')} {selectedBay.items.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeFilter(null)}
+              className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-[#F3F2EE] hover:bg-[#E7E5DF] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#45474C] dark:text-zinc-200 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="size-3" />
+              <span>{t('common.resetFilters')}</span>
+            </button>
+          </>
+        ) : (
+          <div className="text-[11.5px] text-[#8B8E94] dark:text-zinc-500">
+            {t('releaseRadar.binIdleHint')}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -550,6 +605,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   const [savingConfig, setSavingConfig] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [onlyNewInLibrary, setOnlyNewInLibrary] = useState(false);
+  const [binFilter, setBinFilter] = useState<BinFilter>(null);
   const [viewMode, setViewMode] = useState<RadarViewMode>(() => {
     try {
       const saved = localStorage.getItem(VIEW_MODE_KEY);
@@ -845,10 +901,29 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   };
 
   const allRunTracks = selectedRun?.tracks ?? [];
-  const visibleTracks = useMemo(() => {
+  const activeWindowDays = selectedRun?.windowDays ?? config?.windowDays ?? 30;
+
+  useEffect(() => {
+    setBinFilter(null);
+  }, [selectedRun?.id, activeWindowDays]);
+
+  const baseTracks = useMemo(() => {
     if (!onlyNewInLibrary) return allRunTracks;
     return allRunTracks.filter((tr) => !tr.inLibrary);
   }, [allRunTracks, onlyNewInLibrary]);
+
+  const visibleTracks = useMemo(() => {
+    if (!binFilter) return baseTracks;
+    if (binFilter.type === 'release') {
+      return baseTracks.filter((tr) => getReleaseSleeveKey(tr) === binFilter.releaseKey);
+    }
+    const bayDef = getBinBayDefs(activeWindowDays).find((b) => b.id === binFilter.bayId);
+    if (!bayDef) return baseTracks;
+    return baseTracks.filter((tr) => {
+      const age = daysSinceRelease(tr.releaseDate) ?? activeWindowDays;
+      return age >= bayDef.minAge && age <= bayDef.maxAge;
+    });
+  }, [baseTracks, binFilter, activeWindowDays]);
 
   const uncollectedCount = useMemo(
     () => allRunTracks.filter((tr) => !tr.inLibrary).length,
@@ -894,7 +969,6 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   }
 
   const isRunSweeping = scanning || selectedRun?.status === 'RUNNING';
-  const activeWindowDays = selectedRun?.windowDays ?? config?.windowDays ?? 30;
 
   const renderGalleryCard = (tr: ReleaseRadarTrackDto) => {
     const isPlaying = playingTrackId === tr.id;
@@ -1225,9 +1299,11 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
         {/* Pale-Oak Slotted New-Arrivals Display Bin & Index Divider Tabs */}
         <RecordShopArrivalsBin
-          tracks={visibleTracks}
+          tracks={baseTracks}
           windowDays={activeWindowDays}
           isSweeping={isRunSweeping}
+          binFilter={binFilter}
+          onChangeFilter={setBinFilter}
           playingTrackId={playingTrackId}
           onTogglePreview={togglePreview}
           onSaveTrack={setSaveTrack}

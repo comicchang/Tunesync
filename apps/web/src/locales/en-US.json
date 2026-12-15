@@ -3546,6 +3546,7 @@
   "releaseRadar.binTab60d": "60D · Earlier",
   "releaseRadar.binEmptyBay": "Empty slot",
   "releaseRadar.uncollectedTag": "Uncollected",
+  "releaseRadar.binIdleHint": "Click a section or sleeve to filter tracks below",
   "app.automationRules": "Automation Rules",
   "rules.tabCreators": "Creator Feeds",
   "rules.tabHistory": "Sync History",
