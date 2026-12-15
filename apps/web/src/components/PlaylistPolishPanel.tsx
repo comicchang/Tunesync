@@ -1834,8 +1834,8 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   <div className="animate-ts-cd-rise-right flex flex-col items-center text-center">
                   <div className="mb-4 flex items-center justify-center gap-2">
                     {cdSwapPhase === 'replacing' ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[11px] font-semibold text-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.2)]">
-                        <Check className="size-3 stroke-[2.75]" />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold tracking-[0.06em] text-white">
+                        <Check className="size-3.5 stroke-[2.5] text-[#f9734c]" />
                         <span>{t('playlistPolish.upgradeSwappedBadge')}</span>
                       </span>
                     ) : (
@@ -1851,14 +1851,14 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     )}
                   </div>
 
-                  {/* Floating Master CD Jewel Case + Celebratory Spotlight Halo when Replacing */}
+                  {/* Floating Master CD Jewel Case + Overhead Gallery Spotlight Halo */}
                   <div className="relative">
                     <span
                       aria-hidden="true"
                       className={cn(
                         'pointer-events-none absolute -inset-6 rounded-full blur-2xl transition-opacity duration-500',
                         cdSwapPhase === 'replacing'
-                          ? 'bg-emerald-400/20 opacity-100'
+                          ? 'bg-white/[0.14] opacity-100'
                           : 'bg-[#f9734c]/10 opacity-70',
                       )}
                     />
