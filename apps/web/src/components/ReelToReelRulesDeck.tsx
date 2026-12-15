@@ -6,14 +6,12 @@ import {
   ChevronUp,
   Copy,
   Eye,
-  FastForward,
   GitCompareArrows,
   GripVertical,
   Loader2,
   Moon,
   Pencil,
   Play,
-  Rewind,
   RotateCcw,
   Square,
   Trash2,
@@ -155,8 +153,8 @@ function RevoxTapeTransport({
 
   const angleRef = useRef<number>(18);
   const velocityRef = useRef<number>(0); // deg/sec
-  const vuLRef = useRef<number>(-36);
-  const vuRRef = useRef<number>(-36);
+  const vuLRef = useRef<number>(-44);
+  const vuRRef = useRef<number>(-44);
   const draggingSideRef = useRef<'left' | 'right' | null>(null);
   const lastPointerDegRef = useRef<number>(0);
   const lastMoveTsRef = useRef<number>(0);
@@ -240,30 +238,30 @@ function RevoxTapeTransport({
         rightRollerRef.current.setAttribute('transform', `rotate(${rollerAngle.toFixed(1)} 510 162)`);
       }
 
-      // Analog VU meter needle ballistics (gentle harmonic bounce while moving, resting at -36deg when idle)
+      // Analog VU meter needle ballistics (gentle harmonic bounce while moving, resting cleanly at -44deg left stop)
       const speedNorm = Math.min(1, Math.abs(velocityRef.current) / 95);
       const tSec = now / 1000;
       const targetVuL =
         speedNorm > 0.04
-          ? -34 + speedNorm * (36 + Math.sin(tSec * 9.3) * 11 + Math.sin(tSec * 21.1) * 5)
-          : -36;
+          ? -40 + speedNorm * (48 + Math.sin(tSec * 9.3) * 12 + Math.sin(tSec * 21.1) * 5)
+          : -44;
       const targetVuR =
         speedNorm > 0.04
-          ? -34 + speedNorm * (34 + Math.cos(tSec * 8.1) * 12 + Math.sin(tSec * 17.7) * 5)
-          : -36;
+          ? -40 + speedNorm * (46 + Math.cos(tSec * 8.1) * 13 + Math.sin(tSec * 17.7) * 5)
+          : -44;
       vuLRef.current += (targetVuL - vuLRef.current) * Math.min(1, dt * 11);
       vuRRef.current += (targetVuR - vuRRef.current) * Math.min(1, dt * 11);
 
       if (vuLeftNeedleRef.current) {
         vuLeftNeedleRef.current.setAttribute(
           'transform',
-          `rotate(${vuLRef.current.toFixed(1)} 336 79)`,
+          `rotate(${vuLRef.current.toFixed(1)} 330 76.5)`,
         );
       }
       if (vuRightNeedleRef.current) {
         vuRightNeedleRef.current.setAttribute(
           'transform',
-          `rotate(${vuRRef.current.toFixed(1)} 424 79)`,
+          `rotate(${vuRRef.current.toFixed(1)} 430 76.5)`,
         );
       }
 
@@ -658,18 +656,18 @@ function RevoxTapeTransport({
               strokeWidth="2"
             />
 
-            {/* Twin Incandescent Backlit Studio Analog VU Meters (L / R) */}
+            {/* Twin Incandescent Backlit Studio Analog VU Meters (L / R — flush aligned to headblock 284..476) */}
             <g aria-hidden="true">
               {[
-                { cx: 336, x: 288, ch: 'L' },
-                { cx: 424, x: 376, ch: 'R' },
+                { cx: 330, x: 284, ch: 'L' },
+                { cx: 430, x: 384, ch: 'R' },
               ].map((vu, idx) => (
                 <g key={vu.ch}>
                   {/* Chamfered outer dark-metal bezel */}
                   <rect
                     x={vu.x}
                     y="24"
-                    width="84"
+                    width="92"
                     height="56"
                     rx="7"
                     fill="#090A0C"
@@ -680,47 +678,41 @@ function RevoxTapeTransport({
                   <rect
                     x={vu.x + 3.5}
                     y="27.5"
-                    width="77"
+                    width="85"
                     height="49"
                     rx="4.5"
                     fill="url(#ts-revox-vu-bulb)"
                     opacity={enabled || isEngaged ? 0.96 : 0.38}
                   />
-                  {/* Calibrated VU arc & red overload sector */}
+                  {/* Exact concentric VU arc centered at pivot (cx, 76.5) with radius 35 */}
                   <path
-                    d={`M ${vu.cx - 28} 54 A 34 34 0 0 1 ${vu.cx + 12} 41`}
+                    d={`M ${(vu.cx - 24.3).toFixed(1)} 51.3 A 35 35 0 0 1 ${(vu.cx + 10.8).toFixed(1)} 43.2`}
                     fill="none"
                     stroke="#2B2722"
                     strokeWidth="1.2"
                   />
                   <path
-                    d={`M ${vu.cx + 13} 41 A 34 34 0 0 1 ${vu.cx + 28} 54`}
+                    d={`M ${(vu.cx + 11.4).toFixed(1)} 43.4 A 35 35 0 0 1 ${(vu.cx + 24.3).toFixed(1)} 51.3`}
                     fill="none"
                     stroke="#C94A22"
                     strokeWidth="2"
                   />
-                  {/* Fine scale ticks + mini numerals cleanly above arc */}
-                  {[
-                    { deg: -36, lbl: '-20' },
-                    { deg: -18, lbl: '-7' },
-                    { deg: 0, lbl: '-3' },
-                    { deg: 16, lbl: '0' },
-                    { deg: 34, lbl: '+3' },
-                  ].map((tk) => (
-                    <g key={tk.deg} transform={`rotate(${tk.deg} ${vu.cx} 79)`}>
+                  {/* Exact radial scale ticks pivoted around (cx, 76.5) */}
+                  {[-44, -22, 0, 18, 44].map((deg) => (
+                    <g key={deg} transform={`rotate(${deg} ${vu.cx} 76.5)`}>
                       <line
                         x1={vu.cx}
-                        y1="38.5"
+                        y1="39.5"
                         x2={vu.cx}
-                        y2="42.5"
-                        stroke={tk.deg >= 16 ? '#C94A22' : '#35312B'}
-                        strokeWidth="0.9"
+                        y2="43.5"
+                        stroke={deg >= 18 ? '#C94A22' : '#35312B'}
+                        strokeWidth="0.95"
                       />
                     </g>
                   ))}
                   <text
-                    x={vu.cx - 24}
-                    y="36.5"
+                    x={vu.cx - 29}
+                    y="38"
                     fontSize="5.5"
                     fontFamily="ui-monospace, SFMono-Regular, monospace"
                     fill="#5C554B"
@@ -728,8 +720,8 @@ function RevoxTapeTransport({
                     -20
                   </text>
                   <text
-                    x={vu.cx + 10}
-                    y="36.5"
+                    x={vu.cx + 12}
+                    y="38"
                     fontSize="5.5"
                     fontFamily="ui-monospace, SFMono-Regular, monospace"
                     fontWeight="700"
@@ -750,49 +742,47 @@ function RevoxTapeTransport({
                     VU {vu.ch}
                   </text>
 
-                  {/* Spring-damped needle + offset cast shadow on dial paper */}
+                  {/* Spring-damped needle + offset cast shadow pivoted at exact center (cx, 76.5) */}
                   <g
                     ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}
-                    transform={`rotate(-36 ${vu.cx} 79)`}
+                    transform={`rotate(-44 ${vu.cx} 76.5)`}
                   >
-                    {/* Cast shadow line */}
                     <line
-                      x1={vu.cx + 1.8}
-                      y1="77"
-                      x2={vu.cx + 1.8}
-                      y2="37"
+                      x1={vu.cx + 1.6}
+                      y1="76.5"
+                      x2={vu.cx + 1.6}
+                      y2="37.5"
                       stroke="rgba(40,30,16,0.22)"
                       strokeWidth="1.5"
                       strokeLinecap="round"
                     />
-                    {/* Tapered black metal pointer */}
                     <line
                       x1={vu.cx}
-                      y1="76"
+                      y1="76.5"
                       x2={vu.cx}
-                      y2="36"
+                      y2="36.5"
                       stroke="#161513"
                       strokeWidth="1.3"
                       strokeLinecap="round"
                     />
                   </g>
 
-                  {/* Lower curved black needle pivot cap */}
+                  {/* Exact centered lower black needle pivot cap */}
                   <path
-                    d={`M ${vu.cx - 10} 76.5 A 10 10 0 0 1 ${vu.cx + 10} 76.5 Z`}
+                    d={`M ${vu.cx - 9.5} 76.5 A 9.5 9.5 0 0 1 ${vu.cx + 9.5} 76.5 Z`}
                     fill="#141518"
                   />
                   {/* Recessed inner glass top shadow + diagonal glass reflection */}
                   <rect
                     x={vu.x + 3.5}
                     y="27.5"
-                    width="77"
+                    width="85"
                     height="49"
                     rx="4.5"
                     fill="url(#ts-revox-vu-shadow)"
                   />
                   <path
-                    d={`M ${vu.x + 5} 28 L ${vu.x + 48} 28 L ${vu.x + 26} 76 L ${vu.x + 5} 76 Z`}
+                    d={`M ${vu.x + 5} 28 L ${vu.x + 50} 28 L ${vu.x + 28} 76 L ${vu.x + 5} 76 Z`}
                     fill="rgba(255,255,255,0.11)"
                   />
                 </g>
@@ -833,56 +823,35 @@ function RevoxTapeTransport({
               />
             </g>
 
-            {/* Recessed Lower Head Cavity + 3 Sculpted Domed Chrome Magnetic Heads + Lever Pinch Roller */}
+            {/* Recessed Lower Head Cavity + 3 Symmetrical Domed Chrome Magnetic Heads */}
             <g aria-hidden="true">
               <rect
                 x="294"
-                y="152"
+                y="153"
                 width="172"
-                height="28"
+                height="26"
                 rx="6"
                 fill="#0B0C0E"
                 stroke="rgba(255,255,255,0.06)"
                 strokeWidth="0.8"
               />
-              {[322, 380, 438].map((hx) => (
+              {[324, 380, 436].map((hx) => (
                 <g key={hx} filter="url(#ts-revox-soft-drop)">
                   <rect
                     x={hx - 13}
-                    y="154"
+                    y="155"
                     width="26"
-                    height="20"
+                    height="19"
                     rx="5"
                     fill="url(#ts-revox-chrome)"
                     stroke="#17191C"
                     strokeWidth="1"
                   />
-                  {/* Polished head core laminations & gap slit */}
-                  <rect x={hx - 4} y="156" width="8" height="16" rx="1.5" fill="rgba(20,22,26,0.28)" />
-                  <line x1={hx} y1="156" x2={hx} y2="173" stroke="#111215" strokeWidth="1.2" />
+                  {/* Polished head core laminations & vertical gap slit */}
+                  <rect x={hx - 4} y="157" width="8" height="15" rx="1.5" fill="rgba(20,22,26,0.28)" />
+                  <line x1={hx} y1="157" x2={hx} y2="173" stroke="#111215" strokeWidth="1.2" />
                 </g>
               ))}
-
-              {/* Capstan steel shaft */}
-              <circle cx="476" cy="166" r="4.6" fill="url(#ts-revox-chrome)" stroke="#0B0C0E" strokeWidth="1" />
-              <circle cx="476" cy="166" r="1.5" fill="#1D2025" />
-
-              {/* Articulated Steel Pivot Arm + Black Rubber Pinch Roller (clicks UP onto capstan when engaged!) */}
-              <g
-                className="transition-transform duration-250 ease-out"
-                style={{ transform: isEngaged ? 'translateY(-6px)' : 'translateY(0px)' }}
-              >
-                <path
-                  d="M 442 192 L 476 187"
-                  stroke="#646A74"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                />
-                <circle cx="476" cy="187" r="11.5" fill="#191A1D" stroke="#363A42" strokeWidth="1.2" />
-                <circle cx="476" cy="187" r="9.5" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" />
-                <circle cx="476" cy="187" r="4.8" fill="url(#ts-revox-chrome)" />
-                <circle cx="476" cy="187" r="1.8" fill="#151619" />
-              </g>
             </g>
 
             {/* Machined Satin Brushed-Aluminum Revox Headblock Plate */}
@@ -988,35 +957,26 @@ function RevoxTapeTransport({
               )}
             </g>
 
-            {/* Left & Right Pivoted Tension Arm Assemblies + Rotating Stainless Guide Rollers */}
+            {/* Left & Right Symmetrical Precision Machined Stainless Guide Rollers */}
             {[
-              { cx: 250, armX: 232, ref: leftRollerRef },
-              { cx: 510, armX: 528, ref: rightRollerRef },
+              { cx: 250, ref: leftRollerRef },
+              { cx: 510, ref: rightRollerRef },
             ].map((roller) => (
               <g key={roller.cx} filter="url(#ts-revox-soft-drop)">
-                {/* Brushed steel tension arm link */}
-                <line
-                  x1={roller.armX}
-                  y1="186"
-                  x2={roller.cx}
-                  y2="162"
-                  stroke="#5F656F"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-                <circle cx={roller.armX} cy="186" r="3.5" fill="#9AA0AA" stroke="#181A1E" strokeWidth="1" />
+                {/* Recessed mounting collar */}
+                <circle cx={roller.cx} cy="162" r="14.5" fill="#0F1013" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
                 <g ref={roller.ref} transform={`rotate(0 ${roller.cx} 162)`}>
                   <circle
                     cx={roller.cx}
                     cy="162"
-                    r="12.5"
+                    r="12"
                     fill="url(#ts-revox-metal-base)"
                     stroke="#0F1013"
-                    strokeWidth="1.2"
+                    strokeWidth="1"
                   />
-                  <circle cx={roller.cx} cy="162" r="8.2" fill="#22252A" />
-                  <circle cx={roller.cx} cy="162" r="4.2" fill="url(#ts-revox-chrome)" />
-                  <circle cx={roller.cx} cy="155.5" r="1.3" fill="#CED3DA" />
+                  <circle cx={roller.cx} cy="162" r="7.6" fill="#202328" />
+                  <circle cx={roller.cx} cy="162" r="4" fill="url(#ts-revox-chrome)" />
+                  <circle cx={roller.cx} cy="156" r="1.15" fill="#D2D6DC" />
                 </g>
               </g>
             ))}
@@ -1115,8 +1075,8 @@ function RevoxTapeTransport({
             </div>
           </div>
 
-          {/* Center: Recessed Milled Switch Well with 3D Tactile Aluminum Piano Keys */}
-          <div className="inline-flex items-center justify-center gap-1 p-1 rounded-lg bg-[#0A0B0D] border border-white/[0.08] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] shrink-0">
+          {/* Center: Precision Milled Revox / Braun Recessed Switch Strip */}
+          <div className="inline-flex items-center justify-center gap-[3px] p-[3px] rounded-[8px] bg-[#0B0C0E] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.08)] shrink-0">
             <button
               type="button"
               onPointerDown={() => setWindMode('rew')}
@@ -1126,13 +1086,15 @@ function RevoxTapeTransport({
               title="REW"
               aria-label="REW"
               className={cn(
-                'h-7 w-9 rounded-[5px] border grid place-items-center transition-all cursor-pointer',
+                'relative h-[28px] w-[36px] rounded-[5px] grid place-items-center transition-all duration-100 cursor-pointer focus:outline-none',
                 windMode === 'rew'
-                  ? 'bg-gradient-to-b from-[#B4BAC2] to-[#D6DAE0] border-white/80 text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.38)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#454951] via-[#31343A] to-[#23252A] border-white/[0.16] text-stone-200 hover:text-white shadow-[0_3px_5px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)]',
+                  ? 'bg-gradient-to-b from-[#1B1D21] to-[#24272C] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#30333A] via-[#26292F] to-[#1D1F24] text-stone-300 hover:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1.5px_0_#070809]',
               )}
             >
-              <Rewind className="size-3.5" />
+              <svg viewBox="0 0 16 12" className="w-3 h-2.5 fill-current" aria-hidden="true">
+                <path d="M8 1.5L1.5 6 8 10.5V1.5ZM14.5 1.5L8 6l6.5 4.5V1.5Z" />
+              </svg>
             </button>
 
             <button
@@ -1141,26 +1103,34 @@ function RevoxTapeTransport({
               title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
               aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
               className={cn(
-                'h-7 px-3.5 rounded-[5px] border inline-flex items-center gap-1.5 text-[10.5px] font-mono font-semibold tracking-wider transition-all cursor-pointer',
+                'relative h-[28px] px-4 rounded-[5px] inline-flex flex-col items-center justify-center transition-all duration-100 cursor-pointer focus:outline-none',
                 isSyncing
-                  ? 'bg-gradient-to-b from-[#B6411B] to-[#DE5526] border-[#F0865E] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.45)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#4E535C] via-[#363A41] to-[#26292E] border-white/[0.18] text-stone-100 hover:from-[#5B616B] hover:to-[#2D3138] shadow-[0_3px_6px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.26)]',
+                  ? 'bg-gradient-to-b from-[#1F2126] to-[#292C32] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.8)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#343840] via-[#282B31] to-[#1E2025] text-stone-100 hover:from-[#3C4049] hover:to-[#23262C] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1.5px_0_#070809]',
               )}
             >
+              {/* Recessed hairline hardware pilot indicator slit */}
               <span
+                aria-hidden="true"
                 className={cn(
-                  'size-1.5 rounded-full transition-colors',
+                  'w-4 h-[2px] rounded-full mb-[3px] transition-colors',
                   isSyncing
-                    ? 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.9)]'
-                    : 'bg-[#E66335] shadow-[0_0_5px_rgba(230,99,53,0.75)]',
+                    ? 'bg-[#EC6335] shadow-[0_0_6px_rgba(236,99,53,0.9)]'
+                    : 'bg-[#D95528]/75',
                 )}
               />
-              {isSyncing ? (
-                <Square className="size-2.5 fill-current" />
-              ) : (
-                <Play className="size-2.5 fill-current" />
-              )}
-              <span>{isSyncing ? 'STOP' : 'RUN'}</span>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold tracking-[0.14em] leading-none">
+                {isSyncing ? (
+                  <svg viewBox="0 0 10 10" className="w-2 h-2 fill-[#EC6335]" aria-hidden="true">
+                    <rect x="1.5" y="1.5" width="7" height="7" rx="1" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 10 10" className="w-2 h-2 fill-current" aria-hidden="true">
+                    <path d="M2 1.2L8.8 5 2 8.8V1.2Z" />
+                  </svg>
+                )}
+                <span>{isSyncing ? 'STOP' : 'RUN'}</span>
+              </span>
             </button>
 
             <button
@@ -1172,13 +1142,15 @@ function RevoxTapeTransport({
               title="FF"
               aria-label="FF"
               className={cn(
-                'h-7 w-9 rounded-[5px] border grid place-items-center transition-all cursor-pointer',
+                'relative h-[28px] w-[36px] rounded-[5px] grid place-items-center transition-all duration-100 cursor-pointer focus:outline-none',
                 windMode === 'ff'
-                  ? 'bg-gradient-to-b from-[#B4BAC2] to-[#D6DAE0] border-white/80 text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.38)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#454951] via-[#31343A] to-[#23252A] border-white/[0.16] text-stone-200 hover:text-white shadow-[0_3px_5px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.22)]',
+                  ? 'bg-gradient-to-b from-[#1B1D21] to-[#24272C] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#30333A] via-[#26292F] to-[#1D1F24] text-stone-300 hover:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1.5px_0_#070809]',
               )}
             >
-              <FastForward className="size-3.5" />
+              <svg viewBox="0 0 16 12" className="w-3 h-2.5 fill-current" aria-hidden="true">
+                <path d="M1.5 1.5L8 6 1.5 10.5V1.5ZM8 1.5L14.5 6 8 10.5V1.5Z" />
+              </svg>
             </button>
           </div>
 
