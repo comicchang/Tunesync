@@ -112,8 +112,70 @@ type BinFilter =
   | { type: 'release'; releaseKey: string }
   | null;
 
+interface ReleaseGroup {
+  key: string;
+  album: string;
+  artist: string;
+  releaseType: ReleaseRadarTrackDto['releaseType'];
+  releaseDate: string;
+  age: number;
+  coverUrl: string | null;
+  tracks: ReleaseRadarTrackDto[];
+  uncollectedCount: number;
+  inLibraryAll: boolean;
+  seedArtistPinned: boolean;
+}
+
 function getReleaseSleeveKey(tr: ReleaseRadarTrackDto): string {
   return `${(tr.album || tr.title).toLowerCase()}::${(tr.artists[0] ?? '').toLowerCase()}`;
+}
+
+function groupTracksIntoReleases(
+  tracks: ReleaseRadarTrackDto[],
+  fallbackWindowDays: number,
+): ReleaseGroup[] {
+  const typeRank: Record<ReleaseRadarTrackDto['releaseType'], number> = {
+    album: 3,
+    ep: 2,
+    single: 1,
+  };
+  const map = new Map<string, ReleaseGroup>();
+  for (const tr of tracks) {
+    const key = getReleaseSleeveKey(tr);
+    const existing = map.get(key);
+    const age = daysSinceRelease(tr.releaseDate) ?? fallbackWindowDays;
+    if (!existing) {
+      map.set(key, {
+        key,
+        album: tr.album || tr.title,
+        artist: tr.artists[0] ?? tr.seedArtist,
+        releaseType: tr.releaseType,
+        releaseDate: tr.releaseDate,
+        age,
+        coverUrl: tr.coverUrl ?? null,
+        tracks: [tr],
+        uncollectedCount: tr.inLibrary ? 0 : 1,
+        inLibraryAll: tr.inLibrary,
+        seedArtistPinned: Boolean(tr.seedArtistPinned),
+      });
+    } else {
+      existing.tracks.push(tr);
+      if (typeRank[tr.releaseType] > typeRank[existing.releaseType]) {
+        existing.releaseType = tr.releaseType;
+      }
+      if (!existing.coverUrl && tr.coverUrl) existing.coverUrl = tr.coverUrl;
+      if (age < existing.age) {
+        existing.age = age;
+        existing.releaseDate = tr.releaseDate;
+      }
+      if (!tr.inLibrary) {
+        existing.uncollectedCount += 1;
+        existing.inLibraryAll = false;
+      }
+      if (tr.seedArtistPinned) existing.seedArtistPinned = true;
+    }
+  }
+  return Array.from(map.values());
 }
 
 function getBinBayDefs(windowDays: number): Array<{
@@ -174,19 +236,11 @@ function RecordShopArrivalsBin({
   getReleaseTypeLabel: (type: ReleaseRadarTrackDto['releaseType']) => string;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }) {
-  // Deduplicate tracks into distinct album/single sleeves (newest first)
+  // Group tracks into distinct releases (Album / EP / Single), newest first
   const sleeves = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ key: string; track: ReleaseRadarTrackDto; age: number }> = [];
-    for (const tr of tracks) {
-      const key = getReleaseSleeveKey(tr);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const age = daysSinceRelease(tr.releaseDate) ?? windowDays;
-      list.push({ key, track: tr, age });
-    }
-    list.sort((a, b) => a.age - b.age);
-    return list;
+    const groups = groupTracksIntoReleases(tracks, windowDays);
+    groups.sort((a, b) => a.age - b.age);
+    return groups;
   }, [tracks, windowDays]);
 
   const bays = useMemo(
@@ -333,10 +387,12 @@ function RecordShopArrivalsBin({
                       className="relative flex items-end justify-center w-full"
                     >
                       {visibleSleeves.map((entry, sIdx) => {
+                        const leadTrack = entry.tracks[0]!;
                         const isSelected =
                           binFilter?.type === 'release' && binFilter.releaseKey === entry.key;
                         const isHovered = hovered?.bayIdx === bayIdx && hovered.sIdx === sIdx;
-                        const isPlaying = playingTrackId === entry.track.id;
+                        const isPlaying = entry.tracks.some((tr) => tr.id === playingTrackId);
+                        const isMultiTrack = entry.tracks.length > 1;
 
                         // Determine focal sleeve index within this bay (hover takes priority over active filter)
                         const selectedIdxInBay =
@@ -346,16 +402,26 @@ function RecordShopArrivalsBin({
                         const bayHoveredIdx = hovered?.bayIdx === bayIdx ? hovered.sIdx : null;
                         const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : selectedIdxInBay;
                         const isHoverMode = bayHoveredIdx !== null;
+                        const isFocalLast = focalIdx === visibleSleeves.length - 1;
 
-                        // Pure horizontal parting on level baseline (zero awkward vertical floating)
+                        // Pure horizontal parting on level baseline; extra right clearance for side-peeking vinyl disc
                         let shiftX = 0;
                         let tiltDeg = 0;
                         if (focalIdx !== -1) {
                           if (sIdx < focalIdx) {
-                            shiftX = isHoverMode ? -14 : -8;
+                            shiftX = isFocalLast
+                              ? isHoverMode
+                                ? -22
+                                : -20
+                              : isHoverMode
+                                ? -14
+                                : -10;
                             tiltDeg = isHoverMode ? -1.1 : -0.6;
-                          } else if (sIdx > focalIdx) {
-                            shiftX = isHoverMode ? 24 : 18;
+                          } else if (sIdx === focalIdx) {
+                            // If rightmost sleeve in bay opens its right-side vinyl, nudge left slightly to stay inside bay
+                            shiftX = isFocalLast ? (isSelected ? -12 : -8) : 0;
+                          } else {
+                            shiftX = isSelected ? 36 : isHoverMode ? 32 : 28;
                             tiltDeg = isHoverMode ? 1.1 : 0.6;
                           }
                         }
@@ -365,7 +431,7 @@ function RecordShopArrivalsBin({
 
                         return (
                           <button
-                            key={entry.track.id}
+                            key={entry.key}
                             type="button"
                             onMouseEnter={() => setHovered({ bayIdx, sIdx })}
                             onFocus={() => setHovered({ bayIdx, sIdx })}
@@ -379,7 +445,7 @@ function RecordShopArrivalsBin({
                               handleToggleRelease(entry.key);
                             }}
                             aria-pressed={isSelected}
-                            title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
+                            title={`${entry.artist} - ${entry.album}`}
                             style={{
                               transform: `translate3d(${shiftX}px, 0px, 0) rotate(${tiltDeg}deg)`,
                             }}
@@ -396,37 +462,79 @@ function RecordShopArrivalsBin({
                               isDimmedByOtherSelection && 'opacity-55 hover:opacity-100',
                             )}
                           >
-                            {/* Top 2-ply LP jacket opening lip (subtle cream cardboard slit edge) */}
+                            {/* Grooved 12" Black Vinyl Disc sliding sideways out of the right jacket opening */}
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'pointer-events-none absolute top-1/2 -translate-y-1/2 left-[4px] size-[76px] sm:size-[84px] rounded-full bg-[radial-gradient(circle_at_50%_50%,#262523_0%,#131312_40%,#22211F_43%,#0E0E0D_56%,#1E1D1B_59%,#0D0D0C_74%,#1B1A18_77%,#0A0A09_100%)] shadow-[2px_3px_10px_rgba(18,12,6,0.42)] grid place-items-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                isSelected
+                                  ? 'translate-x-[24px] opacity-100 scale-100'
+                                  : isHovered
+                                    ? 'translate-x-[15px] opacity-95 scale-[0.98]'
+                                    : 'translate-x-0 opacity-0 scale-95',
+                              )}
+                            >
+                              {/* Subtle vinyl gloss reflection */}
+                              <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_20deg,transparent_0deg,rgba(255,255,255,0.14)_34deg,transparent_72deg,transparent_200deg,rgba(255,255,255,0.10)_232deg,transparent_270deg)]" />
+                              {/* Center LP record label */}
+                              <span
+                                className={cn(
+                                  'relative size-[26px] sm:size-[28px] rounded-full grid place-items-center shadow-inner',
+                                  entry.age <= 7 ? 'bg-[#C94A22]' : 'bg-[#DED8CC]',
+                                )}
+                              >
+                                <span className="size-[4.5px] rounded-full bg-[#151413]" />
+                              </span>
+                            </span>
+
+                            {/* Dark inner cardboard sleeve cavity exposed on the right when jacket hinges slightly open */}
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'pointer-events-none absolute inset-y-[1px] right-0 w-[10px] rounded-r-[3px] bg-gradient-to-r from-[#1A1816] via-[#26221E] to-[#3B352E] transition-opacity duration-300',
+                                isSelected || isHovered ? 'opacity-100' : 'opacity-0',
+                              )}
+                            />
+
+                            {/* Top 2-ply LP jacket opening lip */}
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute -top-[1.5px] inset-x-[2px] h-[2px] rounded-t-[2px] bg-gradient-to-b from-[#EDE9DF] to-[#C8C2B6] opacity-85"
                             />
 
-                            {/* Physical 12" LP Cardboard Jacket Sleeve (level & grounded behind front aluminum rail) */}
+                            {/* Physical 12" LP Cardboard Jacket Front Cover (slightly hinged open in 3D when selected/hovered) */}
                             <span
-                              className={cn(
-                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-250',
-                                isSelected
-                                  ? 'shadow-[0_8px_18px_rgba(32,22,10,0.36),-3px_2px_8px_rgba(24,16,8,0.22)] ring-[1.5px] ring-[#C94A22]'
+                              style={{
+                                transformOrigin: 'left center',
+                                transform: isSelected
+                                  ? 'perspective(440px) rotateY(-13deg)'
                                   : isHovered
-                                    ? 'shadow-[0_8px_18px_rgba(32,22,10,0.34),-3px_2px_8px_rgba(24,16,8,0.2)] ring-1 ring-black/28'
+                                    ? 'perspective(440px) rotateY(-6deg)'
+                                    : 'perspective(440px) rotateY(0deg)',
+                              }}
+                              className={cn(
+                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                isSelected
+                                  ? 'shadow-[6px_6px_16px_rgba(24,16,8,0.38),-2px_2px_6px_rgba(24,16,8,0.2)] ring-1 ring-black/28'
+                                  : isHovered
+                                    ? 'shadow-[4px_6px_16px_rgba(28,18,8,0.32),-2px_2px_6px_rgba(24,16,8,0.18)] ring-1 ring-black/26'
                                     : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.28)] ring-1 ring-black/20',
                               )}
                             >
-                              {entry.track.coverUrl ? (
+                              {entry.coverUrl ? (
                                 <img
-                                  src={entry.track.coverUrl}
-                                  alt={entry.track.title}
+                                  src={entry.coverUrl}
+                                  alt={entry.album}
                                   loading="lazy"
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
                                 <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 pl-2.5 flex flex-col justify-between text-left">
                                   <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
-                                    {entry.track.artists[0] ?? ''}
+                                    {entry.artist}
                                   </span>
                                   <span className="text-[10px] font-semibold leading-tight line-clamp-2">
-                                    {entry.track.title}
+                                    {entry.album}
                                   </span>
                                 </div>
                               )}
@@ -443,8 +551,15 @@ function RecordShopArrivalsBin({
                               />
                               <span
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-y-0 right-0 w-[2px] bg-gradient-to-l from-black/22 to-transparent"
+                                className="pointer-events-none absolute inset-y-0 right-0 w-[2px] bg-gradient-to-l from-black/24 to-transparent"
                               />
+
+                              {/* Subtle multi-track album/EP indicator dot/count in top-right */}
+                              {isMultiTrack && (
+                                <span className="absolute top-1 right-1 px-1 py-0.5 rounded-[3px] bg-black/70 text-white text-[8px] font-mono leading-none">
+                                  {entry.tracks.length}
+                                </span>
+                              )}
 
                               {/* Tiny playing indicator when auditioning this sleeve */}
                               {isPlaying && (
@@ -452,6 +567,9 @@ function RecordShopArrivalsBin({
                                   PLAY
                                 </span>
                               )}
+
+                              {/* Ensure leadTrack is referenced cleanly if needed */}
+                              <span className="sr-only">{leadTrack.title}</span>
                             </span>
                           </button>
                         );
@@ -478,96 +596,102 @@ function RecordShopArrivalsBin({
       {/* Fixed-Height Single-Line Shelf Placard Bar (live hover preview + active filter indicator + clear button) */}
       <div className="mt-3 px-0.5 flex items-center justify-between gap-3 min-h-[28px]">
         {placardEntry ? (
-          <>
-            <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
-              <span
-                className={cn(
-                  'px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-mono font-semibold leading-none shrink-0',
-                  placardEntry.age <= 7
-                    ? 'bg-[#D94E26] text-white'
-                    : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
-                )}
-              >
-                {formatMmDd(placardEntry.track.releaseDate)}
-              </span>
-              <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[140px] truncate">
-                {placardEntry.track.artists[0] ?? placardEntry.track.seedArtist}
-              </span>
-              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0">·</span>
-              <span
-                className="text-[#36373A] dark:text-zinc-300 truncate"
-                title={placardEntry.track.title}
-              >
-                {placardEntry.track.title}
-              </span>
-              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
-              <span className="text-[11.5px] text-[#7A7D82] dark:text-zinc-400 shrink-0 hidden sm:inline">
-                {getReleaseTypeLabel(placardEntry.track.releaseType)}
-              </span>
-              <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
-              <span
-                className={cn(
-                  'text-[11.5px] font-medium shrink-0 hidden sm:inline',
-                  placardEntry.track.inLibrary
-                    ? 'text-[#7A7D82] dark:text-zinc-400'
-                    : 'text-[#C94A22] dark:text-[#EA7651]',
-                )}
-              >
-                {placardEntry.track.inLibrary
-                  ? t('releaseRadar.inLibrary')
-                  : t('releaseRadar.uncollectedTag')}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {placardEntry.track.previewUrl && (
-                <button
-                  type="button"
-                  onClick={() => onTogglePreview(placardEntry.track)}
-                  aria-label={
-                    playingTrackId === placardEntry.track.id ? t('library.pause') : t('library.play')
-                  }
-                  className={cn(
-                    'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium border transition-colors cursor-pointer',
-                    playingTrackId === placardEntry.track.id
-                      ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
-                      : 'bg-white dark:bg-zinc-900 border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800',
-                  )}
-                >
-                  {playingTrackId === placardEntry.track.id ? (
-                    <Pause className="size-3" />
-                  ) : (
-                    <Play className="size-3 translate-x-[0.5px]" />
-                  )}
-                  <span>
-                    {playingTrackId === placardEntry.track.id
-                      ? t('library.pause')
-                      : t('library.play')}
+          (() => {
+            const leadTrack = placardEntry.tracks[0]!;
+            const isMultiTrack = placardEntry.tracks.length > 1;
+            const displayTitle = isMultiTrack ? placardEntry.album : leadTrack.title;
+            return (
+              <>
+                <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
+                  <span
+                    className={cn(
+                      'px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-mono font-semibold leading-none shrink-0',
+                      placardEntry.age <= 7
+                        ? 'bg-[#D94E26] text-white'
+                        : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
+                    )}
+                  >
+                    {formatMmDd(placardEntry.releaseDate)}
                   </span>
-                </button>
-              )}
-              {canSave && (
-                <button
-                  type="button"
-                  onClick={() => onSaveTrack(placardEntry.track)}
-                  className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-white dark:bg-zinc-900 border border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                  <BookmarkPlus className="size-3 text-[#6B6E74] dark:text-zinc-400" />
-                  <span>{t('releaseRadar.saveBtn')}</span>
-                </button>
-              )}
-              {binFilter && (
-                <button
-                  type="button"
-                  onClick={() => onChangeFilter(null)}
-                  className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-[#F3F2EE] hover:bg-[#E7E5DF] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#45474C] dark:text-zinc-200 transition-colors cursor-pointer"
-                >
-                  <X className="size-3" />
-                  <span>{t('common.resetFilters')}</span>
-                </button>
-              )}
-            </div>
-          </>
+                  <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[140px] truncate">
+                    {placardEntry.artist}
+                  </span>
+                  <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0">·</span>
+                  <span
+                    className="text-[#36373A] dark:text-zinc-300 truncate"
+                    title={displayTitle}
+                  >
+                    {displayTitle}
+                  </span>
+                  <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+                  <span className="text-[11.5px] text-[#7A7D82] dark:text-zinc-400 shrink-0 hidden sm:inline">
+                    {getReleaseTypeLabel(placardEntry.releaseType)}
+                    {isMultiTrack ? ` · ${t('releaseRadar.albumTracksBtn', { count: placardEntry.tracks.length })}` : ''}
+                  </span>
+                  <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+                  <span
+                    className={cn(
+                      'text-[11.5px] font-medium shrink-0 hidden sm:inline',
+                      placardEntry.inLibraryAll
+                        ? 'text-[#7A7D82] dark:text-zinc-400'
+                        : 'text-[#C94A22] dark:text-[#EA7651]',
+                    )}
+                  >
+                    {placardEntry.inLibraryAll
+                      ? t('releaseRadar.inLibrary')
+                      : t('releaseRadar.uncollectedTag')}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!isMultiTrack && leadTrack.previewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => onTogglePreview(leadTrack)}
+                      aria-label={
+                        playingTrackId === leadTrack.id ? t('library.pause') : t('library.play')
+                      }
+                      className={cn(
+                        'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium border transition-colors cursor-pointer',
+                        playingTrackId === leadTrack.id
+                          ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                          : 'bg-white dark:bg-zinc-900 border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800',
+                      )}
+                    >
+                      {playingTrackId === leadTrack.id ? (
+                        <Pause className="size-3" />
+                      ) : (
+                        <Play className="size-3 translate-x-[0.5px]" />
+                      )}
+                      <span>
+                        {playingTrackId === leadTrack.id ? t('library.pause') : t('library.play')}
+                      </span>
+                    </button>
+                  )}
+                  {!isMultiTrack && canSave && (
+                    <button
+                      type="button"
+                      onClick={() => onSaveTrack(leadTrack)}
+                      className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-white dark:bg-zinc-900 border border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <BookmarkPlus className="size-3 text-[#6B6E74] dark:text-zinc-400" />
+                      <span>{t('releaseRadar.saveBtn')}</span>
+                    </button>
+                  )}
+                  {binFilter && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeFilter(null)}
+                      className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-[#F3F2EE] hover:bg-[#E7E5DF] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#45474C] dark:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      <X className="size-3" />
+                      <span>{t('common.resetFilters')}</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            );
+          })()
         ) : selectedBay ? (
           <>
             <div className="flex items-center gap-2 min-w-0 text-[12px] text-[#36373A] dark:text-zinc-300">
@@ -606,6 +730,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [onlyNewInLibrary, setOnlyNewInLibrary] = useState(false);
   const [binFilter, setBinFilter] = useState<BinFilter>(null);
+  const [expandedAlbumKey, setExpandedAlbumKey] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<RadarViewMode>(() => {
     try {
       const saved = localStorage.getItem(VIEW_MODE_KEY);
@@ -905,6 +1030,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
   useEffect(() => {
     setBinFilter(null);
+    setExpandedAlbumKey(null);
   }, [selectedRun?.id, activeWindowDays]);
 
   const baseTracks = useMemo(() => {
@@ -930,19 +1056,38 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
     [allRunTracks],
   );
 
+  const visibleReleases = useMemo(
+    () => groupTracksIntoReleases(visibleTracks, activeWindowDays),
+    [visibleTracks, activeWindowDays],
+  );
+
   const releaseBands = useMemo(() => {
-    const thisWeek: ReleaseRadarTrackDto[] = [];
-    const earlier: ReleaseRadarTrackDto[] = [];
-    for (const tr of visibleTracks) {
-      const age = daysSinceRelease(tr.releaseDate);
-      if (age !== null && age <= 7) {
-        thisWeek.push(tr);
+    const thisWeek: ReleaseGroup[] = [];
+    const earlier: ReleaseGroup[] = [];
+    for (const rel of visibleReleases) {
+      if (rel.age <= 7) {
+        thisWeek.push(rel);
       } else {
-        earlier.push(tr);
+        earlier.push(rel);
       }
     }
     return { thisWeek, earlier };
-  }, [visibleTracks]);
+  }, [visibleReleases]);
+
+  const focusedMultiTrackAlbum = useMemo(() => {
+    if (binFilter?.type === 'release') {
+      const matched = visibleReleases.find(
+        (rel) => rel.key === binFilter.releaseKey && rel.tracks.length > 1,
+      );
+      if (matched) return matched;
+    }
+    if (expandedAlbumKey) {
+      return (
+        visibleReleases.find((rel) => rel.key === expandedAlbumKey && rel.tracks.length > 1) ?? null
+      );
+    }
+    return null;
+  }, [binFilter, expandedAlbumKey, visibleReleases]);
 
   const getReleaseTypeLabel = (type: ReleaseRadarTrackDto['releaseType']) => {
     if (type === 'album') return t('releaseRadar.typeAlbum');
@@ -969,6 +1114,357 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   }
 
   const isRunSweeping = scanning || selectedRun?.status === 'RUNNING';
+
+  const renderAlbumLinerSheet = (group: ReleaseGroup, canCollapse: boolean) => {
+    const isVeryFresh = group.age <= 7;
+    return (
+      <section
+        key={`liner-${group.key}`}
+        className="rounded-2xl bg-white dark:bg-zinc-900/95 border border-[#E4E4E0] dark:border-zinc-800 shadow-[0_8px_24px_-16px_rgba(20,20,18,0.12)] overflow-hidden animate-ts-panel"
+      >
+        <div className="p-5 sm:p-6 flex flex-col md:flex-row gap-6">
+          {/* Left: Album Sleeve & Release Metadata */}
+          <div className="flex sm:flex-row md:flex-col items-start gap-4 md:w-[196px] shrink-0">
+            <div className="w-[108px] sm:w-[124px] md:w-full">
+              <VinylSleeveThumb
+                size="lg"
+                coverUrl={group.coverUrl}
+                title={group.album}
+                seed={`${group.album}:${group.artist}`}
+                isPlaying={group.tracks.some((tr) => tr.id === playingTrackId)}
+              />
+            </div>
+            <div className="min-w-0 flex-1 md:w-full space-y-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span
+                  className={cn(
+                    'px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none',
+                    isVeryFresh
+                      ? 'bg-[#D94E26] text-white'
+                      : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
+                  )}
+                >
+                  {getFreshDateLabel(group.releaseDate)}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#F2F1EE] dark:bg-zinc-800 text-[#52545A] dark:text-zinc-300 text-[10px] font-medium leading-none">
+                  {getReleaseTypeLabel(group.releaseType)}
+                </span>
+                <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500">
+                  {t('releaseRadar.albumTracksBtn', { count: group.tracks.length })}
+                </span>
+              </div>
+              <h3 className="text-[15px] font-bold text-[#141413] dark:text-zinc-100 leading-snug">
+                {group.album}
+              </h3>
+              <p className="text-xs text-[#6B6E74] dark:text-zinc-400 truncate">{group.artist}</p>
+              {canCollapse && (
+                <button
+                  type="button"
+                  onClick={() => setExpandedAlbumKey(null)}
+                  className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F3EF] hover:bg-[#E9E7E1] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[11px] font-medium text-[#45474C] dark:text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <X className="size-3" />
+                  <span>{t('releaseRadar.collapseTracksBtn')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Numbered Album Tracklist */}
+          <div className="flex-1 min-w-0 divide-y divide-[#F0EFEA] dark:divide-zinc-800/90 border-t md:border-t-0 md:border-l border-[#EEEDE8] dark:border-zinc-800 pt-3 md:pt-0 md:pl-6">
+            {group.tracks.map((tr, idx) => {
+              const isPlaying = playingTrackId === tr.id;
+              const isSaved = tr.savedToPlaylists.length > 0;
+              const isMenuOpen = openMenuTrackId === tr.id;
+              const linkEntries = Object.entries(tr.platformLinks ?? {}) as Array<
+                [Platform, { trackId: string; url?: string }]
+              >;
+
+              return (
+                <div
+                  key={tr.id}
+                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 group/row"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {tr.previewUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => togglePreview(tr)}
+                        aria-label={isPlaying ? t('library.pause') : t('library.play')}
+                        className={cn(
+                          'size-7 rounded-full grid place-items-center shrink-0 transition-colors cursor-pointer',
+                          isPlaying
+                            ? 'bg-[#151514] text-white dark:bg-zinc-100 dark:text-zinc-950'
+                            : 'bg-[#F5F4F1] hover:bg-[#151514] text-[#55575C] hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-100 dark:hover:text-zinc-950',
+                        )}
+                      >
+                        {isPlaying ? (
+                          <Pause className="size-3" />
+                        ) : (
+                          <Play className="size-3 translate-x-[0.5px]" />
+                        )}
+                      </button>
+                    ) : (
+                      <span className="w-7 text-center text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[13px] font-semibold text-[#181817] dark:text-zinc-100 truncate">
+                          {tr.title}
+                        </span>
+                        {tr.inLibrary && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#F3F2EE] dark:bg-zinc-800 text-[10px] text-[#66696F] dark:text-zinc-400 shrink-0">
+                            {t('releaseRadar.inLibrary')}
+                          </span>
+                        )}
+                      </div>
+                      {tr.artists.length > 1 && (
+                        <div className="text-[11px] text-stone-400 dark:text-zinc-500 truncate">
+                          {tr.artists.join(' / ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {tr.durationMs ? (
+                      <span className="text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 hidden sm:inline">
+                        {formatDuration(tr.durationMs)}
+                      </span>
+                    ) : null}
+
+                    <div className="hidden sm:flex items-center gap-1">
+                      {linkEntries.slice(0, 2).map(([platform, link]) => {
+                        const url = getPlatformExternalUrl(platform, link.trackId, link.url);
+                        if (!url) return null;
+                        return (
+                          <a
+                            key={platform}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={getPlatformLabel(platform, isEn)}
+                            className="size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 grid place-items-center hover:border-stone-400 transition-colors"
+                          >
+                            <PlatformLogo platform={platform} className="size-3.5" />
+                          </a>
+                        );
+                      })}
+                    </div>
+
+                    {writableAccounts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSaveTrack(tr)}
+                        className={cn(
+                          'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium border transition-colors cursor-pointer',
+                          isSaved
+                            ? 'bg-stone-100 dark:bg-zinc-800 border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300'
+                            : 'bg-white dark:bg-zinc-900 border-stone-200/90 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-stone-900 hover:text-white hover:border-stone-900 dark:hover:bg-zinc-100 dark:hover:text-zinc-900',
+                        )}
+                      >
+                        {isSaved ? (
+                          <Check className="size-3 text-stone-500 dark:text-zinc-400" />
+                        ) : (
+                          <BookmarkPlus className="size-3" />
+                        )}
+                        <span>{isSaved ? t('releaseRadar.savedBtn') : t('releaseRadar.saveBtn')}</span>
+                      </button>
+                    )}
+
+                    <div className="relative" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuTrackId(isMenuOpen ? null : tr.id)}
+                        aria-label={t('recordRoom.moreTrackActions')}
+                        aria-expanded={isMenuOpen}
+                        className="size-7 rounded-lg text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 grid place-items-center transition-colors cursor-pointer"
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </button>
+                      {isMenuOpen && (
+                        <div className="absolute right-0 bottom-full mb-1 w-44 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 shadow-lg p-1 z-30 animate-ts-panel">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuTrackId(null);
+                              void handleBlockSeedArtist(tr);
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <Ban className="size-3.5 text-stone-400 shrink-0" />
+                            <span className="truncate">
+                              {t('releaseRadar.blockArtistBtn', { artist: tr.seedArtist })}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuTrackId(null);
+                              void handleDeleteTrack(tr);
+                            }}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5 shrink-0" />
+                            <span>{t('releaseRadar.deleteTrackBtn')}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderReleaseGalleryCard = (group: ReleaseGroup) => {
+    if (group.tracks.length === 1) {
+      return renderGalleryCard(group.tracks[0]!);
+    }
+
+    const isExpanded = expandedAlbumKey === group.key;
+    const isVeryFresh = group.age <= 7;
+    const isAnyPlaying = group.tracks.some((tr) => tr.id === playingTrackId);
+    const firstPlayable = group.tracks.find((tr) => Boolean(tr.previewUrl)) ?? null;
+
+    return (
+      <div key={group.key} className="group flex flex-col min-w-0">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setExpandedAlbumKey(isExpanded ? null : group.key)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setExpandedAlbumKey(isExpanded ? null : group.key);
+            }
+          }}
+          className="cursor-pointer text-left focus:outline-none"
+        >
+          <VinylSleeveThumb
+            size="lg"
+            coverUrl={group.coverUrl}
+            title={group.album}
+            seed={`${group.album}:${group.artist}`}
+            isPlaying={isAnyPlaying}
+            overlay={
+              <div className="absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/75 via-black/5 to-black/38">
+                <div className="flex items-start justify-between gap-1">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none backdrop-blur-xs',
+                      isVeryFresh
+                        ? 'bg-[#d96236] text-white shadow-xs'
+                        : 'bg-black/60 text-stone-100',
+                    )}
+                  >
+                    <span>{getFreshDateLabel(group.releaseDate)}</span>
+                    <span className="opacity-65">·</span>
+                    <span>{getReleaseTypeLabel(group.releaseType)}</span>
+                  </span>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {group.seedArtistPinned && (
+                      <span
+                        title={t('releaseRadar.pinnedArtistBadge')}
+                        className="size-5 rounded bg-black/55 text-[#f0b464] grid place-items-center backdrop-blur-xs"
+                      >
+                        <Pin className="size-2.5" />
+                      </span>
+                    )}
+                    {group.inLibraryAll && (
+                      <span
+                        title={t('releaseRadar.inLibrary')}
+                        className="size-5 rounded bg-black/55 text-stone-200 grid place-items-center backdrop-blur-xs"
+                      >
+                        <Check className="size-2.5" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-end justify-between gap-1">
+                  <span className="px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-mono font-semibold backdrop-blur-xs leading-none">
+                    {t('releaseRadar.albumTracksBtn', { count: group.tracks.length })}
+                  </span>
+
+                  {firstPlayable && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePreview(firstPlayable);
+                      }}
+                      aria-label={isAnyPlaying ? t('library.pause') : t('library.play')}
+                      className={cn(
+                        'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                        isAnyPlaying
+                          ? 'bg-[#f4efe4] text-stone-950 opacity-100 scale-100'
+                          : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
+                      )}
+                    >
+                      {isAnyPlaying ? (
+                        <Pause className="size-3.5" />
+                      ) : (
+                        <Play className="size-3.5 translate-x-[1px]" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            }
+          />
+        </div>
+
+        <div className="pt-2.5 pr-5 flex flex-col gap-1.5 flex-1 min-w-0">
+          <div className="min-w-0">
+            <h3
+              className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+              title={group.album}
+            >
+              {group.album}
+            </h3>
+            <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+              {group.artist}
+            </p>
+          </div>
+
+          <div className="mt-auto pt-1.5 border-t border-dashed border-stone-200/90 dark:border-zinc-800 flex items-center justify-between gap-1.5">
+            <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500">
+              {getReleaseTypeLabel(group.releaseType)} ·{' '}
+              {t('releaseRadar.albumTracksBtn', { count: group.tracks.length })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setExpandedAlbumKey(isExpanded ? null : group.key)}
+              className={cn(
+                'h-6 px-2 rounded-md inline-flex items-center gap-1 text-[11px] font-medium border transition-colors cursor-pointer',
+                isExpanded
+                  ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                  : 'bg-white dark:bg-zinc-900 border-stone-200/90 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800',
+              )}
+            >
+              <span>
+                {isExpanded
+                  ? t('releaseRadar.collapseTracksBtn')
+                  : t('releaseRadar.albumTracksBtn', { count: group.tracks.length })}
+              </span>
+              <ChevronDown
+                className={cn('size-3 transition-transform duration-200', isExpanded && 'rotate-180')}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const renderGalleryCard = (tr: ReleaseRadarTrackDto) => {
     const isPlaying = playingTrackId === tr.id;
@@ -1731,46 +2227,57 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           </p>
         </section>
       ) : viewMode === 'gallery' ? (
-        /* Fresh Pressings Vinyl Wall (Grouped by Freshness when both bands exist) */
+        /* Fresh Pressings Vinyl Wall (Grouped by Album/EP/Single Release, with inline Album Liner Tracklist) */
         <div className="space-y-6 animate-ts-page">
-          {releaseBands.thisWeek.length > 0 && releaseBands.earlier.length > 0 ? (
-            <>
-              <div className="space-y-3.5">
-                <div className="flex items-center gap-2 px-0.5">
-                  <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold">
-                    NEW
-                  </span>
-                  <h3 className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
-                    {t('releaseRadar.freshBandThisWeek')}
-                  </h3>
-                  <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                    {releaseBands.thisWeek.length}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-                  {releaseBands.thisWeek.map(renderGalleryCard)}
-                </div>
-              </div>
+          {focusedMultiTrackAlbum &&
+            renderAlbumLinerSheet(
+              focusedMultiTrackAlbum,
+              !(binFilter?.type === 'release' && binFilter.releaseKey === focusedMultiTrackAlbum.key),
+            )}
 
-              <div className="space-y-3.5 pt-2 border-t border-dashed border-stone-200 dark:border-zinc-800">
-                <div className="flex items-center gap-2 px-0.5">
-                  <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
-                    {t('releaseRadar.freshBandEarlier')}
-                  </h3>
-                  <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                    {releaseBands.earlier.length}
-                  </span>
+          {!(
+            binFilter?.type === 'release' &&
+            focusedMultiTrackAlbum &&
+            visibleReleases.length === 1
+          ) &&
+            (releaseBands.thisWeek.length > 0 && releaseBands.earlier.length > 0 ? (
+              <>
+                <div className="space-y-3.5">
+                  <div className="flex items-center gap-2 px-0.5">
+                    <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold">
+                      NEW
+                    </span>
+                    <h3 className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                      {t('releaseRadar.freshBandThisWeek')}
+                    </h3>
+                    <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                      {releaseBands.thisWeek.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                    {releaseBands.thisWeek.map(renderReleaseGalleryCard)}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-                  {releaseBands.earlier.map(renderGalleryCard)}
+
+                <div className="space-y-3.5 pt-2 border-t border-dashed border-stone-200 dark:border-zinc-800">
+                  <div className="flex items-center gap-2 px-0.5">
+                    <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                      {t('releaseRadar.freshBandEarlier')}
+                    </h3>
+                    <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                      {releaseBands.earlier.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                    {releaseBands.earlier.map(renderReleaseGalleryCard)}
+                  </div>
                 </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                {visibleReleases.map(renderReleaseGalleryCard)}
               </div>
-            </>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-              {visibleTracks.map(renderGalleryCard)}
-            </div>
-          )}
+            ))}
         </div>
       ) : (
         /* Archival Chronological Release Timeline */

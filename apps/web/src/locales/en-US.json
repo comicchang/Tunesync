@@ -3547,6 +3547,8 @@
   "releaseRadar.binEmptyBay": "Empty slot",
   "releaseRadar.uncollectedTag": "Uncollected",
   "releaseRadar.binIdleHint": "Click a section or sleeve to filter tracks below",
+  "releaseRadar.albumTracksBtn": "{{count}} tracks",
+  "releaseRadar.collapseTracksBtn": "Collapse",
   "app.automationRules": "Automation Rules",
   "rules.tabCreators": "Creator Feeds",
   "rules.tabHistory": "Sync History",

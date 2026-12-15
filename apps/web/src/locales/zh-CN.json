@@ -3547,6 +3547,8 @@
   "releaseRadar.binEmptyBay": "暂无新碟",
   "releaseRadar.uncollectedTag": "未收录",
   "releaseRadar.binIdleHint": "点击分区或唱片可筛选下方曲目",
+  "releaseRadar.albumTracksBtn": "{{count}} 首曲目",
+  "releaseRadar.collapseTracksBtn": "收起曲目",
   "app.automationRules": "自动化规则",
   "rules.tabCreators": "UP 主 / 频道追更",
   "rules.tabHistory": "同步记录",
