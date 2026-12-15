@@ -277,7 +277,7 @@ function TrackMiniCover({
   );
 }
 
-/** Framed Archival Ledger Ink-Stamp (Status | Confidence %) — crisp rectangular stamp feel */
+/** Quiet Editorial Archival Status + Confidence Tag (soft tinted dot-tag, zero harsh split boxes) */
 function AuditStatusScorePill({
   status,
   score,
@@ -291,12 +291,13 @@ function AuditStatusScorePill({
 
   if (status === 'SYNCED') {
     return (
-      <span className="inline-flex items-stretch rounded-[4px] border border-stone-800/80 dark:border-zinc-300/80 bg-stone-900/[0.03] dark:bg-zinc-100/[0.06] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(0,0,0,0.06)]">
-        <span className="px-2 py-[3px] text-stone-900 dark:text-zinc-100 tracking-wide">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-stone-100/85 dark:bg-zinc-800/80 border border-stone-200/90 dark:border-zinc-700/80 text-[11.5px] whitespace-nowrap">
+        <span className="size-1.5 rounded-full bg-stone-700 dark:bg-zinc-300 shrink-0" />
+        <span className="font-medium text-stone-700 dark:text-zinc-200">
           {t('history.filterSynced')}
         </span>
         {pct && (
-          <span className="px-1.5 py-[3px] bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 font-mono text-[10.5px] font-semibold tabular-nums">
+          <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 tabular-nums">
             {pct}
           </span>
         )}
@@ -305,12 +306,13 @@ function AuditStatusScorePill({
   }
   if (status === 'DEGRADED') {
     return (
-      <span className="inline-flex items-stretch rounded-[4px] border border-[#C94A22]/85 dark:border-[#EE7C52]/80 bg-[#C94A22]/[0.05] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(201,74,34,0.1)]">
-        <span className="px-2 py-[3px] text-[#B83B1A] dark:text-[#F0865F] tracking-wide">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#C94A22]/[0.08] border border-[#C94A22]/25 dark:border-[#EE7C52]/30 text-[11.5px] whitespace-nowrap">
+        <span className="size-1.5 rounded-full bg-[#C94A22] dark:bg-[#EE7C52] shrink-0" />
+        <span className="font-medium text-[#B53D1B] dark:text-[#F0865F]">
           {t('history.filterDegraded')}
         </span>
         {pct && (
-          <span className="px-1.5 py-[3px] bg-[#C94A22] text-white font-mono text-[10.5px] font-semibold tabular-nums">
+          <span className="font-mono text-[11px] text-[#C94A22]/75 dark:text-[#EE7C52]/80 tabular-nums">
             {pct}
           </span>
         )}
@@ -319,12 +321,13 @@ function AuditStatusScorePill({
   }
   if (status === 'NEEDS_REVIEW') {
     return (
-      <span className="inline-flex items-stretch rounded-[4px] border border-[#B7791F]/85 dark:border-amber-500/75 bg-[#B7791F]/[0.06] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(183,121,31,0.1)]">
-        <span className="px-2 py-[3px] text-[#9A6315] dark:text-amber-300 tracking-wide">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/[0.09] border border-amber-500/25 text-[11.5px] whitespace-nowrap">
+        <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0" />
+        <span className="font-medium text-amber-800 dark:text-amber-300">
           {t('history.filterReview')}
         </span>
         {pct && (
-          <span className="px-1.5 py-[3px] bg-[#B7791F] text-white font-mono text-[10.5px] font-semibold tabular-nums">
+          <span className="font-mono text-[11px] text-amber-700/75 dark:text-amber-300/75 tabular-nums">
             {pct}
           </span>
         )}
@@ -333,13 +336,13 @@ function AuditStatusScorePill({
   }
   if (status === 'NOT_FOUND') {
     return (
-      <span className="inline-flex items-center px-2 py-[3px] rounded-[4px] border border-dashed border-stone-400/85 dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/70 text-stone-600 dark:text-zinc-400 text-[11px] font-medium tracking-wide whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-dashed border-stone-300 dark:border-zinc-700 bg-stone-50/70 dark:bg-zinc-900/50 text-stone-500 dark:text-zinc-400 text-[11.5px] font-medium whitespace-nowrap">
         {t('history.filterNotFound')}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center px-2 py-[3px] rounded-[4px] border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 text-[11px] font-medium tracking-wide whitespace-nowrap">
+    <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-stone-200 dark:border-zinc-700 text-stone-400 dark:text-zinc-500 text-[11.5px] font-medium whitespace-nowrap">
       {t('history.filterIgnored')}
     </span>
   );
@@ -975,84 +978,12 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
           SECTION 02 · Tactile Archival Studio Cue-Sheet Ledger Binder
           ===================================================================== */}
       <section className="relative">
-        {/* Top Raised Die-Cut Archival Index Folder Tabs + Right Export Keys */}
-        <div className="flex items-end justify-between gap-3 px-2 sm:px-3">
-          <div className="flex items-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSubTab('tracks')}
-              className={cn(
-                'relative inline-flex items-center gap-2 px-4 h-9 rounded-t-[10px] border-x border-t text-[12.5px] font-semibold transition-all cursor-pointer select-none',
-                subTab === 'tracks'
-                  ? 'bg-white dark:bg-zinc-900 border-stone-300/90 dark:border-zinc-700 text-stone-900 dark:text-zinc-100 -mb-px z-10 shadow-[0_-2px_6px_-3px_rgba(24,24,27,0.08)]'
-                  : 'bg-stone-200/65 dark:bg-zinc-800/65 border-stone-300/65 dark:border-zinc-700/60 text-stone-500 dark:text-zinc-400 hover:bg-stone-200/90 dark:hover:bg-zinc-800 hover:text-stone-800 dark:hover:text-zinc-200',
-              )}
-            >
-              <span
-                className={cn(
-                  'size-1.5 rounded-full',
-                  subTab === 'tracks' ? 'bg-[#D65427]' : 'bg-stone-400/60 dark:bg-zinc-600',
-                )}
-              />
-              <span>{t('history.tracks')}</span>
-              <span className="font-mono text-[11px] font-medium text-stone-400 dark:text-zinc-500 tabular-nums">
-                {totalMappings.toLocaleString()}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSubTab('runs')}
-              className={cn(
-                'relative inline-flex items-center gap-2 px-4 h-9 rounded-t-[10px] border-x border-t text-[12.5px] font-semibold transition-all cursor-pointer select-none',
-                subTab === 'runs'
-                  ? 'bg-white dark:bg-zinc-900 border-stone-300/90 dark:border-zinc-700 text-stone-900 dark:text-zinc-100 -mb-px z-10 shadow-[0_-2px_6px_-3px_rgba(24,24,27,0.08)]'
-                  : 'bg-stone-200/65 dark:bg-zinc-800/65 border-stone-300/65 dark:border-zinc-700/60 text-stone-500 dark:text-zinc-400 hover:bg-stone-200/90 dark:hover:bg-zinc-800 hover:text-stone-800 dark:hover:text-zinc-200',
-              )}
-            >
-              <span
-                className={cn(
-                  'size-1.5 rounded-full',
-                  subTab === 'runs' ? 'bg-[#D65427]' : 'bg-stone-400/60 dark:bg-zinc-600',
-                )}
-              />
-              <span>{t('history.allRunsTab')}</span>
-              <span className="font-mono text-[11px] font-medium text-stone-400 dark:text-zinc-500 tabular-nums">
-                {filteredRuns.length}
-              </span>
-            </button>
-          </div>
-
-          {/* Right-aligned Tactile Export Keys resting cleanly above ledger right edge */}
-          {subTab === 'tracks' && totalMappings > 0 && (
-            <div className="flex items-center gap-1.5 pb-1.5">
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => void handleExportCsv()}
-                className="h-7 px-2.5 rounded-md border border-stone-300/85 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Download className="size-3 text-stone-400" />
-                <span>{t('history.exportCsv')}</span>
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => void handleExportMissingMarkdown()}
-                className="h-7 px-2.5 rounded-md border border-stone-300/85 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
-              >
-                <span>{t('history.exportUnmatchedShort')}</span>
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* Main Physical Loose-Leaf Ledger Sheet */}
-        <div className="relative rounded-2xl border border-stone-300/90 dark:border-zinc-700/90 bg-white dark:bg-zinc-900/95 shadow-[0_4px_18px_-8px_rgba(24,24,27,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_6px_22px_-8px_rgba(0,0,0,0.55)] overflow-hidden">
+        <div className="relative rounded-xl border border-stone-300/90 dark:border-zinc-700/90 bg-white dark:bg-zinc-900/95 shadow-[0_4px_18px_-8px_rgba(24,24,27,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_6px_22px_-8px_rgba(0,0,0,0.55)] overflow-hidden">
           {/* Left Loose-Leaf Binder Punch Margin Strip (Desktop) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none hidden sm:flex flex-col items-center justify-around py-12 absolute inset-y-0 left-0 w-[26px] bg-[#F7F6F3] dark:bg-zinc-950/60 border-r-[3px] border-double border-[#D65427]/30 dark:border-[#EE7C52]/25 z-10"
+            className="pointer-events-none hidden sm:flex flex-col items-center justify-around py-14 absolute inset-y-0 left-0 w-[26px] bg-[#F7F6F3] dark:bg-zinc-950/60 border-r-[3px] border-double border-[#D65427]/30 dark:border-[#EE7C52]/25 z-10"
           >
             {[0, 1, 2, 3, 4, 5].map((hole) => (
               <span
@@ -1063,8 +994,87 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
           </div>
 
           <div className="sm:pl-[26px]">
-            {/* Single-Row Tactile Control Bar (Fits cleanly on 1 line!) */}
-            <div className="px-4 py-3 sm:px-5 border-b border-stone-200/90 dark:border-zinc-800 bg-gradient-to-b from-[#FAF9F7] to-white dark:from-zinc-900 dark:to-zinc-900/95 flex flex-wrap items-center justify-between gap-2.5">
+            {/* Integrated Editorial Ledger Top Header: Underlined Tabs + Right Export Keys */}
+            <div className="px-4 sm:px-5 border-b border-stone-200/85 dark:border-zinc-800 bg-[#FAF9F7] dark:bg-zinc-900 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-5">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tracks')}
+                  className={cn(
+                    'relative inline-flex items-center gap-2 py-3 text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                    subTab === 'tracks'
+                      ? 'text-stone-950 dark:text-zinc-50'
+                      : 'text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300',
+                  )}
+                >
+                  <span>{t('history.tracks')}</span>
+                  <span
+                    className={cn(
+                      'font-mono text-[11px] font-medium tabular-nums',
+                      subTab === 'tracks'
+                        ? 'text-stone-500 dark:text-zinc-400'
+                        : 'text-stone-400/80 dark:text-zinc-600',
+                    )}
+                  >
+                    {totalMappings.toLocaleString()}
+                  </span>
+                  {subTab === 'tracks' && (
+                    <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#D65427] rounded-full" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubTab('runs')}
+                  className={cn(
+                    'relative inline-flex items-center gap-2 py-3 text-[13px] font-semibold transition-colors cursor-pointer select-none',
+                    subTab === 'runs'
+                      ? 'text-stone-950 dark:text-zinc-50'
+                      : 'text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300',
+                  )}
+                >
+                  <span>{t('history.allRunsTab')}</span>
+                  <span
+                    className={cn(
+                      'font-mono text-[11px] font-medium tabular-nums',
+                      subTab === 'runs'
+                        ? 'text-stone-500 dark:text-zinc-400'
+                        : 'text-stone-400/80 dark:text-zinc-600',
+                    )}
+                  >
+                    {filteredRuns.length}
+                  </span>
+                  {subTab === 'runs' && (
+                    <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[#D65427] rounded-full" />
+                  )}
+                </button>
+              </div>
+
+              {subTab === 'tracks' && totalMappings > 0 && (
+                <div className="flex items-center gap-1.5 py-2">
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => void handleExportCsv()}
+                    className="h-7 px-2.5 rounded-md border border-stone-200/95 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-600 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.05)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="size-3 text-stone-400" />
+                    <span>{t('history.exportCsv')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => void handleExportMissingMarkdown()}
+                    className="h-7 px-2.5 rounded-md border border-stone-200/95 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-600 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.05)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{t('history.exportUnmatchedShort')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Single-Row Tactile Filter & Search Bar */}
+            <div className="px-4 py-2.5 sm:px-5 border-b border-stone-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900/95 flex flex-wrap items-center justify-between gap-2.5">
               {/* Left: Rule Selector + Tactile Keycap Status Filters */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="w-[168px]">
