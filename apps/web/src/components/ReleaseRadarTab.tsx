@@ -364,7 +364,7 @@ function RecordShopArrivalsBin({
                 <div
                   key={bay.id}
                   onClick={() => handleSelectBay(bayIdx)}
-                  className="relative flex items-end justify-center px-4 sm:px-5 pt-5 pb-[10px] min-h-[118px] sm:min-h-[126px]"
+                  className="relative flex items-end justify-center px-4 sm:px-5 pt-6 pb-[3px] min-h-[118px] sm:min-h-[126px]"
                 >
                   {/* Subtle shelf-floor ambient shadow */}
                   <div
@@ -390,52 +390,73 @@ function RecordShopArrivalsBin({
                             }}
                             title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
                             className={cn(
-                              'group/sleeve relative size-[80px] sm:size-[88px] rounded-[5px] shrink-0 overflow-hidden bg-[#ECE9E2] transition-all duration-250 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D94E26]',
-                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-5 sm:-ml-4',
-                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-2.5 sm:-ml-2',
+                              'group/sleeve relative size-[80px] sm:size-[88px] shrink-0 transition-all duration-250 ease-out cursor-pointer focus:outline-none',
+                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-4 sm:-ml-3.5',
+                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-2 sm:-ml-1.5',
                               visibleSleeves.length === 2 && sIdx > 0 && 'ml-2',
                               isActive
-                                ? '-translate-y-3 sm:-translate-y-3.5 scale-[1.06] z-[35] shadow-[0_12px_22px_rgba(32,22,10,0.34),0_2px_6px_rgba(0,0,0,0.16)] ring-1 ring-white/80'
-                                : 'z-[20] hover:-translate-y-1.5 hover:z-[28] shadow-[0_4px_10px_rgba(36,24,10,0.22)] ring-1 ring-black/15',
+                                ? '-translate-y-1.5 z-[23]'
+                                : 'z-[20] hover:-translate-y-1 hover:z-[22] opacity-[0.88] hover:opacity-100',
                             )}
                           >
-                            {entry.track.coverUrl ? (
-                              <img
-                                src={entry.track.coverUrl}
-                                alt={entry.track.title}
-                                loading="lazy"
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
-                                <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
-                                  {entry.track.artists[0] ?? ''}
-                                </span>
-                                <span className="text-[10px] font-semibold leading-tight line-clamp-2">
-                                  {entry.track.title}
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Subtle LP sleeve paper edge specular highlight */}
+                            {/* Subtle black grooved vinyl peeking slightly from top of the active sleeve */}
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 rounded-[5px] ring-1 ring-inset ring-white/25"
+                              className={cn(
+                                'pointer-events-none absolute left-1/2 -translate-x-1/2 w-[78%] aspect-square rounded-full bg-[radial-gradient(circle_at_50%_50%,#242321_0%,#141413_48%,#1E1D1B_50%,#111110_68%,#1D1C1A_70%,#0D0D0C_100%)] shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-300 ease-out',
+                                isActive
+                                  ? '-top-[11px] opacity-100'
+                                  : 'top-[2px] opacity-0 group-hover/sleeve:-top-[6px] group-hover/sleeve:opacity-85',
+                              )}
                             />
 
-                            {/* Compact Corner Arrival Sticker on lifted sleeve */}
-                            {isActive && isVeryFresh && (
-                              <span className="absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 bg-[#D94E26] text-white text-[8.5px] font-mono font-bold leading-none shadow-xs">
-                                NEW
-                              </span>
-                            )}
+                            {/* Grounded LP Cardboard Sleeve (bottom edge stays tucked behind front aluminum rail) */}
+                            <span
+                              className={cn(
+                                'relative block w-full h-full rounded-[4px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-250',
+                                isActive
+                                  ? 'shadow-[0_8px_18px_rgba(32,22,10,0.34),0_2px_4px_rgba(0,0,0,0.18)] ring-1 ring-black/25'
+                                  : 'shadow-[0_3px_8px_rgba(36,24,10,0.2)] ring-1 ring-black/15',
+                              )}
+                            >
+                              {entry.track.coverUrl ? (
+                                <img
+                                  src={entry.track.coverUrl}
+                                  alt={entry.track.title}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
+                                  <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
+                                    {entry.track.artists[0] ?? ''}
+                                  </span>
+                                  <span className="text-[10px] font-semibold leading-tight line-clamp-2">
+                                    {entry.track.title}
+                                  </span>
+                                </div>
+                              )}
 
-                            {/* Tiny playing indicator when auditioning this sleeve */}
-                            {isPlaying && (
-                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[8.5px] font-mono leading-none">
-                                PLAY
-                              </span>
-                            )}
+                              {/* Subtle LP sleeve paper edge highlight */}
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 rounded-[4px] ring-1 ring-inset ring-white/20"
+                              />
+
+                              {/* Compact Corner Arrival Sticker on very fresh active sleeve */}
+                              {isActive && isVeryFresh && (
+                                <span className="absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 bg-[#D94E26] text-white text-[8.5px] font-mono font-bold leading-none shadow-xs">
+                                  NEW
+                                </span>
+                              )}
+
+                              {/* Tiny playing indicator when auditioning this sleeve */}
+                              {isPlaying && (
+                                <span className="absolute bottom-2 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[8.5px] font-mono leading-none">
+                                  PLAY
+                                </span>
+                              )}
+                            </span>
                           </button>
                         );
                       })}
