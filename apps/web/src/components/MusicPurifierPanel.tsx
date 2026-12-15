@@ -975,12 +975,12 @@ export function MusicPurifierPanel({
                             type="button"
                             onClick={handleFlipFrame}
                             className={cn(
-                              'w-full h-[28px] rounded-[4px] px-2.5 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer',
+                              'w-full h-[28px] rounded-[4px] px-2.5 border flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#f9734c]/70',
                               isMusic
-                                ? 'bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]'
+                                ? 'border-transparent bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]'
                                 : isUncertain
-                                  ? 'bg-[#1d1c17] hover:bg-[#27241c] border border-dashed border-amber-400/40 text-amber-200'
-                                  : 'bg-[#13151b] hover:bg-[#1c1f28] border border-dashed border-white/[0.09] hover:border-white/[0.2] text-zinc-500 hover:text-zinc-200',
+                                  ? 'border-dashed border-amber-400/40 bg-[#1d1c17] hover:bg-[#27241c] text-amber-200'
+                                  : 'border-dashed border-white/[0.1] hover:border-white/[0.2] bg-[#13151b] hover:bg-[#1c1f28] text-zinc-500 hover:text-zinc-200',
                             )}
                           >
                             <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium whitespace-nowrap shrink-0">
