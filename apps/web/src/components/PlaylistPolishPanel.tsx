@@ -424,6 +424,21 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
   const [activeUpgradeFindingId, setActiveUpgradeFindingId] = useState<string | null>(null);
   const [applyingUpgrades, setApplyingUpgrades] = useState(false);
   const [applyingSingleId, setApplyingSingleId] = useState<string | null>(null);
+  const [cdSwapPhase, setCdSwapPhase] = useState<'idle' | 'replacing' | 'exiting'>('idle');
+  const cdSwapTimersRef = useRef<number[]>([]);
+
+  const clearCdSwapTimers = useCallback(() => {
+    for (const id of cdSwapTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    cdSwapTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearCdSwapTimers();
+    };
+  }, [clearCdSwapTimers]);
 
   // Built-in 30s audio preview for CD Jewel Case A/B auditioning
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -737,7 +752,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
   };
 
   const handleApplySingleUpgrade = async (finding: VersionUpgradeFindingDto) => {
-    if (!upgradeResult) return;
+    if (!upgradeResult || cdSwapPhase !== 'idle') return;
     stopUpgradePreview();
     setApplyingSingleId(finding.id);
     try {
@@ -753,23 +768,40 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
         ],
       });
       onNotify(t('playlistPolish.upgradeApplySuccess', { count: res.replacedCount }));
-      setUpgradeRuns((prev) =>
-        prev.map((r) =>
-          r.id === upgradeResult.id
-            ? { ...r, findings: r.findings.filter((f) => f.id !== finding.id) }
-            : r,
-        ),
-      );
-      setSelectedFindingIds((prev) => {
-        if (!prev.has(finding.id)) return prev;
-        const next = new Set(prev);
-        next.delete(finding.id);
-        return next;
-      });
+      setApplyingSingleId(null);
+
+      // Phase 1: Old CD glides out left, New Master CD slides to exact dead-center showcase
+      clearCdSwapTimers();
+      setCdSwapPhase('replacing');
+
+      const t1 = window.setTimeout(() => {
+        // Phase 2: Centered upgraded CD gracefully rises out before next pair loads in
+        setCdSwapPhase('exiting');
+      }, 860);
+
+      const t2 = window.setTimeout(() => {
+        // Phase 3: Remove upgraded finding so next pair mounts with smooth rise-up entrance
+        setUpgradeRuns((prev) =>
+          prev.map((r) =>
+            r.id === upgradeResult.id
+              ? { ...r, findings: r.findings.filter((f) => f.id !== finding.id) }
+              : r,
+          ),
+        );
+        setSelectedFindingIds((prev) => {
+          if (!prev.has(finding.id)) return prev;
+          const next = new Set(prev);
+          next.delete(finding.id);
+          return next;
+        });
+        setCdSwapPhase('idle');
+      }, 1120);
+
+      cdSwapTimersRef.current = [t1, t2];
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
       setApplyingSingleId(null);
+      setCdSwapPhase('idle');
     }
   };
 
@@ -1574,7 +1606,9 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       key={f.id}
                       role="button"
                       tabIndex={0}
-                      onClick={() => setActiveUpgradeFindingId(f.id)}
+                      onClick={() => {
+                        if (cdSwapPhase === 'idle') setActiveUpgradeFindingId(f.id);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
@@ -1629,17 +1663,31 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
               </div>
             </section>
 
-            {/* RIGHT COLUMN: First-Pressing Archival CD Jewel-Case Inspector */}
-            <section className="rounded-[24px] bg-white dark:bg-zinc-900 border border-stone-200/85 dark:border-zinc-800 shadow-[0_4px_20px_rgba(20,20,19,0.03)] flex flex-col justify-between overflow-hidden min-h-[540px]">
-              {/* Top Stage Header: Index + Upgrade Type + Include Switch + Single Replace Button */}
-              <div className="px-5 sm:px-6 py-4 border-b border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
+            {/* RIGHT COLUMN: Dark Museum Archival CD Jewel-Case Showcase Stage */}
+            <section className="relative rounded-[28px] bg-gradient-to-b from-[#1f2026] via-[#15161b] to-[#0f1014] border border-white/[0.08] ring-1 ring-black/50 shadow-[0_22px_54px_rgba(14,14,18,0.24),inset_0_1px_0_rgba(255,255,255,0.09)] flex flex-col justify-between overflow-hidden min-h-[540px] text-zinc-100">
+              {/* Soft Overhead Gallery Spotlight */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[260px]"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 68% 55% at 50% 0%, rgba(255,255,255,0.075), transparent 72%)',
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+              />
+
+              {/* Top Stage Header: Index + Upgrade Type + Include Switch + Single Replace Key */}
+              <div className="relative z-10 px-5 sm:px-6 py-4 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs min-w-0">
-                  <span className="font-mono font-semibold tabular-nums text-stone-400 dark:text-zinc-500">
+                  <span className="font-mono font-semibold tabular-nums text-zinc-400">
                     {String(activeUpgradeFindingIndex + 1).padStart(2, '0')} /{' '}
                     {String(upgradeFindings.length).padStart(2, '0')}
                   </span>
-                  <span className="text-stone-300 dark:text-zinc-700">·</span>
-                  <span className="text-[13.5px] font-bold text-[#141413] dark:text-zinc-100 truncate">
+                  <span className="text-zinc-600">·</span>
+                  <span className="text-[13.5px] font-bold text-white truncate">
                     {activeMeta.fullLabel}
                   </span>
                 </div>
@@ -1650,71 +1698,118 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                     type="button"
                     role="switch"
                     aria-checked={isActiveIncluded}
+                    disabled={cdSwapPhase !== 'idle'}
                     onClick={() => toggleFindingSelected(activeUpgradeFinding.id)}
-                    className="inline-flex items-center gap-2 text-xs text-stone-500 hover:text-[#141413] dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 text-xs text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer disabled:opacity-45"
                   >
                     <span>{t('playlistPolish.upgradeIncludeToggle')}</span>
                     <span
                       className={cn(
                         'relative inline-flex h-[20px] w-[36px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200',
                         isActiveIncluded
-                          ? 'bg-[#c94a22] shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)]'
-                          : 'bg-stone-200/90 dark:bg-zinc-700',
+                          ? 'bg-[#d95326] shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]'
+                          : 'bg-zinc-700/80',
                       )}
                     >
                       <span
                         className={cn(
-                          'size-[16px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200',
+                          'size-[16px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-transform duration-200',
                           isActiveIncluded ? 'translate-x-[16px]' : 'translate-x-0',
                         )}
                       />
                     </span>
                   </button>
 
+                  {/* Machined Dark Hardware Replace Key with Vermilion LED */}
                   <button
                     type="button"
-                    disabled={applyingUpgrades || applyingSingleId !== null}
+                    disabled={
+                      applyingUpgrades || applyingSingleId !== null || cdSwapPhase !== 'idle'
+                    }
                     onClick={() => void handleApplySingleUpgrade(activeUpgradeFinding)}
-                    className="h-8 px-3.5 rounded-lg bg-[#141413] hover:bg-[#c94a22] text-white dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-[#e86b3c] dark:hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 shadow-[0_1px_4px_rgba(20,20,19,0.14)]"
+                    className="h-8 px-3.5 rounded-[8px] bg-gradient-to-b from-[#2f3038] to-[#212228] hover:from-[#383942] hover:to-[#272830] text-zinc-100 border border-white/[0.12] hover:border-[#f9734c]/45 text-xs font-semibold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-45 shadow-[0_2px_0_#09090b,0_6px_14px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.12)] active:translate-y-[1px]"
                   >
-                    {isSingleBusy && <Loader2 className="size-3.5 animate-spin" />}
+                    {isSingleBusy ? (
+                      <Loader2 className="size-3.5 animate-spin text-[#f9734c]" />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-3 rounded-[2px] bg-[#f9734c] shadow-[0_0_8px_rgba(249,115,76,0.9)]"
+                      />
+                    )}
                     <span>{t('playlistPolish.upgradeReplaceOneBtn')}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Center Showcase: Side-by-Side Physical Transparent CD Jewel Cases */}
-              <div className="flex-1 px-5 sm:px-6 py-5 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] items-stretch gap-3.5">
-                {/* LEFT CARD: Current Edition (Muted Recessed Jewel Case) */}
-                <div className="rounded-2xl bg-stone-50/75 dark:bg-zinc-950/55 border border-stone-200/80 dark:border-zinc-800 p-5 flex flex-col items-center justify-between gap-4">
-                  <div className="w-full flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-stone-400 dark:text-zinc-500">
+              {/* Center Open Dark Gallery Stage: Floating Physical CD Jewel Cases + 3-Phase Swap Choreography */}
+              <div
+                key={activeUpgradeFinding.id}
+                className="relative z-10 flex-1 px-4 sm:px-6 py-7 grid grid-cols-1 md:grid-cols-2 items-center gap-y-8 md:gap-y-0 overflow-hidden"
+              >
+                {/* Centered Subtle Transition Arrow (fades out cleanly when replacing) */}
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'hidden md:flex pointer-events-none absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 z-10 items-center justify-center transition-all duration-300',
+                    cdSwapPhase !== 'idle' ? 'opacity-0 scale-75' : 'opacity-100 scale-100',
+                  )}
+                >
+                  <span className="size-8 rounded-full bg-white/[0.04] border border-white/[0.09] grid place-items-center text-zinc-400">
+                    <ArrowRight className="size-4" />
+                  </span>
+                </div>
+
+                {/* LEFT PEDESTAL: Current Edition (exits smoothly to the left when replaced) */}
+                <div
+                  className={cn(
+                    'px-4 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    cdSwapPhase === 'idle'
+                      ? 'opacity-100 translate-x-0 translate-y-0 rotate-0 scale-100'
+                      : '-translate-x-[120px] translate-y-4 -rotate-[9deg] scale-[0.84] opacity-0 pointer-events-none',
+                  )}
+                >
+                  <div className="animate-ts-cd-rise-left flex flex-col items-center text-center">
+                  <div className="mb-4 flex items-center justify-center gap-2">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-zinc-500">
                       {t('playlistPolish.beforeTrackLabel')}
                     </span>
-                    <TrackOpenLinks track={activeUpgradeFinding.currentTrack} compact />
+                    <div className="[&_a]:text-zinc-500 [&_a:hover]:text-zinc-200 [&_a:hover]:bg-white/[0.08]">
+                      <TrackOpenLinks track={activeUpgradeFinding.currentTrack} compact />
+                    </div>
                   </div>
 
-                  <CdJewelCase
-                    coverUrl={activeUpgradeFinding.currentTrack.coverUrl}
-                    alt={activeUpgradeFinding.currentTrack.title}
-                    muted
-                    isPlaying={playingTrackKey === beforePlayKey}
-                    isLoadingPreview={loadingPreviewKey === beforePlayKey}
-                    onTogglePlay={() =>
-                      void handleToggleTrackPreview(beforePlayKey, activeUpgradeFinding.currentTrack)
-                    }
-                    playLabel={t('library.play')}
-                  />
+                  {/* Floating Crystal CD Jewel Case + Ambient Contact Shadow */}
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-3.5 inset-x-4 h-5 rounded-full bg-black/70 blur-md"
+                    />
+                    <CdJewelCase
+                      coverUrl={activeUpgradeFinding.currentTrack.coverUrl}
+                      alt={activeUpgradeFinding.currentTrack.title}
+                      muted
+                      isPlaying={playingTrackKey === beforePlayKey}
+                      isLoadingPreview={loadingPreviewKey === beforePlayKey}
+                      onTogglePlay={() =>
+                        void handleToggleTrackPreview(
+                          beforePlayKey,
+                          activeUpgradeFinding.currentTrack,
+                        )
+                      }
+                      playLabel={t('library.play')}
+                    />
+                  </div>
 
-                  <div className="w-full text-center space-y-1">
-                    <div className="text-[14.5px] font-bold text-stone-700 dark:text-zinc-200 truncate">
+                  <div className="mt-5 w-full max-w-[230px] space-y-1">
+                    <div className="text-[15px] font-bold text-zinc-200 truncate">
                       {activeUpgradeFinding.currentTrack.title}
                     </div>
-                    <div className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+                    <div className="text-xs text-zinc-400 truncate">
                       {activeUpgradeFinding.currentTrack.album ||
                         activeUpgradeFinding.currentTrack.artists.join(' / ')}
                     </div>
-                    <div className="text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500">
+                    <div className="text-[11px] font-mono tabular-nums text-zinc-500">
                       {activeUpgradeFinding.currentTrack.durationMs
                         ? formatDuration(activeUpgradeFinding.currentTrack.durationMs)
                         : '--:--'}
@@ -1722,54 +1817,85 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       {getVersionLabel(activeUpgradeFinding.currentVersionType)}
                     </div>
                   </div>
+                  </div>
                 </div>
 
-                {/* CENTER TRANSITION ARROW */}
-                <div className="flex items-center justify-center text-stone-400 dark:text-zinc-500">
-                  <ArrowRight className="size-4 rotate-90 md:rotate-0" aria-hidden="true" />
-                </div>
-
-                {/* RIGHT CARD: Master Target Edition (Crisp Elevated Jewel Case) */}
-                <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200/95 dark:border-zinc-700/90 p-5 shadow-[0_8px_28px_rgba(20,20,19,0.06)] flex flex-col items-center justify-between gap-4">
-                  <div className="w-full flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#c94a22] truncate">
-                      <span className="size-1.5 rounded-full bg-[#c94a22] shrink-0" />
-                      <span className="truncate">{t('playlistPolish.upgradeTargetHeader')}</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded border border-stone-200/90 dark:border-zinc-700 bg-stone-50/80 dark:bg-zinc-800 text-[9.5px] font-mono font-semibold tracking-wider text-stone-600 dark:text-zinc-300 shrink-0">
-                      {activeMeta.stampEn}
-                    </span>
+                {/* RIGHT PEDESTAL: Master Target Edition (glides to exact dead-center when replaced, then rises out) */}
+                <div
+                  className={cn(
+                    'relative z-20 px-4 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                    cdSwapPhase === 'idle' && 'translate-x-0 translate-y-0 scale-100 opacity-100',
+                    cdSwapPhase === 'replacing' &&
+                      'md:-translate-x-1/2 -translate-y-1 scale-[1.08] opacity-100',
+                    cdSwapPhase === 'exiting' &&
+                      'md:-translate-x-1/2 -translate-y-10 scale-[0.94] opacity-0',
+                  )}
+                >
+                  <div className="animate-ts-cd-rise-right flex flex-col items-center text-center">
+                  <div className="mb-4 flex items-center justify-center gap-2">
+                    {cdSwapPhase === 'replacing' ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[11px] font-semibold text-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.2)]">
+                        <Check className="size-3 stroke-[2.75]" />
+                        <span>{t('playlistPolish.upgradeSwappedBadge')}</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#f9734c]">
+                          <span className="size-1.5 rounded-full bg-[#f9734c] shadow-[0_0_6px_rgba(249,115,76,0.85)] shrink-0" />
+                          <span>{t('playlistPolish.upgradeTargetHeader')}</span>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/[0.11] text-[9.5px] font-mono tracking-wider text-zinc-300">
+                          {activeMeta.stampEn}
+                        </span>
+                      </>
+                    )}
                   </div>
 
-                  <CdJewelCase
-                    coverUrl={activeUpgradeFinding.candidateTrack.coverUrl}
-                    alt={activeUpgradeFinding.candidateTrack.title}
-                    elevated
-                    isPlaying={playingTrackKey === afterPlayKey}
-                    isLoadingPreview={loadingPreviewKey === afterPlayKey}
-                    onTogglePlay={() =>
-                      void handleToggleTrackPreview(afterPlayKey, activeUpgradeFinding.candidateTrack)
-                    }
-                    playLabel={t('library.play')}
-                  />
+                  {/* Floating Master CD Jewel Case + Celebratory Spotlight Halo when Replacing */}
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute -inset-6 rounded-full blur-2xl transition-opacity duration-500',
+                        cdSwapPhase === 'replacing'
+                          ? 'bg-emerald-400/20 opacity-100'
+                          : 'bg-[#f9734c]/10 opacity-70',
+                      )}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-4 inset-x-3 h-6 rounded-full bg-black/80 blur-md"
+                    />
+                    <CdJewelCase
+                      coverUrl={activeUpgradeFinding.candidateTrack.coverUrl}
+                      alt={activeUpgradeFinding.candidateTrack.title}
+                      elevated
+                      isPlaying={playingTrackKey === afterPlayKey || cdSwapPhase === 'replacing'}
+                      isLoadingPreview={loadingPreviewKey === afterPlayKey}
+                      onTogglePlay={() =>
+                        void handleToggleTrackPreview(
+                          afterPlayKey,
+                          activeUpgradeFinding.candidateTrack,
+                        )
+                      }
+                      playLabel={t('library.play')}
+                    />
+                  </div>
 
-                  <div className="w-full text-center space-y-1">
-                    <div className="text-[14.5px] font-bold text-[#141413] dark:text-zinc-100 truncate">
+                  <div className="mt-5 w-full max-w-[240px] space-y-1">
+                    <div className="text-[15.5px] font-bold text-white truncate">
                       {activeUpgradeFinding.candidateTrack.title}
                     </div>
-                    <div className="text-xs text-stone-600 dark:text-zinc-300 truncate">
+                    <div className="text-xs text-zinc-300 truncate">
                       <span>
                         {activeUpgradeFinding.candidateTrack.album ||
                           activeUpgradeFinding.candidateTrack.artists.join(' / ')}
                       </span>
                       {afterYear && (
-                        <span className="font-mono text-stone-400 dark:text-zinc-500">
-                          {' '}
-                          · {afterYear}
-                        </span>
+                        <span className="font-mono text-zinc-500"> · {afterYear}</span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono tabular-nums text-stone-500 dark:text-zinc-400">
+                    <div className="text-[11px] font-mono tabular-nums text-zinc-400">
                       {activeUpgradeFinding.candidateTrack.durationMs
                         ? formatDuration(activeUpgradeFinding.candidateTrack.durationMs)
                         : '--:--'}
@@ -1777,18 +1903,19 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       {getVersionLabel(activeUpgradeFinding.candidateVersionType)}
                     </div>
                   </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Bottom 4-Column Museum Archival Diff Spec Table */}
-              <div className="px-5 sm:px-6 pb-4 space-y-3">
-                <div className="rounded-xl bg-stone-50/75 dark:bg-zinc-950/50 border border-stone-200/80 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-[1.65fr_0.9fr_0.95fr_0.7fr] divide-y sm:divide-y-0 sm:divide-x divide-stone-200/75 dark:divide-zinc-800">
+              {/* Bottom 4-Column Dark Glass Archival Diff Spec Strip */}
+              <div className="relative z-10 px-5 sm:px-6 pb-4 space-y-3">
+                <div className="rounded-xl bg-white/[0.035] border border-white/[0.075] grid grid-cols-2 sm:grid-cols-[1.65fr_0.9fr_0.95fr_0.7fr] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.07]">
                   <div className="px-3.5 py-2.5 min-w-0">
-                    <div className="text-[10.5px] text-stone-400 dark:text-zinc-500">
+                    <div className="text-[10.5px] text-zinc-500">
                       {t('playlistPolish.upgradeSpecAlbum')}
                     </div>
                     <div
-                      className="mt-1 text-xs font-medium text-[#141413] dark:text-zinc-100 truncate"
+                      className="mt-1 text-xs font-medium text-zinc-100 truncate"
                       title={`${activeUpgradeFinding.currentTrack.album || '—'} → ${activeUpgradeFinding.candidateTrack.album || '—'}`}
                     >
                       {activeUpgradeFinding.currentTrack.album || '—'} →{' '}
@@ -1797,10 +1924,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   </div>
 
                   <div className="px-3.5 py-2.5 min-w-0">
-                    <div className="text-[10.5px] text-stone-400 dark:text-zinc-500">
+                    <div className="text-[10.5px] text-zinc-500">
                       {t('playlistPolish.upgradeSpecYear')}
                     </div>
-                    <div className="mt-1 text-xs font-mono tabular-nums text-[#141413] dark:text-zinc-100 truncate">
+                    <div className="mt-1 text-xs font-mono tabular-nums text-zinc-100 truncate">
                       {beforeYear || afterYear
                         ? `${beforeYear ?? '—'} → ${afterYear ?? '—'}`
                         : `${getVersionLabel(activeUpgradeFinding.currentVersionType)} → ${getVersionLabel(activeUpgradeFinding.candidateVersionType)}`}
@@ -1808,10 +1935,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   </div>
 
                   <div className="px-3.5 py-2.5 min-w-0">
-                    <div className="text-[10.5px] text-stone-400 dark:text-zinc-500">
+                    <div className="text-[10.5px] text-zinc-500">
                       {t('playlistPolish.upgradeSpecDuration')}
                     </div>
-                    <div className="mt-1 text-xs font-mono tabular-nums text-[#141413] dark:text-zinc-100">
+                    <div className="mt-1 text-xs font-mono tabular-nums text-zinc-100">
                       {activeUpgradeFinding.currentTrack.durationMs
                         ? formatDuration(activeUpgradeFinding.currentTrack.durationMs)
                         : '--:--'}{' '}
@@ -1823,10 +1950,10 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   </div>
 
                   <div className="px-3.5 py-2.5 min-w-0">
-                    <div className="text-[10.5px] text-stone-400 dark:text-zinc-500">
+                    <div className="text-[10.5px] text-zinc-500">
                       {t('playlistPolish.upgradeSpecScore')}
                     </div>
-                    <div className="mt-1 text-xs font-mono font-bold tabular-nums text-[#c94a22]">
+                    <div className="mt-1 text-xs font-mono font-bold tabular-nums text-[#f9734c]">
                       {Math.round(activeUpgradeFinding.score * 100)}%
                     </div>
                   </div>
@@ -1834,7 +1961,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
                 {/* Subtle Bottom Summary & Batch Commit Row */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                  <div className="text-[11.5px] text-stone-400 dark:text-zinc-500 truncate min-w-0">
+                  <div className="text-[11.5px] text-zinc-500 truncate min-w-0">
                     {activeUpgradeFinding.reason ||
                       t('playlistPolish.upgradeSelectedSummary', {
                         selected: selectedFindingIds.size,
@@ -1843,23 +1970,26 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                   </div>
 
                   {upgradeFindings.length > 1 && (
-                    <Button
-                      variant="secondary"
-                      size="xs"
+                    <button
+                      type="button"
                       disabled={
                         applyingUpgrades ||
                         applyingSingleId !== null ||
+                        cdSwapPhase !== 'idle' ||
                         selectedFindingIds.size === 0
                       }
                       onClick={() => void handleApplyUpgrades()}
+                      className="h-7 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11.5px] font-medium text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                     >
                       {applyingUpgrades ? (
                         <Loader2 className="size-3 animate-spin" />
                       ) : (
                         <Check className="size-3" />
                       )}
-                      {t('playlistPolish.applyUpgradeBtn', { count: selectedFindingIds.size })}
-                    </Button>
+                      <span>
+                        {t('playlistPolish.applyUpgradeBtn', { count: selectedFindingIds.size })}
+                      </span>
+                    </button>
                   )}
                 </div>
               </div>

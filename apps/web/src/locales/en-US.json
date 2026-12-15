@@ -4000,5 +4000,6 @@
   "playlistPolish.upgradeKindShortRemaster": "Remaster",
   "playlistPolish.upgradeEmptyScanTitle": "Version Upgrade Audit",
   "playlistPolish.upgradeEmptyScanDesc": "Choose a playlist and rules, then scan to compare editions side by side.",
-  "playlistPolish.upgradeSelectedSummary": "{{selected}} / {{total}} selected"
+  "playlistPolish.upgradeSelectedSummary": "{{selected}} / {{total}} selected",
+  "playlistPolish.upgradeSwappedBadge": "Upgraded to Master Edition"
 }

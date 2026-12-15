@@ -4000,5 +4000,6 @@
   "playlistPolish.upgradeKindShortRemaster": "母带重制",
   "playlistPolish.upgradeEmptyScanTitle": "版本升级巡检",
   "playlistPolish.upgradeEmptyScanDesc": "选择歌单与升级策略并开始扫描，对比精选集、现场版与原版首发行规格。",
-  "playlistPolish.upgradeSelectedSummary": "已选 {{selected}} / {{total}} 首"
+  "playlistPolish.upgradeSelectedSummary": "已选 {{selected}} / {{total}} 首",
+  "playlistPolish.upgradeSwappedBadge": "已替换为目标版本"
 }
