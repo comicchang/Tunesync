@@ -349,6 +349,47 @@ function triggerFileDownload(result: TransferExportResultDto): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function ExportPlaylistThumb({
+  src,
+  alt,
+  platform,
+}: {
+  src?: string | null;
+  alt: string;
+  platform?: Platform | null;
+}) {
+  const [failed, setFailed] = useState(false);
+  const normalizedSrc = useMemo(() => {
+    const trimmed = src?.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('//')) return `https:${trimmed}`;
+    return trimmed.replace(/^http:\/\//i, 'https://');
+  }, [src]);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [normalizedSrc]);
+
+  return (
+    <div className="size-9 rounded-lg overflow-hidden bg-[#F3F2EE] dark:bg-zinc-800 border border-[#E4E1D9] dark:border-zinc-700 grid place-items-center shrink-0 shadow-2xs select-none">
+      {normalizedSrc && !failed ? (
+        <img
+          src={normalizedSrc}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="size-full object-cover"
+        />
+      ) : platform ? (
+        <PlatformLogo platform={platform} className="size-4 opacity-85" />
+      ) : (
+        <ListMusic className="size-4 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
+      )}
+    </div>
+  );
+}
+
 function getInitialCandidateIndex(item: TransferMatchItemDto): number {
   if (item.candidates.length === 0) return -1;
   if (!item.selectedCandidate) return 0;
@@ -3248,36 +3289,30 @@ export function PlaylistTransferPage({
                 )}
               </div>
 
-              {/* Right: Selected Playlist Cover Summary + Refresh */}
+              {/* Right: Selected Playlist Summary + Refresh (aligned on single horizontal axis) */}
               {exportSourceMode === 'account' && accounts.length > 0 && !isExportAccountPublicOnly && (
-                <div className="flex items-center gap-3 shrink-0 border-t xl:border-t-0 xl:border-l border-stone-100 dark:border-zinc-800 pt-3 xl:pt-0 xl:pl-4">
-                  {selectedExportPlaylist?.coverUrl ? (
-                    <img
-                      src={selectedExportPlaylist.coverUrl}
-                      alt={selectedExportPlaylist.name}
-                      className="size-11 rounded-lg object-cover border border-stone-200 dark:border-zinc-700 shrink-0 shadow-2xs"
+                <div className="flex items-center justify-between xl:justify-end gap-3 shrink-0 border-t xl:border-t-0 xl:border-l border-stone-200/75 dark:border-zinc-800 pt-3 xl:pt-0 xl:pl-4">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ExportPlaylistThumb
+                      src={selectedExportPlaylist?.coverUrl}
+                      alt={selectedExportPlaylist?.name ?? ''}
+                      platform={selectedExportAccount?.platform ?? null}
                     />
-                  ) : (
-                    <div className="size-11 rounded-lg bg-[#F3F2EE] dark:bg-zinc-800 border border-[#E5E2DA] dark:border-zinc-700 grid place-items-center text-stone-400 dark:text-zinc-500 shrink-0">
-                      <ListMusic className="size-4" />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 tabular-nums truncate max-w-[160px]">
+                    <span className="text-xs font-mono font-semibold text-stone-800 dark:text-zinc-200 tabular-nums whitespace-nowrap">
                       {selectedExportPlaylist
                         ? t('transfer.exportPlaylistCount', { count: selectedExportPlaylist.trackCount })
                         : t('common.selectAPlaylist')}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={loadingExportPlaylists || !exportAccountId}
-                      onClick={() => void loadExportPlaylists(exportAccountId)}
-                      className="mt-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-[11px] font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 hover:border-stone-300 dark:hover:border-zinc-600 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className={cn('size-3', loadingExportPlaylists && 'animate-spin')} />
-                      {t('common.refresh')}
-                    </button>
+                    </span>
                   </div>
+                  <button
+                    type="button"
+                    disabled={loadingExportPlaylists || !exportAccountId}
+                    onClick={() => void loadExportPlaylists(exportAccountId)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-stone-700 dark:text-zinc-200 hover:text-stone-900 dark:hover:text-zinc-100 hover:border-stone-300 dark:hover:border-zinc-600 hover:bg-stone-50 dark:hover:bg-zinc-700/70 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <RefreshCw className={cn('size-3.5', loadingExportPlaylists && 'animate-spin')} />
+                    <span>{t('common.refresh')}</span>
+                  </button>
                 </div>
               )}
             </div>
