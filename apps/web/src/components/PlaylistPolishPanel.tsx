@@ -266,7 +266,7 @@ function CdJewelCase({
             </span>
           </div>
 
-          {/* LAYER 2: Semi-Transparent Album Cover Art Overlay (lets silver CD & center hub show through!) */}
+          {/* LAYER 2: Crisp Translucent Album Cover Film (high clarity + delicate optical CD bleed-through) */}
           {coverUrl && !failed ? (
             <img
               src={coverUrl}
@@ -277,26 +277,26 @@ function CdJewelCase({
               className={cn(
                 'pointer-events-none absolute inset-0 size-full object-cover transition-all duration-300',
                 muted
-                  ? 'opacity-[0.62] saturate-[0.75] group-hover/jewel:opacity-[0.52]'
-                  : 'opacity-[0.72] saturate-[1.05] group-hover/jewel:opacity-[0.62]',
+                  ? 'opacity-[0.82] contrast-[1.04] saturate-[0.88] group-hover/jewel:opacity-[0.72]'
+                  : 'opacity-[0.88] contrast-[1.06] saturate-[1.06] group-hover/jewel:opacity-[0.78]',
               )}
               style={{
-                // Soft radial transparency boost near the CD spindle hub & metallic disc ring
+                // Gentle radial translucency around center spindle & disc rim without washing out artwork
                 WebkitMaskImage:
-                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.74) 24%, rgba(0,0,0,0.94) 58%, rgba(0,0,0,1) 100%)',
+                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.88) 26%, rgba(0,0,0,0.96) 62%, rgba(0,0,0,1) 100%)',
                 maskImage:
-                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.74) 24%, rgba(0,0,0,0.94) 58%, rgba(0,0,0,1) 100%)',
+                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.88) 26%, rgba(0,0,0,0.96) 62%, rgba(0,0,0,1) 100%)',
               }}
             />
           ) : null}
 
-          {/* LAYER 3: Subtle Disc Highlight Bleeding Through Translucent Cover Film */}
+          {/* LAYER 3: Subtle Disc Rim & Iridescent Sheen (soft-light preserves deep blacks) */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute size-[138px] sm:size-[146px] rounded-full mix-blend-screen opacity-30"
+            className="pointer-events-none absolute size-[138px] sm:size-[146px] rounded-full mix-blend-soft-light opacity-45 ring-1 ring-white/25"
             style={{
               background:
-                'conic-gradient(from 42deg, rgba(255,255,255,0.65) 0deg, transparent 42deg, rgba(160,210,255,0.4) 95deg, transparent 150deg, rgba(255,255,255,0.55) 210deg, transparent 260deg, rgba(255,210,235,0.35) 310deg, rgba(255,255,255,0.65) 360deg)',
+                'conic-gradient(from 42deg, rgba(255,255,255,0.55) 0deg, transparent 42deg, rgba(160,210,255,0.35) 95deg, transparent 150deg, rgba(255,255,255,0.45) 210deg, transparent 260deg, rgba(255,210,235,0.3) 310deg, rgba(255,255,255,0.55) 360deg)',
             }}
           />
 
@@ -318,13 +318,13 @@ function CdJewelCase({
             className="pointer-events-none absolute bottom-0 right-[18%] w-[15px] h-[4.5px] rounded-t-[3px] bg-white/75 border-x border-t border-black/25 shadow-[0_-1px_2px_rgba(0,0,0,0.2)]"
           />
 
-          {/* LAYER 5: Crystal-Clear Front Polystyrene Lid Reflection + Inner Bevel Glint */}
+          {/* LAYER 5: Crisp Clear-Acrylic Lid Reflection (clean specular glint, zero milky haze) */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),inset_0_-1px_0_rgba(255,255,255,0.35),inset_-1px_0_0_rgba(255,255,255,0.5)]"
+            className="pointer-events-none absolute inset-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(255,255,255,0.25),inset_-1px_0_0_rgba(255,255,255,0.4)]"
             style={{
               background:
-                'linear-gradient(126deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.1) 21%, transparent 22%, transparent 62%, rgba(255,255,255,0.16) 63%, rgba(255,255,255,0.03) 78%, transparent 79%)',
+                'linear-gradient(126deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 20%, transparent 21%, transparent 64%, rgba(255,255,255,0.11) 65%, rgba(255,255,255,0.02) 76%, transparent 77%)',
             }}
           />
 
