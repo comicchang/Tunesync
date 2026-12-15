@@ -116,6 +116,8 @@ function RevoxTapeTransport({
   parityText,
   parityHasGap,
   onToggleEnabled,
+  onSyncNow,
+  onCancelSync,
   t,
 }: {
   ruleId: string;
@@ -139,6 +141,8 @@ function RevoxTapeTransport({
   parityText: string;
   parityHasGap: boolean;
   onToggleEnabled: () => void;
+  onSyncNow: () => void;
+  onCancelSync: () => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -1063,8 +1067,8 @@ function RevoxTapeTransport({
           </svg>
         </div>
 
-        {/* Bottom Symmetrical Silkscreen Channel Plate: Source (Left) · Target (Right) */}
-        <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
+        {/* Bottom Silkscreen Channel Plate: Source (Left) · Tactile RUN/STOP Key (Center) · Target (Right) */}
+        <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
           {/* Left: Source silkscreen plate */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="size-7 rounded-lg bg-black/40 border border-white/[0.11] shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)] grid place-items-center shrink-0">
@@ -1086,6 +1090,42 @@ function RevoxTapeTransport({
                 {sourceTitle}
               </div>
             </div>
+          </div>
+
+          {/* Center: Single Machined Recessed RUN / STOP Hardware Key (Triggers Real Sync) */}
+          <div className="inline-flex items-center justify-center p-[2.5px] rounded-[8px] bg-[#090A0C] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.08)] shrink-0">
+            <button
+              type="button"
+              onClick={isSyncing ? onCancelSync : onSyncNow}
+              title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+              aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+              className={cn(
+                'relative h-[28px] px-4 rounded-[5.5px] inline-flex items-center gap-2 text-[10.5px] font-mono font-semibold tracking-[0.14em] transition-all duration-100 cursor-pointer focus:outline-none active:translate-y-[1px]',
+                isSyncing
+                  ? 'bg-gradient-to-b from-[#1E2025] to-[#272A30] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] translate-y-[1px]'
+                  : 'bg-gradient-to-b from-[#353941] via-[#282B31] to-[#1D1F24] text-stone-100 hover:from-[#3E424B] hover:to-[#23262C] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1.5px_0_#050607]',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'w-[3px] h-3 rounded-full transition-all',
+                  isSyncing
+                    ? 'bg-[#F06839] shadow-[0_0_7px_rgba(240,104,57,0.95)]'
+                    : 'bg-[#D65427]/80',
+                )}
+              />
+              {isSyncing ? (
+                <svg viewBox="0 0 10 10" className="w-2 h-2 fill-[#F06839]" aria-hidden="true">
+                  <rect x="1.5" y="1.5" width="7" height="7" rx="1" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 10 10" className="w-2 h-2 fill-current" aria-hidden="true">
+                  <path d="M2 1.2L8.8 5 2 8.8V1.2Z" />
+                </svg>
+              )}
+              <span>{isSyncing ? 'STOP' : 'RUN'}</span>
+            </button>
           </div>
 
           {/* Right: Target silkscreen plate */}
@@ -1527,6 +1567,8 @@ export function ReelToReelRulesDeck({
           parityText={parityText}
           parityHasGap={Boolean(selectedHasCounts && selectedCountGap !== 0)}
           onToggleEnabled={() => onToggleRule(selectedRule)}
+          onSyncNow={() => onSyncRule(selectedRule.id)}
+          onCancelSync={() => onCancelSyncRule(selectedRule.id)}
           t={t}
         />
 
