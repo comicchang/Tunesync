@@ -181,6 +181,115 @@ function TicketBarcode({ seed }: { seed: string }) {
   );
 }
 
+/** Authentic double-frame vermilion archival ink stamp (with subtle hand-pressed dry-ink grain) */
+function SealedArchivalStamp({
+  label,
+  isEn,
+  maskSeed,
+  animateSlam,
+}: {
+  label: string;
+  isEn: boolean;
+  maskSeed: string;
+  animateSlam: boolean;
+}) {
+  const safeId = useMemo(
+    () => `ts-seal-grain-${maskSeed.replace(/[^a-zA-Z0-9_-]/g, '').slice(-16)}`,
+    [maskSeed],
+  );
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center justify-center select-none -rotate-[6deg] text-[#B8391B] dark:text-[#EE7C52] mix-blend-multiply dark:mix-blend-normal opacity-90',
+        animateSlam && 'animate-ts-stamp-slam',
+      )}
+    >
+      <svg
+        viewBox="0 0 116 38"
+        className="w-[104px] h-[34px] overflow-visible"
+        role="img"
+        aria-label={label}
+      >
+        <defs>
+          <mask id={safeId}>
+            <rect x="0" y="0" width="116" height="38" fill="white" />
+            {/* Subtle deterministic dry-ink paper fiber flecks */}
+            <circle cx="9" cy="4.5" r="0.95" fill="black" opacity="0.65" />
+            <ellipse cx="26" cy="2.6" rx="2.1" ry="0.65" fill="black" opacity="0.55" />
+            <circle cx="48" cy="35.2" r="1.05" fill="black" opacity="0.6" />
+            <ellipse cx="78" cy="2.8" rx="1.8" ry="0.7" fill="black" opacity="0.5" />
+            <circle cx="106" cy="8" r="0.85" fill="black" opacity="0.65" />
+            <circle cx="111.5" cy="24" r="1.1" fill="black" opacity="0.58" />
+            <ellipse cx="94" cy="35.4" rx="2.4" ry="0.75" fill="black" opacity="0.58" />
+            <circle cx="4.5" cy="22" r="0.9" fill="black" opacity="0.55" />
+            <circle cx="16" cy="34.8" r="0.85" fill="black" opacity="0.52" />
+            <circle cx="34" cy="18.5" r="0.75" fill="black" opacity="0.45" />
+            <circle cx="58" cy="14" r="0.7" fill="black" opacity="0.42" />
+            <circle cx="67" cy="23.5" r="0.8" fill="black" opacity="0.46" />
+            <circle cx="84" cy="17.5" r="0.75" fill="black" opacity="0.44" />
+            <ellipse cx="42" cy="11" rx="1.4" ry="0.55" fill="black" opacity="0.35" />
+            <ellipse cx="74" cy="27.5" rx="1.6" ry="0.55" fill="black" opacity="0.38" />
+          </mask>
+        </defs>
+
+        <g mask={`url(#${safeId})`}>
+          {/* Soft paper-absorbed vermilion tint */}
+          <rect
+            x="3"
+            y="3"
+            width="110"
+            height="32"
+            rx="3.5"
+            fill="currentColor"
+            fillOpacity="0.045"
+          />
+          {/* Outer carved stamp border */}
+          <rect
+            x="2.5"
+            y="2.5"
+            width="111"
+            height="33"
+            rx="4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+          />
+          {/* Inner hairline archival register frame */}
+          <rect
+            x="6.2"
+            y="6.2"
+            width="103.6"
+            height="25.6"
+            rx="2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="0.75"
+            opacity="0.85"
+          />
+          {/* Flanking carved diamond registration ticks */}
+          <polygon points="15.5,19 17.5,17 19.5,19 17.5,21" fill="currentColor" opacity="0.8" />
+          <polygon points="96.5,19 98.5,17 100.5,19 98.5,21" fill="currentColor" opacity="0.8" />
+          {/* Heavy serif hand-stamped lettering */}
+          <text
+            x="58"
+            dx={isEn ? '1.2' : '2.1'}
+            y={isEn ? '23' : '24.2'}
+            textAnchor="middle"
+            fill="currentColor"
+            fontSize={isEn ? '12.5' : '15'}
+            fontWeight="800"
+            letterSpacing={isEn ? '2.4' : '4.2'}
+            fontFamily="'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif"
+          >
+            {label}
+          </text>
+        </g>
+      </svg>
+    </span>
+  );
+}
+
 export const EphemeralArchivePanel = forwardRef<
   EphemeralArchivePanelHandle,
   EphemeralArchivePanelProps
@@ -1040,14 +1149,12 @@ export const EphemeralArchivePanel = forwardRef<
                           </span>
                         </div>
 
-                        <span
-                          className={cn(
-                            'inline-flex items-center justify-center px-3 py-1 rounded-[4px] border-[1.5px] border-[#C94A22]/85 dark:border-[#EE7C52]/85 text-[#C94A22] dark:text-[#EE7C52] text-[12px] font-bold tracking-[0.16em] -rotate-[4deg] select-none bg-[#C94A22]/[0.04]',
-                            isJustSealed && 'animate-ts-stamp-slam',
-                          )}
-                        >
-                          {t('ephemeral.sealedStamp')}
-                        </span>
+                        <SealedArchivalStamp
+                          label={t('ephemeral.sealedStamp')}
+                          isEn={isEn}
+                          maskSeed={candKey}
+                          animateSlam={isJustSealed}
+                        />
 
                         <button
                           type="button"
