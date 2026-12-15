@@ -11,7 +11,6 @@ import {
   Play,
   RefreshCw,
   ScanSearch,
-  Scissors,
   Search,
   X,
 } from 'lucide-react';
@@ -60,15 +59,6 @@ function isWritableAccount(acc: PlatformAccountDto): boolean {
 
 function getCategoryTranslationKey(category: MusicContentCategory) {
   return `purifier.cat.${category}` as const;
-}
-
-function formatFilmTimecode(durationMs?: number): string {
-  if (!durationMs || durationMs <= 0) return '00:00:00';
-  const totalSec = Math.round(durationMs / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 /** Deterministic SVG audio waveform rendered inside the parallel 35mm audio stem track */
@@ -843,24 +833,23 @@ export function MusicPurifierPanel({
                         key={classification.trackKey}
                         className="group/cell flex flex-col bg-[#0a0b0e] select-none"
                       >
-                        {/* Top 35mm Film Edge: Frame Number + Timecode + Square Sprocket Perforations */}
+                        {/* Top 35mm Film Edge: Clean Frame Index + Category + Square Sprockets */}
                         <div className="px-2 pt-1.5 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-t border-white/[0.05]">
-                          <div className="flex items-center justify-between text-[9px] font-mono tracking-wider text-amber-200/45 px-1">
-                            <span>
-                              {frameNo} · {durationShort}
-                            </span>
-                            <span className="uppercase opacity-75">
-                              {classification.source === 'MANUAL'
-                                ? 'MANUAL'
-                                : classification.source === 'AI'
-                                  ? `${Math.round(classification.confidence * 100)}%`
-                                  : 'RULE'}
+                          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-wider px-1">
+                            <span className="text-amber-200/50">{frameNo}</span>
+                            <span
+                              className={cn(
+                                'truncate font-sans text-[10px]',
+                                isMusic ? 'text-zinc-400' : 'text-zinc-600',
+                              )}
+                            >
+                              {showNamedCategory ? categoryLabel : ''}
                             </span>
                           </div>
                           <FilmSprocketRow holes={8} />
                         </div>
 
-                        {/* Center 16:9 Cinema Frame (instant optimistic keep/cut + crisp hover affordance) */}
+                        {/* Center 16:9 Cinema Frame (clean NLE clip enable/disable — zero red slash, zero clutter) */}
                         <div
                           role="button"
                           tabIndex={0}
@@ -871,7 +860,13 @@ export function MusicPurifierPanel({
                               handleFlipFrame();
                             }
                           }}
-                          className="group/frame relative aspect-video mx-[3px] rounded-[4px] overflow-hidden bg-[#15171d] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f9734c]"
+                          title={isMusic ? t('purifier.filmCutCue') : t('purifier.filmRestoreCue')}
+                          className={cn(
+                            'group/frame relative aspect-video mx-[3px] rounded-[4px] overflow-hidden bg-[#15171d] cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f9734c]',
+                            isMusic
+                              ? 'ring-1 ring-white/[0.08] group-hover/cell:ring-white/30'
+                              : 'ring-1 ring-white/[0.04] group-hover/cell:ring-white/20',
+                          )}
                         >
                           {/* Video Frame Cover Art */}
                           {track.coverUrl ? (
@@ -882,11 +877,11 @@ export function MusicPurifierPanel({
                               referrerPolicy="no-referrer"
                               className={cn(
                                 'size-full object-cover transition-all duration-300',
-                                isMusic && 'group-hover/cell:scale-[1.03] brightness-95',
+                                isMusic && 'group-hover/cell:scale-[1.02] brightness-95',
                                 isNonMusic &&
-                                  'grayscale brightness-[0.46] contrast-[0.95] group-hover/cell:brightness-[0.62]',
+                                  'grayscale opacity-40 brightness-[0.75] group-hover/cell:opacity-60',
                                 isUncertain &&
-                                  'saturate-[0.65] brightness-[0.78] group-hover/cell:brightness-90',
+                                  'saturate-[0.65] brightness-[0.8] group-hover/cell:brightness-95',
                               )}
                             />
                           ) : (
@@ -901,48 +896,10 @@ export function MusicPurifierPanel({
                             className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/92 via-black/45 to-transparent"
                           />
 
-                          {/* Animated Thin Diagonal Editorial Splice Line + Clean Top-Left Cut Tag (never blocks faces!) */}
-                          {isNonMusic && (
-                            <>
-                              <svg
-                                viewBox="0 0 160 90"
-                                preserveAspectRatio="none"
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 size-full"
-                              >
-                                <line
-                                  x1="126"
-                                  y1="0"
-                                  x2="34"
-                                  y2="90"
-                                  stroke="#d95326"
-                                  strokeWidth="1.5"
-                                  className="animate-ts-film-splice"
-                                />
-                              </svg>
-                              <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-black/78 border border-[#d95326]/55 text-[#ff8b66] text-[10px] font-medium backdrop-blur-xs">
-                                <Scissors className="size-2.5 shrink-0" aria-hidden="true" />
-                                <span>
-                                  {showNamedCategory
-                                    ? `${t('purifier.filmCutLabel')} · ${categoryLabel}`
-                                    : t('purifier.filmCutLabel')}
-                                </span>
-                              </span>
-                            </>
-                          )}
-
-                          {/* Uncertain Frame Corner Indicator */}
+                          {/* Uncertain Frame Minimal Indicator */}
                           {isUncertain && (
-                            <span className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-[4px] bg-black/75 border border-amber-400/45 text-[10px] font-medium text-amber-200 backdrop-blur-xs">
-                              {t('purifier.filmUncertainLabel')} · {categoryLabel}
-                            </span>
-                          )}
-
-                          {/* Clear Hover Action Cue Before Clicking (top-left on MUSIC frames, never mysterious!) */}
-                          {isMusic && (
-                            <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-black/75 border border-white/15 text-zinc-100 text-[10px] font-medium backdrop-blur-xs opacity-0 group-hover/cell:opacity-100 transition-opacity duration-150">
-                              <Scissors className="size-2.5 text-[#f9734c]" aria-hidden="true" />
-                              <span>{t('purifier.filmCutCue')}</span>
+                            <span className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 rounded-[4px] bg-black/75 border border-amber-400/40 text-[10px] font-medium text-amber-200 backdrop-blur-xs">
+                              {t('purifier.filmUncertainLabel')}
                             </span>
                           )}
 
@@ -995,54 +952,47 @@ export function MusicPurifierPanel({
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pb-2 pt-4">
                             <div
                               className={cn(
-                                'text-[12px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-                                isNonMusic ? 'text-zinc-300/80' : 'text-white',
+                                'text-[12px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] transition-colors',
+                                isNonMusic ? 'text-zinc-500 line-through decoration-zinc-500/70' : 'text-white',
                               )}
                             >
                               {track.title}
                             </div>
-                            <div className="text-[10px] text-zinc-300/75 truncate mt-0.5">
+                            <div
+                              className={cn(
+                                'text-[10px] truncate mt-0.5',
+                                isNonMusic ? 'text-zinc-600' : 'text-zinc-300/75',
+                              )}
+                            >
                               {track.channelName || track.artists.join(' / ')}
                             </div>
                           </div>
                         </div>
 
-                        {/* Parallel Audio-Stem Extraction Track Strip Directly Beneath Video Frame */}
+                        {/* Parallel Audio-Stem Track Directly Beneath Video Frame (clear active/skipped toggle) */}
                         <div className="px-[3px] pt-[5px] pb-[4px] bg-[#0a0b0e]">
                           <button
                             type="button"
                             onClick={handleFlipFrame}
                             className={cn(
-                              'w-full h-[28px] rounded-[4px] px-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer',
+                              'w-full h-[28px] rounded-[4px] px-2.5 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer',
                               isMusic
-                                ? 'bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.3),inset_0_1px_0_rgba(255,255,255,0.18)]'
+                                ? 'bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]'
                                 : isUncertain
                                   ? 'bg-[#1d1c17] hover:bg-[#27241c] border border-dashed border-amber-400/40 text-amber-200'
-                                  : 'bg-[#16181f] hover:bg-[#232631] border border-white/[0.06] hover:border-white/[0.16] text-zinc-500 hover:text-zinc-200',
+                                  : 'bg-[#13151b] hover:bg-[#1c1f28] border border-dashed border-white/[0.09] hover:border-white/[0.2] text-zinc-500 hover:text-zinc-200',
                             )}
                           >
-                            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium whitespace-nowrap truncate">
+                            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium whitespace-nowrap shrink-0">
                               {isMusic ? (
                                 <>
                                   <Music2 className="size-3 shrink-0" aria-hidden="true" />
-                                  <span className="truncate">
-                                    {t('purifier.filmKeepAudio')} · {categoryLabel}
-                                  </span>
+                                  <span>{t('purifier.filmKeepAudio')}</span>
                                 </>
                               ) : isUncertain ? (
-                                <span className="truncate">
-                                  ? {t('purifier.filmUncertainLabel')}
-                                </span>
+                                <span>{t('purifier.filmUncertainLabel')}</span>
                               ) : (
-                                <>
-                                  <span className="group-hover/cell:hidden font-mono text-[9.5px] tracking-wider text-zinc-500">
-                                    {t('purifier.filmMuteTag')}
-                                  </span>
-                                  <span className="hidden group-hover/cell:inline-flex items-center gap-1 text-[10.5px] text-zinc-200">
-                                    <Music2 className="size-3 text-[#f9734c]" aria-hidden="true" />
-                                    <span>{t('purifier.filmRestoreCue')}</span>
-                                  </span>
-                                </>
+                                <span>{t('purifier.filmMuteTag')}</span>
                               )}
                             </span>
 
@@ -1055,11 +1005,11 @@ export function MusicPurifierPanel({
                           </button>
                         </div>
 
-                        {/* Bottom 35mm Film Edge: Timecode Edge Print + Sprocket Perforations */}
+                        {/* Bottom 35mm Film Edge: Single Timecode Print + Sprocket Perforations */}
                         <div className="px-2 pt-1 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-b border-white/[0.06]">
                           <div className="flex items-center justify-between text-[8.5px] font-mono tracking-wider text-zinc-500 px-1">
                             <span>A-{frameNo}</span>
-                            <span>{formatFilmTimecode(track.durationMs)}</span>
+                            <span>{durationShort}</span>
                           </div>
                           <FilmSprocketRow holes={8} />
                         </div>
