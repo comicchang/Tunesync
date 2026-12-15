@@ -155,12 +155,17 @@ export class SyncScheduler {
       this.qqKeepaliveJob.stop();
       this.qqKeepaliveJob = null;
     }
-    // Proactively renew QQ Music ~72h cookies every 12 hours when >= 36h old
+    // Proactively renew QQ Music (~72h) & Bilibili (ac_time_value) cookies every 12 hours
     this.qqKeepaliveJob = new Cron('0 */12 * * *', { protect: true }, async () => {
       try {
         await this.syncService.keepaliveQQMusicAccounts();
       } catch (err) {
         console.error('[scheduler] QQ Music cookie keepalive failed:', err);
+      }
+      try {
+        await this.syncService.keepaliveBilibiliAccounts();
+      } catch (err) {
+        console.error('[scheduler] Bilibili cookie keepalive failed:', err);
       }
     });
   }

@@ -1379,6 +1379,51 @@ export class SyncService {
     }
   }
 
+  /**
+   * Proactively keeps Bilibili Web Cookie sessions alive using the user-supplied
+   * `ac_time_value` (`refresh_token`) via Bilibili's official cookie/info + cookie/refresh flow.
+   */
+  async keepaliveBilibiliAccounts(): Promise<void> {
+    const biliAdapter = this.adapters.get('bilibili') as {
+      ensureFreshCookieIfNeeded?: (
+        account: AccountContext<PlatformCredentials>,
+      ) => Promise<boolean>;
+      checkAuthHealth: (account: AccountContext<PlatformCredentials>) => Promise<{
+        status: string;
+        message?: string;
+      }>;
+    };
+    if (!biliAdapter) return;
+
+    const rows = this.ctx.db
+      .select()
+      .from(platformAccounts)
+      .where(eq(platformAccounts.platform, 'bilibili'))
+      .all();
+
+    for (const row of rows) {
+      if (row.authMode !== 'cookie') continue;
+      try {
+        const accountCtx = this.loadAccountContext(row.id);
+        const refreshed = (await biliAdapter.ensureFreshCookieIfNeeded?.(accountCtx)) ?? false;
+        if (refreshed) {
+          const health = await biliAdapter.checkAuthHealth(accountCtx);
+          this.ctx.db
+            .update(platformAccounts)
+            .set({
+              healthStatus: health.status,
+              healthMessage: health.message,
+              lastCheckedAt: Date.now(),
+            })
+            .where(eq(platformAccounts.id, row.id))
+            .run();
+        }
+      } catch {
+        // Best-effort background keepalive; never crash scheduler loop
+      }
+    }
+  }
+
   loadAccountContext(accountId: string): AccountContext<PlatformCredentials> {
     const row = this.ctx.db
       .select()

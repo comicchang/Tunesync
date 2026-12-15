@@ -123,6 +123,10 @@ export interface BilibiliCredentials {
   cookie?: string;
   uid?: string;
   buvid3?: string;
+  /** Bilibili web localStorage.ac_time_value used for official cookie auto-refresh */
+  refreshToken?: string;
+  /** Timestamp (ms) of the last successful automatic cookie rotation */
+  cookieRefreshedAt?: number;
 }
 
 export interface YouTubeCredentials {

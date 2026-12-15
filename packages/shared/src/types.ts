@@ -35,6 +35,8 @@ export interface PlatformAccountDto {
   serverUrl?: string | null;
   oauthRedirectUri?: string | null;
   hasWebSearchToken?: boolean;
+  hasRefreshToken?: boolean;
+  cookieRefreshedAt?: number | null;
   healthStatus: AuthHealthStatus;
   healthMessage: string | null;
   lastCheckedAt: number | null;

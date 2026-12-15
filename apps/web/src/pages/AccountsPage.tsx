@@ -527,6 +527,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const [biliMode, setBiliMode] = useState<'cookie' | 'public_only'>('cookie');
   const [biliCookieOrCurl, setBiliCookieOrCurl] = useState('');
   const [biliUid, setBiliUid] = useState('');
+  const [biliRefreshToken, setBiliRefreshToken] = useState('');
 
   // YouTube Main Site form
   const [ytName, setYtName] = useState(() => t('accounts.defaultName.youtube'));
@@ -760,6 +761,9 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
       } else if (editModalAcc.platform === 'bilibili') {
         payload.mode = editMode;
         if (editMode === 'cookie' && editCookie.trim()) payload.cookieOrCurl = editCookie.trim();
+        if (editMode === 'cookie' && editRefreshToken.trim()) {
+          payload.refreshToken = editRefreshToken.trim();
+        }
         if (editExtraId.trim()) payload.uid = editExtraId.trim();
       } else if (editModalAcc.platform === 'youtube') {
         payload.mode = editMode;
@@ -1003,8 +1007,13 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         mode: biliMode,
         cookieOrCurl: biliMode === 'cookie' ? biliCookieOrCurl.trim() : undefined,
         uid: biliUid.trim() || undefined,
+        refreshToken:
+          biliMode === 'cookie' && biliRefreshToken.trim()
+            ? biliRefreshToken.trim()
+            : undefined,
       });
       setBiliCookieOrCurl('');
+      setBiliRefreshToken('');
       setStepIndex(0);
       await onRefresh();
       const healthy = created.healthStatus === 'ACTIVE';
@@ -2387,6 +2396,19 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   />
                 </FormField>
                 <CookieSanitizePreview platform="bilibili" rawInput={biliCookieOrCurl} />
+                <FormField label={t('accounts.biliRefreshTokenLabel')} htmlFor="bili-refresh-token">
+                  <Input
+                    id="bili-refresh-token"
+                    mono
+                    value={biliRefreshToken}
+                    onChange={(e) => setBiliRefreshToken(e.target.value)}
+                    placeholder={t('accounts.biliRefreshTokenPh')}
+                  />
+                  <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[11.5px] text-slate-500 dark:text-zinc-400">
+                    <span>{t('accounts.biliRefreshTokenHelpPrefix')}</span>
+                    <CopyChip value="localStorage.ac_time_value" />
+                  </div>
+                </FormField>
               </div>
             ),
           } satisfies WizardStep,
@@ -4395,6 +4417,11 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                             </Button>
                           </div>
                         )}
+                        {acc.platform === 'bilibili' && acc.hasRefreshToken && (
+                          <Pill tone="neutral" mono>
+                            {t('accounts.biliAutoRenewBadge')}
+                          </Pill>
+                        )}
                         <HealthBadge status={acc.healthStatus} />
                       </div>
                     </div>
@@ -5307,6 +5334,28 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                 )}
                 {editMode === 'cookie' && (
                   <CookieSanitizePreview platform="bilibili" rawInput={editCookie} />
+                )}
+                {editMode === 'cookie' && (
+                  <FormField
+                    label={t('accounts.biliRefreshTokenLabel')}
+                    htmlFor="edit-bili-refresh-token"
+                  >
+                    <Input
+                      id="edit-bili-refresh-token"
+                      mono
+                      value={editRefreshToken}
+                      onChange={(e) => setEditRefreshToken(e.target.value)}
+                      placeholder={
+                        editModalAcc.hasRefreshToken
+                          ? t('accounts.biliRefreshTokenActive')
+                          : t('accounts.biliRefreshTokenPh')
+                      }
+                    />
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap text-[11.5px] text-slate-500 dark:text-zinc-400">
+                      <span>{t('accounts.biliRefreshTokenHelpPrefix')}</span>
+                      <CopyChip value="localStorage.ac_time_value" />
+                    </div>
+                  </FormField>
                 )}
                 <FormField label={t('accounts.biliUidOptionalLabel')} htmlFor="edit-bili-uid">
                   <Input

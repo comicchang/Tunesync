@@ -599,6 +599,7 @@ export const ConnectBilibiliSchema = z
     mode: z.enum(['cookie', 'public_only']).default('cookie'),
     cookieOrCurl: z.string().max(16384).optional(),
     uid: z.string().trim().max(32).optional(),
+    refreshToken: z.string().trim().max(512).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.mode === 'cookie' && !data.cookieOrCurl?.trim()) {

@@ -61,6 +61,7 @@ import {
   normalizeJellyfinServerUrl,
   normalizeNavidromeServerUrl,
   normalizePlexServerUrl,
+  normalizeBilibiliRefreshToken,
   parseBilibiliCurlOrCookie,
   parseSpotifyPathfinderCurl,
   parseYouTubeCurlOrCookie,
@@ -277,6 +278,8 @@ function toAccountDto(
   dataDir: string,
 ): PlatformAccountDto {
   let hasWebSearchToken: boolean | undefined;
+  let hasRefreshToken: boolean | undefined;
+  let cookieRefreshedAt: number | null | undefined;
   let serverUrl: string | null | undefined;
   let oauthRedirectUri: string | null | undefined;
   if (row.platform === 'spotify') {
@@ -287,6 +290,15 @@ function toAccountDto(
     } catch {
       hasWebSearchToken = false;
       oauthRedirectUri = null;
+    }
+  } else if (row.platform === 'bilibili') {
+    try {
+      const creds = decryptJson<BilibiliCredentials>(row.credentialsEncrypted, dataDir);
+      hasRefreshToken = Boolean(creds.refreshToken);
+      cookieRefreshedAt = creds.cookieRefreshedAt ?? null;
+    } catch {
+      hasRefreshToken = false;
+      cookieRefreshedAt = null;
     }
   } else if (
     row.platform === 'tidal' ||
@@ -320,6 +332,8 @@ function toAccountDto(
     serverUrl,
     oauthRedirectUri,
     hasWebSearchToken,
+    hasRefreshToken,
+    cookieRefreshedAt,
     healthStatus: row.healthStatus as PlatformAccountDto['healthStatus'],
     healthMessage: row.healthMessage,
     lastCheckedAt: row.lastCheckedAt,
@@ -1568,6 +1582,10 @@ export function registerAccountRoutes(
           if (!cookie) {
             return reply.code(400).send({ error: 'Cookie 模式下请粘贴有效的 Bilibili Cookie 或 Copy as cURL' });
           }
+          const normalizedRefreshToken =
+            body.refreshToken !== undefined
+              ? normalizeBilibiliRefreshToken(body.refreshToken) || cur.refreshToken
+              : cur.refreshToken;
           nextCreds = {
             mode: 'cookie',
             cookie,
@@ -1576,6 +1594,8 @@ export function registerAccountRoutes(
                 ? body.uid.trim() || parsedBili?.uid || undefined
                 : parsedBili?.uid ?? cur.uid,
             buvid3: parsedBili?.buvid3 ?? cur.buvid3,
+            refreshToken: normalizedRefreshToken,
+            cookieRefreshedAt: cur.cookieRefreshedAt,
           } satisfies BilibiliCredentials;
         }
       } else if (row.platform === 'youtube') {
@@ -2299,12 +2319,18 @@ export function registerAccountRoutes(
           : typeof rawBody.cookie === 'string'
             ? rawBody.cookie
             : undefined,
+      refreshToken:
+        typeof rawBody.refreshToken === 'string' && rawBody.refreshToken.trim()
+          ? rawBody.refreshToken
+          : typeof rawBody.acTimeValue === 'string'
+            ? rawBody.acTimeValue
+            : undefined,
     };
     const parsed = ConnectBilibiliSchema.safeParse(normalizedBody);
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.flatten() });
     }
-    const { mode, cookieOrCurl, uid } = parsed.data;
+    const { mode, cookieOrCurl, uid, refreshToken } = parsed.data;
     const displayName = parsed.data.displayName?.trim() || '我的 Bilibili';
     let creds: BilibiliCredentials;
     let sanitizeRes: CookieSanitizeResult | null = null;
@@ -2317,6 +2343,7 @@ export function registerAccountRoutes(
           cookie: sanitizeRes.sanitizedCookie,
           uid: uid?.trim() || parsedBili.uid,
           buvid3: parsedBili.buvid3,
+          refreshToken: normalizeBilibiliRefreshToken(refreshToken),
         };
       } else {
         creds = {
