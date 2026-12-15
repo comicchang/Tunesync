@@ -85,10 +85,64 @@ function RackScrew({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        'pointer-events-none size-[5px] rounded-full bg-gradient-to-br from-[#9DA3AD] to-[#E9ECEF] dark:from-zinc-700 dark:to-zinc-900 shadow-[inset_0_1px_1px_rgba(0,0,0,0.45),0_0.5px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]',
+        'pointer-events-none size-[6px] rounded-full bg-gradient-to-br from-[#F4F6F8] via-[#C9CED6] to-[#989FA9] dark:from-zinc-600 dark:via-zinc-700 dark:to-zinc-900 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_1px_1.5px_rgba(0,0,0,0.3)] dark:shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)] ring-1 ring-black/15 dark:ring-black/50',
         className,
       )}
     />
+  );
+}
+
+function StudioHddIllustration({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 76" fill="none" className={className} aria-hidden="true">
+      {/* Drive body 3D depth */}
+      <rect x="8" y="8" width="48" height="62" rx="6" className="fill-[#6D737D] dark:fill-zinc-950" />
+      <rect
+        x="8"
+        y="4"
+        width="48"
+        height="61"
+        rx="5.5"
+        fill="url(#hdd-metal-body)"
+        stroke="#8C939E"
+        strokeWidth="1.2"
+      />
+      {/* Platter recess */}
+      <circle cx="32" cy="30" r="18.5" fill="url(#hdd-platter)" stroke="#9DA4AF" strokeWidth="1" />
+      <circle cx="32" cy="30" r="13.5" stroke="#B6BCC6" strokeWidth="0.7" strokeDasharray="2 2" opacity="0.6" />
+      <circle cx="32" cy="30" r="5.5" fill="#707782" stroke="#D9DDE3" strokeWidth="1.2" />
+      <circle cx="32" cy="30" r="2" fill="#E6E9EE" />
+      {/* Actuator arm */}
+      <path
+        d="M17 48 L27 33 L30 35 L21 51 Z"
+        fill="#5C626C"
+        stroke="#C5CBD4"
+        strokeWidth="0.7"
+        strokeLinejoin="round"
+      />
+      <circle cx="19" cy="49" r="4" fill="#9AA1AC" stroke="#5F6570" strokeWidth="1" />
+      {/* Connector detail */}
+      <rect x="13" y="57" width="38" height="4" rx="1.5" fill="#4B5058" />
+      <rect x="16" y="58.2" width="12" height="1.6" rx="0.8" fill="#8B929D" />
+      <rect x="33" y="58.2" width="15" height="1.6" rx="0.8" fill="#8B929D" />
+      {/* Mini mounting pins */}
+      <circle cx="13" cy="9" r="1.4" fill="#7D848F" />
+      <circle cx="51" cy="9" r="1.4" fill="#7D848F" />
+      <circle cx="13" cy="54" r="1.4" fill="#7D848F" />
+      <circle cx="51" cy="54" r="1.4" fill="#7D848F" />
+      <defs>
+        <linearGradient id="hdd-metal-body" x1="8" y1="4" x2="56" y2="65" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ECEEF1" />
+          <stop offset="48%" stopColor="#D5D9DF" />
+          <stop offset="100%" stopColor="#B8BFC9" />
+        </linearGradient>
+        <radialGradient id="hdd-platter" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(27 24) rotate(50) scale(26)">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="55%" stopColor="#DCE0E6" />
+          <stop offset="100%" stopColor="#A9B0BA" />
+        </radialGradient>
+      </defs>
+    </svg>
   );
 }
 
@@ -443,24 +497,24 @@ export const LocalMusicFolderPanel = forwardRef<
 
   return (
     <div className="space-y-4 animate-ts-page">
-      {/* Compact Header Strip */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-baseline gap-2.5 flex-wrap">
-          <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
-            {t('localFolders.title')}
-          </h2>
-          {folders.length > 0 && (
-            <span className="text-[12px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
-              {t('localFolders.rackSummary', {
-                bays: folders.length,
-                tracks: totalTracks.toLocaleString(),
-                size: formatSizeBytes(totalBytes),
-              })}
-            </span>
-          )}
-        </div>
+      {/* Compact Header Strip (only shown when mounted standalone) */}
+      {!hideInlineActions && (
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+              {t('localFolders.title')}
+            </h2>
+            {folders.length > 0 && (
+              <span className="text-[12px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+                {t('localFolders.rackSummary', {
+                  bays: folders.length,
+                  tracks: totalTracks.toLocaleString(),
+                  size: formatSizeBytes(totalBytes),
+                })}
+              </span>
+            )}
+          </div>
 
-        {!hideInlineActions && (
           <div className="flex items-center gap-2">
             <Button
               variant="secondary"
@@ -476,11 +530,11 @@ export const LocalMusicFolderPanel = forwardRef<
               {t('localFolders.addBtn')}
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* =====================================================================
-          Scheme 4A · Studio Anodized Storage Bay Rack
+          Scheme 4A · Standalone Studio Anodized 1U Storage Bay Blades
           ===================================================================== */}
       {loading && folders.length === 0 ? (
         <div className="ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-8 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
@@ -488,19 +542,20 @@ export const LocalMusicFolderPanel = forwardRef<
           <span>{t('common.loading')}</span>
         </div>
       ) : folders.length === 0 ? (
-        <div className="relative ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_18px_-8px_rgba(15,23,42,0.16)]">
-          <RackScrew className="absolute top-2.5 left-2.5" />
-          <RackScrew className="absolute top-2.5 right-2.5" />
-          <RackScrew className="absolute bottom-2.5 left-2.5" />
-          <RackScrew className="absolute bottom-2.5 right-2.5" />
+        <div className="relative rounded-2xl p-[6px] ts-steel-cabinet border border-[#C5C9D0] dark:border-zinc-700/80 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.16),inset_0_1px_0_rgba(255,255,255,0.9)]">
+          <div className="relative rounded-[11px] border border-[#D4D8DF] dark:border-zinc-700/80 bg-[#F3F4F6]/85 dark:bg-zinc-900/75 px-6 py-10 flex flex-col items-center text-center gap-3.5">
+            <RackScrew className="absolute top-2.5 left-2.5" />
+            <RackScrew className="absolute top-2.5 right-2.5" />
+            <RackScrew className="absolute bottom-2.5 left-2.5" />
+            <RackScrew className="absolute bottom-2.5 right-2.5" />
 
-          <div className="rounded-xl border border-dashed border-[#B5BAC2] dark:border-zinc-700 bg-white/60 dark:bg-zinc-900/50 px-6 py-10 flex flex-col items-center text-center gap-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#1D1F24] text-stone-200 font-mono text-[11px] tracking-[0.16em]">
-              <span className="size-1.5 rounded-full bg-zinc-500" />
+            <StudioHddIllustration className="w-12 h-14 opacity-80" />
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-[#E4E6EA] dark:bg-zinc-800 border border-[#C8CCD4] dark:border-zinc-700 text-stone-600 dark:text-zinc-300 font-mono text-[10.5px] tracking-[0.14em]">
+              <span className="size-1.5 rounded-full bg-stone-400" />
               <span>BAY 01 · EMPTY</span>
             </div>
             <div className="space-y-1 max-w-md">
-              <p className="text-[14px] font-semibold text-stone-800 dark:text-zinc-100">
+              <p className="text-[14.5px] font-semibold text-stone-800 dark:text-zinc-100">
                 {t('localFolders.emptyTitle')}
               </p>
               <p className="text-[12.5px] text-stone-500 dark:text-zinc-400">
@@ -514,107 +569,114 @@ export const LocalMusicFolderPanel = forwardRef<
           </div>
         </div>
       ) : (
-        <div className="relative ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-3 sm:p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_18px_-8px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_22px_-8px_rgba(0,0,0,0.65)]">
-          <RackScrew className="absolute top-2 left-2" />
-          <RackScrew className="absolute top-2 right-2" />
-          <RackScrew className="absolute bottom-2 left-2" />
-          <RackScrew className="absolute bottom-2 right-2" />
+        <div className="space-y-4">
+          {folders.map((folder, idx) => {
+            const isScanning = scanningId === folder.id;
+            const bayNo = String(idx + 1).padStart(2, '0');
+            const losslessPct =
+              folder.trackCount > 0
+                ? Math.round((folder.losslessCount / folder.trackCount) * 100)
+                : 0;
 
-          <div className="space-y-2.5">
-            {folders.map((folder, idx) => {
-              const isScanning = scanningId === folder.id;
-              const bayNo = String(idx + 1).padStart(2, '0');
-              const losslessPct =
-                folder.trackCount > 0
-                  ? Math.round((folder.losslessCount / folder.trackCount) * 100)
-                  : 0;
+            return (
+              <div
+                key={folder.id}
+                className="relative rounded-2xl p-[5px] ts-steel-cabinet border border-[#C5C9D0] dark:border-zinc-700/85 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.16),0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all hover:border-[#B0B6C0] dark:hover:border-zinc-600"
+              >
+                {/* Inner Brushed Faceplate Blade */}
+                <div className="relative rounded-[11px] border border-[#D4D8DF] dark:border-zinc-700/80 bg-gradient-to-b from-[#F7F8FA] via-[#F0F1F4] to-[#E9EBEE] dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 flex flex-col lg:flex-row lg:items-stretch overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+                  {/* 4 Corner Rack Screws */}
+                  <RackScrew className="absolute top-2.5 left-2.5 z-10" />
+                  <RackScrew className="absolute top-2.5 right-2.5 z-10" />
+                  <RackScrew className="absolute bottom-2.5 left-2.5 z-10" />
+                  <RackScrew className="absolute bottom-2.5 right-2.5 z-10" />
 
-              return (
-                <div
-                  key={folder.id}
-                  className="relative ts-steel-drawer rounded-xl border border-[#BFC4CC] dark:border-zinc-700/85 px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_2px_6px_-2px_rgba(15,23,42,0.14)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_2px_8px_-2px_rgba(0,0,0,0.55)] hover:border-[#A7AEB8] dark:hover:border-zinc-600 transition-all"
-                >
-                  <RackScrew className="absolute top-1.5 left-1.5 size-[4px] opacity-80" />
-                  <RackScrew className="absolute top-1.5 right-1.5 size-[4px] opacity-80" />
-                  <RackScrew className="absolute bottom-1.5 left-1.5 size-[4px] opacity-80" />
-                  <RackScrew className="absolute bottom-1.5 right-1.5 size-[4px] opacity-80" />
+                  {/* Left Compartment: Anodized Drive Caddy + 3D Silver HDD + Status LED + BAY Label */}
+                  <div className="relative lg:w-[140px] shrink-0 px-5 py-4 flex flex-row lg:flex-col items-center justify-between lg:justify-center gap-3 bg-gradient-to-b from-[#ECEEF1] to-[#E2E5EA] dark:from-zinc-800/70 dark:to-zinc-900/90 border-b lg:border-b-0 lg:border-r border-[#CFD4DC] dark:border-zinc-700/80 shadow-[inset_-1px_0_0_rgba(255,255,255,0.65)] dark:shadow-none select-none">
+                    {/* Inner divider screws */}
+                    <RackScrew className="hidden lg:block absolute top-2.5 right-2.5" />
+                    <RackScrew className="hidden lg:block absolute bottom-2.5 right-2.5" />
 
-                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                    {/* Left: Recessed Bay Indicator + Folder Name & Telemetry */}
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 min-w-0 flex-1">
-                      {/* Machined Drive Bay Badge */}
-                      <div className="inline-flex sm:flex flex-row sm:flex-col items-center justify-center gap-2 sm:gap-1.5 w-fit sm:w-[92px] px-3 py-2 rounded-lg bg-gradient-to-b from-[#2B2E35] to-[#1C1E23] border border-black/40 shadow-[inset_0_1px_2px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.45)] shrink-0 select-none">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={cn(
-                              'size-2 rounded-full',
-                              isScanning
-                                ? 'bg-[#F06839] animate-pulse shadow-[0_0_8px_rgba(240,104,57,0.95)]'
-                                : folder.trackCount > 0
-                                  ? 'bg-[#D8572A] shadow-[0_0_6px_rgba(216,87,42,0.75)]'
-                                  : 'bg-zinc-500',
-                            )}
-                          />
-                          <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-stone-200">
-                            BAY {bayNo}
-                          </span>
-                        </div>
-                        <HardDrive className="size-4 text-stone-400 hidden sm:block" aria-hidden="true" />
-                      </div>
+                    {/* Burnt-Terracotta Activity LED */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'lg:absolute lg:top-6 lg:right-4 size-2.5 rounded-full ring-1 ring-black/20 shrink-0',
+                        isScanning
+                          ? 'bg-[#F06839] animate-pulse shadow-[0_0_9px_rgba(240,104,57,0.95)]'
+                          : folder.trackCount > 0
+                            ? 'bg-[#D9532A] shadow-[0_0_7px_rgba(217,83,42,0.65),inset_0_1px_1px_rgba(255,210,180,0.75)]'
+                            : 'bg-[#D9532A]/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]',
+                      )}
+                    />
 
-                      {/* Folder Identity + Mount Path + Lossless Ratio Micro-Bar */}
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex items-baseline gap-2.5 flex-wrap">
-                          <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                            {folder.name}
-                          </h3>
-                          <span
-                            className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate max-w-full sm:max-w-[340px]"
-                            title={folder.folderPath}
-                          >
-                            {folder.folderPath}
-                          </span>
-                        </div>
+                    <div className="flex items-center lg:flex-col gap-3 lg:gap-2">
+                      <StudioHddIllustration className="w-10 h-12 lg:w-12 lg:h-14 drop-shadow-[0_3px_4px_rgba(0,0,0,0.16)]" />
+                      <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-[#E4E6EA] dark:bg-zinc-900 border border-[#C6CBD3] dark:border-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none font-mono text-[10.5px] font-semibold tracking-[0.12em] text-stone-700 dark:text-zinc-300">
+                        BAY {bayNo}
+                      </span>
+                    </div>
+                  </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-mono tabular-nums">
-                          <span className="font-semibold text-stone-800 dark:text-zinc-200">
-                            {t('recordRoom.trackCountUnit', { count: folder.trackCount })}
-                          </span>
-                          <span className="text-stone-400 dark:text-zinc-600">·</span>
-                          <span className="text-[#B8431B] dark:text-[#EE7C52] font-medium">
-                            {t('localFolders.losslessRatio', {
-                              count: folder.losslessCount,
-                              pct: losslessPct,
-                            })}
-                          </span>
-                          <span className="text-stone-400 dark:text-zinc-600">·</span>
-                          <span className="text-stone-600 dark:text-zinc-400">
-                            {formatSizeBytes(folder.totalSizeBytes)}
-                          </span>
-
-                          {/* Subtle Lossless Ratio Progress Micro-Bar */}
-                          <div
-                            aria-hidden="true"
-                            className="hidden sm:block w-24 h-[5px] rounded-full bg-stone-300/80 dark:bg-zinc-800 overflow-hidden shadow-[inset_0_1px_1px_rgba(0,0,0,0.16)]"
-                          >
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#C94A22] to-[#E66D3F] transition-all duration-300"
-                              style={{ width: `${Math.min(100, Math.max(0, losslessPct))}%` }}
-                            />
-                          </div>
-                        </div>
+                  {/* Center Telemetry Column: Bold Name, Path, Stats, Full-Width Recessed Progress Bar */}
+                  <div className="flex-1 min-w-0 px-5 sm:px-6 py-4 sm:py-5 flex flex-col justify-center gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <h3 className="text-[17px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 truncate leading-snug">
+                        {folder.name}
+                      </h3>
+                      <div
+                        className="text-[12.5px] font-mono text-stone-500 dark:text-zinc-400 truncate"
+                        title={folder.folderPath}
+                      >
+                        {folder.folderPath}
                       </div>
                     </div>
 
-                    {/* Right: Tactile Hardware Action Strip */}
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-stone-300/60 dark:border-zinc-700/60">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-mono tabular-nums text-stone-800 dark:text-zinc-200 pt-1">
+                      <span className="font-semibold">
+                        {t('recordRoom.trackCountUnit', { count: folder.trackCount })}
+                      </span>
+                      <span className="text-stone-400 dark:text-zinc-600">·</span>
+                      <span className="font-medium text-stone-700 dark:text-zinc-300">
+                        {t('localFolders.losslessRatio', {
+                          count: folder.losslessCount,
+                          pct: losslessPct,
+                        })}
+                      </span>
+                      <span className="text-stone-400 dark:text-zinc-600">·</span>
+                      <span className="text-stone-600 dark:text-zinc-400">
+                        {formatSizeBytes(folder.totalSizeBytes)}
+                      </span>
+                    </div>
+
+                    {/* Full-Width Recessed Copper/Terracotta Progress Bar */}
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-[9px] rounded-full bg-[#D8DCE2] dark:bg-zinc-800 border border-[#C6CBD3] dark:border-zinc-700 shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)] overflow-hidden"
+                    >
+                      <div
+                        className="h-full rounded-full bg-gradient-to-b from-[#CF6A44] via-[#B8502C] to-[#8F3719] shadow-[inset_0_1px_0_rgba(255,215,195,0.45)] border-r border-stone-950/35 transition-all duration-300"
+                        style={{
+                          width:
+                            folder.trackCount > 0
+                              ? `${Math.max(losslessPct > 0 ? 4 : 0, Math.min(100, losslessPct))}%`
+                              : '0%',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right 2-Row Hardware Keycap Action Matrix */}
+                  <div className="px-5 sm:px-6 py-4 lg:py-5 flex flex-col justify-center items-start lg:items-end gap-2 shrink-0 border-t lg:border-t-0 border-[#D4D8DF]/80 dark:border-zinc-800">
+                    {/* Top Row: Rescan + Browse Tracks */}
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={isScanning}
                         onClick={() => void handleScan(folder)}
-                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-60"
+                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-60"
                       >
-                        <RefreshCw className={cn('size-3.5', isScanning && 'animate-spin text-[#D65427]')} />
+                        <RefreshCw className={cn('size-3.5 text-stone-500 dark:text-zinc-400', isScanning && 'animate-spin text-[#D65427]')} />
                         <span>{t('localFolders.scanNow')}</span>
                       </button>
 
@@ -626,17 +688,20 @@ export const LocalMusicFolderPanel = forwardRef<
                           setBrowseLosslessOnly(false);
                           setBrowsePage(1);
                         }}
-                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer"
+                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer"
                       >
                         <ListMusic className="size-3.5 text-stone-500 dark:text-zinc-400" />
                         <span>{t('localFolders.browseTracks')}</span>
                       </button>
+                    </div>
 
+                    {/* Bottom Row: Primary Dark Match M3U8 + Import to Streaming + Delete */}
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={accounts.length === 0 || folder.trackCount === 0}
                         onClick={() => openMatchModal(folder)}
-                        className="h-8 px-3 rounded-lg bg-[#191B1F] hover:bg-[#2A2D34] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.18)] active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="h-9 px-4 rounded-xl bg-gradient-to-b from-[#2A2D33] to-[#191B1F] hover:from-[#343840] hover:to-[#22252B] dark:from-zinc-100 dark:to-zinc-200 dark:hover:from-white dark:hover:to-zinc-100 text-white dark:text-zinc-950 border border-black/40 dark:border-zinc-300 text-[12.5px] font-semibold inline-flex items-center gap-1.5 shadow-[0_2px_5px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.15)] active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <GitCompareArrows className="size-3.5" />
                         <span>{t('localFolders.matchM3u8Short')}</span>
@@ -646,7 +711,7 @@ export const LocalMusicFolderPanel = forwardRef<
                         type="button"
                         disabled={folder.trackCount === 0}
                         onClick={() => void handleImportToStreaming(folder)}
-                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <Upload className="size-3.5 text-stone-500 dark:text-zinc-400" />
                         <span>{t('localFolders.importToStreaming')}</span>
@@ -655,18 +720,18 @@ export const LocalMusicFolderPanel = forwardRef<
                       <button
                         type="button"
                         onClick={() => void handleDelete(folder)}
-                        aria-label={t('localFolders.removeIndex')}
                         title={t('localFolders.removeIndex')}
-                        className="size-8 rounded-lg grid place-items-center bg-white/80 hover:bg-rose-50 dark:bg-zinc-800/80 dark:hover:bg-rose-950/60 border border-stone-300/80 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 transition-colors cursor-pointer"
+                        aria-label={t('localFolders.removeIndex')}
+                        className="size-9 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-rose-50 hover:to-rose-50 dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-rose-950/50 dark:hover:to-rose-950/50 border border-[#C8CDD5] hover:border-rose-300 dark:border-zinc-600 dark:hover:border-rose-800 text-stone-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 inline-grid place-items-center shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none transition-all cursor-pointer"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

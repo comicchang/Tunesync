@@ -1551,7 +1551,7 @@
   "localFolders.importToStreaming": "导入到流媒体",
   "localFolders.losslessOnly": "仅看无损格式",
   "localFolders.losslessRatio": "{{count}} 无损 ({{pct}}%)",
-  "localFolders.matchM3u8Short": "匹配 M3U8",
+  "localFolders.matchM3u8Short": "云端歌单匹配 M3U8",
   "localFolders.matchModalTitle": "流媒体歌单 ↔ 本地目录比对",
   "localFolders.matchPlaylist": "比对流媒体歌单",
   "localFolders.matchSummary": "本地已有 {{matched}} / {{total}} 首（{{rate}}%），缺失 {{missing}} 首",

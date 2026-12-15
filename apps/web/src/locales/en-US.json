@@ -1551,7 +1551,7 @@
   "localFolders.importToStreaming": "Import to Streaming",
   "localFolders.losslessOnly": "Lossless only",
   "localFolders.losslessRatio": "{{count}} lossless ({{pct}}%)",
-  "localFolders.matchM3u8Short": "Match M3U8",
+  "localFolders.matchM3u8Short": "Match Cloud M3U8",
   "localFolders.matchModalTitle": "Match Streaming Playlist to Local Folder",
   "localFolders.matchPlaylist": "Match Streaming Playlist",
   "localFolders.matchSummary": "{{matched}} / {{total}} in local folder ({{rate}}%), {{missing}} missing",

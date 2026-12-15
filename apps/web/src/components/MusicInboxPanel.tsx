@@ -1124,11 +1124,36 @@ export function MusicInboxPanel({
           </CardBody>
         </Card>
       ) : items.length === 0 ? (
-        <EmptyState
-          illustration={<InboxSleeveEmblem />}
-          title={bucket === 'pending' ? t('inbox.emptyPendingTitle') : t('inbox.emptyBucketTitle')}
-          description={bucket === 'pending' ? t('inbox.emptyPendingDesc') : undefined}
-        />
+        <div className="rounded-2xl border border-dashed border-[#DFDCD4] dark:border-zinc-800 bg-white/75 dark:bg-zinc-900/50 px-6 py-12 flex flex-col items-center text-center gap-4">
+          {/* Scheme 1A LP Sleeve + Peeking Black Vinyl Silhouette */}
+          <div className="relative w-28 h-20 flex items-center justify-center select-none" aria-hidden="true">
+            <div
+              className="absolute right-2 size-[70px] rounded-full border border-black/30 shadow-[0_4px_12px_rgba(0,0,0,0.18)] grid place-items-center"
+              style={{
+                background:
+                  'repeating-radial-gradient(circle at 50% 50%, #151618 0px, #151618 2px, #25272b 3px, #121315 4.5px)',
+              }}
+            >
+              <span className="size-5 rounded-full bg-[#D65427]/90 grid place-items-center shadow-[0_0_0_2px_#141414]">
+                <span className="size-1.5 rounded-full bg-stone-950" />
+              </span>
+            </div>
+            <div className="relative z-10 -translate-x-3 size-[74px] rounded-[5px] bg-gradient-to-br from-[#F7F6F2] to-[#ECEAE2] dark:from-zinc-800 dark:to-zinc-900 border border-[#DBD7CD] dark:border-zinc-700 shadow-[3px_6px_14px_rgba(0,0,0,0.12)] grid place-items-center">
+              <Music2 className="size-6 text-stone-400 dark:text-zinc-500" />
+            </div>
+          </div>
+
+          <div className="space-y-1 max-w-md">
+            <h3 className="text-[14.5px] font-semibold text-stone-800 dark:text-zinc-100">
+              {bucket === 'pending' ? t('inbox.emptyPendingTitle') : t('inbox.emptyBucketTitle')}
+            </h3>
+            {bucket === 'pending' && (
+              <p className="text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
+                {t('inbox.emptyPendingDesc')}
+              </p>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="space-y-6">
           {(
@@ -1247,20 +1272,24 @@ export function MusicInboxPanel({
                           </div>
 
                           {/* Center LP Sleeve + Peeking Black Vinyl Disc */}
-                          <div className="relative flex items-center justify-center py-1 px-2">
-                            <div className="relative w-full max-w-[168px] aspect-[1.22/1] flex items-center">
-                              {/* Peeking Black Vinyl Disc protruding to the right */}
+                          <div className="relative flex items-center justify-center py-1 px-1">
+                            <div className="relative w-full max-w-[176px] aspect-[1.24/1] flex items-center">
+                              {/* Peeking Black Vinyl Disc protruding cleanly to the right */}
                               <div
                                 aria-hidden="true"
                                 className={cn(
-                                  'ts-vinyl-disc ts-vinyl-rotor absolute right-0 top-1/2 -translate-y-1/2 w-[74%] aspect-square rounded-full border border-black/40 shadow-[0_4px_12px_rgba(0,0,0,0.22)] transition-transform duration-300 ease-out grid place-items-center',
+                                  'ts-vinyl-rotor absolute right-0 top-1/2 -translate-y-1/2 w-[73%] aspect-square rounded-full border border-black/60 shadow-[0_6px_14px_rgba(0,0,0,0.28)] transition-transform duration-300 ease-out grid place-items-center',
                                   isTrackPlaying
-                                    ? 'translate-x-1 ts-vinyl-playing'
-                                    : 'group-hover:translate-x-1',
+                                    ? 'translate-x-1.5 ts-vinyl-playing'
+                                    : 'group-hover:translate-x-1.5',
                                 )}
+                                style={{
+                                  background:
+                                    'repeating-radial-gradient(circle at 50% 50%, #141517 0px, #141517 2px, #26292e 3px, #111214 4.5px)',
+                                }}
                               >
                                 <div
-                                  className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#141414]"
+                                  className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_2px_#121214]"
                                   style={{
                                     background: getVinylLabelBackground(
                                       `${singleRow.track.title}:${singleRow.track.artists[0] ?? ''}`,
@@ -1272,7 +1301,7 @@ export function MusicInboxPanel({
                               </div>
 
                               {/* Square LP Jacket Sleeve */}
-                              <div className="relative z-10 w-[78%] aspect-square rounded-[4px] overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-black/10 dark:border-white/10 shadow-[2px_4px_12px_rgba(0,0,0,0.14)]">
+                              <div className="relative z-10 w-[76%] aspect-square rounded-[4px] overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-black/10 dark:border-white/10 shadow-[4px_6px_14px_rgba(0,0,0,0.18)]">
                                 <InboxCoverArt
                                   src={coverSrc}
                                   alt={singleRow.track.title}
@@ -1286,10 +1315,10 @@ export function MusicInboxPanel({
                                   disabled={isPreviewLoading}
                                   title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
                                   className={cn(
-                                    'absolute inset-0 m-auto size-9 rounded-full flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.35)] transition-all duration-150 cursor-pointer',
+                                    'absolute inset-0 m-auto size-9 rounded-full flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-all duration-150 cursor-pointer',
                                     isTrackPlaying || isPreviewLoading
                                       ? 'bg-[#191B1F]/90 text-white opacity-100 scale-100'
-                                      : 'bg-[#191B1F]/80 hover:bg-[#191B1F] text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 scale-95 group-hover:scale-100',
+                                      : 'bg-[#191B1F]/78 hover:bg-[#191B1F] text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 scale-95 group-hover:scale-100',
                                   )}
                                 >
                                   {isPreviewLoading ? (
@@ -1872,8 +1901,8 @@ export function MusicInboxPanel({
                             </div>
 
                             {viewMode === 'grid' ? (
-                              /* Music Cards Grid View (matching LibraryPage) */
-                              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+                              /* Scheme 1A Record-Shop LP Sleeve Grid View for Multi-Track Items */
+                              <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 bg-[#FAF9F6]/70 dark:bg-zinc-950/30">
                                 {pagedTracks.map((tr) => {
                                   const rowProcessed =
                                     tr.status === 'ADDED' ||
@@ -1882,126 +1911,55 @@ export function MusicInboxPanel({
                                   const isCurrentPlayer = playerTrack?.id === tr.id;
                                   const isTrackPlaying = isCurrentPlayer && isPlaying;
                                   const isPreviewLoading = loadingPreviewTrackId === tr.id;
-                                  const subtitle = [
-                                    tr.track.artists.join(' / ') || t('common.unknownArtist'),
-                                    tr.track.album,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ');
+                                  const artistLine =
+                                    tr.track.artists.join(' / ') || t('common.unknownArtist');
 
                                   return (
                                     <div
                                       key={tr.id}
                                       className={cn(
-                                        'group bg-white dark:bg-zinc-900 border rounded-2xl shadow-2xs overflow-hidden flex flex-col transition-all',
+                                        'group relative rounded-2xl bg-white dark:bg-zinc-900 border p-3.5 flex flex-col justify-between gap-3 transition-all',
                                         tr.selected
-                                          ? 'border-stone-900/75 dark:border-zinc-200/70 ring-1 ring-stone-900/15 dark:ring-zinc-100/20'
+                                          ? 'border-stone-800/80 dark:border-zinc-200/80 shadow-[0_6px_18px_rgba(18,18,18,0.08)]'
                                           : isCurrentPlayer
-                                            ? 'border-stone-700 dark:border-zinc-300 ring-1 ring-stone-900/12 dark:ring-zinc-100/15 shadow-sm'
-                                            : 'border-stone-200/85 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-xs',
+                                            ? 'border-[#D65427]/65 shadow-[0_6px_16px_rgba(214,84,39,0.10)]'
+                                            : 'border-[#E8E5DF] dark:border-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-[0_6px_16px_rgba(18,18,18,0.05)]',
                                         rowProcessed && 'opacity-65',
                                       )}
                                     >
-                                      {/* Square Cover Art with overlays (pixel-aligned with LibraryPage) */}
-                                      <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-zinc-800 border-b border-slate-200/70 dark:border-zinc-800">
-                                        <InboxCoverArt
-                                          src={tr.track.coverUrl}
-                                          alt={tr.track.title}
-                                          className="size-full transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                                          iconClassName="size-10"
-                                        />
-
-                                        {/* Subtle top scrim for legible pills */}
-                                        <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-slate-950/35 to-transparent" />
-
-                                        {/* Top overlays: collapsible checkbox + index left, duration right */}
-                                        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5 pointer-events-none">
-                                          <div className="flex items-center gap-1 flex-wrap pointer-events-auto">
-                                            {!rowProcessed && (
-                                              <VinylCheckButton
-                                                checked={tr.selected}
-                                                selectionActive={counts.selectedTracks > 0}
-                                                onClick={() =>
-                                                  void toggleTrackSelected(item, tr, !tr.selected)
-                                                }
-                                                ariaLabel={t('library.selectPageAll')}
-                                              />
+                                      {/* Top Row: Circular Check Button Left + Index & Quick Actions Right */}
+                                      <div className="flex items-center justify-between gap-1 -mb-1 relative z-20">
+                                        {!rowProcessed ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void toggleTrackSelected(item, tr, !tr.selected)
+                                            }
+                                            aria-label={t('library.selectPageAll')}
+                                            aria-pressed={tr.selected}
+                                            className={cn(
+                                              'size-5 rounded-full border grid place-items-center transition-all cursor-pointer shrink-0',
+                                              tr.selected
+                                                ? 'bg-[#191B1F] border-[#191B1F] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+                                                : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 text-transparent hover:border-stone-500 dark:hover:border-zinc-400',
                                             )}
-                                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs">
-                                              #{tr.sourceIndex + 1}
-                                            </span>
-                                          </div>
-                                          {tr.track.durationMs && tr.track.durationMs > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium bg-slate-950/65 text-white/95 backdrop-blur-xs tabular-nums shrink-0">
-                                              {formatDuration(tr.track.durationMs)}
-                                            </span>
-                                          )}
-                                        </div>
-
-                                        {/* Floating Preview Play button (matching LibraryPage) */}
-                                        <button
-                                          type="button"
-                                          onClick={() => void handlePreviewTrack(tr)}
-                                          disabled={isPreviewLoading}
-                                          title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
-                                          className={cn(
-                                            'absolute bottom-2 right-2 size-8 rounded-full flex items-center justify-center shadow-lg transition-[opacity,transform] duration-150 ease-out active:scale-90 cursor-pointer',
-                                            isTrackPlaying || isPreviewLoading
-                                              ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 opacity-100 translate-y-0 scale-100'
-                                              : 'bg-stone-900/90 hover:bg-stone-900 text-white dark:bg-zinc-100/95 dark:hover:bg-white dark:text-zinc-900 backdrop-blur-xs opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:focus-visible:opacity-100 sm:focus-visible:translate-y-0',
-                                          )}
-                                        >
-                                          {isPreviewLoading ? (
-                                            <Loader2 className="size-3.5 animate-spin" />
-                                          ) : isTrackPlaying ? (
-                                            <Pause className="size-3.5" />
-                                          ) : (
-                                            <Play className="size-3.5 translate-x-[1px]" />
-                                          )}
-                                        </button>
-                                      </div>
-
-                                      {/* Card Metadata Body (matching LibraryPage rhythm) */}
-                                      <div className="p-3 flex-1 flex flex-col justify-between gap-2 min-w-0">
-                                        <div className="min-w-0 space-y-0.5">
-                                          <div className="flex items-center gap-1.5 min-w-0">
-                                            {isCurrentPlayer && (
-                                              <AudioEqualizer
-                                                playing={isPlaying}
-                                                className="text-stone-900 dark:text-zinc-100 shrink-0"
-                                              />
-                                            )}
-                                            <h3
-                                              className={cn(
-                                                'text-[13px] font-semibold truncate leading-snug',
-                                                isCurrentPlayer
-                                                  ? 'text-stone-900 dark:text-zinc-100'
-                                                  : 'text-slate-900 dark:text-zinc-100',
-                                              )}
-                                              title={tr.track.title}
-                                            >
-                                              {tr.track.title}
-                                            </h3>
-                                          </div>
-                                          <p
-                                            className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate"
-                                            title={subtitle}
                                           >
-                                            {subtitle}
-                                          </p>
-                                        </div>
+                                            <Check className="size-3 stroke-[2.5]" />
+                                          </button>
+                                        ) : (
+                                          <span className="size-5" aria-hidden="true" />
+                                        )}
 
-                                        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 dark:border-zinc-800/80 min-h-[26px]">
-                                          <div className="flex items-center gap-1 min-w-0">
-                                            {renderSavedPlatformsStack(tr.savedPlatforms)}
-                                            {renderTrackStatusPill(tr)}
-                                          </div>
-                                          <div className="flex items-center gap-1 shrink-0">
+                                        <div className="flex items-center gap-0.5">
+                                          <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 mr-0.5 group-hover:hidden">
+                                            #{tr.sourceIndex + 1}
+                                          </span>
+                                          <div className="hidden group-hover:flex focus-within:flex items-center gap-0.5">
                                             <button
                                               type="button"
                                               onClick={() => openCommitModal([tr.id])}
                                               title={t('inbox.addToPlaylistBtn')}
-                                              className="size-6 rounded-md inline-grid place-items-center text-stone-500 hover:text-stone-900 hover:bg-stone-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                                              className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                                             >
                                               <ListPlus className="size-3.5" />
                                             </button>
@@ -2010,13 +1968,112 @@ export function MusicInboxPanel({
                                                 href={tr.track.externalUrl}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="size-6 rounded-md inline-grid place-items-center text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                                                className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-stone-800 dark:hover:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
                                               >
                                                 <ExternalLink className="size-3" />
                                               </a>
                                             )}
                                           </div>
                                         </div>
+                                      </div>
+
+                                      {/* Center LP Sleeve + Peeking Black Vinyl Disc */}
+                                      <div className="relative flex items-center justify-center py-1 px-1">
+                                        <div className="relative w-full max-w-[176px] aspect-[1.24/1] flex items-center">
+                                          <div
+                                            aria-hidden="true"
+                                            className={cn(
+                                              'ts-vinyl-rotor absolute right-0 top-1/2 -translate-y-1/2 w-[73%] aspect-square rounded-full border border-black/60 shadow-[0_6px_14px_rgba(0,0,0,0.28)] transition-transform duration-300 ease-out grid place-items-center',
+                                              isTrackPlaying
+                                                ? 'translate-x-1.5 ts-vinyl-playing'
+                                                : 'group-hover:translate-x-1.5',
+                                            )}
+                                            style={{
+                                              background:
+                                                'repeating-radial-gradient(circle at 50% 50%, #141517 0px, #141517 2px, #26292e 3px, #111214 4.5px)',
+                                            }}
+                                          >
+                                            <div
+                                              className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_2px_#121214]"
+                                              style={{
+                                                background: getVinylLabelBackground(
+                                                  `${tr.track.title}:${tr.track.artists[0] ?? ''}`,
+                                                ),
+                                              }}
+                                            >
+                                              <span className="size-1.5 rounded-full bg-stone-950 ring-1 ring-white/30" />
+                                            </div>
+                                          </div>
+
+                                          <div className="relative z-10 w-[76%] aspect-square rounded-[4px] overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-black/10 dark:border-white/10 shadow-[4px_6px_14px_rgba(0,0,0,0.18)]">
+                                            <InboxCoverArt
+                                              src={tr.track.coverUrl}
+                                              alt={tr.track.title}
+                                              className="size-full object-cover"
+                                              iconClassName="size-8"
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() => void handlePreviewTrack(tr)}
+                                              disabled={isPreviewLoading}
+                                              title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
+                                              className={cn(
+                                                'absolute inset-0 m-auto size-9 rounded-full flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.4)] transition-all duration-150 cursor-pointer',
+                                                isTrackPlaying || isPreviewLoading
+                                                  ? 'bg-[#191B1F]/90 text-white opacity-100 scale-100'
+                                                  : 'bg-[#191B1F]/78 hover:bg-[#191B1F] text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 scale-95 group-hover:scale-100',
+                                              )}
+                                            >
+                                              {isPreviewLoading ? (
+                                                <Loader2 className="size-4 animate-spin" />
+                                              ) : isTrackPlaying ? (
+                                                <Pause className="size-4" />
+                                              ) : (
+                                                <Play className="size-4 translate-x-[1px]" />
+                                              )}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* Metadata Footer */}
+                                      <div className="space-y-1 min-w-0 pt-0.5">
+                                        <div className="flex items-center justify-between gap-2 min-w-0">
+                                          <div
+                                            className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+                                            title={tr.track.title}
+                                          >
+                                            {tr.track.title}
+                                          </div>
+                                          <div className="shrink-0 flex items-center gap-1">
+                                            {isTrackPlaying ? (
+                                              <AudioEqualizer playing className="text-[#D65427]" />
+                                            ) : (
+                                              <Music2 className="size-3.5 text-stone-300 dark:text-zinc-600" aria-hidden="true" />
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 min-w-0">
+                                          <span
+                                            className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate"
+                                            title={artistLine}
+                                          >
+                                            {artistLine}
+                                          </span>
+                                          {tr.track.durationMs && tr.track.durationMs > 0 ? (
+                                            <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                                              {formatDuration(tr.track.durationMs)}
+                                            </span>
+                                          ) : null}
+                                        </div>
+
+                                        {(tr.savedPlatforms.length > 0 || tr.status !== 'PENDING') && (
+                                          <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                            {renderSavedPlatformsStack(tr.savedPlatforms)}
+                                            {renderTrackStatusPill(tr)}
+                                          </div>
+                                        )}
                                       </div>
                                     </div>
                                   );
