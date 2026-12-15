@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import {
   Archive,
   ArrowRight,
-  CheckCircle2,
-  Clock,
   Link2,
+  Loader2,
   Moon,
   Pencil,
-  Play,
-  Radar,
+  Plus,
   RefreshCw,
   Save,
   Trash2,
@@ -27,7 +32,6 @@ import {
 import { api } from '../api';
 import { useI18n, type TranslationKey } from '../lib/i18n';
 import { getPlatformLabel } from './Badges';
-import { EphemeralArchiveEmblem } from './EmptyIllustrations';
 import { PlatformLogo } from './PlatformLogos';
 import {
   DEFAULT_VIDEO_MATCH_OPTIONS,
@@ -36,19 +40,20 @@ import {
 import {
   AlertBanner,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   FormField,
   Input,
   Modal,
-  Pill,
   Select,
   Switch,
   TimePicker,
+  cn,
   type SelectOption,
 } from './ui';
+
+export interface EphemeralArchivePanelHandle {
+  openManualModal: () => void;
+  scanNow: () => void;
+}
 
 interface EphemeralArchivePanelProps {
   accounts: PlatformAccountDto[];
@@ -56,6 +61,8 @@ interface EphemeralArchivePanelProps {
   onSyncRule: (ruleId: string) => void;
   onRefreshParent: () => Promise<void>;
   busyRuleIds: ReadonlySet<string>;
+  hideInlineActions?: boolean;
+  onScanningChange?: (scanning: boolean) => void;
 }
 
 const CREATE_NEW_PLAYLIST_VALUE = '__create_new__';
@@ -76,16 +83,126 @@ function kindLabelKey(kind: EphemeralPlaylistKind): TranslationKey {
   }
 }
 
-export function EphemeralArchivePanel({
-  accounts,
-  onNotify,
-  onSyncRule,
-  onRefreshParent,
-  busyRuleIds,
-}: EphemeralArchivePanelProps) {
+function formatCompactInterval(minutes: number): string {
+  if (minutes >= 10080 && minutes % 10080 === 0) {
+    return `${minutes / 1440}d`;
+  }
+  if (minutes >= 1440 && minutes % 1440 === 0) {
+    const days = minutes / 1440;
+    return days === 1 ? '24h' : `${days}d`;
+  }
+  if (minutes >= 60 && minutes % 60 === 0) {
+    return `${minutes / 60}h`;
+  }
+  return `${minutes}m`;
+}
+
+/**
+ * Compute real local time remaining until the next daily (00:00) or weekly
+ * (Friday 00:00 for Release Radar, Monday 00:00 for Discover Weekly / others) overwrite.
+ */
+function computeRefreshCountdown(
+  cadence: 'daily' | 'weekly',
+  kind: EphemeralPlaylistKind,
+  nowMs: number,
+): { valueLabel: string; progressRatio: number; isUrgent: boolean } {
+  const now = new Date(nowMs);
+  if (cadence === 'daily') {
+    const nextMidnight = new Date(now);
+    nextMidnight.setHours(24, 0, 0, 0);
+    const totalMs = 24 * 60 * 60 * 1000;
+    const remMs = Math.max(60 * 1000, nextMidnight.getTime() - nowMs);
+    const remHours = Math.floor(remMs / (60 * 60 * 1000));
+    const remMins = Math.max(1, Math.ceil(remMs / (60 * 1000)));
+    const valueLabel = remHours >= 1 ? `${String(remHours).padStart(2, '0')}h` : `${remMins}m`;
+    // Arc shows elapsed urgency (closer to refresh -> fuller ring, min 14% visible)
+    const elapsedRatio = Math.min(0.95, Math.max(0.14, 1 - remMs / totalMs));
+    return { valueLabel, progressRatio: elapsedRatio, isUrgent: true };
+  }
+
+  // Weekly refresh: Release Radar refreshes Friday (5), Discover Weekly / others Monday (1)
+  const targetDow = kind === 'RELEASE_RADAR' ? 5 : 1;
+  const currentDow = now.getDay();
+  let daysAhead = (targetDow - currentDow + 7) % 7;
+  if (daysAhead === 0) daysAhead = 7;
+  const nextReset = new Date(now);
+  nextReset.setHours(0, 0, 0, 0);
+  nextReset.setDate(nextReset.getDate() + daysAhead);
+
+  const totalMs = 7 * 24 * 60 * 60 * 1000;
+  const remMs = Math.max(60 * 60 * 1000, nextReset.getTime() - nowMs);
+  const remHours = Math.floor(remMs / (60 * 60 * 1000));
+  const remDays = Math.ceil(remMs / (24 * 60 * 60 * 1000));
+  const valueLabel = remHours < 24 ? `${String(Math.max(1, remHours)).padStart(2, '0')}h` : `${remDays}d`;
+  const elapsedRatio = Math.min(0.94, Math.max(0.16, 1 - remMs / totalMs));
+  return { valueLabel, progressRatio: elapsedRatio, isUrgent: remHours < 24 };
+}
+
+/** Miniature machined recessed rivet dot for the brushed-steel archival cabinet */
+function SteelRivet({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none size-[5px] rounded-full bg-gradient-to-br from-[#9DA3AD] to-[#E9ECEF] dark:from-zinc-700 dark:to-zinc-900 shadow-[inset_0_1px_1px_rgba(0,0,0,0.45),0_0.5px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]',
+        className,
+      )}
+    />
+  );
+}
+
+/** Minimalist crisp decorative barcode bars for archived ticket stubs */
+function TicketBarcode({ seed }: { seed: string }) {
+  const widths = useMemo(() => {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return Array.from({ length: 12 }, (_, idx) => {
+      const bit = (h >>> ((idx * 2) % 28)) & 3;
+      return bit === 0 ? 1 : bit === 3 ? 2.6 : 1.7;
+    });
+  }, [seed]);
+
+  let x = 0;
+  return (
+    <svg
+      viewBox="0 0 38 16"
+      className="w-[38px] h-[16px] text-stone-400/75 dark:text-zinc-500/80 shrink-0"
+      aria-hidden="true"
+    >
+      {widths.map((w, i) => {
+        const rectX = x;
+        x += w + 1.3;
+        return <rect key={i} x={rectX} y="1" width={w} height="14" rx="0.3" fill="currentColor" />;
+      })}
+    </svg>
+  );
+}
+
+export const EphemeralArchivePanel = forwardRef<
+  EphemeralArchivePanelHandle,
+  EphemeralArchivePanelProps
+>(function EphemeralArchivePanel(
+  {
+    accounts,
+    onNotify,
+    onSyncRule,
+    onRefreshParent,
+    busyRuleIds,
+    hideInlineActions = false,
+    onScanningChange,
+  },
+  ref,
+) {
   const { t, isEn } = useI18n();
   const [overview, setOverview] = useState<EphemeralArchiveOverviewDto | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [cadenceFilter, setCadenceFilter] = useState<'all' | 'daily' | 'weekly'>('all');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [latchedRuleId, setLatchedRuleId] = useState<string | null>(null);
+  const [freshSealedKey, setFreshSealedKey] = useState<string | null>(null);
 
   const [selectedCandidate, setSelectedCandidate] =
     useState<EphemeralPlaylistCandidateDto | null>(null);
@@ -119,6 +236,16 @@ export function EphemeralArchivePanel({
     () => writableAccounts.find((a) => a.id === targetAccountId),
     [writableAccounts, targetAccountId],
   );
+
+  // Keep expiration countdown rings live every 60 seconds
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    onScanningChange?.(scanning);
+  }, [scanning, onScanningChange]);
 
   const loadOverview = useCallback(
     async (scan = true) => {
@@ -184,7 +311,7 @@ export function EphemeralArchivePanel({
     setVideoOptions(DEFAULT_VIDEO_MATCH_OPTIONS);
   };
 
-  const openManualArchiveModal = () => {
+  const openManualArchiveModal = useCallback(() => {
     setEditingArchive(null);
     setSelectedCandidate(null);
     setManualMode(true);
@@ -205,7 +332,16 @@ export function EphemeralArchivePanel({
     setIdleStartTime('00:00');
     setIdleEndTime('07:00');
     setVideoOptions(DEFAULT_VIDEO_MATCH_OPTIONS);
-  };
+  }, [accounts, writableAccounts]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      openManualModal: openManualArchiveModal,
+      scanNow: () => void loadOverview(true),
+    }),
+    [openManualArchiveModal, loadOverview],
+  );
 
   const openEditArchiveModal = (archive: EphemeralArchiveRuleDto) => {
     setSelectedCandidate(null);
@@ -303,6 +439,9 @@ export function EphemeralArchivePanel({
     const effectiveSourceName = manualMode
       ? manualSourceName.trim() || effectiveSourcePlaylistId
       : selectedCandidate!.playlistName;
+    const candidateKey = selectedCandidate
+      ? `${selectedCandidate.accountId}:${selectedCandidate.playlistId}`
+      : null;
 
     if (!effectiveSourceAccountId || !effectiveSourcePlaylistId) return;
 
@@ -333,6 +472,12 @@ export function EphemeralArchivePanel({
       });
       await Promise.all([loadOverview(true), onRefreshParent()]);
       closeArchiveModal();
+      if (candidateKey) {
+        setFreshSealedKey(candidateKey);
+        window.setTimeout(() => {
+          setFreshSealedKey((cur) => (cur === candidateKey ? null : cur));
+        }, 900);
+      }
       onNotify(t('ephemeral.createSuccess', { name: created.name }));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
@@ -358,6 +503,14 @@ export function EphemeralArchivePanel({
     } catch (err) {
       onNotify(err instanceof Error ? err.message : String(err), true);
     }
+  };
+
+  const handleArchiveNow = (ruleId: string) => {
+    setLatchedRuleId(ruleId);
+    window.setTimeout(() => {
+      setLatchedRuleId((cur) => (cur === ruleId ? null : cur));
+    }, 380);
+    onSyncRule(ruleId);
   };
 
   const allAccountOptions: SelectOption[] = accounts.map((acc) => ({
@@ -420,249 +573,511 @@ export function EphemeralArchivePanel({
   const candidates = overview?.candidates ?? [];
   const archives = overview?.archives ?? [];
 
+  const activeArchiveCount = useMemo(
+    () => archives.filter((a) => a.enabled).length,
+    [archives],
+  );
+  const totalArchivedTracks = useMemo(
+    () => archives.reduce((sum, a) => sum + (a.archivedTracksCount ?? 0), 0),
+    [archives],
+  );
+
+  const hasBothCadences = useMemo(() => {
+    const hasDaily = candidates.some((c) => c.refreshCadence === 'daily');
+    const hasWeekly = candidates.some((c) => c.refreshCadence === 'weekly');
+    return hasDaily && hasWeekly;
+  }, [candidates]);
+
+  const filteredCandidates = useMemo(() => {
+    if (cadenceFilter === 'all') return candidates;
+    return candidates.filter((c) => c.refreshCadence === cadenceFilter);
+  }, [candidates, cadenceFilter]);
+
   return (
-    <div className="space-y-5">
-      {/* Discovery Card */}
-      <Card>
-        <CardHeader
-          icon={<Radar className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
-          title={t('ephemeral.title')}
-          description={t('ephemeral.desc')}
-          action={
-            <div className="flex items-center gap-2 flex-wrap">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={accounts.length === 0 || writableAccounts.length === 0}
-                onClick={openManualArchiveModal}
-              >
-                <Link2 className="size-3.5" />
-                {t('ephemeral.manualAddBtn')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                loading={scanning}
-                onClick={() => void loadOverview(true)}
-              >
-                {!scanning && <RefreshCw className="size-3.5" />}
-                {scanning ? t('ephemeral.scanning') : t('ephemeral.scanBtn')}
-              </Button>
-            </div>
-          }
+    <div className="space-y-7">
+      {!hideInlineActions && (
+        <div className="flex items-center justify-end gap-2 flex-wrap">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={accounts.length === 0 || writableAccounts.length === 0}
+            onClick={openManualArchiveModal}
+          >
+            <Link2 className="size-3.5" />
+            {t('ephemeral.manualAddBtnShort')}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={scanning}
+            onClick={() => void loadOverview(true)}
+          >
+            {!scanning && <RefreshCw className="size-3.5" />}
+            {scanning ? t('ephemeral.scanning') : t('ephemeral.scanBtn')}
+          </Button>
+        </div>
+      )}
+
+      {overview && overview.warnings.length > 0 && (
+        <AlertBanner
+          tone="warning"
+          title={t('ephemeral.candidatesTitle')}
+          description={overview.warnings.join(' | ')}
         />
-        <CardBody className="space-y-4">
-          <p className="text-[12px] text-slate-500 dark:text-zinc-400 leading-relaxed">
-            {t('ephemeral.discoveryTip')}
-          </p>
-          {overview && overview.warnings.length > 0 && (
-            <AlertBanner
-              tone="warning"
-              title={t('ephemeral.candidatesTitle')}
-              description={overview.warnings.join(' | ')}
-            />
+      )}
+
+      {/* =====================================================================
+          SECTION 01 · Brushed-Steel Archival Drawer Cabinet (Active Archives)
+          ===================================================================== */}
+      <section className="space-y-3">
+        <div className="flex items-end justify-between gap-3 flex-wrap">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+              {t('ephemeral.activeArchivesTitle')}
+            </h2>
+            <span className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+              {t('ephemeral.vaultActiveCount', { count: activeArchiveCount })}
+            </span>
+          </div>
+          {archives.length > 0 && (
+            <span className="text-[12px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+              {t('ephemeral.vaultTotalTracks', { count: totalArchivedTracks })}
+            </span>
           )}
+        </div>
 
-          {candidates.length === 0 ? (
-            <EmptyState
-              illustration={<EphemeralArchiveEmblem />}
-              title={t('ephemeral.candidatesTitle')}
-              description={t('ephemeral.candidatesEmpty')}
-            />
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {candidates.map((cand) => (
-                <div
-                  key={`${cand.accountId}:${cand.playlistId}`}
-                  className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-3.5 flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PlatformLogo platform={cand.platform} className="size-[18px]" />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[13.5px] text-slate-900 dark:text-zinc-100 truncate">
-                            {cand.playlistName}
-                          </div>
-                          <div className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate">
-                            {cand.accountName}
-                          </div>
-                        </div>
-                      </div>
-                      <Pill tone={cand.refreshCadence === 'daily' ? 'warning' : 'info'}>
-                        {cand.refreshCadence === 'daily'
-                          ? t('ephemeral.cadenceDaily')
-                          : t('ephemeral.cadenceWeekly')}
-                      </Pill>
-                    </div>
+        {/* Anodized Brushed-Steel Cabinet Outer Housing */}
+        <div className="relative ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-3 sm:p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_18px_-8px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_22px_-8px_rgba(0,0,0,0.65)]">
+          {/* Four machined recessed cabinet corner rivets */}
+          <SteelRivet className="absolute top-2 left-2" />
+          <SteelRivet className="absolute top-2 right-2" />
+          <SteelRivet className="absolute bottom-2 left-2" />
+          <SteelRivet className="absolute bottom-2 right-2" />
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Pill tone="neutral">{t(kindLabelKey(cand.ephemeralKind))}</Pill>
-                      {cand.isVirtual && <Pill tone="info">{t('ephemeral.virtualTag')}</Pill>}
-                      {cand.trackCount !== undefined && (
-                        <Pill tone="neutral" mono>
-                          {cand.trackCount}
-                        </Pill>
-                      )}
-                    </div>
-
-                    {cand.description && (
-                      <p className="text-[12px] text-slate-500 dark:text-zinc-400 line-clamp-2">
-                        {cand.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
-                    {cand.alreadyArchivedRuleId ? (
-                      <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="size-3.5" />
-                        {t('ephemeral.alreadyArchived')}
-                      </span>
-                    ) : (
-                      <span className="text-[11.5px] text-slate-400 dark:text-zinc-500">
-                        APPEND_ONLY
-                      </span>
-                    )}
-                    <Button
-                      variant={cand.alreadyArchivedRuleId ? 'secondary' : 'primary'}
-                      size="sm"
-                      disabled={writableAccounts.length === 0}
-                      onClick={() => openArchiveModal(cand)}
-                    >
-                      <Archive className="size-3.5" />
-                      {t('ephemeral.startArchiveBtn')}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardBody>
-      </Card>
-
-      {/* Active Permanent Archives */}
-      <Card>
-        <CardHeader
-          icon={<Archive className="size-4 text-emerald-600 dark:text-emerald-400" />}
-          title={t('ephemeral.activeArchivesTitle')}
-        />
-        <CardBody>
           {archives.length === 0 ? (
-            <EmptyState
-              illustration={<EphemeralArchiveEmblem />}
-              title={t('ephemeral.activeArchivesTitle')}
-              description={t('ephemeral.activeArchivesEmpty')}
-            />
+            <div className="rounded-xl border border-dashed border-[#B5BAC2] dark:border-zinc-700 bg-white/55 dark:bg-zinc-900/45 px-5 py-8 text-center">
+              <p className="text-[13px] text-stone-600 dark:text-zinc-400">
+                {t('ephemeral.vaultEmpty')}
+              </p>
+            </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {archives.map((arch) => {
                 const isRunning = busyRuleIds.has(arch.ruleId);
+                const isLatched = latchedRuleId === arch.ruleId;
+                const scheduleLabel = t('ephemeral.drawerScheduleShort', {
+                  interval: formatCompactInterval(arch.pollIntervalMinutes),
+                });
+
                 return (
                   <div
                     key={arch.ruleId}
-                    className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    className={cn(
+                      'group relative ts-steel-drawer rounded-xl border border-[#BFC4CC] dark:border-zinc-700/85 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_2px_6px_-2px_rgba(15,23,42,0.14)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_2px_8px_-2px_rgba(0,0,0,0.55)] transition-all duration-150 hover:border-[#A7AEB8] dark:hover:border-zinc-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.96),0_4px_12px_-3px_rgba(15,23,42,0.18)]',
+                      !arch.enabled && 'opacity-75',
+                      isLatched && 'animate-ts-drawer-latch',
+                    )}
                   >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[14px] text-slate-900 dark:text-zinc-100">
-                          {arch.name}
-                        </span>
-                        <Pill tone="info">{t(kindLabelKey(arch.ephemeralKind))}</Pill>
-                        <Pill tone="success" mono>
-                          {t('ephemeral.archivedTracks', { count: arch.archivedTracksCount })}
-                        </Pill>
-                        <Pill tone="neutral" mono>
-                          <Clock className="size-3" />
-                          {t('rules.everyM', { rulePollIntervalMinutes: arch.pollIntervalMinutes })}
-                        </Pill>
-                        {arch.idleSyncOnly && (
-                          <Pill tone="info" mono>
-                            <Moon className="size-3" />
-                            {t('rules.idleWindowBadge', {
-                              start: arch.idleStartTime || '00:00',
-                              end: arch.idleEndTime || '07:00',
-                            })}
-                          </Pill>
-                        )}
-                        {arch.skipInstrumental && (
-                          <Pill tone="neutral">{t('rules.skipInstrumental')}</Pill>
-                        )}
-                        {arch.skipRemix && <Pill tone="neutral">{t('rules.skipRemix')}</Pill>}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500 dark:text-zinc-400">
-                        <PlatformLogo platform={arch.sourcePlatform} className="size-3.5" />
-                        <span>
-                          {arch.sourceAccountName}: {arch.sourcePlaylistName || arch.sourcePlaylistId}
-                        </span>
-                        <ArrowRight className="size-3 text-slate-400 dark:text-zinc-500 shrink-0" />
-                        <PlatformLogo platform={arch.targetPlatform} className="size-3.5" />
-                        <span className="font-medium text-slate-700 dark:text-zinc-200">
-                          {arch.targetAccountName}: {arch.targetPlaylistName || arch.targetPlaylistId}
-                        </span>
-                      </div>
-                    </div>
+                    {/* Miniature drawer faceplate corner rivets */}
+                    <SteelRivet className="absolute top-1.5 left-1.5 size-[4px] opacity-80" />
+                    <SteelRivet className="absolute top-1.5 right-1.5 size-[4px] opacity-80" />
+                    <SteelRivet className="absolute bottom-1.5 left-1.5 size-[4px] opacity-80" />
+                    <SteelRivet className="absolute bottom-1.5 right-1.5 size-[4px] opacity-80" />
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div
-                        className="inline-flex items-center pr-2.5 mr-0.5 border-r border-slate-200/80 dark:border-zinc-800"
-                        title={
-                          arch.enabled
-                            ? t('rules.clickToPauseScheduled')
-                            : t('rules.clickToEnableScheduled')
-                        }
-                      >
-                        <Switch
-                          size="sm"
-                          checked={arch.enabled}
-                          onChange={() => void handleToggleArchive(arch)}
-                          aria-label={
-                            arch.enabled
-                              ? t('rules.clickToPauseScheduled')
-                              : t('rules.clickToEnableScheduled')
-                          }
-                        />
+                    <div className="flex flex-col xl:flex-row xl:items-center gap-3 xl:gap-4">
+                      {/* 1. Engraved Dark Metal Nameplate Slot + Tilted Status Seal */}
+                      <div className="relative flex items-center gap-3 min-w-0 xl:w-[250px] shrink-0">
+                        <div className="relative w-full p-[3px] rounded-[9px] bg-gradient-to-b from-[#B4B9C2] via-[#D6D9DF] to-[#EEF0F3] dark:from-zinc-900 dark:via-zinc-800 dark:to-zinc-700 shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)]">
+                          <div className="rounded-[6px] bg-gradient-to-b from-[#2E3138] to-[#1D1F24] px-3 py-1.5 flex items-center justify-between gap-2 shadow-[inset_0_1px_3px_rgba(0,0,0,0.65)]">
+                            <span
+                              className="text-[13px] font-semibold text-stone-100 truncate"
+                              title={arch.name}
+                            >
+                              {arch.name}
+                            </span>
+                            <span
+                              className={cn(
+                                'size-1.5 rounded-full shrink-0',
+                                isRunning
+                                  ? 'bg-[#F06839] animate-pulse shadow-[0_0_6px_rgba(240,104,57,0.95)]'
+                                  : arch.enabled
+                                    ? 'bg-[#D8572A]'
+                                    : 'bg-zinc-500',
+                              )}
+                            />
+                          </div>
+
+                          {/* Crisp tilted terracotta archival tab seal when running/active */}
+                          {(isRunning || !arch.enabled) && (
+                            <span
+                              className={cn(
+                                'pointer-events-none absolute -top-2 -right-1.5 px-1.5 py-[1px] rounded-[3px] text-[9.5px] font-semibold tracking-wide shadow-xs rotate-[4deg]',
+                                isRunning
+                                  ? 'bg-[#D65427] text-white'
+                                  : 'bg-stone-500 text-stone-100',
+                              )}
+                            >
+                              {isRunning
+                                ? t('ephemeral.drawerStatusSyncing')
+                                : t('ephemeral.drawerStatusPaused')}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={isRunning}
-                        onClick={() => onSyncRule(arch.ruleId)}
+
+                      {/* 2. Bold Monospace Bracketed Track Counter */}
+                      <div
+                        className="font-mono font-bold text-[14.5px] tracking-tight text-stone-900 dark:text-zinc-100 tabular-nums shrink-0 xl:w-[104px]"
+                        title={t('ephemeral.archivedTracks', { count: arch.archivedTracksCount })}
                       >
-                        {!isRunning && (
-                          <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
+                        <span className="text-stone-400 dark:text-zinc-500 font-normal">[ </span>
+                        {t('recordRoom.trackCountUnit', { count: arch.archivedTracksCount })}
+                        <span className="text-stone-400 dark:text-zinc-500 font-normal"> ]</span>
+                      </div>
+
+                      {/* 3. Source -> Target Recessed Capsule Route */}
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                        <span
+                          className="inline-flex items-center gap-1.5 max-w-[190px] rounded-lg bg-white/90 dark:bg-zinc-900/85 border border-stone-300/80 dark:border-zinc-700/80 px-2.5 py-1 text-[12px] font-medium text-stone-700 dark:text-zinc-200 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)]"
+                          title={`${arch.sourceAccountName}: ${arch.sourcePlaylistName || arch.sourcePlaylistId}`}
+                        >
+                          <PlatformLogo platform={arch.sourcePlatform} className="size-3.5 shrink-0" />
+                          <span className="truncate">
+                            {arch.sourcePlaylistName || arch.sourcePlaylistId}
+                          </span>
+                        </span>
+
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex items-center text-stone-400 dark:text-zinc-500 shrink-0"
+                        >
+                          <span className="w-4 border-t border-dashed border-stone-400/90 dark:border-zinc-500" />
+                          <ArrowRight className="size-3 -ml-1" />
+                        </span>
+
+                        <span
+                          className="inline-flex items-center gap-1.5 max-w-[210px] rounded-lg bg-white/90 dark:bg-zinc-900/85 border border-stone-300/80 dark:border-zinc-700/80 px-2.5 py-1 text-[12px] font-medium text-stone-900 dark:text-zinc-100 shadow-[inset_0_1px_1px_rgba(0,0,0,0.03)]"
+                          title={`${arch.targetAccountName}: ${arch.targetPlaylistName || arch.targetPlaylistId}`}
+                        >
+                          <PlatformLogo platform={arch.targetPlatform} className="size-3.5 shrink-0" />
+                          <span className="truncate">
+                            {arch.targetPlaylistName || arch.targetPlaylistId}
+                          </span>
+                        </span>
+
+                        {(arch.skipInstrumental || arch.skipRemix) && (
+                          <div className="flex items-center gap-1">
+                            {arch.skipInstrumental && (
+                              <span className="px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-zinc-800 text-[10.5px] text-stone-600 dark:text-zinc-400">
+                                {t('rules.skipInstrumental')}
+                              </span>
+                            )}
+                            {arch.skipRemix && (
+                              <span className="px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-zinc-800 text-[10.5px] text-stone-600 dark:text-zinc-400">
+                                {t('rules.skipRemix')}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        {t('ephemeral.syncNow')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        onClick={() => openEditArchiveModal(arch)}
-                        aria-label={t('rules.editRule', { ruleName: arch.name })}
-                        title={t('rules.editRule2')}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        onClick={() => void handleDeleteArchive(arch)}
-                        aria-label={t('rules.deleteRule', { ruleName: arch.name })}
-                        title={t('rules.deleteRule2')}
-                        className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                      </div>
+
+                      {/* 4. Schedule Plate + Toggle + Direct Hardware Actions */}
+                      <div className="flex items-center justify-between xl:justify-end gap-2.5 shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-stone-300/60 dark:border-zinc-700/60">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-stone-200/75 dark:bg-zinc-800/90 border border-stone-300/70 dark:border-zinc-700 px-2 py-1 text-[11.5px] font-mono text-stone-600 dark:text-zinc-300 tabular-nums">
+                          <span>{scheduleLabel}</span>
+                          {arch.idleSyncOnly && (
+                            <>
+                              <span className="text-stone-400 dark:text-zinc-600">·</span>
+                              <Moon className="size-3 text-[#C94A22] dark:text-[#EE7C52]" />
+                              <span>
+                                {arch.idleStartTime || '00:00'}–{arch.idleEndTime || '07:00'}
+                              </span>
+                            </>
+                          )}
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          <div
+                            title={
+                              arch.enabled
+                                ? t('rules.clickToPauseScheduled')
+                                : t('rules.clickToEnableScheduled')
+                            }
+                          >
+                            <Switch
+                              size="sm"
+                              checked={arch.enabled}
+                              onChange={() => void handleToggleArchive(arch)}
+                              aria-label={
+                                arch.enabled
+                                  ? t('rules.clickToPauseScheduled')
+                                  : t('rules.clickToEnableScheduled')
+                              }
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={isRunning}
+                            onClick={() => handleArchiveNow(arch.ruleId)}
+                            className={cn(
+                              'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[12px] font-medium border transition-all cursor-pointer select-none',
+                              'bg-white/95 hover:bg-white text-stone-800 border-stone-300/95 hover:border-stone-400 shadow-[0_1px_0_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.95)] active:translate-y-[1px]',
+                              'dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 dark:border-zinc-600/90 dark:shadow-none',
+                              isRunning && 'opacity-70 cursor-wait',
+                            )}
+                          >
+                            {isRunning && (
+                              <Loader2 className="size-3.5 animate-spin text-[#D65427]" />
+                            )}
+                            <span>{t('ephemeral.drawerArchiveNow')}</span>
+                          </button>
+
+                          <div className="h-4 w-px bg-stone-300/90 dark:bg-zinc-700 mx-0.5" />
+
+                          <button
+                            type="button"
+                            onClick={() => openEditArchiveModal(arch)}
+                            aria-label={t('rules.editRule', { ruleName: arch.name })}
+                            title={t('rules.editRule2')}
+                            className="size-8 rounded-lg grid place-items-center bg-white/80 hover:bg-white dark:bg-zinc-800/80 dark:hover:bg-zinc-700 border border-stone-300/80 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer"
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteArchive(arch)}
+                            aria-label={t('rules.deleteRule', { ruleName: arch.name })}
+                            title={t('rules.deleteRule2')}
+                            className="size-8 rounded-lg grid place-items-center bg-white/80 hover:bg-rose-50 dark:bg-zinc-800/80 dark:hover:bg-rose-950/60 border border-stone-300/80 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 dark:hover:border-rose-800/70 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
-        </CardBody>
-      </Card>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SECTION 02 · Perforated Expiring Ticket Slips (Discovered Candidates)
+          ===================================================================== */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+              {t('ephemeral.candidatesTitle')}
+            </h2>
+            <span className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+              {t('ephemeral.slipsCount', { count: candidates.length })}
+            </span>
+          </div>
+
+          {hasBothCadences && (
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-stone-100 dark:bg-zinc-800/90 border border-stone-200/80 dark:border-zinc-700/70">
+              {(
+                [
+                  { id: 'all', label: t('ephemeral.filterAll') },
+                  { id: 'daily', label: t('ephemeral.cadenceDaily') },
+                  { id: 'weekly', label: t('ephemeral.cadenceWeekly') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setCadenceFilter(opt.id)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer',
+                    cadenceFilter === opt.id
+                      ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-xs'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {filteredCandidates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-200/95 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/40 px-6 py-10 text-center">
+            <p className="text-[13px] text-stone-500 dark:text-zinc-400">
+              {t('ephemeral.candidatesEmptyShort')}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredCandidates.map((cand) => {
+              const candKey = `${cand.accountId}:${cand.playlistId}`;
+              const isSealed = Boolean(cand.alreadyArchivedRuleId);
+              const isJustSealed = freshSealedKey === candKey;
+              const countdown = computeRefreshCountdown(
+                cand.refreshCadence,
+                cand.ephemeralKind,
+                nowMs,
+              );
+              const ringR = 29;
+              const ringCirc = 2 * Math.PI * ringR;
+              const dashOffset = ringCirc * (1 - countdown.progressRatio);
+
+              return (
+                <article
+                  key={candKey}
+                  className="relative flex flex-col justify-between rounded-2xl border border-stone-200/95 dark:border-zinc-800 bg-white dark:bg-zinc-900/85 shadow-[0_2px_10px_-4px_rgba(24,24,27,0.08)] hover:shadow-[0_6px_18px_-6px_rgba(24,24,27,0.13)] transition-shadow"
+                >
+                  {/* Upper Ticket Main Body */}
+                  <div className="p-4 pb-3.5 flex items-start gap-3.5">
+                    {/* Live Circular Expiration Countdown Gauge */}
+                    <div
+                      className="relative size-[70px] shrink-0 grid place-items-center"
+                      title={
+                        cand.refreshCadence === 'daily'
+                          ? t('ephemeral.cadenceDaily')
+                          : t('ephemeral.cadenceWeekly')
+                      }
+                    >
+                      <svg viewBox="0 0 70 70" className="size-[70px] -rotate-90" aria-hidden="true">
+                        <circle
+                          cx="35"
+                          cy="35"
+                          r={ringR}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="4.5"
+                          className="text-stone-200/85 dark:text-zinc-800"
+                        />
+                        <circle
+                          cx="35"
+                          cy="35"
+                          r={ringR}
+                          fill="none"
+                          stroke={countdown.isUrgent ? '#D8572A' : '#5E768E'}
+                          strokeWidth="4.5"
+                          strokeLinecap="round"
+                          strokeDasharray={ringCirc}
+                          strokeDashoffset={dashOffset}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                        <span
+                          className={cn(
+                            'font-mono font-bold text-[15px] tabular-nums tracking-tight',
+                            countdown.isUrgent
+                              ? 'text-[#C94A22] dark:text-[#EE7C52]'
+                              : 'text-[#4C647B] dark:text-slate-300',
+                          )}
+                        >
+                          {countdown.valueLabel}
+                        </span>
+                        <span className="text-[9.5px] text-stone-400 dark:text-zinc-500 mt-1">
+                          {t('ephemeral.refreshIn')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Signal Metadata */}
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <PlatformLogo platform={cand.platform} className="size-[17px] shrink-0" />
+                        <span className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
+                          {t(kindLabelKey(cand.ephemeralKind))}
+                        </span>
+                        {cand.isVirtual && (
+                          <span className="px-1.5 py-[1px] rounded bg-stone-100 dark:bg-zinc-800 text-[10px] text-stone-500 dark:text-zinc-400">
+                            {t('ephemeral.virtualTag')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <h3
+                          className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+                          title={cand.playlistName}
+                        >
+                          {cand.playlistName}
+                        </h3>
+                        <p className="text-[12px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                          {cand.accountName}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 text-[12px]">
+                        <span className="text-stone-400 dark:text-zinc-500">
+                          {t('ephemeral.trackCountLabel')}
+                        </span>
+                        <span className="font-mono font-semibold text-stone-800 dark:text-zinc-200 tabular-nums">
+                          {cand.trackCount !== undefined
+                            ? t('recordRoom.trackCountUnit', { count: cand.trackCount })
+                            : cand.refreshCadence === 'daily'
+                              ? t('ephemeral.cadenceDaily')
+                              : t('ephemeral.cadenceWeekly')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Perforated Tear Line with Concave Left/Right Ticket Punch Notches */}
+                  <div className="relative flex items-center" aria-hidden="true">
+                    <span className="absolute -left-[9px] size-[18px] rounded-full bg-[#FAFAFA] dark:bg-[#111113] shadow-[inset_-1px_0_0_rgba(214,211,209,0.95)] dark:shadow-[inset_-1px_0_0_rgba(39,39,42,0.95)]" />
+                    <div className="w-full mx-3 border-t border-dashed border-stone-200 dark:border-zinc-700/85" />
+                    <span className="absolute -right-[9px] size-[18px] rounded-full bg-[#FAFAFA] dark:bg-[#111113] shadow-[inset_1px_0_0_rgba(214,211,209,0.95)] dark:shadow-[inset_1px_0_0_rgba(39,39,42,0.95)]" />
+                  </div>
+
+                  {/* Bottom Ticket Stub */}
+                  <div className="px-4 py-3.5">
+                    {isSealed ? (
+                      <div className="h-10 flex items-center justify-between gap-2">
+                        <div className="flex flex-col gap-0.5">
+                          <TicketBarcode seed={candKey} />
+                          <span className="text-[9px] font-mono tracking-wider text-stone-400 dark:text-zinc-500 uppercase">
+                            {cand.refreshCadence === 'daily' ? '24H CYCLE' : '7D CYCLE'}
+                          </span>
+                        </div>
+
+                        <span
+                          className={cn(
+                            'inline-flex items-center justify-center px-3 py-1 rounded-[4px] border-[1.5px] border-[#C94A22]/85 dark:border-[#EE7C52]/85 text-[#C94A22] dark:text-[#EE7C52] text-[12px] font-bold tracking-[0.16em] -rotate-[4deg] select-none bg-[#C94A22]/[0.04]',
+                            isJustSealed && 'animate-ts-stamp-slam',
+                          )}
+                        >
+                          {t('ephemeral.sealedStamp')}
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={writableAccounts.length === 0}
+                          onClick={() => openArchiveModal(cand)}
+                          title={t('ephemeral.startArchiveBtn')}
+                          className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-transparent hover:border-stone-200 dark:hover:border-zinc-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Plus className="size-3.5" />
+                          <span>{t('ephemeral.archiveAnother')}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={writableAccounts.length === 0}
+                        onClick={() => openArchiveModal(cand)}
+                        className="w-full h-10 rounded-xl bg-[#1A1C20] hover:bg-[#2A2D34] active:translate-y-[1px] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+                      >
+                        <span>{t('ephemeral.startArchiveBtn')}</span>
+                        <ArrowRight className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Setup / Edit Permanent Archive Modal */}
       <Modal
@@ -889,4 +1304,4 @@ export function EphemeralArchivePanel({
       </Modal>
     </div>
   );
-}
+});

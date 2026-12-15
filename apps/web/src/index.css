@@ -1366,6 +1366,74 @@ html.dark .ts-gatefold-panel-right {
   will-change: transform;
 }
 
+/* Scheme A: Brushed-Steel Archival Vault Cabinet & Mechanical Drawer Pull */
+.ts-steel-cabinet {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.16) 0px,
+      rgba(255, 255, 255, 0.16) 1px,
+      rgba(15, 23, 42, 0.025) 1px,
+      rgba(15, 23, 42, 0.025) 3px
+    ),
+    linear-gradient(180deg, #e7e9ec 0%, #dcdedf 52%, #d2d5d9 100%);
+}
+
+.dark .ts-steel-cabinet {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.028) 0px,
+      rgba(255, 255, 255, 0.028) 1px,
+      rgba(0, 0, 0, 0.12) 1px,
+      rgba(0, 0, 0, 0.12) 3px
+    ),
+    linear-gradient(180deg, #272a30 0%, #1e2126 55%, #17191d 100%);
+}
+
+.ts-steel-drawer {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.24) 0px,
+      rgba(255, 255, 255, 0.24) 1px,
+      rgba(15, 23, 42, 0.018) 1px,
+      rgba(15, 23, 42, 0.018) 3px
+    ),
+    linear-gradient(180deg, #f6f7f8 0%, #eceef0 55%, #e3e6ea 100%);
+}
+
+.dark .ts-steel-drawer {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.024) 0px,
+      rgba(255, 255, 255, 0.024) 1px,
+      rgba(0, 0, 0, 0.1) 1px,
+      rgba(0, 0, 0, 0.1) 3px
+    ),
+    linear-gradient(180deg, #2d3138 0%, #24272d 55%, #1d2025 100%);
+}
+
+@keyframes ts-drawer-latch {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(5px, 0, 0);
+  }
+  70% {
+    transform: translate3d(-1.5px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-ts-drawer-latch {
+  animation: ts-drawer-latch 340ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
   .animate-ts-page-tear-off,
@@ -1385,7 +1453,8 @@ html.dark .ts-gatefold-panel-right {
   .animate-ts-cd-rise-right,
   .animate-ts-osc-scan,
   .animate-ts-reel-spin,
-  .animate-ts-cassette-jam-spool {
+  .animate-ts-cassette-jam-spool,
+  .animate-ts-drawer-latch {
     animation: none !important;
   }
 }

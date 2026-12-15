@@ -16,6 +16,7 @@ import {
   GripVertical,
   History,
   Layers,
+  Link2,
   ListMusic,
   Moon,
   Pencil,
@@ -58,7 +59,10 @@ import {
   VersionPriorityPicker,
   type VersionPriorityValue,
 } from '../components/VersionPriorityPicker';
-import { EphemeralArchivePanel } from '../components/EphemeralArchivePanel';
+import {
+  EphemeralArchivePanel,
+  type EphemeralArchivePanelHandle,
+} from '../components/EphemeralArchivePanel';
 import { ReelToReelRulesDeck } from '../components/ReelToReelRulesDeck';
 import { SyncRulesEmblem } from '../components/EmptyIllustrations';
 import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
@@ -344,6 +348,10 @@ export function RulesPage({
       // ignore storage errors
     }
   };
+
+  const ephemeralPanelRef = useRef<EphemeralArchivePanelHandle | null>(null);
+  const [ephemeralScanning, setEphemeralScanning] = useState(false);
+  const hasWritableAccounts = accounts.some((a) => a.authMode !== 'public_only');
 
   const [name, setName] = useState('');
   const [sourceAccountId, setSourceAccountId] = useState('');
@@ -1657,15 +1665,42 @@ export function RulesPage({
             </Button>
           </div>
         )}
+        {rulesTab === 'ephemeral' && (
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={accounts.length === 0 || !hasWritableAccounts}
+              onClick={() => ephemeralPanelRef.current?.openManualModal()}
+            >
+              <Link2 className="size-3.5" />
+              {t('ephemeral.manualAddBtnShort')}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              loading={ephemeralScanning}
+              onClick={() => ephemeralPanelRef.current?.scanNow()}
+            >
+              {!ephemeralScanning && <RefreshCw className="size-3.5" />}
+              {ephemeralScanning ? t('ephemeral.scanning') : t('ephemeral.scanBtn')}
+            </Button>
+          </div>
+        )}
       </div>
 
       {rulesTab === 'ephemeral' && (
         <EphemeralArchivePanel
+          ref={ephemeralPanelRef}
           accounts={accounts}
           onNotify={onNotify}
           onSyncRule={onSyncRule}
           onRefreshParent={onRefresh}
           busyRuleIds={busyRuleIds}
+          hideInlineActions
+          onScanningChange={setEphemeralScanning}
         />
       )}
 
