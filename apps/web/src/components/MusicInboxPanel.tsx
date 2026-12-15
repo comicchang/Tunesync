@@ -914,11 +914,11 @@ export function MusicInboxPanel({
   const volumePct = Math.round(effectiveVolume * 100);
 
   return (
-    <div className={cn('space-y-5', playerTrack && 'pb-24')}>
-      {/* Recessed Brushed-Metal Song Drop Slot (金属投递槽) */}
-      <section className="ts-hifi-deck rounded-2xl p-2.5 sm:p-3 space-y-2.5">
+    <div className={cn('space-y-5 animate-ts-panel', playerTrack && 'pb-24')}>
+      {/* Scheme 1A: Crisp Gallery-White Quick Drop Listening Slot */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#E5E3DE] dark:border-zinc-800 shadow-[0_1px_3px_rgba(0,0,0,0.03)] p-3.5 sm:p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-          <div className="flex-1 flex items-center gap-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-stone-300/85 dark:border-zinc-700/90 shadow-[inset_0_2px_4px_rgba(28,25,23,0.06)] dark:shadow-[inset_0_2px_5px_rgba(0,0,0,0.45)] px-3.5 py-2 focus-within:border-stone-500 dark:focus-within:border-zinc-500 transition-colors">
+          <div className="flex-1 flex items-center gap-2.5 rounded-xl bg-[#F8F7F4] dark:bg-zinc-950 border border-[#E2DFD7] dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] px-3.5 py-2 focus-within:bg-white dark:focus-within:bg-zinc-950 focus-within:border-stone-400 dark:focus-within:border-zinc-600 transition-colors">
             <Music2 className="size-4 text-stone-400 dark:text-zinc-500 shrink-0" aria-hidden="true" />
             <textarea
               rows={1}
@@ -933,7 +933,7 @@ export function MusicInboxPanel({
               }}
               className="w-full bg-transparent text-[13px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none resize-none leading-6 max-h-24"
             />
-            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-[10px] font-mono text-stone-500 dark:text-zinc-400 shrink-0 select-none">
+            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 text-[10px] font-mono text-stone-400 dark:text-zinc-500 shrink-0 select-none">
               ⌘ ⏎
             </span>
           </div>
@@ -949,28 +949,29 @@ export function MusicInboxPanel({
                 {t('inbox.undoCapture')}
               </button>
             )}
-            {onImmediateImport && (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={!captureInput.trim() || capturing}
-                onClick={() => onImmediateImport(captureInput.trim())}
-              >
-                <Upload className="size-3.5" />
-                {t('inbox.importNowBtn')}
-              </Button>
-            )}
             <Button
               variant="primary"
               size="sm"
               loading={capturing}
               disabled={!captureInput.trim()}
               onClick={() => void handleCapture(false)}
-              className="h-9 px-4"
+              className="h-10 px-4 rounded-xl"
             >
-              {!capturing && <Inbox className="size-3.5" />}
-              {capturing ? t('inbox.savingBtn') : t('recordRoom.dropInCrate')}
+              {!capturing && <Plus className="size-3.5" />}
+              {capturing ? t('inbox.savingBtn') : t('inbox.dropSlotBtn')}
             </Button>
+            {onImmediateImport && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!captureInput.trim() || capturing}
+                onClick={() => onImmediateImport(captureInput.trim())}
+                className="h-10 px-3.5 rounded-xl"
+              >
+                <Upload className="size-3.5" />
+                {t('inbox.importNowBtn')}
+              </Button>
+            )}
           </div>
         </div>
 
@@ -1008,9 +1009,9 @@ export function MusicInboxPanel({
         )}
       </section>
 
-      {/* Filter Toolbar + Grid/List View Toggle */}
+      {/* Filter Pills Ribbon + Search & Grid/List View Toggle */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800">
+        <div className="flex items-center gap-2 flex-wrap">
           {(
             [
               { value: 'pending' as InboxFilterBucket, label: t('inbox.bucketPending'), count: counts.pendingItems },
@@ -1025,15 +1026,22 @@ export function MusicInboxPanel({
                 type="button"
                 onClick={() => setBucket(opt.value)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer',
+                  'inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer',
                   active
-                    ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200',
+                    ? 'bg-[#191B1F] text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
+                    : 'bg-[#EEEDE9] dark:bg-zinc-900 text-stone-600 dark:text-zinc-400 border border-[#E4E1D9] dark:border-zinc-800 hover:bg-[#E7E5DF] dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100',
                 )}
               >
                 <span>{opt.label}</span>
                 {opt.count > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10.5px] font-mono bg-slate-200/80 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 leading-none">
+                  <span
+                    className={cn(
+                      'px-1.5 py-0.5 rounded-full text-[10.5px] font-mono leading-none tabular-nums',
+                      active
+                        ? 'bg-white/18 text-white dark:bg-zinc-900/18 dark:text-zinc-900'
+                        : 'bg-white/80 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300',
+                    )}
+                  >
                     {opt.count}
                   </span>
                 )}
@@ -1044,39 +1052,45 @@ export function MusicInboxPanel({
 
         <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end flex-wrap">
           <div className="relative flex-1 sm:w-56">
-            <Search className="size-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="size-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
               size="sm"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t('inbox.searchPlaceholder')}
-              className="pl-8"
+              className="pl-8 bg-white dark:bg-zinc-900 border-[#E5E3DE] dark:border-zinc-800"
             />
           </div>
-          <SegmentedControl<TrackViewMode>
-            value={viewMode}
-            onChange={handleViewModeChange}
-            options={[
-              {
-                value: 'grid',
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    <LayoutGrid className="size-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('library.grid')}</span>
-                  </span>
-                ),
-              },
-              {
-                value: 'list',
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    <List className="size-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('library.list')}</span>
-                  </span>
-                ),
-              },
-            ]}
-          />
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-white dark:bg-zinc-900 border border-[#E5E3DE] dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('grid')}
+              title={t('library.grid')}
+              aria-pressed={viewMode === 'grid'}
+              className={cn(
+                'size-7 rounded-lg grid place-items-center transition-colors cursor-pointer',
+                viewMode === 'grid'
+                  ? 'bg-[#F0EFEA] dark:bg-zinc-800 text-stone-900 dark:text-zinc-100'
+                  : 'text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200',
+              )}
+            >
+              <LayoutGrid className="size-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewModeChange('list')}
+              title={t('library.list')}
+              aria-pressed={viewMode === 'list'}
+              className={cn(
+                'size-7 rounded-lg grid place-items-center transition-colors cursor-pointer',
+                viewMode === 'list'
+                  ? 'bg-[#F0EFEA] dark:bg-zinc-800 text-stone-900 dark:text-zinc-100'
+                  : 'text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200',
+              )}
+            >
+              <List className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
           {bucket === 'processed' && counts.processedItems > 0 && (
             <Button
               variant="ghost"
@@ -1104,7 +1118,7 @@ export function MusicInboxPanel({
       {/* Inbox Items List */}
       {loading && items.length === 0 ? (
         <Card>
-          <CardBody className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+          <CardBody className="py-12 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
             <Loader2 className="size-4 animate-spin" />
             {t('common.loading')}
           </CardBody>
@@ -1116,7 +1130,7 @@ export function MusicInboxPanel({
           description={bucket === 'pending' ? t('inbox.emptyPendingDesc') : undefined}
         />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {(
             [
               { key: 'today' as const, label: t('inbox.groupToday') },
@@ -1132,48 +1146,243 @@ export function MusicInboxPanel({
             const nonSingleItems = list.filter(
               (it) => !(it.parseStatus === 'READY' && it.totalTracks === 1 && it.tracks[0]),
             );
-            const showWoodenCrate = grp.key === 'today' && viewMode === 'grid' && singleItems.length > 0;
-            const showPaperLog = !showWoodenCrate && singleItems.length > 0;
+            const showSleeveGrid = viewMode === 'grid' && singleItems.length > 0;
+            const showCompactList = viewMode === 'list' && singleItems.length > 0;
             return (
               <section key={grp.key} className="space-y-3">
-                {/* TODAY Wooden Vinyl Record Crate for single tracks */}
-                {showWoodenCrate && (
-                  <div className="ts-record-crate rounded-2xl p-4 sm:p-5">
-                    <div className="flex items-center justify-between gap-2 mb-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <h3 className="text-[13.5px] font-bold text-[#4a3118] dark:text-amber-200/90 tracking-tight">
-                          {t('recordRoom.todayCrateTitle')}
-                        </h3>
-                        <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold">
-                          {t('recordRoom.crateVinylCount', { count: singleItems.length })}
-                        </span>
-                      </div>
-                    </div>
+                {/* Group Header (Scheme 1A: 今天 · N 首) */}
+                <div className="flex items-center gap-2 px-0.5">
+                  <h3 className="text-[13px] font-semibold text-stone-800 dark:text-zinc-200 tracking-tight">
+                    {grp.label}
+                  </h3>
+                  <span className="text-xs text-stone-400 dark:text-zinc-500 font-mono tabular-nums">
+                    · {t('inbox.tracksCountBadge', { count: list.length })}
+                  </span>
+                  {grp.key === 'today' && (
+                    <span className="size-1.5 rounded-full bg-stone-300 dark:bg-zinc-700" aria-hidden="true" />
+                  )}
+                </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                      {singleItems.map((item) => {
-                        const singleRow = item.tracks[0]!;
-                        const isProcessed = item.pendingTracks === 0;
-                        const isCurrentPlayer = playerTrack?.id === singleRow.id;
-                        const isTrackPlaying = isCurrentPlayer && isPlaying;
-                        const isPreviewLoading = loadingPreviewTrackId === singleRow.id;
-                        const sourceLabel = item.sourcePlatform
-                          ? item.sourcePlatform === 'qishui'
-                            ? t('transfer.qishuiMusic')
-                            : getPlatformLabel(item.sourcePlatform, isEn)
-                          : t('recordRoom.manualNote');
-                        return (
-                          <div
-                            key={item.id}
-                            className={cn(
-                              'group rounded-xl bg-[#faf8f3] dark:bg-zinc-900/95 p-3.5 flex items-center gap-3.5 transition-all',
-                              singleRow.selected
-                                ? 'border-2 border-stone-900 dark:border-zinc-100 shadow-[0_8px_18px_rgba(58,36,16,0.16)]'
-                                : 'border border-[#c8a77e]/60 dark:border-zinc-700/80 shadow-[0_3px_8px_rgba(58,36,16,0.08)] hover:border-stone-500 dark:hover:border-zinc-500',
+                {/* Scheme 1A: Record-Shop LP Sleeve Listening Grid (for all date groups) */}
+                {showSleeveGrid && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+                    {singleItems.map((item) => {
+                      const singleRow = item.tracks[0]!;
+                      const isProcessed = item.pendingTracks === 0;
+                      const isCurrentPlayer = playerTrack?.id === singleRow.id;
+                      const isTrackPlaying = isCurrentPlayer && isPlaying;
+                      const isPreviewLoading = loadingPreviewTrackId === singleRow.id;
+                      const coverSrc = singleRow.track.coverUrl || item.coverUrl;
+                      const artistLine =
+                        singleRow.track.artists.join(' / ') || t('common.unknownArtist');
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={cn(
+                            'group relative rounded-2xl bg-white dark:bg-zinc-900 border p-3.5 flex flex-col justify-between gap-3 transition-all',
+                            singleRow.selected
+                              ? 'border-stone-800/80 dark:border-zinc-200/80 shadow-[0_6px_18px_rgba(18,18,18,0.08)]'
+                              : isCurrentPlayer
+                                ? 'border-[#D65427]/65 shadow-[0_6px_16px_rgba(214,84,39,0.10)]'
+                                : 'border-[#E8E5DF] dark:border-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] hover:border-stone-300 dark:hover:border-zinc-700 hover:shadow-[0_6px_16px_rgba(18,18,18,0.05)]',
+                            isProcessed && 'opacity-75',
+                          )}
+                        >
+                          {/* Top Row: Circular Check Button Left + Hover Quick Actions Right */}
+                          <div className="flex items-center justify-between gap-1 -mb-1 relative z-20">
+                            {!isProcessed ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void toggleTrackSelected(item, singleRow, !singleRow.selected)
+                                }
+                                aria-label={t('library.selectPageAll')}
+                                aria-pressed={singleRow.selected}
+                                className={cn(
+                                  'size-5 rounded-full border grid place-items-center transition-all cursor-pointer shrink-0',
+                                  singleRow.selected
+                                    ? 'bg-[#191B1F] border-[#191B1F] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-900'
+                                    : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-600 text-transparent hover:border-stone-500 dark:hover:border-zinc-400',
+                                )}
+                              >
+                                <Check className="size-3 stroke-[2.5]" />
+                              </button>
+                            ) : (
+                              <span className="size-5" aria-hidden="true" />
                             )}
-                          >
+
+                            <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => openCommitModal([singleRow.id])}
+                                title={t('inbox.addToPlaylistBtn')}
+                                className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                <ListPlus className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleItemAction(item.id, isProcessed ? 'restore' : 'archive')
+                                }
+                                title={isProcessed ? t('inbox.restoreBtn') : t('inbox.archiveBtn')}
+                                className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-stone-900 hover:bg-stone-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                {isProcessed ? (
+                                  <RotateCcw className="size-3" />
+                                ) : (
+                                  <Archive className="size-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteItem(item.id)}
+                                title={t('common.delete')}
+                                className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-rose-600 hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                <Trash2 className="size-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Center LP Sleeve + Peeking Black Vinyl Disc */}
+                          <div className="relative flex items-center justify-center py-1 px-2">
+                            <div className="relative w-full max-w-[168px] aspect-[1.22/1] flex items-center">
+                              {/* Peeking Black Vinyl Disc protruding to the right */}
+                              <div
+                                aria-hidden="true"
+                                className={cn(
+                                  'ts-vinyl-disc ts-vinyl-rotor absolute right-0 top-1/2 -translate-y-1/2 w-[74%] aspect-square rounded-full border border-black/40 shadow-[0_4px_12px_rgba(0,0,0,0.22)] transition-transform duration-300 ease-out grid place-items-center',
+                                  isTrackPlaying
+                                    ? 'translate-x-1 ts-vinyl-playing'
+                                    : 'group-hover:translate-x-1',
+                                )}
+                              >
+                                <div
+                                  className="w-[34%] h-[34%] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#141414]"
+                                  style={{
+                                    background: getVinylLabelBackground(
+                                      `${singleRow.track.title}:${singleRow.track.artists[0] ?? ''}`,
+                                    ),
+                                  }}
+                                >
+                                  <span className="size-1.5 rounded-full bg-stone-950 ring-1 ring-white/30" />
+                                </div>
+                              </div>
+
+                              {/* Square LP Jacket Sleeve */}
+                              <div className="relative z-10 w-[78%] aspect-square rounded-[4px] overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-black/10 dark:border-white/10 shadow-[2px_4px_12px_rgba(0,0,0,0.14)]">
+                                <InboxCoverArt
+                                  src={coverSrc}
+                                  alt={singleRow.track.title}
+                                  className="size-full object-cover"
+                                  iconClassName="size-8"
+                                />
+                                {/* Centered Play/Pause Button Overlay */}
+                                <button
+                                  type="button"
+                                  onClick={() => void handlePreviewTrack(singleRow)}
+                                  disabled={isPreviewLoading}
+                                  title={isTrackPlaying ? t('library.pause') : t('reviews.playPreview')}
+                                  className={cn(
+                                    'absolute inset-0 m-auto size-9 rounded-full flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.35)] transition-all duration-150 cursor-pointer',
+                                    isTrackPlaying || isPreviewLoading
+                                      ? 'bg-[#191B1F]/90 text-white opacity-100 scale-100'
+                                      : 'bg-[#191B1F]/80 hover:bg-[#191B1F] text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 scale-95 group-hover:scale-100',
+                                  )}
+                                >
+                                  {isPreviewLoading ? (
+                                    <Loader2 className="size-4 animate-spin" />
+                                  ) : isTrackPlaying ? (
+                                    <Pause className="size-4" />
+                                  ) : (
+                                    <Play className="size-4 translate-x-[1px]" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Metadata Footer (Title + EQ/Platform on row 1, Artist + Duration on row 2) */}
+                          <div className="space-y-1 min-w-0 pt-0.5">
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <div
+                                className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+                                title={singleRow.track.title}
+                              >
+                                {singleRow.track.title}
+                              </div>
+                              <div className="shrink-0 flex items-center gap-1">
+                                {isTrackPlaying ? (
+                                  <AudioEqualizer
+                                    playing
+                                    className="text-[#D65427]"
+                                  />
+                                ) : item.sourcePlatform ? (
+                                  <PlatformLogo
+                                    platform={item.sourcePlatform}
+                                    className="size-3.5 opacity-80"
+                                  />
+                                ) : (
+                                  <Music2 className="size-3.5 text-stone-300 dark:text-zinc-600" aria-hidden="true" />
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <span
+                                className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate"
+                                title={artistLine}
+                              >
+                                {artistLine}
+                              </span>
+                              {singleRow.track.durationMs ? (
+                                <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums shrink-0">
+                                  {formatDuration(singleRow.track.durationMs)}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            {(singleRow.savedPlatforms.length > 0 || singleRow.status !== 'PENDING') && (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                {renderSavedPlatformsStack(singleRow.savedPlatforms)}
+                                {renderTrackStatusPill(singleRow)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Clean Gallery List View for single tracks when viewMode === 'list' */}
+                {showCompactList && (
+                  <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#E5E3DE] dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                    {singleItems.map((item) => {
+                      const singleRow = item.tracks[0]!;
+                      const isProcessed = item.pendingTracks === 0;
+                      const isTrackPlaying = playerTrack?.id === singleRow.id && isPlaying;
+                      const isPreviewLoading = loadingPreviewTrackId === singleRow.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className="px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/40 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {!isProcessed && (
+                              <VinylCheckButton
+                                variant="inline"
+                                checked={singleRow.selected}
+                                onClick={() =>
+                                  void toggleTrackSelected(item, singleRow, !singleRow.selected)
+                                }
+                                ariaLabel={t('library.selectPageAll')}
+                              />
+                            )}
                             <VinylSleeveThumb
-                              size="sm"
+                              size="xs"
                               coverUrl={singleRow.track.coverUrl || item.coverUrl}
                               title={singleRow.track.title}
                               seed={`${singleRow.track.title}:${singleRow.track.artists[0] ?? ''}`}
@@ -1184,227 +1393,97 @@ export function MusicInboxPanel({
                                   onClick={() => void handlePreviewTrack(singleRow)}
                                   title={t('reviews.playPreview')}
                                   className={cn(
-                                    'absolute bottom-1.5 right-1.5 z-20 size-6 rounded-full flex items-center justify-center shadow transition-all cursor-pointer',
-                                    isTrackPlaying
-                                      ? 'bg-amber-500 text-stone-950'
-                                      : 'bg-stone-950/78 hover:bg-stone-900 text-white',
+                                    'absolute inset-0 z-20 bg-black/45 text-white grid place-items-center transition-opacity cursor-pointer',
+                                    isTrackPlaying || isPreviewLoading
+                                      ? 'opacity-100'
+                                      : 'opacity-0 group-hover/vinyl:opacity-100',
                                   )}
                                 >
                                   {isPreviewLoading ? (
-                                    <Loader2 className="size-3 animate-spin" />
+                                    <Loader2 className="size-3.5 animate-spin" />
                                   ) : isTrackPlaying ? (
-                                    <Pause className="size-3" />
+                                    <Pause className="size-3.5" />
                                   ) : (
-                                    <Play className="size-3 translate-x-[0.5px]" />
+                                    <Play className="size-3.5 translate-x-[0.5px]" />
                                   )}
                                 </button>
                               }
                             />
-
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <div className="text-[13.5px] font-bold text-stone-900 dark:text-zinc-100 truncate">
-                                    {singleRow.track.title}
-                                  </div>
-                                  <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate mt-0.5">
-                                    {[singleRow.track.artists.join(' / '), singleRow.track.album]
-                                      .filter(Boolean)
-                                      .join(' · ')}
-                                  </div>
-                                </div>
-                                {!isProcessed && (
-                                  <VinylCheckButton
-                                    variant="inline"
-                                    checked={singleRow.selected}
-                                    onClick={() =>
-                                      void toggleTrackSelected(item, singleRow, !singleRow.selected)
-                                    }
-                                    ariaLabel={t('library.selectPageAll')}
-                                  />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                {isTrackPlaying && (
+                                  <AudioEqualizer playing className="text-[#D65427] shrink-0" />
                                 )}
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2 pt-1.5">
-                                <span className="ts-kraft-tag inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium truncate max-w-[120px]">
-                                  {item.sourcePlatform && (
-                                    <PlatformLogo platform={item.sourcePlatform} className="size-2.5 shrink-0" />
-                                  )}
-                                  <span className="truncate">{sourceLabel}</span>
+                                <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                                  {singleRow.track.title}
                                 </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {singleRow.track.durationMs ? (
-                                    <span className="text-[10.5px] font-mono text-stone-400 dark:text-zinc-500">
-                                      {formatDuration(singleRow.track.durationMs)}
-                                    </span>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    onClick={() => openCommitModal([singleRow.id])}
-                                    title={t('inbox.addToPlaylistBtn')}
-                                    className="size-6 rounded-md inline-grid place-items-center text-stone-600 hover:text-stone-950 hover:bg-stone-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                                  >
-                                    <ListPlus className="size-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleDeleteItem(item.id)}
-                                    title={t('common.delete')}
-                                    className="size-6 rounded-md inline-grid place-items-center text-stone-400 hover:text-rose-600 hover:bg-stone-200/70 dark:hover:bg-zinc-800 cursor-pointer"
-                                  >
-                                    <Trash2 className="size-3" />
-                                  </button>
-                                </div>
+                                {renderTrackStatusPill(singleRow)}
                               </div>
+                              <p className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
+                                {[
+                                  singleRow.track.artists.join(' / '),
+                                  singleRow.track.album,
+                                  item.sourcePlatform
+                                    ? item.sourcePlatform === 'qishui'
+                                      ? t('transfer.qishuiMusic')
+                                      : getPlatformLabel(item.sourcePlatform, isEn)
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
 
-                    <div className="ts-wood-shelf !h-[10px] mt-3.5" />
-                  </div>
-                )}
-
-                {/* Paper Listening Log Sheet for Yesterday / Earlier (or Today in List view) */}
-                {showPaperLog && (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 px-1">
-                      <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
-                        {grp.label} · {t('recordRoom.listeningLog')}
-                      </h3>
-                      <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                        {singleItems.length}
-                      </span>
-                    </div>
-                    <div className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800 overflow-hidden shadow-2xs">
-                      {singleItems.map((item) => {
-                        const singleRow = item.tracks[0]!;
-                        const isProcessed = item.pendingTracks === 0;
-                        const isTrackPlaying = playerTrack?.id === singleRow.id && isPlaying;
-                        const isPreviewLoading = loadingPreviewTrackId === singleRow.id;
-                        return (
-                          <div
-                            key={item.id}
-                            className="px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
-                          >
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              {!isProcessed && (
-                                <VinylCheckButton
-                                  variant="inline"
-                                  checked={singleRow.selected}
-                                  onClick={() =>
-                                    void toggleTrackSelected(item, singleRow, !singleRow.selected)
-                                  }
-                                  ariaLabel={t('library.selectPageAll')}
-                                />
+                          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                            {renderSavedPlatformsStack(singleRow.savedPlatforms)}
+                            {singleRow.track.durationMs && (
+                              <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 tabular-nums">
+                                {formatDuration(singleRow.track.durationMs)}
+                              </span>
+                            )}
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => openCommitModal([singleRow.id])}
+                            >
+                              <ListPlus className="size-3.5" />
+                              {t('inbox.addToPlaylistBtn')}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
+                              title={isProcessed ? t('inbox.restoreBtn') : t('inbox.archiveBtn')}
+                              onClick={() =>
+                                void handleItemAction(item.id, isProcessed ? 'restore' : 'archive')
+                              }
+                            >
+                              {isProcessed ? (
+                                <RotateCcw className="size-3.5" />
+                              ) : (
+                                <Archive className="size-3.5" />
                               )}
-                              <VinylSleeveThumb
-                                size="xs"
-                                coverUrl={singleRow.track.coverUrl || item.coverUrl}
-                                title={singleRow.track.title}
-                                seed={`${singleRow.track.title}:${singleRow.track.artists[0] ?? ''}`}
-                                isPlaying={isTrackPlaying}
-                                overlay={
-                                  <button
-                                    type="button"
-                                    onClick={() => void handlePreviewTrack(singleRow)}
-                                    title={t('reviews.playPreview')}
-                                    className={cn(
-                                      'absolute inset-0 z-20 bg-black/45 text-white grid place-items-center transition-opacity cursor-pointer',
-                                      isTrackPlaying || isPreviewLoading
-                                        ? 'opacity-100'
-                                        : 'opacity-0 group-hover/vinyl:opacity-100',
-                                    )}
-                                  >
-                                    {isPreviewLoading ? (
-                                      <Loader2 className="size-3.5 animate-spin" />
-                                    ) : isTrackPlaying ? (
-                                      <Pause className="size-3.5" />
-                                    ) : (
-                                      <Play className="size-3.5 translate-x-[0.5px]" />
-                                    )}
-                                  </button>
-                                }
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
-                                    {singleRow.track.title}
-                                  </span>
-                                  {renderTrackStatusPill(singleRow)}
-                                </div>
-                                <p className="text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
-                                  {[
-                                    singleRow.track.artists.join(' / '),
-                                    singleRow.track.album,
-                                    item.sourcePlatform
-                                      ? item.sourcePlatform === 'qishui'
-                                        ? t('transfer.qishuiMusic')
-                                        : getPlatformLabel(item.sourcePlatform, isEn)
-                                      : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                              {renderSavedPlatformsStack(singleRow.savedPlatforms)}
-                              {singleRow.track.durationMs && (
-                                <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                                  {formatDuration(singleRow.track.durationMs)}
-                                </span>
-                              )}
-                              <Button
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => openCommitModal([singleRow.id])}
-                              >
-                                <ListPlus className="size-3.5" />
-                                {t('inbox.addToPlaylistBtn')}
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                iconOnly
-                                title={isProcessed ? t('inbox.restoreBtn') : t('inbox.archiveBtn')}
-                                onClick={() =>
-                                  void handleItemAction(item.id, isProcessed ? 'restore' : 'archive')
-                                }
-                              >
-                                {isProcessed ? (
-                                  <RotateCcw className="size-3.5" />
-                                ) : (
-                                  <Archive className="size-3.5" />
-                                )}
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                iconOnly
-                                title={t('common.delete')}
-                                onClick={() => void handleDeleteItem(item.id)}
-                              >
-                                <Trash2 className="size-3.5 text-stone-400 hover:text-rose-500" />
-                              </Button>
-                            </div>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
+                              title={t('common.delete')}
+                              onClick={() => void handleDeleteItem(item.id)}
+                            >
+                              <Trash2 className="size-3.5 text-stone-400 hover:text-rose-500" />
+                            </Button>
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
                 {/* Multi-track playlists, parsing & needs_info cards */}
                 {nonSingleItems.length > 0 && (
                 <div className="space-y-3">
-                  {!showWoodenCrate && !showPaperLog && (
-                    <h3 className="text-xs font-semibold text-stone-500 dark:text-zinc-400 px-1">
-                      {grp.label}
-                    </h3>
-                  )}
                   {nonSingleItems.map((item) => {
                     const isSingle = item.parseStatus === 'READY' && item.totalTracks === 1;
                     const singleRow = isSingle ? item.tracks[0]! : null;
@@ -2098,7 +2177,7 @@ export function MusicInboxPanel({
         </div>
       )}
 
-      {/* Centered Hi-Fi Dark Floating Selection Dock */}
+      {/* Scheme 1A: Matte-Charcoal Bottom Floating Batch Action Dock */}
       {counts.selectedTracks > 0 && (
         <div
           className={cn(
@@ -2106,9 +2185,9 @@ export function MusicInboxPanel({
             playerTrack ? 'bottom-[88px]' : 'bottom-4',
           )}
         >
-          <div className="ts-hifi-dark-deck pointer-events-auto rounded-2xl sm:rounded-full text-white px-4 py-2 flex items-center gap-3 flex-wrap justify-center animate-ts-player">
+          <div className="pointer-events-auto rounded-2xl bg-[#1F2125]/95 backdrop-blur-md text-white border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.28)] px-4 py-2.5 flex items-center gap-3 flex-wrap justify-center animate-ts-player">
             <div className="text-xs font-medium flex items-center gap-2">
-              <span className="size-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.75)] shrink-0" />
+              <span className="size-2 rounded-full bg-[#D65427] shadow-[0_0_6px_rgba(214,84,39,0.7)] shrink-0" />
               <span>
                 {t('inbox.selectionSummary', {
                   tracks: counts.selectedTracks,
@@ -2116,30 +2195,30 @@ export function MusicInboxPanel({
                 })}
               </span>
             </div>
-            <span className="hidden sm:block h-3.5 w-px bg-white/15" aria-hidden="true" />
-            <div className="flex items-center gap-2">
+            <span className="hidden sm:block h-4 w-px bg-white/15" aria-hidden="true" />
+            <div className="flex items-center gap-2 flex-wrap justify-center">
               <button
                 type="button"
-                onClick={() => void handleBulkTrackAction(selectedTrackIdsAcrossItems, { selected: false })}
-                className="h-7 px-2.5 rounded-full text-xs font-medium text-stone-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                onClick={() => openCommitModal(selectedTrackIdsAcrossItems)}
+                className="h-8 px-4 rounded-xl text-xs font-semibold bg-[#D65427] hover:bg-[#C3491F] text-white shadow-sm transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                {t('inbox.clearSelection')}
+                <ListPlus className="size-3.5" />
+                {t('inbox.matchAndImportBtn')}
               </button>
               <button
                 type="button"
                 onClick={() => void handleBulkTrackAction(selectedTrackIdsAcrossItems, { action: 'archive' })}
-                className="h-7 px-2.5 rounded-full text-xs font-medium text-stone-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer inline-flex items-center gap-1"
+                className="h-8 px-3 rounded-xl text-xs font-medium text-stone-200 hover:text-white bg-white/8 hover:bg-white/15 border border-white/10 transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Archive className="size-3.5" />
                 {t('inbox.archiveBtn')}
               </button>
               <button
                 type="button"
-                onClick={() => openCommitModal(selectedTrackIdsAcrossItems)}
-                className="h-7 px-3.5 rounded-full text-xs font-semibold bg-gradient-to-b from-white to-stone-200 text-stone-950 shadow-sm hover:brightness-105 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                onClick={() => void handleBulkTrackAction(selectedTrackIdsAcrossItems, { selected: false })}
+                className="h-8 px-2.5 rounded-xl text-xs font-medium text-stone-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
-                <ListPlus className="size-3.5" />
-                {t('inbox.addToPlaylistBtn')} →
+                {t('inbox.clearSelection')}
               </button>
             </div>
           </div>

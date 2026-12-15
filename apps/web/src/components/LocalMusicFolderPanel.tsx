@@ -1,13 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import {
   CheckCircle2,
   Download,
   ExternalLink,
-  FolderOpen,
   FolderPlus,
   GitCompareArrows,
   HardDrive,
   ListMusic,
+  Loader2,
   RefreshCw,
   Search,
   Trash2,
@@ -24,27 +31,30 @@ import type {
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import { formatDuration, getPlatformLabel } from './Badges';
-import { LocalFolderEmblem } from './EmptyIllustrations';
 import {
   AlertBanner,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   FormField,
   Input,
   Modal,
   Pill,
   Select,
   Switch,
+  cn,
   type SelectOption,
 } from './ui';
+
+export interface LocalMusicFolderPanelHandle {
+  refresh: () => void;
+  openAddModal: () => void;
+}
 
 interface LocalMusicFolderPanelProps {
   accounts: PlatformAccountDto[];
   onNotify: (msg: string, isError?: boolean) => void;
   onImportFolderTracks: (folderName: string, tracks: ParsedTransferTrack[]) => void;
+  hideInlineActions?: boolean;
+  onLoadingChange?: (loading: boolean) => void;
 }
 
 function formatSizeBytes(bytes: number): string {
@@ -64,11 +74,31 @@ function downloadTextFile(fileName: string, content: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function LocalMusicFolderPanel({
-  accounts,
-  onNotify,
-  onImportFolderTracks,
-}: LocalMusicFolderPanelProps) {
+function RackScrew({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none size-[5px] rounded-full bg-gradient-to-br from-[#9DA3AD] to-[#E9ECEF] dark:from-zinc-700 dark:to-zinc-900 shadow-[inset_0_1px_1px_rgba(0,0,0,0.45),0_0.5px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]',
+        className,
+      )}
+    />
+  );
+}
+
+export const LocalMusicFolderPanel = forwardRef<
+  LocalMusicFolderPanelHandle,
+  LocalMusicFolderPanelProps
+>(function LocalMusicFolderPanel(
+  {
+    accounts,
+    onNotify,
+    onImportFolderTracks,
+    hideInlineActions = false,
+    onLoadingChange,
+  },
+  ref,
+) {
   const { t, isEn } = useI18n();
   const [folders, setFolders] = useState<LocalMusicFolderDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,6 +128,10 @@ export function LocalMusicFolderPanel({
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<MatchPlaylistToLocalFolderResultDto | null>(null);
 
+  useEffect(() => {
+    onLoadingChange?.(loading);
+  }, [loading, onLoadingChange]);
+
   const loadFolders = useCallback(async () => {
     setLoading(true);
     try {
@@ -113,6 +147,15 @@ export function LocalMusicFolderPanel({
   useEffect(() => {
     void loadFolders();
   }, [loadFolders]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      refresh: () => void loadFolders(),
+      openAddModal: () => setAddModalOpen(true),
+    }),
+    [loadFolders],
+  );
 
   useEffect(() => {
     if (!browseFolder) return;
@@ -288,121 +331,243 @@ export function LocalMusicFolderPanel({
     { value: 'relative', label: t('localFolders.pathRelative') },
   ];
 
+  const totalTracks = useMemo(
+    () => folders.reduce((sum, f) => sum + (f.trackCount ?? 0), 0),
+    [folders],
+  );
+  const totalBytes = useMemo(
+    () => folders.reduce((sum, f) => sum + (f.totalSizeBytes ?? 0), 0),
+    [folders],
+  );
+
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader
-          icon={<HardDrive className="size-4 text-[#b9481d] dark:text-[#ee8358]" />}
-          title={t('localFolders.title')}
-          description={t('localFolders.desc')}
-          action={
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void loadFolders()} loading={loading}>
-                {!loading && <RefreshCw className="size-3.5" />}
-                {t('common.refresh')}
-              </Button>
-              <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
-                <FolderPlus className="size-3.5" />
-                {t('localFolders.addBtn')}
-              </Button>
+    <div className="space-y-4 animate-ts-page">
+      {/* Compact Header Strip */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-baseline gap-2.5 flex-wrap">
+          <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+            {t('localFolders.title')}
+          </h2>
+          {folders.length > 0 && (
+            <span className="text-[12px] font-mono text-stone-500 dark:text-zinc-400 tabular-nums">
+              {t('localFolders.rackSummary', {
+                bays: folders.length,
+                tracks: totalTracks.toLocaleString(),
+                size: formatSizeBytes(totalBytes),
+              })}
+            </span>
+          )}
+        </div>
+
+        {!hideInlineActions && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadFolders()}
+              loading={loading}
+            >
+              {!loading && <RefreshCw className="size-3.5" />}
+              {t('common.refresh')}
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
+              <FolderPlus className="size-3.5" />
+              {t('localFolders.addBtn')}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* =====================================================================
+          Scheme 4A · Studio Anodized Storage Bay Rack
+          ===================================================================== */}
+      {loading && folders.length === 0 ? (
+        <div className="ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-8 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
+          <Loader2 className="size-4 animate-spin" />
+          <span>{t('common.loading')}</span>
+        </div>
+      ) : folders.length === 0 ? (
+        <div className="relative ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_18px_-8px_rgba(15,23,42,0.16)]">
+          <RackScrew className="absolute top-2.5 left-2.5" />
+          <RackScrew className="absolute top-2.5 right-2.5" />
+          <RackScrew className="absolute bottom-2.5 left-2.5" />
+          <RackScrew className="absolute bottom-2.5 right-2.5" />
+
+          <div className="rounded-xl border border-dashed border-[#B5BAC2] dark:border-zinc-700 bg-white/60 dark:bg-zinc-900/50 px-6 py-10 flex flex-col items-center text-center gap-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#1D1F24] text-stone-200 font-mono text-[11px] tracking-[0.16em]">
+              <span className="size-1.5 rounded-full bg-zinc-500" />
+              <span>BAY 01 · EMPTY</span>
             </div>
-          }
-        />
-        <CardBody>
-          {!loading && folders.length === 0 ? (
-            <EmptyState
-              illustration={<LocalFolderEmblem />}
-              className="border-0 shadow-none"
-              title={t('localFolders.emptyTitle')}
-              description={t('localFolders.emptyDesc')}
-              action={
-                <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
-                  <FolderPlus className="size-3.5" />
-                  {t('localFolders.addBtn')}
-                </Button>
-              }
-            />
-          ) : (
-            <div className="space-y-3">
-              {folders.map((folder) => {
-                const isScanning = scanningId === folder.id;
-                return (
-                  <div
-                    key={folder.id}
-                    className="rounded-xl border border-slate-200 dark:border-zinc-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                  >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[14.5px] text-slate-900 dark:text-zinc-100">
-                          {folder.name}
-                        </span>
-                        <Pill tone="info" mono>
-                          {t('localFolders.statsBadge', {
-                            tracks: folder.trackCount,
-                            lossless: folder.losslessCount,
-                          })}
-                        </Pill>
-                        <Pill tone="neutral" mono>
-                          {formatSizeBytes(folder.totalSizeBytes)}
-                        </Pill>
+            <div className="space-y-1 max-w-md">
+              <p className="text-[14px] font-semibold text-stone-800 dark:text-zinc-100">
+                {t('localFolders.emptyTitle')}
+              </p>
+              <p className="text-[12.5px] text-stone-500 dark:text-zinc-400">
+                {t('localFolders.emptyDesc')}
+              </p>
+            </div>
+            <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
+              <FolderPlus className="size-3.5" />
+              {t('localFolders.addBtn')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="relative ts-steel-cabinet rounded-2xl border border-[#C3C7CE] dark:border-zinc-700/80 p-3 sm:p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.82),0_4px_18px_-8px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_22px_-8px_rgba(0,0,0,0.65)]">
+          <RackScrew className="absolute top-2 left-2" />
+          <RackScrew className="absolute top-2 right-2" />
+          <RackScrew className="absolute bottom-2 left-2" />
+          <RackScrew className="absolute bottom-2 right-2" />
+
+          <div className="space-y-2.5">
+            {folders.map((folder, idx) => {
+              const isScanning = scanningId === folder.id;
+              const bayNo = String(idx + 1).padStart(2, '0');
+              const losslessPct =
+                folder.trackCount > 0
+                  ? Math.round((folder.losslessCount / folder.trackCount) * 100)
+                  : 0;
+
+              return (
+                <div
+                  key={folder.id}
+                  className="relative ts-steel-drawer rounded-xl border border-[#BFC4CC] dark:border-zinc-700/85 px-4 py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_2px_6px_-2px_rgba(15,23,42,0.14)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_2px_8px_-2px_rgba(0,0,0,0.55)] hover:border-[#A7AEB8] dark:hover:border-zinc-600 transition-all"
+                >
+                  <RackScrew className="absolute top-1.5 left-1.5 size-[4px] opacity-80" />
+                  <RackScrew className="absolute top-1.5 right-1.5 size-[4px] opacity-80" />
+                  <RackScrew className="absolute bottom-1.5 left-1.5 size-[4px] opacity-80" />
+                  <RackScrew className="absolute bottom-1.5 right-1.5 size-[4px] opacity-80" />
+
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                    {/* Left: Recessed Bay Indicator + Folder Name & Telemetry */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 min-w-0 flex-1">
+                      {/* Machined Drive Bay Badge */}
+                      <div className="inline-flex sm:flex flex-row sm:flex-col items-center justify-center gap-2 sm:gap-1.5 w-fit sm:w-[92px] px-3 py-2 rounded-lg bg-gradient-to-b from-[#2B2E35] to-[#1C1E23] border border-black/40 shadow-[inset_0_1px_2px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.45)] shrink-0 select-none">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              'size-2 rounded-full',
+                              isScanning
+                                ? 'bg-[#F06839] animate-pulse shadow-[0_0_8px_rgba(240,104,57,0.95)]'
+                                : folder.trackCount > 0
+                                  ? 'bg-[#D8572A] shadow-[0_0_6px_rgba(216,87,42,0.75)]'
+                                  : 'bg-zinc-500',
+                            )}
+                          />
+                          <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-stone-200">
+                            BAY {bayNo}
+                          </span>
+                        </div>
+                        <HardDrive className="size-4 text-stone-400 hidden sm:block" aria-hidden="true" />
                       </div>
-                      <div className="text-[12px] font-mono text-slate-500 dark:text-zinc-400 truncate">
-                        {folder.folderPath}
+
+                      {/* Folder Identity + Mount Path + Lossless Ratio Micro-Bar */}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-baseline gap-2.5 flex-wrap">
+                          <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                            {folder.name}
+                          </h3>
+                          <span
+                            className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate max-w-full sm:max-w-[340px]"
+                            title={folder.folderPath}
+                          >
+                            {folder.folderPath}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-mono tabular-nums">
+                          <span className="font-semibold text-stone-800 dark:text-zinc-200">
+                            {t('recordRoom.trackCountUnit', { count: folder.trackCount })}
+                          </span>
+                          <span className="text-stone-400 dark:text-zinc-600">·</span>
+                          <span className="text-[#B8431B] dark:text-[#EE7C52] font-medium">
+                            {t('localFolders.losslessRatio', {
+                              count: folder.losslessCount,
+                              pct: losslessPct,
+                            })}
+                          </span>
+                          <span className="text-stone-400 dark:text-zinc-600">·</span>
+                          <span className="text-stone-600 dark:text-zinc-400">
+                            {formatSizeBytes(folder.totalSizeBytes)}
+                          </span>
+
+                          {/* Subtle Lossless Ratio Progress Micro-Bar */}
+                          <div
+                            aria-hidden="true"
+                            className="hidden sm:block w-24 h-[5px] rounded-full bg-stone-300/80 dark:bg-zinc-800 overflow-hidden shadow-[inset_0_1px_1px_rgba(0,0,0,0.16)]"
+                          >
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#C94A22] to-[#E66D3F] transition-all duration-300"
+                              style={{ width: `${Math.min(100, Math.max(0, losslessPct))}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={isScanning}
+                    {/* Right: Tactile Hardware Action Strip */}
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-stone-300/60 dark:border-zinc-700/60">
+                      <button
+                        type="button"
+                        disabled={isScanning}
                         onClick={() => void handleScan(folder)}
+                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-60"
                       >
-                        {!isScanning && <RefreshCw className="size-3.5" />}
-                        {t('localFolders.scanNow')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
+                        <RefreshCw className={cn('size-3.5', isScanning && 'animate-spin text-[#D65427]')} />
+                        <span>{t('localFolders.scanNow')}</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => {
                           setBrowseFolder(folder);
                           setBrowseQuery('');
                           setBrowseLosslessOnly(false);
                           setBrowsePage(1);
                         }}
+                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer"
                       >
-                        <ListMusic className="size-3.5" />
-                        {t('localFolders.browseTracks')}
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
+                        <ListMusic className="size-3.5 text-stone-500 dark:text-zinc-400" />
+                        <span>{t('localFolders.browseTracks')}</span>
+                      </button>
+
+                      <button
+                        type="button"
                         disabled={accounts.length === 0 || folder.trackCount === 0}
                         onClick={() => openMatchModal(folder)}
+                        className="h-8 px-3 rounded-lg bg-[#191B1F] hover:bg-[#2A2D34] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12px] font-medium inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.18)] active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <GitCompareArrows className="size-3.5" />
-                        {t('localFolders.matchPlaylist')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
+                        <span>{t('localFolders.matchM3u8Short')}</span>
+                      </button>
+
+                      <button
+                        type="button"
                         disabled={folder.trackCount === 0}
                         onClick={() => void handleImportToStreaming(folder)}
+                        className="h-8 px-2.5 rounded-lg bg-white/95 hover:bg-white dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300/95 dark:border-zinc-600 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        <Upload className="size-3.5" />
-                        {t('localFolders.importToStreaming')}
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => void handleDelete(folder)}>
-                        <Trash2 className="size-3.5 text-rose-500" />
-                      </Button>
+                        <Upload className="size-3.5 text-stone-500 dark:text-zinc-400" />
+                        <span>{t('localFolders.importToStreaming')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(folder)}
+                        aria-label={t('localFolders.removeIndex')}
+                        title={t('localFolders.removeIndex')}
+                        className="size-8 rounded-lg grid place-items-center bg-white/80 hover:bg-rose-50 dark:bg-zinc-800/80 dark:hover:bg-rose-950/60 border border-stone-300/80 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-200 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </CardBody>
-      </Card>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Add Local Folder Modal */}
       <Modal
@@ -499,7 +664,7 @@ export function LocalMusicFolderPanel({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <Pill tone={tr.lossless ? 'success' : 'neutral'} mono>
+                    <Pill tone={tr.lossless ? 'warning' : 'neutral'} mono>
                       {tr.format}
                       {tr.bitDepth && tr.sampleRateHz
                         ? ` ${tr.bitDepth}b/${Math.round(tr.sampleRateHz / 1000)}k`
@@ -648,7 +813,7 @@ export function LocalMusicFolderPanel({
                         {item.sourceTrack.artists.join(' / ')}
                       </div>
                       {item.localTrack && (
-                        <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 truncate">
+                        <div className="text-[11px] font-mono text-stone-600 dark:text-zinc-300 truncate">
                           {item.localTrack.relativePath}
                         </div>
                       )}
@@ -684,7 +849,7 @@ export function LocalMusicFolderPanel({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.matched && item.localTrack ? (
-                        <Pill tone="success" mono>
+                        <Pill tone="neutral" mono>
                           {t('localFolders.matchedBadge')} · {item.localTrack.format}
                         </Pill>
                       ) : (
@@ -700,4 +865,4 @@ export function LocalMusicFolderPanel({
       </Modal>
     </div>
   );
-}
+});
