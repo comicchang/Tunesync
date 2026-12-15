@@ -27,6 +27,7 @@ import {
   RotateCcw,
   Search,
   Square,
+  Terminal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -66,7 +67,7 @@ import {
 import { ReelToReelRulesDeck } from '../components/ReelToReelRulesDeck';
 import { SyncRulesEmblem } from '../components/EmptyIllustrations';
 import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
-import { HistoryPage } from './HistoryPage';
+import { HistoryPage, type HistoryPageHandle } from './HistoryPage';
 import {
   formatDuration,
   getPlatformLabel,
@@ -351,6 +352,9 @@ export function RulesPage({
 
   const ephemeralPanelRef = useRef<EphemeralArchivePanelHandle | null>(null);
   const [ephemeralScanning, setEphemeralScanning] = useState(false);
+  const historyPageRef = useRef<HistoryPageHandle | null>(null);
+  const [historyTerminalOpen, setHistoryTerminalOpen] = useState(events.length > 0);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const hasWritableAccounts = accounts.some((a) => a.authMode !== 'public_only');
 
   const [name, setName] = useState('');
@@ -1689,6 +1693,33 @@ export function RulesPage({
             </Button>
           </div>
         )}
+        {rulesTab === 'history' && (
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button
+              type="button"
+              variant={historyTerminalOpen ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => historyPageRef.current?.toggleTerminal()}
+            >
+              <Terminal className="size-3.5" />
+              {historyTerminalOpen
+                ? t('history.hideLiveLogs')
+                : t('history.liveLogs', {
+                    eventsLength: events.length > 0 ? ` (${events.length})` : '',
+                  })}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={historyLoading}
+              onClick={() => historyPageRef.current?.refresh()}
+            >
+              {!historyLoading && <RefreshCw className="size-3.5" />}
+              {t('history.refresh')}
+            </Button>
+          </div>
+        )}
       </div>
 
       {rulesTab === 'ephemeral' && (
@@ -1714,12 +1745,16 @@ export function RulesPage({
 
       {rulesTab === 'history' && (
         <HistoryPage
+          ref={historyPageRef}
           rules={rules}
           runs={runs}
           events={events}
           onClearEvents={onClearEvents}
           onRefreshRuns={onRefresh}
           embedded
+          hideInlineActions
+          onTerminalOpenChange={setHistoryTerminalOpen}
+          onLoadingChange={setHistoryLoading}
         />
       )}
 
