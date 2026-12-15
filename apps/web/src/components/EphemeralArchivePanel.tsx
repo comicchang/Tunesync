@@ -273,13 +273,13 @@ function SealedArchivalStamp({
           {/* Heavy serif hand-stamped lettering */}
           <text
             x="58"
-            dx={isEn ? '1.2' : '2.1'}
-            y={isEn ? '23' : '24.2'}
+            dx={isEn ? '0.8' : '2.1'}
+            y={isEn ? '22.8' : '24.2'}
             textAnchor="middle"
             fill="currentColor"
-            fontSize={isEn ? '12.5' : '15'}
+            fontSize={isEn ? '11' : '15'}
             fontWeight="800"
-            letterSpacing={isEn ? '2.4' : '4.2'}
+            letterSpacing={isEn ? '1.6' : '4.2'}
             fontFamily="'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif"
           >
             {label}
