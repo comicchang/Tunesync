@@ -4362,7 +4362,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                           <PlatformLogo platform={acc.platform} className="size-6" />
                         </div>
                         <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
                             <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
                               {acc.displayName}
                             </span>
@@ -4370,6 +4370,11 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                               {platformLabel}
                               {acc.storefront ? ` · ${acc.storefront.toUpperCase()}` : ''}
                             </span>
+                            {acc.platform === 'bilibili' && acc.hasRefreshToken && (
+                              <Pill tone="neutral" mono>
+                                {t('accounts.biliAutoRenewBadge')}
+                              </Pill>
+                            )}
                           </div>
                           {acc.serverUrl && (
                             <p
@@ -4416,11 +4421,6 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                               <ArrowDown className="size-3.5" />
                             </Button>
                           </div>
-                        )}
-                        {acc.platform === 'bilibili' && acc.hasRefreshToken && (
-                          <Pill tone="neutral" mono>
-                            {t('accounts.biliAutoRenewBadge')}
-                          </Pill>
                         )}
                         <HealthBadge status={acc.healthStatus} />
                       </div>
