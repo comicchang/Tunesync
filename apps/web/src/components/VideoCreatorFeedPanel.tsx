@@ -630,98 +630,108 @@ export function VideoCreatorFeedPanel({
         </div>
       ) : (
         <section className="space-y-5">
-          {/* Floating Pill Search Command Bar */}
+          {/* Floating Pill Search Command Bar (Desktop single pill, Mobile crisp 2-row card) */}
           <div className="max-w-3xl mx-auto">
-            <div className="rounded-full bg-white dark:bg-zinc-900 border border-stone-200/95 dark:border-zinc-800 p-1.5 shadow-[0_6px_24px_-10px_rgba(24,24,27,0.12)] dark:shadow-[0_6px_24px_-10px_rgba(0,0,0,0.6)] flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              {/* Platform Segmented Switcher */}
-              <div className="inline-flex items-center p-0.5 rounded-full bg-stone-100/90 dark:bg-zinc-800/90 shrink-0">
-                {hasBiliAccount && (
-                  <button
-                    type="button"
-                    onClick={() => switchPlatform('bilibili')}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer',
-                      activePlatform === 'bilibili'
-                        ? 'bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs'
-                        : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
-                    )}
-                  >
-                    <PlatformLogo platform="bilibili" className="size-3.5" />
-                    <span>Bilibili</span>
-                  </button>
-                )}
-                {hasYtAccount && (
-                  <button
-                    type="button"
-                    onClick={() => switchPlatform('youtube')}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer',
-                      activePlatform === 'youtube'
-                        ? 'bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs'
-                        : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
-                    )}
-                  >
-                    <PlatformLogo platform="youtube" className="size-3.5" />
-                    <span>YouTube</span>
-                  </button>
+            <div className="rounded-2xl sm:rounded-full bg-white dark:bg-zinc-900 border border-stone-200/95 dark:border-zinc-800 p-2.5 sm:p-1.5 shadow-[0_6px_24px_-10px_rgba(24,24,27,0.12)] dark:shadow-[0_6px_24px_-10px_rgba(0,0,0,0.6)] flex flex-col sm:flex-row sm:items-center gap-2">
+              {/* Row 1 on mobile / Left on desktop: Platform Switcher (+ optional multi-account select) */}
+              <div className="flex items-center gap-2 w-full sm:w-auto sm:contents">
+                <div
+                  className={cn(
+                    'p-0.5 rounded-xl sm:rounded-full bg-stone-100/90 dark:bg-zinc-800/90 shrink-0',
+                    hasBiliAccount && hasYtAccount
+                      ? 'grid grid-cols-2 flex-1 sm:flex-initial sm:inline-flex sm:items-center'
+                      : 'inline-flex items-center',
+                  )}
+                >
+                  {hasBiliAccount && (
+                    <button
+                      type="button"
+                      onClick={() => switchPlatform('bilibili')}
+                      className={cn(
+                        'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[10px] sm:rounded-full text-[12px] font-medium transition-all cursor-pointer',
+                        activePlatform === 'bilibili'
+                          ? 'bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs'
+                          : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                      )}
+                    >
+                      <PlatformLogo platform="bilibili" className="size-3.5" />
+                      <span>Bilibili</span>
+                    </button>
+                  )}
+                  {hasYtAccount && (
+                    <button
+                      type="button"
+                      onClick={() => switchPlatform('youtube')}
+                      className={cn(
+                        'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[10px] sm:rounded-full text-[12px] font-medium transition-all cursor-pointer',
+                        activePlatform === 'youtube'
+                          ? 'bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 shadow-xs'
+                          : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                      )}
+                    >
+                      <PlatformLogo platform="youtube" className="size-3.5" />
+                      <span>YouTube</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Multi-account switcher on same platform (only shown if > 1) */}
+                {accountsOnActivePlatform.length > 1 && (
+                  <div className="w-[120px] shrink-0">
+                    <Select
+                      size="sm"
+                      value={activeSourceAccount?.id ?? ''}
+                      options={activePlatformAccountOptions}
+                      onValueChange={(val) => {
+                        setSourceAccountId(val);
+                        setResolvedCreator(null);
+                        setUploadsPreview(null);
+                      }}
+                    />
+                  </div>
                 )}
               </div>
 
-              {/* Multi-account switcher on same platform (only shown if > 1) */}
-              {accountsOnActivePlatform.length > 1 && (
-                <div className="w-[120px] shrink-0">
-                  <Select
-                    size="sm"
-                    value={activeSourceAccount?.id ?? ''}
-                    options={activePlatformAccountOptions}
-                    onValueChange={(val) => {
-                      setSourceAccountId(val);
-                      setResolvedCreator(null);
-                      setUploadsPreview(null);
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Borderless Search / Paste Input */}
-              <input
-                type="text"
-                value={creatorInput}
-                onChange={(e) => setCreatorInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleResolveCreator();
+              {/* Row 2 on mobile / Right on desktop: Input + Resolve Button */}
+              <div className="flex items-center gap-2 w-full sm:contents">
+                <input
+                  type="text"
+                  value={creatorInput}
+                  onChange={(e) => setCreatorInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleResolveCreator();
+                    }
+                  }}
+                  placeholder={
+                    activePlatform === 'bilibili'
+                      ? t('videoLibrary.feedSearchPlaceholderBili')
+                      : t('videoLibrary.feedSearchPlaceholderYt')
                   }
-                }}
-                placeholder={
-                  activePlatform === 'bilibili'
-                    ? t('videoLibrary.feedSearchPlaceholderBili')
-                    : t('videoLibrary.feedSearchPlaceholderYt')
-                }
-                className="flex-1 min-w-[160px] h-9 px-2 bg-transparent text-[13.5px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none"
-              />
+                  className="flex-1 min-w-0 h-9 px-3 sm:px-2 rounded-xl sm:rounded-none bg-stone-50/90 dark:bg-zinc-950/70 sm:bg-transparent sm:dark:bg-transparent border border-stone-200/80 dark:border-zinc-800 sm:border-0 text-[13px] sm:text-[13.5px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-stone-400 sm:focus:border-0"
+                />
 
-              {/* Resolve Action Pill */}
-              <button
-                type="button"
-                disabled={resolving || !creatorInput.trim()}
-                onClick={() => void handleResolveCreator()}
-                className="h-9 px-4 rounded-full bg-[#191B1F] hover:bg-[#2B2E35] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {resolving ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Search className="size-3.5" aria-hidden="true" />
-                )}
-                <span>{t('videoLibrary.feedResolveShort')}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={resolving || !creatorInput.trim()}
+                  onClick={() => void handleResolveCreator()}
+                  className="h-9 px-3.5 sm:px-4 rounded-xl sm:rounded-full bg-[#191B1F] hover:bg-[#2B2E35] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {resolving ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Search className="size-3.5" aria-hidden="true" />
+                  )}
+                  <span>{t('videoLibrary.feedResolveShort')}</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Centered Official Label Circular Avatar Row */}
+          {/* Centered Official Label Circular Avatar Row (3-col balanced grid on mobile, centered row on desktop) */}
           {visiblePresets.length > 0 && (
-            <div className="flex items-start justify-center gap-4 sm:gap-6 flex-wrap">
+            <div className="grid grid-cols-3 sm:flex sm:items-start sm:justify-center gap-x-2 gap-y-4 sm:gap-6 justify-items-center">
               {visiblePresets.map((preset) => {
                 const selected =
                   resolvedCreator?.platform === preset.platform &&
@@ -949,14 +959,14 @@ export function VideoCreatorFeedPanel({
                 ) : null}
               </div>
 
-              {/* Compact Single-Line Bottom Routing Footer */}
-              <div className="px-5 py-3 bg-stone-50/80 dark:bg-zinc-950/50 border-t border-stone-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                  <span className="text-[12px] font-medium text-stone-500 dark:text-zinc-400 shrink-0">
+              {/* Compact Single-Line Bottom Routing Footer (Responsive 2-col grid on mobile) */}
+              <div className="px-4 sm:px-5 py-3 bg-stone-50/80 dark:bg-zinc-950/50 border-t border-stone-100 dark:border-zinc-800/80 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
+                  <span className="col-span-2 sm:col-span-1 text-[12px] font-medium text-stone-500 dark:text-zinc-400 shrink-0">
                     {t('videoLibrary.feedRouteTo')}
                   </span>
 
-                  <div className="w-[150px]">
+                  <div className="w-full sm:w-[150px]">
                     <Select
                       size="sm"
                       value={targetAccountId}
@@ -966,7 +976,7 @@ export function VideoCreatorFeedPanel({
                     />
                   </div>
 
-                  <div className="w-[180px]">
+                  <div className="w-full sm:w-[180px]">
                     <Select
                       size="sm"
                       value={targetPlaylistId}
@@ -981,7 +991,7 @@ export function VideoCreatorFeedPanel({
                     />
                   </div>
 
-                  <div className="w-[118px]">
+                  <div className="w-full sm:w-[118px]">
                     <Select
                       size="sm"
                       value={scheduleCron}
@@ -990,7 +1000,7 @@ export function VideoCreatorFeedPanel({
                     />
                   </div>
 
-                  <div className="w-[132px]">
+                  <div className="w-full sm:w-[132px]">
                     <Select
                       size="sm"
                       value={versionPolicy}
@@ -1006,7 +1016,7 @@ export function VideoCreatorFeedPanel({
                     creating || !targetAccountId || !targetPlaylistId || musicAccounts.length === 0
                   }
                   onClick={() => void handleCreateSubscription()}
-                  className="h-9 px-4 rounded-full bg-[#191B1F] hover:bg-[#2B2E35] active:translate-y-[1px] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl sm:rounded-full bg-[#191B1F] hover:bg-[#2B2E35] active:translate-y-[1px] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {creating ? (
                     <Loader2 className="size-3.5 animate-spin" />
