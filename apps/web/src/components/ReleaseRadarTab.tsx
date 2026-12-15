@@ -308,10 +308,10 @@ function RecordShopArrivalsBin({
               onClick={() => handleToggleBay(bay.id)}
               aria-pressed={isBaySelected}
               className={cn(
-                'relative flex items-center justify-center gap-1.5 rounded-t-[10px] border transition-colors cursor-pointer focus:outline-none',
+                'relative h-9 flex items-center justify-center gap-1.5 rounded-t-[10px] border px-2.5 text-[11.5px] sm:text-[12px] transition-colors cursor-pointer focus:outline-none',
                 isHighlighted
-                  ? 'bg-white dark:bg-zinc-900 border-[#CFCBC3] dark:border-zinc-600 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.04)]'
-                  : 'mt-0.5 bg-[#F6F5F2] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E5E3DD] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#6B6F75] dark:text-zinc-400',
+                  ? 'bg-white dark:bg-zinc-900 border-[#CFCBC3] dark:border-zinc-600 border-b-transparent font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.03)]'
+                  : 'bg-[#F6F5F2] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E5E3DD] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 font-medium text-[#6B6F75] dark:text-zinc-400',
               )}
             >
               <span className="truncate">{t(bay.labelKey)}</span>
@@ -402,24 +402,29 @@ function RecordShopArrivalsBin({
                         const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : selectedIdxInBay;
                         const isHoverMode = bayHoveredIdx !== null;
 
-                        // Exact separation math so the 22px side-peeking black vinyl sits cleanly over the pale-oak background
+                        // Exact separation math so the side-peeking vinyl disc sits cleanly over the pale-oak background
                         // with ZERO overlap onto neighboring album artwork
                         const count = visibleSleeves.length;
                         const isFocalLast = focalIdx === count - 1;
-                        const isExpanded = isSelected || isHovered;
                         const hasFocalOpen = focalIdx !== -1;
 
                         let shiftX = 0;
                         if (hasFocalOpen) {
-                          // Total separation needed = current negative overlap + 30px clear oak gap for the 22px peeking disc
                           const overlapPx = count >= 4 ? 40 : count === 3 ? 28 : count === 2 ? 18 : 0;
-                          const targetClearGap = isSelected || isHoverMode ? 30 : 26;
+                          const focalIsSelected =
+                            binFilter?.type === 'release' &&
+                            visibleSleeves[focalIdx]?.key === binFilter.releaseKey;
+                          const targetClearGap = focalIsSelected ? 40 : 30;
                           const totalRightSpread = overlapPx + targetClearGap;
-                          const leftPull = isFocalLast ? 18 : Math.min(20, Math.round(totalRightSpread * 0.34));
+                          const leftPull = isFocalLast
+                            ? focalIsSelected
+                              ? 24
+                              : 16
+                            : Math.min(22, Math.round(totalRightSpread * 0.34));
                           const rightPush = totalRightSpread - leftPull;
 
                           if (sIdx < focalIdx) {
-                            shiftX = -(leftPull + (isFocalLast ? 6 : 4));
+                            shiftX = -(leftPull + (isFocalLast ? 4 : 4));
                           } else if (sIdx === focalIdx) {
                             shiftX = -leftPull;
                           } else {
@@ -459,55 +464,44 @@ function RecordShopArrivalsBin({
                                   : 'z-[20]',
                             )}
                           >
-                            {/* Grooved 12" Black Vinyl Disc sliding sideways into the parted oak space */}
+                            {/* Authentic ts-vinyl-disc sliding sideways out of the right opening */}
                             <span
                               aria-hidden="true"
                               className={cn(
-                                'pointer-events-none absolute top-1/2 -translate-y-1/2 left-[4px] size-[74px] sm:size-[82px] rounded-full bg-[radial-gradient(circle_at_50%_50%,#282725_0%,#121211_38%,#242321_42%,#0D0D0C_56%,#21201E_60%,#0D0D0C_74%,#1F1E1C_78%,#0B0B0A_100%)] ring-1 ring-white/15 shadow-[2px_3px_10px_rgba(24,16,8,0.38)] grid place-items-center transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                'pointer-events-none absolute top-1/2 -translate-y-1/2 left-[4px] size-[74px] sm:size-[82px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                                 isSelected
-                                  ? 'translate-x-[23px] opacity-100 scale-100'
+                                  ? 'translate-x-[34px] opacity-100'
                                   : isHovered
-                                    ? 'translate-x-[17px] opacity-100 scale-[0.99]'
-                                    : 'translate-x-0 opacity-0 scale-95',
+                                    ? 'translate-x-[22px] opacity-100'
+                                    : 'translate-x-0 opacity-0',
                               )}
                             >
-                              {/* Crisp vinyl specular sheen */}
-                              <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_18deg,transparent_0deg,rgba(255,255,255,0.18)_32deg,transparent_68deg,transparent_195deg,rgba(255,255,255,0.12)_230deg,transparent_268deg)]" />
-                              {/* Center LP record label */}
                               <span
                                 className={cn(
-                                  'relative size-[24px] sm:size-[26px] rounded-full grid place-items-center shadow-inner',
-                                  entry.age <= 7 ? 'bg-[#C94A22]' : 'bg-[#E2DCD0]',
+                                  'ts-vinyl-disc ts-vinyl-rotor w-full h-full grid place-items-center shadow-[2px_3px_10px_rgba(24,16,8,0.34)]',
+                                  isPlaying && 'ts-vinyl-playing',
                                 )}
                               >
-                                <span className="size-[4px] rounded-full bg-[#151413]" />
+                                <span
+                                  className={cn(
+                                    'size-[26px] sm:size-[28px] rounded-full grid place-items-center shadow-[0_0_0_1.5px_#111]',
+                                    entry.age <= 7 ? 'bg-[#C94A22]' : 'bg-[#DDD6C8]',
+                                  )}
+                                >
+                                  <span className="size-[4.5px] rounded-full bg-stone-200" />
+                                </span>
                               </span>
                             </span>
 
-                            {/* Slightly opened right-side jacket slit + cream inner liner edge (parallel & flush, zero warp) */}
-                            <span
-                              aria-hidden="true"
-                              className={cn(
-                                'pointer-events-none absolute inset-y-[1px] -right-[3px] w-[4px] rounded-r-[2px] bg-gradient-to-r from-[#1A1714] via-[#2B2621] to-[#EDE8DE] transition-opacity duration-250',
-                                isExpanded ? 'opacity-100' : 'opacity-0',
-                              )}
-                            />
-
-                            {/* Top 2-ply LP jacket opening lip */}
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -top-[1.5px] inset-x-[2px] h-[2px] rounded-t-[2px] bg-gradient-to-b from-[#EDE9DF] to-[#C8C2B6] opacity-85"
-                            />
-
-                            {/* Physical 12" LP Cardboard Jacket Front Cover (perfectly square & parallel to shelf rails) */}
+                            {/* Clean Physical 12" LP Cardboard Jacket Sleeve */}
                             <span
                               className={cn(
-                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                'relative z-10 block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                                 isSelected
-                                  ? 'shadow-[4px_6px_16px_rgba(24,16,8,0.34),-2px_2px_6px_rgba(24,16,8,0.18)] ring-1 ring-black/28'
+                                  ? 'shadow-[4px_6px_16px_rgba(24,16,8,0.32),-2px_2px_6px_rgba(24,16,8,0.16)] ring-1 ring-black/26'
                                   : isHovered
-                                    ? 'shadow-[3px_5px_14px_rgba(28,18,8,0.28),-2px_2px_6px_rgba(24,16,8,0.16)] ring-1 ring-black/24'
-                                    : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.26)] ring-1 ring-black/18',
+                                    ? 'shadow-[3px_5px_14px_rgba(28,18,8,0.26),-2px_2px_6px_rgba(24,16,8,0.14)] ring-1 ring-black/22'
+                                    : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.24)] ring-1 ring-black/16',
                               )}
                             >
                               {entry.coverUrl ? (
