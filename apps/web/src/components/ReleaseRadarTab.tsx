@@ -107,364 +107,373 @@ const WINDOW_OPTIONS = [
 ];
 
 /**
- * Real-data horizontal studio release signal timeline mapping actual artist drops
- * across the scan window (oldest on left -> today on right).
+ * Tokyo record-store pale-oak & brushed-aluminum slotted new-arrivals display bin:
+ * - Three raised matte-white plastic index divider tabs partitioning releases by recency
+ * - Natural pale-oak timber box with top/bottom brushed-aluminum retaining rails
+ * - Real deduplicated vinyl sleeves tucked behind the front aluminum rail
+ * - Selecting any sleeve pulls it smoothly upward & forward out of the slot with a vermilion
+ *   arrival date sticker and floating archival spec slip
  */
-/**
- * Physical vintage shortwave / FM tuning window with:
- * - Illuminated glass frequency ruler mapping real artist release dates as station markers
- * - Draggable physical vermilion tuning needle riding on a brushed top rail
- * - Interactive rotating machined metal tuning flywheel knob on the right
- * - Instant station readout showing exact date & tracks when tuned onto a release day
- */
-function ReleaseSignalTimeline({
+function RecordShopArrivalsBin({
   tracks,
   windowDays,
   isSweeping,
-  signalPrompt,
-  signalEmptyDay,
-  formatDropCount,
+  playingTrackId,
+  onTogglePreview,
+  onSaveTrack,
+  canSave,
+  getReleaseTypeLabel,
+  t,
 }: {
   tracks: ReleaseRadarTrackDto[];
   windowDays: number;
   isSweeping: boolean;
-  signalPrompt: string;
-  signalEmptyDay: string;
-  formatDropCount: (count: number) => string;
+  playingTrackId: string | null;
+  onTogglePreview: (track: ReleaseRadarTrackDto) => void;
+  onSaveTrack: (track: ReleaseRadarTrackDto) => void;
+  canSave: boolean;
+  getReleaseTypeLabel: (type: ReleaseRadarTrackDto['releaseType']) => string;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }) {
-  const dialRef = useRef<HTMLDivElement | null>(null);
-  const knobRef = useRef<HTMLDivElement | null>(null);
-  const draggingDialRef = useRef(false);
-  const draggingKnobRef = useRef(false);
-  const lastKnobDegRef = useRef(0);
-
-  const buckets = useMemo(() => {
-    const slotCount = windowDays <= 14 ? 14 : 30;
-    const daysPerSlot = windowDays / slotCount;
-    const list: Array<{
-      index: number;
-      posPct: number;
-      tracks: ReleaseRadarTrackDto[];
-      isFreshZone: boolean;
-      dateHint: string;
-    }> = Array.from({ length: slotCount }, (_, i) => {
-      const daysAgo = Math.round((slotCount - 1 - i) * daysPerSlot);
-      const d = new Date(Date.now() - daysAgo * 86_400_000);
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      const posPct = slotCount > 1 ? (i / (slotCount - 1)) * 100 : 50;
-      return {
-        index: i,
-        posPct,
-        tracks: [],
-        isFreshZone: daysAgo <= 7,
-        dateHint: `${mm}-${dd}`,
-      };
-    });
-
+  // Deduplicate tracks into distinct album/single sleeves (newest first)
+  const sleeves = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ track: ReleaseRadarTrackDto; age: number }> = [];
     for (const tr of tracks) {
-      const age = daysSinceRelease(tr.releaseDate);
-      if (age === null || age > windowDays) continue;
-      const fromRight = Math.min(slotCount - 1, Math.floor(age / daysPerSlot));
-      const idx = slotCount - 1 - fromRight;
-      list[idx]?.tracks.push(tr);
+      const key = `${(tr.album || tr.title).toLowerCase()}::${(tr.artists[0] ?? '').toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const age = daysSinceRelease(tr.releaseDate) ?? windowDays;
+      list.push({ track: tr, age });
     }
+    list.sort((a, b) => a.age - b.age);
     return list;
   }, [tracks, windowDays]);
 
-  // Default needle parked on the most recent release day (or 72% if empty)
-  const latestStationPct = useMemo(() => {
-    for (let i = buckets.length - 1; i >= 0; i--) {
-      if (buckets[i]!.tracks.length > 0) return buckets[i]!.posPct;
-    }
-    return 72;
-  }, [buckets]);
+  // Partition sleeves cleanly into 3 chronological record-shop bays based on windowDays
+  const bays = useMemo(() => {
+    const defs: Array<{
+      id: 'bay0' | 'bay1' | 'bay2';
+      labelKey: TranslationKey;
+      minAge: number;
+      maxAge: number;
+    }> =
+      windowDays <= 14
+        ? [
+            { id: 'bay0', labelKey: 'releaseRadar.binTab3d', minAge: 0, maxAge: 3 },
+            { id: 'bay1', labelKey: 'releaseRadar.binTab7d', minAge: 4, maxAge: 7 },
+            { id: 'bay2', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 999 },
+          ]
+        : windowDays <= 30
+          ? [
+              { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
+              { id: 'bay1', labelKey: 'releaseRadar.binTab14d', minAge: 8, maxAge: 14 },
+              { id: 'bay2', labelKey: 'releaseRadar.binTab30d', minAge: 15, maxAge: 999 },
+            ]
+          : [
+              { id: 'bay0', labelKey: 'releaseRadar.binTab7d', minAge: 0, maxAge: 7 },
+              { id: 'bay1', labelKey: 'releaseRadar.binTab30d', minAge: 8, maxAge: 30 },
+              { id: 'bay2', labelKey: 'releaseRadar.binTab60d', minAge: 31, maxAge: 999 },
+            ];
 
-  const [needlePct, setNeedlePct] = useState<number>(latestStationPct);
-  const [hasInteracted, setHasInteracted] = useState(false);
+    return defs.map((def) => ({
+      ...def,
+      items: sleeves.filter((s) => s.age >= def.minAge && s.age <= def.maxAge),
+    }));
+  }, [sleeves, windowDays]);
 
-  useEffect(() => {
-    if (!hasInteracted) {
-      setNeedlePct(latestStationPct);
-    }
-  }, [latestStationPct, hasInteracted]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeBayIdx, setActiveBayIdx] = useState<number>(0);
 
-  // Smooth auto-sweep of the physical needle while actively scanning
-  useEffect(() => {
-    if (!isSweeping) return;
-    let rafId = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const tSec = (now - start) / 1000;
-      // Smooth sine sweep between 6% and 94%
-      const pct = 50 + Math.sin(tSec * 2.4) * 44;
-      setNeedlePct(pct);
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [isSweeping]);
-
-  // Find nearest day slot to current needle position
-  const activeBucket = useMemo(() => {
-    if (buckets.length === 0) return null;
-    let best = buckets[0]!;
-    let bestDist = Math.abs(best.posPct - needlePct);
-    for (let i = 1; i < buckets.length; i++) {
-      const d = Math.abs(buckets[i]!.posPct - needlePct);
-      if (d < bestDist) {
-        best = buckets[i]!;
-        bestDist = d;
+  // Keep active sleeve synced with newest available release whenever tracks/window change
+  const activeEntry = useMemo(() => {
+    if (selectedId) {
+      for (let bIdx = 0; bIdx < bays.length; bIdx++) {
+        const found = bays[bIdx]!.items.find((it) => it.track.id === selectedId);
+        if (found) return { ...found, bayIdx: bIdx };
       }
     }
-    return best;
-  }, [buckets, needlePct]);
+    for (let bIdx = 0; bIdx < bays.length; bIdx++) {
+      const first = bays[bIdx]!.items[0];
+      if (first) return { ...first, bayIdx: bIdx };
+    }
+    return null;
+  }, [bays, selectedId]);
 
-  const isLockedOnStation = Boolean(activeBucket && activeBucket.tracks.length > 0);
-  // Knob rotates 540deg across the full dial width (1.5 turns like a real geared tuner flywheel)
-  const knobAngleDeg = (needlePct / 100) * 540 - 270;
+  const effectiveBayIdx = activeEntry ? activeEntry.bayIdx : activeBayIdx;
 
-  const updateNeedleFromClientX = (clientX: number) => {
-    const rect = dialRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-    const rawPct = ((clientX - rect.left) / rect.width) * 100;
-    setHasInteracted(true);
-    setNeedlePct(Math.max(0, Math.min(100, rawPct)));
+  const formatMmDd = (releaseDate: string) =>
+    releaseDate.length >= 10 ? releaseDate.slice(5, 10) : releaseDate;
+
+  const handleSelectBay = (bayIdx: number) => {
+    setActiveBayIdx(bayIdx);
+    const first = bays[bayIdx]?.items[0];
+    if (first) {
+      setSelectedId(first.track.id);
+    }
+  };
+
+  const renderCalloutContent = (entry: { track: ReleaseRadarTrackDto; age: number }) => {
+    const tr = entry.track;
+    const isPlaying = playingTrackId === tr.id;
+    const statusLabel = tr.inLibrary
+      ? t('releaseRadar.inLibrary')
+      : t('releaseRadar.uncollectedTag');
+
+    return (
+      <>
+        <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[110px] truncate">
+          {tr.artists[0] ?? tr.seedArtist}
+        </span>
+        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0">·</span>
+        <span className="text-[#262624] dark:text-zinc-200 truncate" title={tr.title}>
+          {tr.title}
+        </span>
+        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+        <span className="text-[#6E7177] dark:text-zinc-400 shrink-0 hidden sm:inline">
+          {getReleaseTypeLabel(tr.releaseType)}
+        </span>
+        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0">·</span>
+        <span
+          className={cn(
+            'shrink-0 font-medium',
+            tr.inLibrary
+              ? 'text-[#6E7177] dark:text-zinc-400'
+              : 'text-[#C94A22] dark:text-[#EA7651]',
+          )}
+        >
+          {statusLabel}
+        </span>
+        {tr.previewUrl && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePreview(tr);
+            }}
+            aria-label={isPlaying ? t('library.pause') : t('library.play')}
+            className="ml-0.5 size-5 rounded-full bg-[#151514] hover:bg-[#2A2A28] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 grid place-items-center shrink-0 transition-colors cursor-pointer"
+          >
+            {isPlaying ? (
+              <Pause className="size-2.5" />
+            ) : (
+              <Play className="size-2.5 translate-x-[0.5px]" />
+            )}
+          </button>
+        )}
+        {canSave && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSaveTrack(tr);
+            }}
+            title={t('releaseRadar.saveBtn')}
+            aria-label={t('releaseRadar.saveBtn')}
+            className="size-5 rounded-full bg-[#F2F1EE] hover:bg-[#E5E3DD] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#2E2E2B] dark:text-zinc-200 grid place-items-center shrink-0 transition-colors cursor-pointer"
+          >
+            <BookmarkPlus className="size-2.5" />
+          </button>
+        )}
+      </>
+    );
   };
 
   return (
-    <div className="mx-5 mb-4 flex items-center gap-3.5 select-none">
-      {/* Recessed Illuminated Glass Tuner Window */}
-      <div className="flex-1 min-w-0 rounded-xl bg-gradient-to-b from-[#101815] via-[#0c1310] to-[#0a100e] border border-[#2a3933] shadow-[inset_0_3px_12px_rgba(0,0,0,0.82),0_1px_0_rgba(255,255,255,0.06)] overflow-hidden">
-        {/* Top Engraved Station Readout Strip */}
-        <div className="px-3.5 pt-2 pb-1.5 border-b border-white/[0.05] flex items-center justify-between gap-3 text-[11px] font-mono min-h-[26px]">
-          <div className="flex items-center gap-2 min-w-0">
-            <span
+    <div className="px-5 sm:px-6 pb-4 select-none">
+      {/* Row 1: Raised Record-Shop Plastic Index Divider Tabs */}
+      <div className="grid grid-cols-3 gap-2 px-2.5 sm:px-3.5 relative z-10 -mb-[1px]">
+        {bays.map((bay, idx) => {
+          const isActive = effectiveBayIdx === idx;
+          return (
+            <button
+              key={bay.id}
+              type="button"
+              onClick={() => handleSelectBay(idx)}
               className={cn(
-                'px-1.5 py-0.5 rounded-[4px] text-[9.5px] font-semibold tracking-wider leading-none shrink-0 border',
-                isLockedOnStation
-                  ? 'bg-[#e07443]/20 border-[#e07443]/50 text-[#f29b6e]'
-                  : 'bg-white/[0.04] border-white/[0.08] text-[#758f83]',
+                'relative flex items-center justify-center gap-1.5 rounded-t-[10px] border transition-colors cursor-pointer focus:outline-none',
+                isActive
+                  ? 'bg-white dark:bg-zinc-900 border-[#D5D3CD] dark:border-zinc-700 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.04)]'
+                  : 'mt-0.5 bg-[#F5F4F1] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E3E1DB] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#70747B] dark:text-zinc-400',
               )}
             >
-              {activeBucket ? activeBucket.dateHint : 'FM'}
-            </span>
-            {activeBucket && activeBucket.tracks.length > 0 ? (
-              <span className="text-[#e3ede8] truncate">
-                <span className="text-[#f0b464] mr-1.5">
-                  {formatDropCount(activeBucket.tracks.length)}
+              <span className="truncate">{t(bay.labelKey)}</span>
+              {bay.items.length > 0 && (
+                <span
+                  className={cn(
+                    'text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-full leading-tight',
+                    isActive
+                      ? 'bg-[#F0EFEA] dark:bg-zinc-800 text-[#45474C] dark:text-zinc-300'
+                      : 'text-[#96999E] dark:text-zinc-500',
+                  )}
+                >
+                  {bay.items.length}
                 </span>
-                {activeBucket.tracks
-                  .slice(0, 3)
-                  .map((tr) => `${tr.artists[0] ?? ''} - ${tr.title}`)
-                  .join(' / ')}
-              </span>
-            ) : (
-              <span className="text-[#6f887c] truncate">
-                {hasInteracted ? signalEmptyDay : signalPrompt}
-              </span>
-            )}
-          </div>
-          <span className="text-[9px] text-[#5e776b] tracking-[0.16em] uppercase shrink-0 hidden sm:inline">
-            TUNER · {windowDays}D
-          </span>
-        </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-        {/* Interactive Glass Scale Track + Sliding Physical Needle */}
+      {/* Row 2: Pale-Oak Timber Display Bin + Brushed-Aluminum Retaining Rails */}
+      <div
+        className="relative rounded-[12px] p-[8px] sm:p-[9px] border border-[#C6AF8E] dark:border-[#534637] shadow-[0_10px_24px_-14px_rgba(32,24,14,0.34),inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1px_0_rgba(68,48,26,0.22)] dark:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.1)]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(90deg, rgba(112,82,48,0.045) 0px, rgba(112,82,48,0.045) 1px, transparent 1px, transparent 5px), linear-gradient(180deg, #E2D1B5 0%, #D1BA97 48%, #DECAA9 100%)',
+        }}
+      >
+        {/* Dark mode smoked-oak tint overlay */}
         <div
-          ref={dialRef}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            draggingDialRef.current = true;
-            updateNeedleFromClientX(e.clientX);
-          }}
-          onPointerMove={(e) => {
-            if (!draggingDialRef.current) return;
-            updateNeedleFromClientX(e.clientX);
-          }}
-          onPointerUp={(e) => {
-            if (!draggingDialRef.current) return;
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }
-            draggingDialRef.current = false;
-          }}
-          onPointerCancel={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }
-            draggingDialRef.current = false;
-          }}
-          className="relative px-4 pt-3 pb-2.5 cursor-ew-resize touch-none"
-        >
-          {/* Warm internal glass backlighting strip */}
+          aria-hidden="true"
+          className="pointer-events-none hidden dark:block absolute inset-0 rounded-[11px] bg-gradient-to-b from-[#3E342A]/92 via-[#2E261E]/95 to-[#382F25]/92"
+        />
+
+        {/* Recessed 3-Bay Display Trough */}
+        <div className="relative rounded-[6px] bg-gradient-to-b from-[#2F261E] via-[#46392C] to-[#5F4E3D] dark:from-[#161310] dark:via-[#211C17] dark:to-[#2C251E] shadow-[inset_0_6px_14px_rgba(12,8,4,0.62)]">
+          {/* Top Brushed-Aluminum Inner Lip */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-[#d8c8a0]/[0.06] to-transparent"
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-0 h-[6px] rounded-t-[6px] bg-gradient-to-b from-[#F2F4F6] via-[#CFD4D9] to-[#A6AEB6] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-10 shadow-[0_2px_4px_rgba(0,0,0,0.35)]',
+              isSweeping && 'animate-pulse',
+            )}
           />
 
-          {/* Top Horizontal Guide Rail */}
-          <div className="relative h-9">
+          {/* Three Slotted Wooden Bays */}
+          <div className="relative grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x-[8px] divide-[#CBB38E] dark:divide-[#3A3026] min-h-[126px] sm:min-h-[136px]">
+            {bays.map((bay, bayIdx) => {
+              const visibleSleeves = bay.items.slice(0, 5);
+              const isSelectedBay = effectiveBayIdx === bayIdx;
+
+              return (
+                <div
+                  key={bay.id}
+                  onClick={() => handleSelectBay(bayIdx)}
+                  className={cn(
+                    'relative flex items-end justify-center px-3 pt-5 pb-[11px] min-h-[126px] sm:min-h-[136px] transition-opacity',
+                    !isSelectedBay && bay.items.length === 0 && 'opacity-80',
+                  )}
+                >
+                  {/* Subtle recessed oak backwall light falloff */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/35 to-transparent"
+                  />
+
+                  {visibleSleeves.length > 0 ? (
+                    <div className="relative flex items-end justify-center w-full">
+                      {visibleSleeves.map((entry, sIdx) => {
+                        const isActive = activeEntry?.track.id === entry.track.id;
+                        const isVeryFresh = entry.age <= 7;
+                        const isPlaying = playingTrackId === entry.track.id;
+
+                        return (
+                          <button
+                            key={entry.track.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveBayIdx(bayIdx);
+                              setSelectedId(entry.track.id);
+                            }}
+                            title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
+                            className={cn(
+                              'group/sleeve relative size-[88px] sm:size-[98px] rounded-[5px] shrink-0 overflow-hidden bg-[#23201D] transition-all duration-300 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D94E26]',
+                              visibleSleeves.length >= 3 && sIdx > 0 && '-ml-6 sm:-ml-7',
+                              visibleSleeves.length === 2 && sIdx > 0 && '-ml-2',
+                              isActive
+                                ? '-translate-y-4 sm:-translate-y-5 scale-[1.07] z-[35] shadow-[0_14px_28px_rgba(14,10,6,0.52),0_2px_6px_rgba(0,0,0,0.3)] ring-1 ring-white/30'
+                                : 'z-[20] hover:-translate-y-2 hover:z-[28] shadow-[0_6px_14px_rgba(10,8,5,0.42)] ring-1 ring-black/35 brightness-[0.92] hover:brightness-100',
+                            )}
+                          >
+                            {entry.track.coverUrl ? (
+                              <img
+                                src={entry.track.coverUrl}
+                                alt={entry.track.title}
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-gradient-to-br from-[#EFECE6] to-[#D8D3C8] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
+                                <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
+                                  {entry.track.artists[0] ?? ''}
+                                </span>
+                                <span className="text-[10.5px] font-semibold leading-tight line-clamp-2">
+                                  {entry.track.title}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Subtle LP sleeve paper edge specular highlight */}
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-[5px] ring-1 ring-inset ring-white/20"
+                            />
+
+                            {/* Vermilion Record-Shop Arrival Sticker on lifted sleeve */}
+                            {isActive && (
+                              <span
+                                className={cn(
+                                  'absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 text-[9px] font-mono font-bold leading-[1.1] text-center shadow-[0_2px_6px_rgba(0,0,0,0.3)]',
+                                  isVeryFresh
+                                    ? 'bg-[#D94E26] text-white'
+                                    : 'bg-[#181817]/90 text-white',
+                                )}
+                              >
+                                <span className="block">{formatMmDd(entry.track.releaseDate)}</span>
+                                {isVeryFresh && <span className="block text-[8px] tracking-wider">NEW</span>}
+                              </span>
+                            )}
+
+                            {/* Tiny playing indicator when auditioning this sleeve */}
+                            {isPlaying && (
+                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[8.5px] font-mono leading-none">
+                                PLAY
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="pb-4 text-[11px] font-mono tracking-wider text-[#B6A794]/65 dark:text-zinc-500/70">
+                      {t('releaseRadar.binEmptyBay')}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Bottom Front Brushed-Aluminum Retaining Lip (Unselected sleeves tuck behind it; lifted sleeve rises above!) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[10px] rounded-b-[6px] bg-gradient-to-b from-[#EEF0F2] via-[#CBD0D6] to-[#AEB5BC] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-2px_6px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.75)]"
+          />
+
+          {/* Desktop Floating White Archival Spec Slip anchored cleanly beside the lifted sleeve */}
+          {activeEntry && (
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-white/[0.10]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-[13px] h-[1px] bg-[#c8b996]/[0.16]"
-            />
-
-            {/* Fine Analog Frequency Graduation Ticks + Real Release Station Markers */}
-            <div className="absolute inset-x-0 top-0 bottom-[13px] flex items-end justify-between">
-              {buckets.map((bucket) => {
-                const hasDrop = bucket.tracks.length > 0;
-                const isMajor =
-                  bucket.index === 0 ||
-                  bucket.index === buckets.length - 1 ||
-                  bucket.index % 5 === 0;
-                const isSelected = activeBucket?.index === bucket.index;
-
-                return (
-                  <button
-                    key={bucket.index}
-                    type="button"
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setHasInteracted(true);
-                      setNeedlePct(bucket.posPct);
-                    }}
-                    className="relative h-full flex flex-col items-center justify-end px-[2px] cursor-pointer focus:outline-none"
-                  >
-                    {/* Station peak mark when artists dropped new tracks on this day */}
-                    {hasDrop ? (
-                      <span
-                        className={cn(
-                          'w-[2.5px] rounded-full transition-all duration-150',
-                          bucket.tracks.length >= 2 ? 'h-4' : 'h-3',
-                          bucket.isFreshZone
-                            ? isSelected
-                              ? 'bg-[#ff9462]'
-                              : 'bg-[#e07443]'
-                            : isSelected
-                              ? 'bg-[#fff7e6]'
-                              : 'bg-[#d9cfba]',
-                        )}
-                      />
-                    ) : (
-                      <span
-                        className={cn(
-                          'w-[1px]',
-                          isMajor ? 'h-2.5 bg-[#8ca398]/55' : 'h-1.5 bg-[#5c7267]/50',
-                        )}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Scale Numerals Row cleanly below tick line */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between text-[9px] font-mono tracking-wider text-[#6e877b] tabular-nums leading-none">
-              <span>-{windowDays}D</span>
-              <span className="hidden sm:inline">-{Math.round(windowDays * 0.75)}D</span>
-              <span>-{Math.round(windowDays / 2)}D</span>
-              <span className="text-[#c98b68]">-7D</span>
-              <span className="text-[#cfdcd5]">TODAY</span>
-            </div>
-
-            {/* Physical Sliding Vermilion Tuning Pointer Needle + Carriage */}
-            <div
-              aria-hidden="true"
-              style={{ left: `${needlePct}%` }}
-              className="pointer-events-none absolute -top-1 bottom-[11px] -translate-x-1/2 flex flex-col items-center z-20"
+              className={cn(
+                'hidden md:flex items-center gap-1.5 absolute top-3.5 z-40 rounded-xl bg-white/98 dark:bg-zinc-900/98 border border-[#DFDDD8] dark:border-zinc-700 px-3 py-1.5 text-[12px] shadow-[0_10px_24px_-8px_rgba(20,16,10,0.28)] backdrop-blur-xs transition-all duration-300',
+                effectiveBayIdx === 0 && 'left-[33.8%] max-w-[min(340px,62%)]',
+                effectiveBayIdx === 1 && 'left-[66.8%] max-w-[min(340px,calc(33.2%-12px))]',
+                effectiveBayIdx === 2 && 'right-[33.8%] max-w-[min(340px,62%)]',
+              )}
             >
-              {/* Top brushed carriage block riding on the guide rail */}
-              <span className="w-2.5 h-1.5 rounded-[1.5px] bg-gradient-to-b from-[#f0ebe1] to-[#9b958b] shadow-[0_1px_3px_rgba(0,0,0,0.75)]" />
-              {/* Razor-sharp vermilion physical needle */}
-              <span
-                className={cn(
-                  'w-[2px] flex-1 rounded-b-full transition-colors duration-150',
-                  isLockedOnStation
-                    ? 'bg-[#ff7a45] shadow-[0_0_8px_rgba(255,122,69,0.7)]'
-                    : 'bg-[#d96236]',
-                )}
-              />
+              {renderCalloutContent(activeEntry)}
             </div>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Physical Machined Knurled Tuning Flywheel Knob (Drag circularly to tune dial) */}
-      <div
-        ref={knobRef}
-        role="slider"
-        tabIndex={0}
-        aria-label={signalPrompt}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(needlePct)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            setHasInteracted(true);
-            setNeedlePct((p) => Math.min(100, p + 3.5));
-          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            setHasInteracted(true);
-            setNeedlePct((p) => Math.max(0, p - 3.5));
-          }
-        }}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          draggingKnobRef.current = true;
-          const rect = knobRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          lastKnobDegRef.current = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
-        }}
-        onPointerMove={(e) => {
-          if (!draggingKnobRef.current) return;
-          const rect = knobRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const curDeg = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
-          let delta = curDeg - lastKnobDegRef.current;
-          while (delta > 180) delta -= 360;
-          while (delta < -180) delta += 360;
-          lastKnobDegRef.current = curDeg;
-          setHasInteracted(true);
-          setNeedlePct((p) => Math.max(0, Math.min(100, p + delta * 0.25)));
-        }}
-        onPointerUp={(e) => {
-          if (!draggingKnobRef.current) return;
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-          draggingKnobRef.current = false;
-        }}
-        onPointerCancel={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-          draggingKnobRef.current = false;
-        }}
-        className="hidden sm:grid place-items-center size-[58px] rounded-full shrink-0 cursor-grab active:cursor-grabbing touch-none p-[4px] bg-gradient-to-br from-[#3a4842] via-[#222c28] to-[#111715] shadow-[0_5px_14px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.16)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e07443]/70"
-      >
-        {/* Rotating brushed aluminum dial cap */}
-        <div
-          style={{ transform: `rotate(${knobAngleDeg.toFixed(1)}deg)` }}
-          className="relative w-full h-full rounded-full bg-gradient-to-br from-[#d9d5cd] via-[#aba69d] to-[#68645d] shadow-[inset_0_1px_2px_rgba(255,255,255,0.65),inset_0_-2px_4px_rgba(0,0,0,0.35)] grid place-items-center"
-        >
-          {/* Inner recessed machined dish */}
-          <div className="size-[34px] rounded-full bg-gradient-to-b from-[#2b3330] to-[#191f1d] border border-white/10 shadow-[inset_0_2px_4px_rgba(0,0,0,0.7)] relative">
-            {/* Engraved vermilion position notch */}
-            <span className="absolute top-[4px] left-1/2 -translate-x-1/2 w-[2.5px] h-[8px] rounded-full bg-[#e07443]" />
-          </div>
+      {/* Mobile Compact Spec Slip directly below bin */}
+      {activeEntry && (
+        <div className="mt-2.5 flex md:hidden items-center gap-1.5 rounded-xl bg-[#FAFAF8] dark:bg-zinc-900 border border-[#E5E4DF] dark:border-zinc-800 px-3 py-2 text-[12px] overflow-hidden">
+          {renderCalloutContent(activeEntry)}
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -1025,90 +1034,76 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
   return (
     <div className="space-y-5">
-      {/* Precision Deep-Spruce Studio Release Signal Monitor */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#1d2723] via-[#17201c] to-[#121916] text-[#f5f2eb] border border-[#2d3c36] shadow-[0_12px_28px_rgba(16,24,20,0.16),inset_0_1px_0_rgba(255,255,255,0.07)] overflow-hidden">
-        <div className="px-5 pt-4 pb-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Left: Title + Subtitle + Inline Telemetry */}
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-center gap-2 text-[10.5px] font-mono tracking-[0.12em] text-[#a7c4b5] flex-wrap">
-              <span>{t('releaseRadar.eyebrow')}</span>
-              <span className="text-[#455a51]">/</span>
-              <span>{t('releaseRadar.windowBadge', { days: activeWindowDays })}</span>
-              {config?.enabled && config.nextRunAt && (
+      {/* Gallery-White Tokyo Record-Store Slotted New-Arrivals Display Card */}
+      <section className="rounded-2xl bg-white dark:bg-zinc-900/95 text-[#141413] dark:text-zinc-100 border border-[#E4E4E0] dark:border-zinc-800 shadow-[0_8px_24px_-16px_rgba(20,20,18,0.12),0_1px_3px_rgba(20,20,18,0.04)]">
+        {/* Top Clean Architectural Header */}
+        <div className="px-5 sm:px-6 pt-5 pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[18px] sm:text-[20px] font-bold tracking-[-0.015em] text-[#141413] dark:text-zinc-100 leading-tight">
+              {selectedRun && selectedRun.status === 'COMPLETED'
+                ? t('releaseRadar.heroHeadlineCount', {
+                    days: selectedRun.windowDays,
+                    releases: selectedRun.releaseCount,
+                  })
+                : t('releaseRadar.latestTitle')}
+            </h2>
+
+            <div className="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-mono tabular-nums text-[#6B6F75] dark:text-zinc-400 flex-wrap">
+              {selectedRun?.status === 'RUNNING' ? (
+                <span className="inline-flex items-center gap-1.5 text-[#C94A22] dark:text-[#EA7651] font-sans font-medium">
+                  <Loader2 className="size-3 animate-spin" />
+                  {selectedRun.progressMessage || t('releaseRadar.scanning')}
+                </span>
+              ) : (
                 <>
-                  <span className="text-[#455a51]">/</span>
-                  <span className="inline-flex items-center gap-1 tracking-normal text-[#c5d6ce]">
-                    <Clock className="size-3 text-[#88a898]" />
-                    {t('releaseRadar.nextRun', { time: formatDateTime(config.nextRunAt) })}
+                  <span>
+                    {t('releaseRadar.statArtists')}{' '}
+                    <strong className="font-semibold text-[#2E3033] dark:text-zinc-200">
+                      {selectedRun ? selectedRun.scannedArtists : (config?.artistLimit ?? 30)}
+                    </strong>
                   </span>
+                  <span className="text-[#C2C4C8] dark:text-zinc-600">·</span>
+                  <span>
+                    {t('releaseRadar.statUncollected')}{' '}
+                    <strong className="font-semibold text-[#2E3033] dark:text-zinc-200">
+                      {selectedRun ? uncollectedCount : 0}
+                    </strong>
+                  </span>
+                  {config?.enabled && config.nextRunAt && (
+                    <>
+                      <span className="text-[#C2C4C8] dark:text-zinc-600">·</span>
+                      <span>{t('releaseRadar.nextRun', { time: formatDateTime(config.nextRunAt) })}</span>
+                    </>
+                  )}
                 </>
               )}
             </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4">
-              <h2 className="text-lg sm:text-[20px] font-bold tracking-tight text-white leading-snug">
-                {selectedRun && selectedRun.status === 'COMPLETED'
-                  ? t('releaseRadar.heroHeadlineCount', {
-                      days: selectedRun.windowDays,
-                      releases: selectedRun.releaseCount,
-                    })
-                  : t('releaseRadar.latestTitle')}
-              </h2>
-              <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#8da69a]">
-                <span>
-                  {t('releaseRadar.statArtists')}{' '}
-                  <strong className="text-stone-100">
-                    {selectedRun ? selectedRun.scannedArtists : (config?.artistLimit ?? 30)}
-                  </strong>
-                </span>
-                <span className="text-[#3e524a]">·</span>
-                <span>
-                  {t('releaseRadar.statReleases')}{' '}
-                  <strong className="text-[#f0b464]">
-                    {selectedRun ? selectedRun.releaseCount : 0}
-                  </strong>
-                </span>
-                <span className="text-[#3e524a]">·</span>
-                <span>
-                  {t('releaseRadar.statUncollected')}{' '}
-                  <strong className="text-stone-100">
-                    {selectedRun ? uncollectedCount : 0}
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#9cb2a7] leading-relaxed max-w-2xl">
-              {selectedRun?.status === 'RUNNING'
-                ? selectedRun.progressMessage || t('releaseRadar.scanning')
-                : t('releaseRadar.heroSubtitle')}
-            </p>
           </div>
 
-          {/* Right: Equal-Height Instrument Action Controls */}
-          <div className="flex flex-col lg:items-end gap-2.5 shrink-0">
+          {/* Right: Crisp Minimalist Controls */}
+          <div className="flex flex-col lg:items-end gap-2 shrink-0">
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setShowSettings((v) => !v)}
                 aria-expanded={showSettings}
                 className={cn(
-                  'h-9 inline-flex items-center gap-2 px-3 rounded-xl border text-xs font-medium transition-colors duration-150 cursor-pointer focus:outline-none',
+                  'h-9 inline-flex items-center gap-2 px-3.5 rounded-xl border text-xs font-medium transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/40',
                   showSettings
-                    ? 'bg-white/[0.15] border-white/25 text-white shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]'
-                    : 'bg-white/[0.06] border-white/[0.11] text-[#dbe6e0] hover:bg-white/[0.12] hover:text-white',
+                    ? 'bg-[#EFECE6] dark:bg-zinc-800 border-[#CFCBC3] dark:border-zinc-600 text-[#141413] dark:text-white shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)]'
+                    : 'bg-white dark:bg-zinc-900 border-[#DCDBD7] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F7F7F5] dark:hover:bg-zinc-800',
                 )}
               >
-                <SlidersHorizontal className="size-3.5 text-[#a7c4b5] shrink-0" />
+                <SlidersHorizontal className="size-3.5 text-[#686B70] dark:text-zinc-400 shrink-0" />
                 <span>{t('releaseRadar.scheduleAndTargets')}</span>
                 {config?.targets.length ? (
-                  <span className="px-1.5 py-0.5 rounded bg-white/12 text-[10px] font-mono text-[#dbe6e0] leading-none">
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#F0EFEA] dark:bg-zinc-800 text-[10px] font-mono font-semibold text-[#45474C] dark:text-zinc-300 leading-none">
                     {config.targets.length}
                   </span>
                 ) : null}
                 <ChevronDown
                   className={cn(
-                    'size-3.5 text-[#8ea89b] transition-transform duration-200',
+                    'size-3.5 text-[#85888E] dark:text-zinc-400 transition-transform duration-200',
                     showSettings && 'rotate-180',
                   )}
                 />
@@ -1118,12 +1113,12 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 type="button"
                 disabled={scanning}
                 onClick={() => void handleScan(false)}
-                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] disabled:opacity-45 text-[#eef4f1] text-xs font-medium transition-colors cursor-pointer"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-[#F7F7F5] dark:hover:bg-zinc-800 border border-[#DCDBD7] dark:border-zinc-700 disabled:opacity-45 text-[#262624] dark:text-zinc-200 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/40"
               >
                 {scanning ? (
                   <Loader2 className="size-3.5 animate-spin" />
                 ) : (
-                  <Radio className="size-3.5 text-[#a7c4b5]" />
+                  <Radio className="size-3.5 text-[#686B70] dark:text-zinc-400" />
                 )}
                 <span>{scanning ? t('releaseRadar.scanning') : t('releaseRadar.scanOnly')}</span>
               </button>
@@ -1132,7 +1127,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 type="button"
                 disabled={scanning}
                 onClick={() => void handleScan(true)}
-                className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#f4efe4] hover:bg-white active:scale-[0.985] disabled:opacity-45 text-stone-950 text-xs font-semibold shadow-[0_2px_10px_rgba(0,0,0,0.3)] transition-all cursor-pointer"
+                className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#151514] hover:bg-[#262624] active:scale-[0.985] disabled:opacity-45 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-950 text-xs font-semibold shadow-[0_2px_6px_rgba(18,18,16,0.16)] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/40"
               >
                 {scanning ? (
                   <Loader2 className="size-3.5 animate-spin" />
@@ -1151,8 +1146,8 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     className={cn(
                       'px-2 py-0.5 rounded-md text-[10.5px] font-mono border',
                       pt.status === 'FAILED'
-                        ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
-                        : 'bg-white/[0.06] border-white/10 text-[#c8dcd2]',
+                        ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/15 dark:border-rose-400/30 dark:text-rose-300'
+                        : 'bg-[#F5F4F1] border-[#E4E3DE] text-[#55575C] dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300',
                     )}
                   >
                     {pt.playlistName} +{pt.addedCount}
@@ -1163,21 +1158,24 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           </div>
         </div>
 
-        {/* Real-Data Release Signal Timeline Window */}
-        <ReleaseSignalTimeline
+        {/* Pale-Oak Slotted New-Arrivals Display Bin & Index Divider Tabs */}
+        <RecordShopArrivalsBin
           tracks={visibleTracks}
           windowDays={activeWindowDays}
           isSweeping={isRunSweeping}
-          signalPrompt={t('releaseRadar.signalPrompt')}
-          signalEmptyDay={t('releaseRadar.signalEmptyDay')}
-          formatDropCount={(count) => t('releaseRadar.signalDropCount', { count })}
+          playingTrackId={playingTrackId}
+          onTogglePreview={togglePreview}
+          onSaveTrack={setSaveTrack}
+          canSave={writableAccounts.length > 0}
+          getReleaseTypeLabel={getReleaseTypeLabel}
+          t={t}
         />
 
-        {/* Bottom Integrated Radar Range & View Control Rail */}
-        <div className="px-5 py-2.5 border-t border-white/[0.07] bg-black/20 flex items-center justify-between gap-3 flex-wrap">
+        {/* Bottom Hairline Filter & View Control Rail */}
+        <div className="px-5 sm:px-6 py-3 border-t border-[#EEEDE9] dark:border-zinc-800 bg-[#FAFAF8]/70 dark:bg-zinc-900/60 rounded-b-2xl flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 flex-wrap">
             {/* Window Range Segmented Buttons */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-black/30 border border-white/[0.08]">
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F0EC] dark:bg-zinc-800/90 border border-[#E5E4DF] dark:border-zinc-700/80">
               {WINDOW_OPTIONS.map((opt) => {
                 const active = (config?.windowDays ?? 30) === opt.value;
                 return (
@@ -1191,10 +1189,10 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                       void handleSaveConfig({ windowDays });
                     }}
                     className={cn(
-                      'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50',
+                      'px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer disabled:opacity-50',
                       active
-                        ? 'bg-[#f4efe4] text-stone-950 font-semibold'
-                        : 'text-[#a3bab0] hover:text-white',
+                        ? 'bg-white dark:bg-zinc-700 text-[#141413] dark:text-white font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                        : 'text-[#6B6E74] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100',
                     )}
                   >
                     {t(opt.labelKey)}
@@ -1213,15 +1211,15 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 setConfig((prev) => (prev ? { ...prev, artistLimit } : prev));
                 void handleSaveConfig({ artistLimit });
               }}
-              className="h-7 px-2.5 rounded-lg bg-black/30 border border-white/[0.10] text-[11.5px] text-[#dbe6e0] focus:outline-none focus:border-white/25 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-[#E0DFDA] dark:border-zinc-700 text-[11.5px] text-[#2B2C2E] dark:text-zinc-200 focus:outline-none focus:border-[#B5B3AC] cursor-pointer"
             >
-              <option value="15" className="bg-[#18201d] text-white">
+              <option value="15">
                 {t('releaseRadar.artistLimitOption', { count: 15 })}
               </option>
-              <option value="30" className="bg-[#18201d] text-white">
+              <option value="30">
                 {t('releaseRadar.artistLimitOption', { count: 30 })}
               </option>
-              <option value="50" className="bg-[#18201d] text-white">
+              <option value="50">
                 {t('releaseRadar.artistLimitOption', { count: 50 })}
               </option>
             </select>
@@ -1230,14 +1228,14 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             <button
               type="button"
               onClick={() => setOnlyNewInLibrary((v) => !v)}
-              className="inline-flex items-center gap-2 text-xs text-[#c5d7ce] hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 text-xs text-[#4C4F54] dark:text-zinc-300 hover:text-[#141413] dark:hover:text-white transition-colors cursor-pointer"
             >
               <span
                 className={cn(
                   'size-4 rounded-[4px] border grid place-items-center transition-colors',
                   onlyNewInLibrary
-                    ? 'bg-[#f4efe4] border-[#f4efe4] text-stone-950'
-                    : 'bg-black/25 border-white/25 text-transparent',
+                    ? 'bg-[#151514] dark:bg-zinc-100 border-[#151514] dark:border-zinc-100 text-white dark:text-zinc-950'
+                    : 'bg-white dark:bg-zinc-900 border-[#D0CFC9] dark:border-zinc-600 text-transparent',
                 )}
               >
                 <Check className="size-2.5 stroke-[3]" />
@@ -1247,15 +1245,15 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           </div>
 
           {/* Right: Gallery / Timeline View Switcher */}
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-black/30 border border-white/[0.08]">
+          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F0EC] dark:bg-zinc-800/90 border border-[#E5E4DF] dark:border-zinc-700/80">
             <button
               type="button"
               onClick={() => handleViewModeChange('gallery')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer',
                 viewMode === 'gallery'
-                  ? 'bg-white/15 text-white'
-                  : 'text-[#9ab1a6] hover:text-white',
+                  ? 'bg-white dark:bg-zinc-700 text-[#141413] dark:text-white font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                  : 'text-[#6B6E74] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100',
               )}
             >
               <LayoutGrid className="size-3" />
@@ -1265,10 +1263,10 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               type="button"
               onClick={() => handleViewModeChange('timeline')}
               className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer',
                 viewMode === 'timeline'
-                  ? 'bg-white/15 text-white'
-                  : 'text-[#9ab1a6] hover:text-white',
+                  ? 'bg-white dark:bg-zinc-700 text-[#141413] dark:text-white font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                  : 'text-[#6B6E74] dark:text-zinc-400 hover:text-[#141413] dark:hover:text-zinc-100',
               )}
             >
               <List className="size-3" />
