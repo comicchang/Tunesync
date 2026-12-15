@@ -1595,7 +1595,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
               </div>
 
               {/* Scrollable Spine Items */}
-              <div className="flex-1 divide-y divide-stone-100 dark:divide-zinc-800/70 overflow-y-auto max-h-[540px]">
+              <div className="flex-1 p-2 space-y-1 overflow-y-auto max-h-[540px]">
                 {upgradeFindings.map((f) => {
                   const isFocused = f.id === activeUpgradeFinding.id;
                   const isIncluded = selectedFindingIds.has(f.id);
@@ -1612,24 +1612,16 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setActiveUpgradeFindingId(f.id);
+                          if (cdSwapPhase === 'idle') setActiveUpgradeFindingId(f.id);
                         }
                       }}
                       className={cn(
-                        'relative px-3.5 py-3 flex items-center gap-3 text-left transition-colors cursor-pointer select-none',
+                        'px-2.5 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors cursor-pointer select-none',
                         isFocused
-                          ? 'bg-stone-100/75 dark:bg-zinc-800/65'
-                          : 'bg-white dark:bg-zinc-900 hover:bg-stone-50/80 dark:hover:bg-zinc-800/35',
+                          ? 'bg-stone-100/95 dark:bg-zinc-800/85 ring-1 ring-stone-200/85 dark:ring-zinc-700/80'
+                          : 'bg-transparent hover:bg-stone-100/55 dark:hover:bg-zinc-800/40',
                       )}
                     >
-                      {/* Focused Left Vermilion Spine Bar */}
-                      {isFocused && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#c94a22]"
-                        />
-                      )}
-
                       <TrackSleeveThumb
                         coverUrl={f.candidateTrack.coverUrl || f.currentTrack.coverUrl}
                         alt={f.currentTrack.title}
