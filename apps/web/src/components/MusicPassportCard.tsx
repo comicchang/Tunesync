@@ -1435,21 +1435,30 @@ export function MusicPassportCard({
                           : 'bg-white/80 dark:bg-zinc-950/50 border-stone-200/80 dark:border-zinc-800',
                       )}
                     >
-                      <div className="relative size-10 rounded-full overflow-hidden shrink-0 bg-stone-900 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10">
-                        {artist.avatarUrl ? (
-                          <img
-                            src={artist.avatarUrl}
-                            alt={artist.name}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="size-full object-cover"
-                          />
-                        ) : (
-                          <div className="size-full grid place-items-center text-xs font-bold text-stone-300 select-none">
-                            {(artist.name.trim().charAt(0) || '?').toUpperCase()}
-                          </div>
-                        )}
-                        <span className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full bg-stone-900/90 ring-1 ring-white/20 text-[9px] font-mono text-white grid place-items-center leading-none">
+                      <div className="relative size-10 shrink-0">
+                        <div className="size-full rounded-full overflow-hidden bg-stone-900 dark:bg-zinc-800 ring-1 ring-black/10 dark:ring-white/10">
+                          {artist.avatarUrl ? (
+                            <img
+                              src={artist.avatarUrl}
+                              alt={artist.name}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <div className="size-full grid place-items-center text-xs font-bold text-stone-300 select-none">
+                              {(artist.name.trim().charAt(0) || '?').toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={cn(
+                            'absolute -bottom-0.5 -right-0.5 size-4 rounded-full text-[9.5px] font-mono font-semibold grid place-items-center leading-none shadow-xs',
+                            isVinyl
+                              ? 'bg-[#1c1d20] text-zinc-100 ring-1 ring-white/25'
+                              : 'bg-stone-900 text-white ring-2 ring-white dark:ring-zinc-950',
+                          )}
+                        >
                           {idx + 1}
                         </span>
                       </div>
