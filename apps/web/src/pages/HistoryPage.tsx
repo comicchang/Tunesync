@@ -233,6 +233,7 @@ function ReceiptDottedRow({
   );
 }
 
+/** Mini tactile LP vinyl-sleeve thumbnail (cardboard jacket + subtle peeking black vinyl crescent) */
 function TrackMiniCover({
   coverUrl,
   title,
@@ -251,24 +252,32 @@ function TrackMiniCover({
     : null;
 
   return (
-    <div className="size-8 rounded-md overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0">
-      {normalizedSrc && !failed ? (
-        <img
-          src={normalizedSrc}
-          alt={title}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="size-full object-cover"
-        />
-      ) : (
-        <Disc3 className="size-3.5 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
-      )}
+    <div className="relative size-[34px] mr-1.5 shrink-0 select-none">
+      {/* Subtle peeking black vinyl record crescent behind the sleeve */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[3px] -right-[5px] size-[28px] rounded-full bg-[radial-gradient(circle_at_50%_50%,#C94A22_0%,#C94A22_18%,#14161A_20%,#262930_48%,#131518_76%,#2E323A_100%)] shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+      />
+      {/* Front square cardboard sleeve */}
+      <div className="relative z-10 size-[34px] rounded-[4px] overflow-hidden bg-stone-100 dark:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 shadow-[0_1.5px_3px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.45)] grid place-items-center">
+        {normalizedSrc && !failed ? (
+          <img
+            src={normalizedSrc}
+            alt={title}
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="size-full object-cover"
+          />
+        ) : (
+          <Disc3 className="size-3.5 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
+        )}
+      </div>
     </div>
   );
 }
 
-/** Unified Status + Confidence Pill (Charcoal / Terracotta / Ochre / Stone — zero AI neon green) */
+/** Framed Archival Ledger Ink-Stamp (Status | Confidence %) — crisp rectangular stamp feel */
 function AuditStatusScorePill({
   status,
   score,
@@ -282,38 +291,56 @@ function AuditStatusScorePill({
 
   if (status === 'SYNCED') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 text-[11.5px] font-medium whitespace-nowrap">
-        <span>{t('history.filterSynced')}</span>
-        {pct && <span className="font-mono text-[11px] opacity-85 tabular-nums">{pct}</span>}
+      <span className="inline-flex items-stretch rounded-[4px] border border-stone-800/80 dark:border-zinc-300/80 bg-stone-900/[0.03] dark:bg-zinc-100/[0.06] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(0,0,0,0.06)]">
+        <span className="px-2 py-[3px] text-stone-900 dark:text-zinc-100 tracking-wide">
+          {t('history.filterSynced')}
+        </span>
+        {pct && (
+          <span className="px-1.5 py-[3px] bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950 font-mono text-[10.5px] font-semibold tabular-nums">
+            {pct}
+          </span>
+        )}
       </span>
     );
   }
   if (status === 'DEGRADED') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#C94A22] text-white text-[11.5px] font-medium whitespace-nowrap">
-        <span>{t('history.filterDegraded')}</span>
-        {pct && <span className="font-mono text-[11px] opacity-90 tabular-nums">{pct}</span>}
+      <span className="inline-flex items-stretch rounded-[4px] border border-[#C94A22]/85 dark:border-[#EE7C52]/80 bg-[#C94A22]/[0.05] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(201,74,34,0.1)]">
+        <span className="px-2 py-[3px] text-[#B83B1A] dark:text-[#F0865F] tracking-wide">
+          {t('history.filterDegraded')}
+        </span>
+        {pct && (
+          <span className="px-1.5 py-[3px] bg-[#C94A22] text-white font-mono text-[10.5px] font-semibold tabular-nums">
+            {pct}
+          </span>
+        )}
       </span>
     );
   }
   if (status === 'NEEDS_REVIEW') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#B7791F] text-white text-[11.5px] font-medium whitespace-nowrap">
-        <span>{t('history.filterReview')}</span>
-        {pct && <span className="font-mono text-[11px] opacity-90 tabular-nums">{pct}</span>}
+      <span className="inline-flex items-stretch rounded-[4px] border border-[#B7791F]/85 dark:border-amber-500/75 bg-[#B7791F]/[0.06] text-[11px] font-medium whitespace-nowrap overflow-hidden shadow-[0_1px_0_rgba(183,121,31,0.1)]">
+        <span className="px-2 py-[3px] text-[#9A6315] dark:text-amber-300 tracking-wide">
+          {t('history.filterReview')}
+        </span>
+        {pct && (
+          <span className="px-1.5 py-[3px] bg-[#B7791F] text-white font-mono text-[10.5px] font-semibold tabular-nums">
+            {pct}
+          </span>
+        )}
       </span>
     );
   }
   if (status === 'NOT_FOUND') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-200/90 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 text-[11.5px] font-medium whitespace-nowrap">
-        <span>{t('history.filterNotFound')}</span>
+      <span className="inline-flex items-center px-2 py-[3px] rounded-[4px] border border-dashed border-stone-400/85 dark:border-zinc-600 bg-stone-100/70 dark:bg-zinc-800/70 text-stone-600 dark:text-zinc-400 text-[11px] font-medium tracking-wide whitespace-nowrap">
+        {t('history.filterNotFound')}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 text-[11.5px] font-medium whitespace-nowrap">
-      <span>{t('history.filterIgnored')}</span>
+    <span className="inline-flex items-center px-2 py-[3px] rounded-[4px] border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 text-[11px] font-medium tracking-wide whitespace-nowrap">
+      {t('history.filterIgnored')}
     </span>
   );
 }
@@ -945,463 +972,527 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
       )}
 
       {/* =====================================================================
-          SECTION 02 · Minimalist Swiss Track Audit Sheet & All-Runs Ledger
+          SECTION 02 · Tactile Archival Studio Cue-Sheet Ledger Binder
           ===================================================================== */}
-      <section className="rounded-2xl border border-stone-200/95 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shadow-[0_2px_12px_-6px_rgba(24,24,27,0.08)] overflow-hidden">
-        {/* Clean Single-Row Toolbar */}
-        <div className="px-4 py-3 sm:px-5 border-b border-stone-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-          {/* Left: View Segmented Switch + Rule Selector + Status Chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Tracks / All Runs Segmented Pill */}
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-stone-100 dark:bg-zinc-800/90 border border-stone-200/80 dark:border-zinc-700/70">
-              <button
-                type="button"
-                onClick={() => setSubTab('tracks')}
+      <section className="relative">
+        {/* Top Raised Die-Cut Archival Index Folder Tabs + Right Export Keys */}
+        <div className="flex items-end justify-between gap-3 px-2 sm:px-3">
+          <div className="flex items-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSubTab('tracks')}
+              className={cn(
+                'relative inline-flex items-center gap-2 px-4 h-9 rounded-t-[10px] border-x border-t text-[12.5px] font-semibold transition-all cursor-pointer select-none',
+                subTab === 'tracks'
+                  ? 'bg-white dark:bg-zinc-900 border-stone-300/90 dark:border-zinc-700 text-stone-900 dark:text-zinc-100 -mb-px z-10 shadow-[0_-2px_6px_-3px_rgba(24,24,27,0.08)]'
+                  : 'bg-stone-200/65 dark:bg-zinc-800/65 border-stone-300/65 dark:border-zinc-700/60 text-stone-500 dark:text-zinc-400 hover:bg-stone-200/90 dark:hover:bg-zinc-800 hover:text-stone-800 dark:hover:text-zinc-200',
+              )}
+            >
+              <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1 rounded-[9px] text-[12px] font-medium transition-colors cursor-pointer',
-                  subTab === 'tracks'
-                    ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                  'size-1.5 rounded-full',
+                  subTab === 'tracks' ? 'bg-[#D65427]' : 'bg-stone-400/60 dark:bg-zinc-600',
                 )}
-              >
-                <span>{t('history.tracks')}</span>
-                <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 tabular-nums">
-                  {totalMappings.toLocaleString()}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubTab('runs')}
+              />
+              <span>{t('history.tracks')}</span>
+              <span className="font-mono text-[11px] font-medium text-stone-400 dark:text-zinc-500 tabular-nums">
+                {totalMappings.toLocaleString()}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubTab('runs')}
+              className={cn(
+                'relative inline-flex items-center gap-2 px-4 h-9 rounded-t-[10px] border-x border-t text-[12.5px] font-semibold transition-all cursor-pointer select-none',
+                subTab === 'runs'
+                  ? 'bg-white dark:bg-zinc-900 border-stone-300/90 dark:border-zinc-700 text-stone-900 dark:text-zinc-100 -mb-px z-10 shadow-[0_-2px_6px_-3px_rgba(24,24,27,0.08)]'
+                  : 'bg-stone-200/65 dark:bg-zinc-800/65 border-stone-300/65 dark:border-zinc-700/60 text-stone-500 dark:text-zinc-400 hover:bg-stone-200/90 dark:hover:bg-zinc-800 hover:text-stone-800 dark:hover:text-zinc-200',
+              )}
+            >
+              <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1 rounded-[9px] text-[12px] font-medium transition-colors cursor-pointer',
-                  subTab === 'runs'
-                    ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
+                  'size-1.5 rounded-full',
+                  subTab === 'runs' ? 'bg-[#D65427]' : 'bg-stone-400/60 dark:bg-zinc-600',
                 )}
-              >
-                <span>{t('history.allRunsTab')}</span>
-                <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500 tabular-nums">
-                  {filteredRuns.length}
-                </span>
-              </button>
-            </div>
-
-            {/* Rule Dropdown */}
-            <div className="w-[155px]">
-              <Select
-                size="sm"
-                value={ruleFilter}
-                onChange={(e) => setRuleFilter(e.target.value)}
-              >
-                <option value="">{t('history.allRulesShort')}</option>
-                {rules.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {/* 1-Click Status Chips (Tracks view) */}
-            {subTab === 'tracks' && (
-              <div className="flex items-center gap-1 flex-wrap">
-                {statusChips.map((chip) => {
-                  const active = statusFilter === chip.value;
-                  return (
-                    <button
-                      key={chip.value || 'all'}
-                      type="button"
-                      onClick={() => setStatusFilter(chip.value)}
-                      className={cn(
-                        'h-7 px-2.5 rounded-full text-[11.5px] font-medium transition-colors cursor-pointer',
-                        active
-                          ? 'bg-[#191B1F] dark:bg-zinc-100 text-white dark:text-zinc-950'
-                          : 'bg-stone-100/80 dark:bg-zinc-800/80 text-stone-600 dark:text-zinc-400 hover:bg-stone-200/80 dark:hover:bg-zinc-700 hover:text-stone-900 dark:hover:text-zinc-100',
-                      )}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+              />
+              <span>{t('history.allRunsTab')}</span>
+              <span className="font-mono text-[11px] font-medium text-stone-400 dark:text-zinc-500 tabular-nums">
+                {filteredRuns.length}
+              </span>
+            </button>
           </div>
 
-          {/* Right: Search + Export CSV / Unmatched */}
-          {subTab === 'tracks' && (
-            <div className="flex items-center gap-2 flex-wrap flex-1 sm:flex-initial justify-end">
-              <div className="relative w-full sm:w-[195px]">
-                <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder={t('history.searchShort')}
-                  className="w-full h-8 pl-8 pr-7 rounded-lg bg-stone-50 dark:bg-zinc-950 border border-stone-200/90 dark:border-zinc-800 text-[12.5px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-stone-400 dark:focus:border-zinc-600"
-                />
-                {searchText && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchText('')}
-                    aria-label={t('common.clear')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
-                  >
-                    <X className="size-3" />
-                  </button>
-                )}
-              </div>
-
-              {totalMappings > 0 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={exporting}
-                    onClick={() => void handleExportCsv()}
-                    className="h-8 px-2.5 rounded-lg border border-stone-200/95 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Download className="size-3.5 text-stone-400" />
-                    <span>{t('history.exportCsv')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={exporting}
-                    onClick={() => void handleExportMissingMarkdown()}
-                    className="h-8 px-2.5 rounded-lg border border-stone-200/95 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[12px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <span>{t('history.exportUnmatchedShort')}</span>
-                  </button>
-                </>
-              )}
+          {/* Right-aligned Tactile Export Keys resting cleanly above ledger right edge */}
+          {subTab === 'tracks' && totalMappings > 0 && (
+            <div className="flex items-center gap-1.5 pb-1.5">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExportCsv()}
+                className="h-7 px-2.5 rounded-md border border-stone-300/85 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Download className="size-3 text-stone-400" />
+                <span>{t('history.exportCsv')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExportMissingMarkdown()}
+                className="h-7 px-2.5 rounded-md border border-stone-300/85 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-stone-50 dark:hover:bg-zinc-700 text-[11.5px] font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-50"
+              >
+                <span>{t('history.exportUnmatchedShort')}</span>
+              </button>
             </div>
           )}
         </div>
 
-        {/* Sub-Tab 1: Per-Track Audit Sheet */}
-        {subTab === 'tracks' && (
-          <>
-            {mappings.length === 0 ? (
-              <EmptyState
-                compact
-                illustration={<HistoryTimelineEmblem className="size-12" />}
-                title={t('history.noMatchingTrackRecords')}
-                description={t('history.onceAPlaylistSync')}
+        {/* Main Physical Loose-Leaf Ledger Sheet */}
+        <div className="relative rounded-2xl border border-stone-300/90 dark:border-zinc-700/90 bg-white dark:bg-zinc-900/95 shadow-[0_4px_18px_-8px_rgba(24,24,27,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_6px_22px_-8px_rgba(0,0,0,0.55)] overflow-hidden">
+          {/* Left Loose-Leaf Binder Punch Margin Strip (Desktop) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none hidden sm:flex flex-col items-center justify-around py-12 absolute inset-y-0 left-0 w-[26px] bg-[#F7F6F3] dark:bg-zinc-950/60 border-r-[3px] border-double border-[#D65427]/30 dark:border-[#EE7C52]/25 z-10"
+          >
+            {[0, 1, 2, 3, 4, 5].map((hole) => (
+              <span
+                key={hole}
+                className="size-[9px] rounded-full bg-[#FAFAFA] dark:bg-[#111113] border border-stone-300/85 dark:border-zinc-700 shadow-[inset_0_1.5px_2px_rgba(0,0,0,0.2)]"
               />
-            ) : (
+            ))}
+          </div>
+
+          <div className="sm:pl-[26px]">
+            {/* Single-Row Tactile Control Bar (Fits cleanly on 1 line!) */}
+            <div className="px-4 py-3 sm:px-5 border-b border-stone-200/90 dark:border-zinc-800 bg-gradient-to-b from-[#FAF9F7] to-white dark:from-zinc-900 dark:to-zinc-900/95 flex flex-wrap items-center justify-between gap-2.5">
+              {/* Left: Rule Selector + Tactile Keycap Status Filters */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-[168px]">
+                  <Select
+                    size="sm"
+                    value={ruleFilter}
+                    onChange={(e) => setRuleFilter(e.target.value)}
+                  >
+                    <option value="">{t('history.allRulesShort')}</option>
+                    {rules.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                {subTab === 'tracks' && (
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {statusChips.map((chip) => {
+                      const active = statusFilter === chip.value;
+                      return (
+                        <button
+                          key={chip.value || 'all'}
+                          type="button"
+                          onClick={() => setStatusFilter(chip.value)}
+                          className={cn(
+                            'h-7 px-2.5 rounded-md text-[11.5px] font-medium border transition-all cursor-pointer select-none',
+                            active
+                              ? 'bg-[#191B1F] dark:bg-zinc-100 border-[#191B1F] dark:border-zinc-100 text-white dark:text-zinc-950 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]'
+                              : 'bg-white dark:bg-zinc-800/80 border-stone-200/95 dark:border-zinc-700 text-stone-600 dark:text-zinc-400 hover:border-stone-300 dark:hover:border-zinc-600 hover:text-stone-900 dark:hover:text-zinc-100 shadow-[0_1px_0_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none active:translate-y-[0.5px]',
+                          )}
+                        >
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Recessed Ledger Search Input */}
+              {subTab === 'tracks' && (
+                <div className="relative w-full sm:w-[210px]">
+                  <Search className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder={t('history.searchShort')}
+                    className="w-full h-8 pl-8 pr-7 rounded-md bg-stone-50/90 dark:bg-zinc-950 border border-stone-200/95 dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] text-[12px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-stone-400 dark:focus:border-zinc-600 focus:bg-white dark:focus:bg-zinc-900 transition-colors"
+                  />
+                  {searchText && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchText('')}
+                      aria-label={t('common.clear')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Sub-Tab 1: Per-Track Audit Ledger Sheet */}
+            {subTab === 'tracks' && (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="bg-stone-50/75 dark:bg-zinc-950/50 border-b border-stone-200/80 dark:border-zinc-800">
-                        <th className="px-4 sm:px-5 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('common.sourceTrack')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('history.targetMatch')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('history.statusScore')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('history.matchNote')}
-                        </th>
-                        <th className="px-4 sm:px-5 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('history.syncedAt')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 dark:divide-zinc-800/80">
-                      {mappings.map((m) => {
-                        const rule = ruleMap.get(m.ruleId);
-                        const targetPlatform = m.targetTrack?.platform ?? rule?.targetPlatform;
-                        const reasonText = localizeMatchReason(m.matchReason, isEn) || '—';
+                {mappings.length === 0 ? (
+                  <EmptyState
+                    compact
+                    illustration={<HistoryTimelineEmblem className="size-12" />}
+                    title={t('history.noMatchingTrackRecords')}
+                    description={t('history.onceAPlaylistSync')}
+                  />
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left">
+                        <thead>
+                          <tr className="bg-[#F6F5F1] dark:bg-zinc-950/60 border-b-[3px] border-double border-stone-300/90 dark:border-zinc-700">
+                            <th className="w-10 pl-4 pr-1 py-2 text-[10.5px] font-mono font-medium text-stone-400 dark:text-zinc-500 whitespace-nowrap">
+                              #
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('common.sourceTrack')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('history.targetMatch')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('history.statusScore')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('history.matchNote')}
+                            </th>
+                            <th className="px-4 sm:px-5 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('history.syncedAt')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-200/70 dark:divide-zinc-800/80">
+                          {mappings.map((m, rowIdx) => {
+                            const rule = ruleMap.get(m.ruleId);
+                            const targetPlatform = m.targetTrack?.platform ?? rule?.targetPlatform;
+                            const reasonText = localizeMatchReason(m.matchReason, isEn) || '—';
+                            const lineNo = String((trackPage - 1) * trackPageSize + rowIdx + 1).padStart(
+                              2,
+                              '0',
+                            );
 
-                        return (
-                          <tr
-                            key={m.id}
-                            className="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
-                          >
-                            {/* Source Track with Mini Album Cover */}
-                            <td className="px-4 sm:px-5 py-3 align-middle max-w-[270px]">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <TrackMiniCover
-                                  coverUrl={m.sourceTrack.coverUrl}
-                                  title={m.sourceTrack.title}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate"
+                            return (
+                              <tr
+                                key={m.id}
+                                className="hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/40 transition-colors"
+                              >
+                                {/* Monospace Ledger Line Index */}
+                                <td className="pl-4 pr-1 py-3 align-middle font-mono text-[11px] text-stone-400/90 dark:text-zinc-500 tabular-nums select-none">
+                                  {lineNo}
+                                </td>
+
+                                {/* Source Track with Mini Vinyl-Sleeve Cover */}
+                                <td className="px-3 py-3 align-middle max-w-[270px]">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <TrackMiniCover
+                                      coverUrl={m.sourceTrack.coverUrl}
                                       title={m.sourceTrack.title}
-                                    >
-                                      {m.sourceTrack.title}
-                                    </span>
-                                    <VersionBadge version={m.sourceTrack.versionType} />
-                                    <TrackOpenLinks track={m.sourceTrack} compact />
-                                  </div>
-                                  <div className="flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 mt-0.5 min-w-0">
-                                    <PlatformLogo
-                                      platform={m.sourceTrack.platform}
-                                      className="size-3 shrink-0"
                                     />
-                                    <span className="truncate">
-                                      {m.sourceTrack.artists.join(' / ')}
-                                    </span>
-                                    <span className="text-stone-300 dark:text-zinc-600">·</span>
-                                    <span
-                                      className="text-stone-400 dark:text-zinc-500 truncate max-w-[90px]"
-                                      title={m.ruleName}
-                                    >
-                                      {m.ruleName}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* Target Match */}
-                            <td className="px-3 py-3 align-middle max-w-[280px]">
-                              {m.targetTrack ? (
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <ArrowRight className="size-3 text-stone-300 dark:text-zinc-600 shrink-0" />
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <span
-                                        className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate"
-                                        title={m.targetTrack.title}
-                                      >
-                                        {m.targetTrack.title}
-                                      </span>
-                                      <VersionBadge version={m.targetTrack.versionType} />
-                                      <TrackOpenLinks track={m.targetTrack} compact />
-                                    </div>
-                                    <div className="flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 mt-0.5 min-w-0">
-                                      {targetPlatform && (
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span
+                                          className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate"
+                                          title={m.sourceTrack.title}
+                                        >
+                                          {m.sourceTrack.title}
+                                        </span>
+                                        <VersionBadge version={m.sourceTrack.versionType} />
+                                        <TrackOpenLinks track={m.sourceTrack} compact />
+                                      </div>
+                                      <div className="flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 mt-0.5 min-w-0">
                                         <PlatformLogo
-                                          platform={targetPlatform}
+                                          platform={m.sourceTrack.platform}
                                           className="size-3 shrink-0"
                                         />
-                                      )}
-                                      <span className="truncate">
-                                        {m.targetTrack.artists.join(' / ')}
-                                      </span>
-                                      {m.targetTrack.durationMs ? (
-                                        <>
-                                          <span className="text-stone-300 dark:text-zinc-600">·</span>
-                                          <span className="font-mono tabular-nums shrink-0">
-                                            {formatDuration(m.targetTrack.durationMs)}
-                                          </span>
-                                        </>
-                                      ) : null}
+                                        <span className="truncate">
+                                          {m.sourceTrack.artists.join(' / ')}
+                                        </span>
+                                        <span className="text-stone-300 dark:text-zinc-600">·</span>
+                                        <span
+                                          className="text-stone-400 dark:text-zinc-500 truncate max-w-[90px]"
+                                          title={m.ruleName}
+                                        >
+                                          {m.ruleName}
+                                        </span>
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-2 text-[12px] text-stone-400 dark:text-zinc-500">
-                                  <ArrowRight className="size-3 text-stone-300 dark:text-zinc-600 shrink-0" />
-                                  <span>{t('history.noTargetTrackMatched')}</span>
-                                </div>
-                              )}
-                            </td>
+                                </td>
 
-                            {/* Unified Status & Score Pill */}
-                            <td className="px-3 py-3 align-middle whitespace-nowrap">
-                              <AuditStatusScorePill
-                                status={m.status as MappingStatus}
-                                score={m.matchScore}
-                                t={t}
-                              />
-                            </td>
-
-                            {/* Localized Match Reason */}
-                            <td className="px-3 py-3 align-middle max-w-[260px]">
-                              <p
-                                className="text-[12px] text-stone-500 dark:text-zinc-400 line-clamp-2 leading-relaxed"
-                                title={reasonText}
-                              >
-                                {reasonText}
-                              </p>
-                            </td>
-
-                            {/* Monospace Timestamp */}
-                            <td
-                              className="px-4 sm:px-5 py-3 align-middle text-right text-[11.5px] text-stone-400 dark:text-zinc-500 font-mono tabular-nums whitespace-nowrap"
-                              title={new Date(m.lastSyncedAt).toLocaleString(locale)}
-                            >
-                              {formatCompactDateTime(m.lastSyncedAt, locale)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <PaginationBar
-                  page={trackPage}
-                  totalPages={totalMappingPages}
-                  pageSize={trackPageSize}
-                  total={totalMappings}
-                  loading={loading}
-                  onPageChange={setTrackPage}
-                  onPageSizeChange={setTrackPageSize}
-                />
-              </>
-            )}
-          </>
-        )}
-
-        {/* Sub-Tab 2: All Execution Runs Ledger */}
-        {subTab === 'runs' && (
-          <>
-            {filteredRuns.length === 0 ? (
-              <EmptyState
-                compact
-                illustration={<HistoryTimelineEmblem className="size-12" />}
-                title={t('history.noSyncRunsYet')}
-                description={t('history.triggerASyncFrom')}
-              />
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="bg-stone-50/75 dark:bg-zinc-950/50 border-b border-stone-200/80 dark:border-zinc-800">
-                        <th className="px-4 sm:px-5 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('history.rule')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {t('common.status')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('history.added')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('history.removed')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('common.degraded')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('common.review')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('common.notFound')}
-                        </th>
-                        <th className="px-3 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('history.duration')}
-                        </th>
-                        <th className="px-4 sm:px-5 py-2.5 text-[11.5px] font-medium text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
-                          {t('history.startedAt')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 dark:divide-zinc-800/80">
-                      {pagedRuns.map((run) => {
-                        const statusCfg = RUN_STATUS_META[run.status];
-                        const rule = ruleMap.get(run.ruleId);
-                        const isMultiSource = (rule?.sources?.length ?? 1) > 1;
-                        return (
-                          <tr
-                            key={run.id}
-                            onClick={() => {
-                              setRuleFilter(run.ruleId);
-                              setSubTab('tracks');
-                            }}
-                            title={t('history.viewRuleTracksTip')}
-                            className="hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 cursor-pointer transition-colors"
-                          >
-                            <td className="px-4 sm:px-5 py-3 align-middle max-w-[300px]">
-                              <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
-                                {run.ruleName ?? rule?.name ?? run.ruleId}
-                              </div>
-                              {rule && (
-                                <div className="flex items-center gap-1.5 text-[11px] text-stone-400 dark:text-zinc-500 mt-0.5">
-                                  <PlatformLogo platform={rule.sourcePlatform} className="size-3" />
-                                  <span>
-                                    {isMultiSource
-                                      ? `${rule.sources!.length}→1`
-                                      : getPlatformLabel(rule.sourcePlatform, isEn)}
-                                  </span>
-                                  {rule.syncMode === 'BIDIRECTIONAL' ? (
-                                    <ArrowLeftRight className="size-3 text-[#C94A22]" />
+                                {/* Target Match with Subtle Dotted Connector */}
+                                <td className="px-3 py-3 align-middle max-w-[280px]">
+                                  {m.targetTrack ? (
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        aria-hidden="true"
+                                        className="inline-flex items-center text-stone-300 dark:text-zinc-600 shrink-0"
+                                      >
+                                        <span className="w-2.5 border-t border-dashed border-stone-300 dark:border-zinc-600" />
+                                        <ArrowRight className="size-3 -ml-1" />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span
+                                            className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate"
+                                            title={m.targetTrack.title}
+                                          >
+                                            {m.targetTrack.title}
+                                          </span>
+                                          <VersionBadge version={m.targetTrack.versionType} />
+                                          <TrackOpenLinks track={m.targetTrack} compact />
+                                        </div>
+                                        <div className="flex items-center gap-1.5 text-[11.5px] text-stone-500 dark:text-zinc-400 mt-0.5 min-w-0">
+                                          {targetPlatform && (
+                                            <PlatformLogo
+                                              platform={targetPlatform}
+                                              className="size-3 shrink-0"
+                                            />
+                                          )}
+                                          <span className="truncate">
+                                            {m.targetTrack.artists.join(' / ')}
+                                          </span>
+                                          {m.targetTrack.durationMs ? (
+                                            <>
+                                              <span className="text-stone-300 dark:text-zinc-600">·</span>
+                                              <span className="font-mono tabular-nums shrink-0">
+                                                {formatDuration(m.targetTrack.durationMs)}
+                                              </span>
+                                            </>
+                                          ) : null}
+                                        </div>
+                                      </div>
+                                    </div>
                                   ) : (
-                                    <ArrowRight className="size-3" />
+                                    <div className="flex items-center gap-2 text-[12px] text-stone-400 dark:text-zinc-500">
+                                      <span
+                                        aria-hidden="true"
+                                        className="inline-flex items-center text-stone-300 dark:text-zinc-600 shrink-0"
+                                      >
+                                        <span className="w-2.5 border-t border-dashed border-stone-300 dark:border-zinc-600" />
+                                        <ArrowRight className="size-3 -ml-1" />
+                                      </span>
+                                      <span>{t('history.noTargetTrackMatched')}</span>
+                                    </div>
                                   )}
-                                  <PlatformLogo platform={rule.targetPlatform} className="size-3" />
-                                  <span>{getPlatformLabel(rule.targetPlatform, isEn)}</span>
-                                </div>
-                              )}
-                              {run.errorMessage && (
-                                <div className="text-[11.5px] text-rose-600 dark:text-rose-400 mt-1 break-words leading-snug">
-                                  {localizeRunError(run.errorMessage, isEn)}
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-3 py-3 align-middle whitespace-nowrap">
-                              <StatusDot
-                                tone={statusCfg.tone}
-                                pulse={statusCfg.pulse}
-                                label={t(statusCfg.key)}
-                              />
-                            </td>
-                            <td className="px-3 py-3 align-middle text-right text-[13px] font-semibold text-stone-900 dark:text-zinc-100 font-mono tabular-nums">
-                              {run.addedCount > 0 ? `+${run.addedCount}` : '0'}
-                            </td>
-                            <td className="px-3 py-3 align-middle text-right text-xs text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
-                              {run.removedCount ? `-${run.removedCount}` : '0'}
-                            </td>
-                            <td
-                              className={cn(
-                                'px-3 py-3 align-middle text-right text-xs font-mono tabular-nums',
-                                run.degradedCount > 0
-                                  ? 'text-[#C94A22] dark:text-[#EE7C52] font-semibold'
-                                  : 'text-stone-400 dark:text-zinc-500',
-                              )}
-                            >
-                              {run.degradedCount}
-                            </td>
-                            <td
-                              className={cn(
-                                'px-3 py-3 align-middle text-right text-xs font-mono tabular-nums',
-                                run.reviewCount > 0
-                                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                                  : 'text-stone-400 dark:text-zinc-500',
-                              )}
-                            >
-                              {run.reviewCount}
-                            </td>
-                            <td className="px-3 py-3 align-middle text-right text-xs text-stone-400 dark:text-zinc-500 font-mono tabular-nums">
-                              {run.notFoundCount}
-                            </td>
-                            <td className="px-3 py-3 align-middle text-right text-xs text-stone-500 dark:text-zinc-400 font-mono tabular-nums whitespace-nowrap">
-                              {formatElapsed(
-                                run.startedAt,
-                                run.finishedAt,
-                                t('history.inProgress'),
-                              )}
-                            </td>
-                            <td className="px-4 sm:px-5 py-3 align-middle text-right text-xs text-stone-400 dark:text-zinc-500 font-mono tabular-nums whitespace-nowrap">
-                              {formatCompactDateTime(run.startedAt, locale)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                </td>
 
-                <PaginationBar
-                  page={safeRunsPage}
-                  totalPages={totalRunsPages}
-                  pageSize={runsPageSize}
-                  total={filteredRuns.length}
-                  onPageChange={setRunsPage}
-                  onPageSizeChange={setRunsPageSize}
-                />
+                                {/* Framed Archival Ink-Stamp Status & Score */}
+                                <td className="px-3 py-3 align-middle whitespace-nowrap">
+                                  <AuditStatusScorePill
+                                    status={m.status as MappingStatus}
+                                    score={m.matchScore}
+                                    t={t}
+                                  />
+                                </td>
+
+                                {/* Localized Match Reason */}
+                                <td className="px-3 py-3 align-middle max-w-[260px]">
+                                  <p
+                                    className="text-[12px] text-stone-500 dark:text-zinc-400 line-clamp-2 leading-relaxed"
+                                    title={reasonText}
+                                  >
+                                    {reasonText}
+                                  </p>
+                                </td>
+
+                                {/* Monospace Timestamp */}
+                                <td
+                                  className="px-4 sm:px-5 py-3 align-middle text-right text-[11.5px] text-stone-400 dark:text-zinc-500 font-mono tabular-nums whitespace-nowrap"
+                                  title={new Date(m.lastSyncedAt).toLocaleString(locale)}
+                                >
+                                  {formatCompactDateTime(m.lastSyncedAt, locale)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <PaginationBar
+                      page={trackPage}
+                      totalPages={totalMappingPages}
+                      pageSize={trackPageSize}
+                      total={totalMappings}
+                      loading={loading}
+                      onPageChange={setTrackPage}
+                      onPageSizeChange={setTrackPageSize}
+                    />
+                  </>
+                )}
               </>
             )}
-          </>
-        )}
+
+            {/* Sub-Tab 2: All Execution Runs Ledger */}
+            {subTab === 'runs' && (
+              <>
+                {filteredRuns.length === 0 ? (
+                  <EmptyState
+                    compact
+                    illustration={<HistoryTimelineEmblem className="size-12" />}
+                    title={t('history.noSyncRunsYet')}
+                    description={t('history.triggerASyncFrom')}
+                  />
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left">
+                        <thead>
+                          <tr className="bg-[#F6F5F1] dark:bg-zinc-950/60 border-b-[3px] border-double border-stone-300/90 dark:border-zinc-700">
+                            <th className="px-4 sm:px-5 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('history.rule')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                              {t('common.status')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('history.added')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('history.removed')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('common.degraded')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('common.review')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('common.notFound')}
+                            </th>
+                            <th className="px-3 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('history.duration')}
+                            </th>
+                            <th className="px-4 sm:px-5 py-2 text-[11px] font-mono font-medium tracking-wide text-stone-500 dark:text-zinc-400 text-right whitespace-nowrap">
+                              {t('history.startedAt')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-200/70 dark:divide-zinc-800/80">
+                          {pagedRuns.map((run) => {
+                            const statusCfg = RUN_STATUS_META[run.status];
+                            const rule = ruleMap.get(run.ruleId);
+                            const isMultiSource = (rule?.sources?.length ?? 1) > 1;
+                            return (
+                              <tr
+                                key={run.id}
+                                onClick={() => {
+                                  setRuleFilter(run.ruleId);
+                                  setSubTab('tracks');
+                                }}
+                                title={t('history.viewRuleTracksTip')}
+                                className="hover:bg-[#FAF9F6] dark:hover:bg-zinc-800/40 cursor-pointer transition-colors"
+                              >
+                                <td className="px-4 sm:px-5 py-3 align-middle max-w-[300px]">
+                                  <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100 truncate">
+                                    {run.ruleName ?? rule?.name ?? run.ruleId}
+                                  </div>
+                                  {rule && (
+                                    <div className="flex items-center gap-1.5 text-[11px] text-stone-400 dark:text-zinc-500 mt-0.5">
+                                      <PlatformLogo platform={rule.sourcePlatform} className="size-3" />
+                                      <span>
+                                        {isMultiSource
+                                          ? `${rule.sources!.length}→1`
+                                          : getPlatformLabel(rule.sourcePlatform, isEn)}
+                                      </span>
+                                      {rule.syncMode === 'BIDIRECTIONAL' ? (
+                                        <ArrowLeftRight className="size-3 text-[#C94A22]" />
+                                      ) : (
+                                        <ArrowRight className="size-3" />
+                                      )}
+                                      <PlatformLogo platform={rule.targetPlatform} className="size-3" />
+                                      <span>{getPlatformLabel(rule.targetPlatform, isEn)}</span>
+                                    </div>
+                                  )}
+                                  {run.errorMessage && (
+                                    <div className="text-[11.5px] text-rose-600 dark:text-rose-400 mt-1 break-words leading-snug">
+                                      {localizeRunError(run.errorMessage, isEn)}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-3 py-3 align-middle whitespace-nowrap">
+                                  <StatusDot
+                                    tone={statusCfg.tone}
+                                    pulse={statusCfg.pulse}
+                                    label={t(statusCfg.key)}
+                                  />
+                                </td>
+                                <td className="px-3 py-3 align-middle text-right text-[13px] font-semibold text-stone-900 dark:text-zinc-100 font-mono tabular-nums">
+                                  {run.addedCount > 0 ? `+${run.addedCount}` : '0'}
+                                </td>
+                                <td className="px-3 py-3 align-middle text-right text-xs text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
+                                  {run.removedCount ? `-${run.removedCount}` : '0'}
+                                </td>
+                                <td
+                                  className={cn(
+                                    'px-3 py-3 align-middle text-right text-xs font-mono tabular-nums',
+                                    run.degradedCount > 0
+                                      ? 'text-[#C94A22] dark:text-[#EE7C52] font-semibold'
+                                      : 'text-stone-400 dark:text-zinc-500',
+                                  )}
+                                >
+                                  {run.degradedCount}
+                                </td>
+                                <td
+                                  className={cn(
+                                    'px-3 py-3 align-middle text-right text-xs font-mono tabular-nums',
+                                    run.reviewCount > 0
+                                      ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                      : 'text-stone-400 dark:text-zinc-500',
+                                  )}
+                                >
+                                  {run.reviewCount}
+                                </td>
+                                <td className="px-3 py-3 align-middle text-right text-xs text-stone-400 dark:text-zinc-500 font-mono tabular-nums">
+                                  {run.notFoundCount}
+                                </td>
+                                <td className="px-3 py-3 align-middle text-right text-xs text-stone-500 dark:text-zinc-400 font-mono tabular-nums whitespace-nowrap">
+                                  {formatElapsed(
+                                    run.startedAt,
+                                    run.finishedAt,
+                                    t('history.inProgress'),
+                                  )}
+                                </td>
+                                <td className="px-4 sm:px-5 py-3 align-middle text-right text-xs text-stone-400 dark:text-zinc-500 font-mono tabular-nums whitespace-nowrap">
+                                  {formatCompactDateTime(run.startedAt, locale)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <PaginationBar
+                      page={safeRunsPage}
+                      totalPages={totalRunsPages}
+                      pageSize={runsPageSize}
+                      total={filteredRuns.length}
+                      onPageChange={setRunsPage}
+                      onPageSizeChange={setRunsPageSize}
+                    />
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Stacked Loose-Leaf Paper Depth Edge at Bottom */}
+        <div
+          aria-hidden="true"
+          className="mx-3 h-[4px] rounded-b-lg bg-white/90 dark:bg-zinc-900/75 border-x border-b border-stone-300/80 dark:border-zinc-800 shadow-[0_2px_4px_-2px_rgba(24,24,27,0.08)]"
+        />
+        <div
+          aria-hidden="true"
+          className="mx-6 h-[3px] rounded-b-lg bg-stone-100/90 dark:bg-zinc-900/45 border-x border-b border-stone-200/90 dark:border-zinc-800/70"
+        />
       </section>
     </div>
   );
