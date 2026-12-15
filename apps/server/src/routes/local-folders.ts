@@ -18,6 +18,34 @@ export function registerLocalFolderRoutes(
     return localFolderService.listFolders();
   });
 
+  app.get('/api/local-folders/browse', async (req, reply) => {
+    const query = (req.query ?? {}) as { path?: string };
+    try {
+      return localFolderService.browseDirectory(query.path);
+    } catch (err) {
+      if (err instanceof LocalFolderError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      return reply.code(500).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.post('/api/local-folders/pick-directory', async (req, reply) => {
+    const body = (req.body ?? {}) as { initialPath?: string };
+    try {
+      return await localFolderService.pickNativeDirectory(body.initialPath);
+    } catch (err) {
+      if (err instanceof LocalFolderError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      return reply.code(500).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
   app.post('/api/local-folders', async (req, reply) => {
     const parsed = CreateLocalMusicFolderSchema.safeParse(req.body ?? {});
     if (!parsed.success) {

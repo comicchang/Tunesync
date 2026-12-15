@@ -1,10 +1,15 @@
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { and, desc, eq } from 'drizzle-orm';
 import type {
+  BrowseLocalDirectoryDto,
   CanonicalTrack,
   CreateLocalMusicFolderInput,
+  LocalDirectoryEntryDto,
   LocalFolderMatchItemDto,
   LocalMusicFolderDto,
   LocalMusicFolderTracksQuery,
@@ -14,6 +19,7 @@ import type {
   MatchPlaylistToLocalFolderInput,
   MatchPlaylistToLocalFolderResultDto,
   ParsedTransferTrack,
+  PickLocalDirectoryResultDto,
 } from '@tunesync/shared';
 import {
   localMusicFolders,
@@ -50,6 +56,94 @@ const SKIP_DIR_NAMES = new Set([
 ]);
 
 const MAX_SCAN_FILES = 25_000;
+const MAX_BROWSE_ENTRIES = 300;
+const execFileAsync = promisify(execFile);
+
+function isRunningInContainer(): boolean {
+  if (process.env.TUNESYNC_DISABLE_NATIVE_PICKER === '1') return true;
+  if (process.platform === 'linux') {
+    try {
+      if (fs.existsSync('/.dockerenv') || fs.existsSync('/run/.containerenv')) return true;
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
+function isNativeDirectoryPickerSupported(): boolean {
+  if (isRunningInContainer()) return false;
+  if (process.platform === 'darwin' || process.platform === 'win32') return true;
+  if (process.platform === 'linux') {
+    return Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  }
+  return false;
+}
+
+function isExistingDirectory(dirPath: string): boolean {
+  try {
+    return fs.existsSync(dirPath) && fs.statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function buildQuickDirectoryRoots(): Array<{ label: string; path: string }> {
+  const roots: Array<{ label: string; path: string }> = [];
+  const seen = new Set<string>();
+  const addRoot = (label: string, dirPath: string) => {
+    if (!dirPath) return;
+    const normalized = path.resolve(dirPath);
+    if (seen.has(normalized)) return;
+    if (!isExistingDirectory(normalized)) return;
+    seen.add(normalized);
+    roots.push({ label, path: normalized });
+  };
+
+  const home = os.homedir();
+  if (home) {
+    addRoot('Music', path.join(home, 'Music'));
+    addRoot('Downloads', path.join(home, 'Downloads'));
+    addRoot('Desktop', path.join(home, 'Desktop'));
+    addRoot('Home', home);
+  }
+
+  if (process.platform === 'darwin') {
+    addRoot('Volumes', '/Volumes');
+    addRoot('/', '/');
+  } else if (process.platform === 'win32') {
+    for (let code = 67; code <= 90; code += 1) {
+      const letter = String.fromCharCode(code);
+      const drivePath = `${letter}:\\`;
+      addRoot(`${letter}:`, drivePath);
+    }
+  } else {
+    addRoot('/music', '/music');
+    addRoot('/media', '/media');
+    addRoot('/mnt', '/mnt');
+    addRoot('/data', '/data');
+    addRoot('/', '/');
+  }
+
+  return roots;
+}
+
+function resolveDefaultBrowseDirectory(roots: Array<{ label: string; path: string }>): string {
+  const home = os.homedir();
+  const candidates = [
+    process.platform === 'linux' ? '/music' : '',
+    home ? path.join(home, 'Music') : '',
+    home,
+    roots[0]?.path ?? '',
+    process.platform === 'win32' ? 'C:\\' : '/',
+  ];
+  for (const candidate of candidates) {
+    if (candidate && isExistingDirectory(candidate)) {
+      return path.resolve(candidate);
+    }
+  }
+  return path.resolve(process.cwd());
+}
 
 function safeParseArtists(json: string): string[] {
   try {
@@ -710,5 +804,219 @@ export class LocalMusicFolderService {
       wishlistMarkdown: `${wishlistMdLines.join('\n')}\n`,
       wishlistCsv: `\uFEFF${wishlistCsvLines.join('\n')}\n`,
     };
+  }
+
+  browseDirectory(requestedPath?: string): BrowseLocalDirectoryDto {
+    const roots = buildQuickDirectoryRoots();
+    const raw = requestedPath?.trim() ?? '';
+    let targetPath = raw ? path.resolve(raw) : resolveDefaultBrowseDirectory(roots);
+
+    if (!fs.existsSync(targetPath)) {
+      if (raw) {
+        throw new LocalFolderError(`目录不存在：${targetPath}`, 400);
+      }
+      targetPath = resolveDefaultBrowseDirectory(roots);
+    }
+
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(targetPath);
+    } catch (err) {
+      throw new LocalFolderError(
+        `无法访问目录：${targetPath} (${err instanceof Error ? err.message : String(err)})`,
+        403,
+      );
+    }
+
+    if (!stat.isDirectory()) {
+      targetPath = path.dirname(targetPath);
+    }
+
+    let dirents: fs.Dirent[];
+    try {
+      dirents = fs.readdirSync(targetPath, { withFileTypes: true });
+    } catch (err) {
+      throw new LocalFolderError(
+        `没有权限读取目录：${targetPath} (${err instanceof Error ? err.message : String(err)})`,
+        403,
+      );
+    }
+
+    const entries: LocalDirectoryEntryDto[] = [];
+    let audioFileCount = 0;
+
+    for (const dirent of dirents) {
+      const name = dirent.name;
+      if (!name || name.startsWith('.') || SKIP_DIR_NAMES.has(name)) continue;
+      const fullPath = path.join(targetPath, name);
+
+      if (dirent.isDirectory()) {
+        entries.push({ name, path: fullPath });
+        continue;
+      }
+
+      if (dirent.isSymbolicLink()) {
+        try {
+          if (fs.statSync(fullPath).isDirectory()) {
+            entries.push({ name, path: fullPath });
+            continue;
+          }
+        } catch {
+          // broken or unreadable symlink
+          continue;
+        }
+      }
+
+      if (dirent.isFile()) {
+        const ext = path.extname(name).toLowerCase();
+        if (SUPPORTED_AUDIO_EXTENSIONS.has(ext)) {
+          audioFileCount += 1;
+        }
+      }
+    }
+
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+    const parentCandidate = path.dirname(targetPath);
+    const parentPath = parentCandidate && parentCandidate !== targetPath ? parentCandidate : null;
+
+    return {
+      platform: process.platform,
+      currentPath: targetPath,
+      parentPath,
+      roots,
+      entries: entries.slice(0, MAX_BROWSE_ENTRIES),
+      audioFileCount,
+      nativePickerSupported: isNativeDirectoryPickerSupported(),
+    };
+  }
+
+  async pickNativeDirectory(initialPath?: string): Promise<PickLocalDirectoryResultDto> {
+    if (!isNativeDirectoryPickerSupported()) {
+      return { supported: false, cancelled: false, path: null };
+    }
+
+    const validInitialDir =
+      initialPath?.trim() && isExistingDirectory(path.resolve(initialPath.trim()))
+        ? path.resolve(initialPath.trim())
+        : '';
+
+    const normalizePicked = (raw: string): string | null => {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      if (trimmed === '/' || /^[A-Za-z]:\\$/.test(trimmed)) return trimmed;
+      return trimmed.replace(/[\\/]+$/, '');
+    };
+
+    if (process.platform === 'darwin') {
+      const script = [
+        'on run argv',
+        '  set initPath to ""',
+        '  if (count of argv) > 0 then',
+        '    set initPath to item 1 of argv',
+        '  end if',
+        '  if initPath is not "" then',
+        '    try',
+        '      set chosenFolder to choose folder with prompt "Tunesync" default location (POSIX file initPath)',
+        '    on error errMsg number errNum',
+        '      if errNum is -128 then error errMsg number -128',
+        '      set chosenFolder to choose folder with prompt "Tunesync"',
+        '    end try',
+        '  else',
+        '    set chosenFolder to choose folder with prompt "Tunesync"',
+        '  end if',
+        '  return POSIX path of chosenFolder',
+        'end run',
+      ].join('\n');
+
+      try {
+        const args = ['-e', script];
+        if (validInitialDir) {
+          args.push('--', validInitialDir);
+        }
+        const { stdout } = await execFileAsync('osascript', args, { timeout: 120_000 });
+        const picked = normalizePicked(stdout);
+        return { supported: true, cancelled: !picked, path: picked };
+      } catch (err) {
+        const stderr = String((err as { stderr?: string })?.stderr ?? '');
+        const msg = err instanceof Error ? err.message : String(err);
+        if (stderr.includes('-128') || /User canceled/i.test(stderr) || /User canceled/i.test(msg)) {
+          return { supported: true, cancelled: true, path: null };
+        }
+        throw new LocalFolderError(`无法打开系统文件夹选择器：${stderr.trim() || msg}`, 500);
+      }
+    }
+
+    if (process.platform === 'win32') {
+      const psScript = [
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+        'Add-Type -AssemblyName System.Windows.Forms',
+        '$owner = New-Object System.Windows.Forms.Form',
+        '$owner.TopMost = $true',
+        '$owner.StartPosition = "Manual"',
+        '$owner.Location = New-Object System.Drawing.Point(-32000, -32000)',
+        '$owner.ShowInTaskbar = $false',
+        '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
+        '$dialog.Description = "Tunesync"',
+        '$dialog.ShowNewFolderButton = $false',
+        'if ($env:TUNESYNC_INIT_DIR -and (Test-Path -LiteralPath $env:TUNESYNC_INIT_DIR)) { $dialog.SelectedPath = $env:TUNESYNC_INIT_DIR }',
+        '$res = $dialog.ShowDialog($owner)',
+        '$owner.Dispose()',
+        'if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath }',
+      ].join('; ');
+
+      try {
+        const { stdout } = await execFileAsync(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-STA', '-Command', psScript],
+          {
+            timeout: 120_000,
+            env: {
+              ...process.env,
+              TUNESYNC_INIT_DIR: validInitialDir,
+            },
+          },
+        );
+        const picked = normalizePicked(stdout);
+        return { supported: true, cancelled: !picked, path: picked };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new LocalFolderError(`无法打开系统文件夹选择器：${msg}`, 500);
+      }
+    }
+
+    if (process.platform === 'linux') {
+      try {
+        const args = ['--file-selection', '--directory', '--title=Tunesync'];
+        if (validInitialDir) {
+          args.push(`--filename=${validInitialDir.endsWith('/') ? validInitialDir : `${validInitialDir}/`}`);
+        }
+        const { stdout } = await execFileAsync('zenity', args, { timeout: 120_000 });
+        const picked = normalizePicked(stdout);
+        return { supported: true, cancelled: !picked, path: picked };
+      } catch (err) {
+        const code = (err as { code?: number | string })?.code;
+        if (code === 1) {
+          return { supported: true, cancelled: true, path: null };
+        }
+        try {
+          const { stdout } = await execFileAsync(
+            'kdialog',
+            ['--getexistingdirectory', validInitialDir || os.homedir()],
+            { timeout: 120_000 },
+          );
+          const picked = normalizePicked(stdout);
+          return { supported: true, cancelled: !picked, path: picked };
+        } catch (kErr) {
+          const kCode = (kErr as { code?: number | string })?.code;
+          if (kCode === 1) {
+            return { supported: true, cancelled: true, path: null };
+          }
+          return { supported: false, cancelled: false, path: null };
+        }
+      }
+    }
+
+    return { supported: false, cancelled: false, path: null };
   }
 }

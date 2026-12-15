@@ -1372,6 +1372,27 @@ export interface LocalMusicFolderDto {
   createdAt: number;
 }
 
+export interface LocalDirectoryEntryDto {
+  name: string;
+  path: string;
+}
+
+export interface BrowseLocalDirectoryDto {
+  platform: string;
+  currentPath: string;
+  parentPath: string | null;
+  roots: Array<{ label: string; path: string }>;
+  entries: LocalDirectoryEntryDto[];
+  audioFileCount: number;
+  nativePickerSupported: boolean;
+}
+
+export interface PickLocalDirectoryResultDto {
+  supported: boolean;
+  cancelled: boolean;
+  path: string | null;
+}
+
 export interface LocalMusicTrackDto {
   id: string;
   folderId: string;

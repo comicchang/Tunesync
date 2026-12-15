@@ -293,6 +293,32 @@ describe('Phase 10: Local Music Folder Direct Scanner & Apple Music XML Interop'
     expect(transferRes.statusCode).toBe(200);
     expect(transferRes.json().tracks).toHaveLength(3);
 
+    // 6. Directory browser endpoint lists subdirectories & audio counts
+    const browseRes = await app.inject({
+      method: 'GET',
+      url: `/api/local-folders/browse?path=${encodeURIComponent(musicDir)}`,
+    });
+    expect(browseRes.statusCode).toBe(200);
+    const browseBody = browseRes.json();
+    expect(browseBody.currentPath).toBe(path.resolve(musicDir));
+    expect(browseBody.entries.map((e: { name: string }) => e.name)).toEqual(
+      expect.arrayContaining(['Coldplay', 'Daft Punk', '周杰伦']),
+    );
+    expect(browseBody.parentPath).toBeTruthy();
+
+    const subBrowseRes = await app.inject({
+      method: 'GET',
+      url: `/api/local-folders/browse?path=${encodeURIComponent(path.join(musicDir, 'Coldplay', 'Parachutes'))}`,
+    });
+    expect(subBrowseRes.statusCode).toBe(200);
+    expect(subBrowseRes.json().audioFileCount).toBe(1);
+
+    const badBrowseRes = await app.inject({
+      method: 'GET',
+      url: `/api/local-folders/browse?path=${encodeURIComponent(path.join(musicDir, 'does-not-exist'))}`,
+    });
+    expect(badBrowseRes.statusCode).toBe(400);
+
     await app.close();
   });
 

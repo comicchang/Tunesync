@@ -7,20 +7,26 @@ import {
   useState,
 } from 'react';
 import {
+  ArrowUp,
   CheckCircle2,
+  ChevronRight,
   Download,
   ExternalLink,
+  Folder,
+  FolderOpen,
   FolderPlus,
   GitCompareArrows,
   HardDrive,
   ListMusic,
   Loader2,
+  Music2,
   RefreshCw,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
 import type {
+  BrowseLocalDirectoryDto,
   LocalMusicFolderDto,
   LocalMusicFolderTracksResponseDto,
   MatchPlaylistToLocalFolderResultDto,
@@ -104,11 +110,17 @@ export const LocalMusicFolderPanel = forwardRef<
   const [loading, setLoading] = useState(true);
   const [scanningId, setScanningId] = useState<string | null>(null);
 
-  // Add folder modal
+  // Add folder modal + native picker / server directory browser
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [folderPathInput, setFolderPathInput] = useState('');
   const [folderNameInput, setFolderNameInput] = useState('');
   const [adding, setAdding] = useState(false);
+  const [pickingNativeDir, setPickingNativeDir] = useState(false);
+  const [dirBrowserOpen, setDirBrowserOpen] = useState(false);
+  const [dirBrowserLoading, setDirBrowserLoading] = useState(false);
+  const [dirBrowserError, setDirBrowserError] = useState<string | null>(null);
+  const [dirBrowserData, setDirBrowserData] = useState<BrowseLocalDirectoryDto | null>(null);
+  const [dirFilter, setDirFilter] = useState('');
 
   // Browse tracks modal
   const [browseFolder, setBrowseFolder] = useState<LocalMusicFolderDto | null>(null);
@@ -209,6 +221,95 @@ export const LocalMusicFolderPanel = forwardRef<
       cancelled = true;
     };
   }, [matchFolder, sourceAccountId]);
+
+  const loadDirectoryBrowser = useCallback(
+    async (targetPath?: string, syncInput = false) => {
+      setDirBrowserLoading(true);
+      setDirBrowserError(null);
+      try {
+        const data = await api.browseLocalDirectory(targetPath);
+        setDirBrowserData(data);
+        setDirFilter('');
+        if (syncInput) {
+          setFolderPathInput(data.currentPath);
+        }
+        return data;
+      } catch (err) {
+        setDirBrowserError(err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        setDirBrowserLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!addModalOpen) {
+      setDirBrowserOpen(false);
+      setDirBrowserError(null);
+      setDirFilter('');
+      return;
+    }
+    let cancelled = false;
+    void api
+      .browseLocalDirectory(folderPathInput.trim() || undefined)
+      .then((data) => {
+        if (cancelled) return;
+        setDirBrowserData(data);
+        if (!data.nativePickerSupported) {
+          setDirBrowserOpen(true);
+        }
+      })
+      .catch(() => {
+        // user can still type or retry
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addModalOpen]);
+
+  const handlePickNativeDirectory = async () => {
+    setPickingNativeDir(true);
+    try {
+      const res = await api.pickLocalDirectory(folderPathInput.trim() || dirBrowserData?.currentPath);
+      if (!res.supported) {
+        setDirBrowserOpen(true);
+        if (!dirBrowserData) {
+          void loadDirectoryBrowser(folderPathInput.trim() || undefined, false);
+        }
+        onNotify(t('localFolders.nativePickerFallbackHint'));
+        return;
+      }
+      if (!res.cancelled && res.path) {
+        setFolderPathInput(res.path);
+        if (dirBrowserOpen) {
+          void loadDirectoryBrowser(res.path, false);
+        }
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : String(err), true);
+    } finally {
+      setPickingNativeDir(false);
+    }
+  };
+
+  const handleToggleDirBrowser = () => {
+    if (dirBrowserOpen) {
+      setDirBrowserOpen(false);
+      return;
+    }
+    setDirBrowserOpen(true);
+    void loadDirectoryBrowser(folderPathInput.trim() || dirBrowserData?.currentPath, false);
+  };
+
+  const filteredDirEntries = useMemo(() => {
+    if (!dirBrowserData) return [];
+    const q = dirFilter.trim().toLowerCase();
+    if (!q) return dirBrowserData.entries;
+    return dirBrowserData.entries.filter((entry) => entry.name.toLowerCase().includes(q));
+  }, [dirBrowserData, dirFilter]);
 
   const handleAddFolder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -574,18 +675,174 @@ export const LocalMusicFolderPanel = forwardRef<
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         title={t('localFolders.addModalTitle')}
-        size="md"
+        size={dirBrowserOpen ? 'lg' : 'md'}
       >
         <form onSubmit={handleAddFolder} className="space-y-4">
           <FormField label={t('localFolders.folderPathLabel')}>
-            <Input
-              mono
-              value={folderPathInput}
-              onChange={(e) => setFolderPathInput(e.target.value)}
-              placeholder={t('localFolders.folderPathPh')}
-              required
-            />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <Input
+                  mono
+                  value={folderPathInput}
+                  onChange={(e) => setFolderPathInput(e.target.value)}
+                  placeholder={t('localFolders.folderPathPh')}
+                  required
+                />
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(dirBrowserData === null || dirBrowserData.nativePickerSupported) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={pickingNativeDir}
+                    onClick={() => void handlePickNativeDirectory()}
+                    className="h-9 px-3 whitespace-nowrap"
+                  >
+                    {!pickingNativeDir && <FolderOpen className="size-3.5" />}
+                    {t('localFolders.pickFolderBtn')}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={dirBrowserOpen ? 'primary' : 'secondary'}
+                  size="sm"
+                  onClick={handleToggleDirBrowser}
+                  className="h-9 px-3 whitespace-nowrap"
+                >
+                  <HardDrive className="size-3.5" />
+                  {t('localFolders.browseServerDirBtn')}
+                </Button>
+              </div>
+            </div>
           </FormField>
+
+          {/* Inline Cross-Platform Directory Browser (macOS / Windows / Linux / Docker) */}
+          {dirBrowserOpen && (
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF9F6] dark:bg-zinc-950/75 overflow-hidden">
+              {/* Quick-Jump Roots (Music, Downloads, Volumes, C:\, D:\, /music...) */}
+              {dirBrowserData && dirBrowserData.roots.length > 0 && (
+                <div className="px-3 py-2 border-b border-stone-200/80 dark:border-zinc-800 flex items-center gap-1.5 flex-wrap bg-stone-100/60 dark:bg-zinc-900/70">
+                  {dirBrowserData.roots.map((root) => {
+                    const isCurrent = dirBrowserData.currentPath === root.path;
+                    return (
+                      <button
+                        key={root.path}
+                        type="button"
+                        onClick={() => void loadDirectoryBrowser(root.path, true)}
+                        className={cn(
+                          'h-6 px-2 rounded-md text-[11px] font-mono transition-colors cursor-pointer',
+                          isCurrent
+                            ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold'
+                            : 'bg-white dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 border border-stone-200/80 dark:border-zinc-700 hover:border-stone-400 dark:hover:border-zinc-500',
+                        )}
+                      >
+                        {root.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Current Directory Toolbar + Filter */}
+              <div className="px-3 py-2 border-b border-stone-200/80 dark:border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    disabled={!dirBrowserData?.parentPath || dirBrowserLoading}
+                    onClick={() => {
+                      if (dirBrowserData?.parentPath) {
+                        void loadDirectoryBrowser(dirBrowserData.parentPath, true);
+                      }
+                    }}
+                    title={t('localFolders.parentDirBtn')}
+                    className="size-7 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 inline-grid place-items-center text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                  >
+                    <ArrowUp className="size-3.5" />
+                  </button>
+                  <span
+                    className="text-[11.5px] font-mono text-stone-700 dark:text-zinc-300 truncate"
+                    title={dirBrowserData?.currentPath ?? ''}
+                  >
+                    {dirBrowserData?.currentPath ?? '...'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {dirBrowserData && dirBrowserData.audioFileCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-stone-200/70 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                      <Music2 className="size-3 text-[#D65427]" />
+                      {t('localFolders.dirAudioCount', { count: dirBrowserData.audioFileCount })}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!dirBrowserData}
+                    onClick={() => {
+                      if (dirBrowserData) {
+                        setFolderPathInput(dirBrowserData.currentPath);
+                      }
+                    }}
+                    className="h-7 px-2.5 rounded-lg text-[11px] font-medium bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 hover:opacity-90 disabled:opacity-40 cursor-pointer transition-opacity"
+                  >
+                    {t('localFolders.useCurrentDirBtn')}
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter Input (when folder has many subdirectories) */}
+              {dirBrowserData && dirBrowserData.entries.length > 8 && (
+                <div className="px-3 py-1.5 border-b border-stone-200/70 dark:border-zinc-800/80">
+                  <div className="relative">
+                    <Search className="size-3 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={dirFilter}
+                      onChange={(e) => setDirFilter(e.target.value)}
+                      placeholder={t('localFolders.filterSubfoldersPh')}
+                      className="w-full h-7 pl-7 pr-2.5 rounded-lg text-xs bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-stone-800 dark:text-zinc-200 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 dark:focus:border-zinc-600"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Subdirectory List */}
+              <div className="max-h-52 overflow-y-auto divide-y divide-stone-100 dark:divide-zinc-800/70">
+                {dirBrowserLoading ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    {t('common.loading')}
+                  </div>
+                ) : dirBrowserError ? (
+                  <div className="p-3 text-xs text-rose-600 dark:text-rose-400">
+                    {dirBrowserError}
+                  </div>
+                ) : filteredDirEntries.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-stone-400 dark:text-zinc-500">
+                    {t('localFolders.noSubfoldersHint')}
+                  </div>
+                ) : (
+                  filteredDirEntries.map((entry) => (
+                    <button
+                      key={entry.path}
+                      type="button"
+                      onClick={() => void loadDirectoryBrowser(entry.path, true)}
+                      className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer group"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <Folder className="size-3.5 text-[#C85A32] dark:text-[#E27B55] shrink-0" />
+                        <span className="text-xs font-medium text-stone-800 dark:text-zinc-200 truncate">
+                          {entry.name}
+                        </span>
+                      </span>
+                      <ChevronRight className="size-3.5 text-stone-300 dark:text-zinc-600 group-hover:text-stone-500 dark:group-hover:text-zinc-400 shrink-0" />
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
           <FormField label={t('localFolders.folderNameLabel')}>
             <Input
               value={folderNameInput}

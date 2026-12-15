@@ -11,6 +11,7 @@ import type {
   AutoBackupStatusDto,
   BackupImportResultDto,
   BilibiliCreatorSearchResultDto,
+  BrowseLocalDirectoryDto,
   CanonicalTrack,
   ConnectBilibiliInput,
   ConnectDeezerInput,
@@ -94,6 +95,7 @@ import type {
   LocalMusicFolderDto,
   LocalMusicFolderTracksResponseDto,
   LocalMusicScanResultDto,
+  PickLocalDirectoryResultDto,
   MatchPlaylistToLocalFolderInput,
   MatchPlaylistToLocalFolderResultDto,
   McpSettingsDto,
@@ -1505,6 +1507,15 @@ export const api = {
 
   // Phase 10: Local Music Folder Direct Scanner & Compliant Interop
   getLocalFolders: () => request<LocalMusicFolderDto[]>('/api/local-folders'),
+  browseLocalDirectory: (dirPath?: string) => {
+    const qs = dirPath?.trim() ? `?path=${encodeURIComponent(dirPath.trim())}` : '';
+    return request<BrowseLocalDirectoryDto>(`/api/local-folders/browse${qs}`);
+  },
+  pickLocalDirectory: (initialPath?: string) =>
+    request<PickLocalDirectoryResultDto>('/api/local-folders/pick-directory', {
+      method: 'POST',
+      body: JSON.stringify(initialPath?.trim() ? { initialPath: initialPath.trim() } : {}),
+    }),
   addLocalFolder: (body: CreateLocalMusicFolderInput) =>
     request<{ folder: LocalMusicFolderDto; scanResult?: LocalMusicScanResultDto }>(
       '/api/local-folders',
