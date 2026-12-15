@@ -1605,72 +1605,59 @@ export function RulesPage({
       (syncMode === 'BIDIRECTIONAL' && selectedSourceAcc?.platform === 'apple_music'));
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={
-          <span className="inline-flex items-center gap-2.5 flex-wrap">
-            <span>{t('app.automationRules')}</span>
-            {rulesTab === 'standard' && rules.length > 0 && (
-              <Pill tone="neutral" mono>
-                {t('rules.active', { enabledCount, rulesLength: rules.length })}
-              </Pill>
-            )}
-          </span>
-        }
-        description={t('rules.supportsAppendOnlyAppend')}
-        actions={
-          rulesTab === 'standard' && rules.length > 0 ? (
-            <>
-              {rules.length > 1 && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  loading={syncingAll}
-                  onClick={onSyncAllRules}
-                >
-                  {!syncingAll && <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />}
-                  {syncingAll ? t('common.syncingAll') : t('rules.syncAll')}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant={createOpen ? 'secondary' : 'primary'}
-                size="sm"
-                onClick={toggleCreateForm}
-              >
-                {createOpen ? (
-                  <>
-                    <ChevronUp className="size-3.5" />
-                    {t('rules.hideForm')}
-                  </>
-                ) : (
-                  <>
-                    <Plus className="size-3.5" />
-                    {t('rules.newSyncRule')}
-                  </>
-                )}
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <PageTabs<RulesSubTab>
+          value={rulesTab}
+          onChange={handleRulesTabChange}
+          ariaLabel={t('app.automationRules')}
+          options={[
+            { value: 'standard', label: t('rules.tabStandard'), icon: ListMusic },
+            { value: 'ephemeral', label: t('rules.tabEphemeral'), icon: Archive },
+            { value: 'creators', label: t('rules.tabCreators'), icon: Radio },
+            {
+              value: 'history',
+              label: t('rules.tabHistory'),
+              icon: History,
+              badge: runs.filter((r) => r.status === 'RUNNING').length || undefined,
+            },
+          ]}
+        />
 
-      <PageTabs<RulesSubTab>
-        value={rulesTab}
-        onChange={handleRulesTabChange}
-        ariaLabel={t('app.automationRules')}
-        options={[
-          { value: 'standard', label: t('rules.tabStandard'), icon: ListMusic },
-          { value: 'ephemeral', label: t('rules.tabEphemeral'), icon: Archive },
-          { value: 'creators', label: t('rules.tabCreators'), icon: Radio },
-          {
-            value: 'history',
-            label: t('rules.tabHistory'),
-            icon: History,
-            badge: runs.filter((r) => r.status === 'RUNNING').length || undefined,
-          },
-        ]}
-      />
+        {rulesTab === 'standard' && rules.length > 0 && (
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {rules.length > 1 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={syncingAll}
+                onClick={onSyncAllRules}
+              >
+                {!syncingAll && <Play className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />}
+                {syncingAll ? t('common.syncingAll') : t('rules.syncAll')}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={createOpen ? 'secondary' : 'primary'}
+              size="sm"
+              onClick={toggleCreateForm}
+            >
+              {createOpen ? (
+                <>
+                  <ChevronUp className="size-3.5" />
+                  {t('rules.hideForm')}
+                </>
+              ) : (
+                <>
+                  <Plus className="size-3.5" />
+                  {t('rules.newSyncRule')}
+                </>
+              )}
+            </Button>
+          </div>
+        )}
+      </div>
 
       {rulesTab === 'ephemeral' && (
         <EphemeralArchivePanel

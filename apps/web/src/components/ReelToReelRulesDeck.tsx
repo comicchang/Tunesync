@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -6,12 +6,14 @@ import {
   ChevronUp,
   Copy,
   Eye,
+  FastForward,
   GitCompareArrows,
   GripVertical,
   Loader2,
   Moon,
   Pencil,
   Play,
+  Rewind,
   RotateCcw,
   Square,
   Trash2,
@@ -80,105 +82,913 @@ function formatRunDuration(startedAt: number, finishedAt: number | null): string
   return `${mins}m ${rem}s`;
 }
 
+function normalizeDegDelta(delta: number): number {
+  let d = delta;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+
 /**
- * Precision 3-spoke NAB brushed-aluminum open-reel tape hub (Revox / Nagra aesthetic).
+ * Tactile 3D Revox / Nagra Reel-to-Reel Studio Tape Transport:
+ * - Sculpted brushed-aluminum 3-spoke NAB reels connected by real tangential magnetic tape
+ * - Pointer-draggable reels with coupled dual-hub rotation, roller motion, VU needle response, and inertial coast-down
+ * - Tactile REW / FF manual wind buttons + live pinch-roller engagement when syncing
+ * - Twin backlit analog VU meters & recessed brushed-steel read/write headblock
  */
-function OpenReelHub({
-  spinning,
-  tapeFillRatio = 0.72,
+function RevoxTapeTransport({
+  ruleId,
+  ruleIndex,
+  ruleName,
+  isMultiSource,
+  sourcesCount,
+  sourcePlatforms,
+  targetPlatform,
+  sourceTitle,
+  targetTitle,
+  sourceTrackCount,
+  targetTrackCount,
+  syncMode,
+  syncModeLabel,
+  enabled,
+  isSyncing,
+  liveProgressPct,
+  liveSubtitle,
+  parityText,
+  parityHasGap,
+  onToggleEnabled,
+  onSyncNow,
+  onCancelSync,
+  t,
 }: {
-  spinning: boolean;
-  tapeFillRatio?: number;
+  ruleId: string;
+  ruleIndex: number;
+  ruleName: string;
+  isMultiSource: boolean;
+  sourcesCount: number;
+  sourcePlatforms: SyncRuleDto['sourcePlatform'][];
+  targetPlatform: SyncRuleDto['targetPlatform'];
+  sourceTitle: string;
+  targetTitle: string;
+  sourceTrackCount: number | null | undefined;
+  targetTrackCount: number | null | undefined;
+  syncMode: SyncRuleDto['syncMode'];
+  syncModeLabel: string;
+  enabled: boolean;
+  isSyncing: boolean;
+  liveProgressPct: number | null;
+  liveSubtitle: string;
+  parityText: string;
+  parityHasGap: boolean;
+  onToggleEnabled: () => void;
+  onSyncNow: () => void;
+  onCancelSync: () => void;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }) {
-  const tapeRadius = Math.round(23 + Math.max(0.25, Math.min(1, tapeFillRatio)) * 20);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const leftRotorRef = useRef<SVGGElement | null>(null);
+  const rightRotorRef = useRef<SVGGElement | null>(null);
+  const leftRollerRef = useRef<SVGGElement | null>(null);
+  const rightRollerRef = useRef<SVGGElement | null>(null);
+  const vuLeftNeedleRef = useRef<SVGLineElement | null>(null);
+  const vuRightNeedleRef = useRef<SVGLineElement | null>(null);
+
+  const angleRef = useRef<number>(18);
+  const velocityRef = useRef<number>(0); // deg/sec
+  const vuLRef = useRef<number>(-36);
+  const vuRRef = useRef<number>(-36);
+  const draggingSideRef = useRef<'left' | 'right' | null>(null);
+  const lastPointerDegRef = useRef<number>(0);
+  const lastMoveTsRef = useRef<number>(0);
+  const windModeRef = useRef<'rew' | 'ff' | null>(null);
+  const isSyncingRef = useRef<boolean>(isSyncing);
+  isSyncingRef.current = isSyncing;
+
+  const [windMode, setWindMode] = useState<'rew' | 'ff' | null>(null);
+  const [draggingReel, setDraggingReel] = useState<'left' | 'right' | null>(null);
+  const [tapeCounter, setTapeCounter] = useState<number>(() =>
+    Math.min(9999, Math.max(0, targetTrackCount ?? sourceTrackCount ?? 0)),
+  );
+
+  useEffect(() => {
+    setTapeCounter(Math.min(9999, Math.max(0, targetTrackCount ?? sourceTrackCount ?? 0)));
+    // Subtle mechanical load kick when switching to a different rule tape
+    velocityRef.current = 115;
+  }, [ruleId, sourceTrackCount, targetTrackCount]);
+
+  useEffect(() => {
+    windModeRef.current = windMode;
+  }, [windMode]);
+
+  // 60fps inertial tape physics + coupled dual-reel / roller rotation + live analog VU meters
+  useEffect(() => {
+    let rafId = 0;
+    let prevTs = performance.now();
+    let counterAccum = 0;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
+      prevTs = now;
+
+      if (!draggingSideRef.current) {
+        let targetVel = 0;
+        if (!reducedMotion) {
+          if (windModeRef.current === 'ff') targetVel = 340;
+          else if (windModeRef.current === 'rew') targetVel = -340;
+          else if (isSyncingRef.current) targetVel = 78;
+        }
+
+        if (targetVel !== 0) {
+          velocityRef.current += (targetVel - velocityRef.current) * Math.min(1, dt * 6.5);
+        } else {
+          velocityRef.current *= Math.pow(0.045, dt);
+          if (Math.abs(velocityRef.current) < 0.35) {
+            velocityRef.current = 0;
+          }
+        }
+
+        if (velocityRef.current !== 0) {
+          const dAngle = velocityRef.current * dt;
+          angleRef.current = (angleRef.current + dAngle) % 360;
+          counterAccum += dAngle / 42;
+          if (Math.abs(counterAccum) >= 1) {
+            const step = Math.trunc(counterAccum);
+            counterAccum -= step;
+            setTapeCounter((prev) => Math.max(0, Math.min(9999, prev + step)));
+          }
+        }
+      }
+
+      // Apply coupled hardware rotation to reels & tension rollers
+      const a = angleRef.current;
+      const rightAngle = a * 0.94 + 27; // realistic slight diameter phase difference
+      const rollerAngle = a * 2.8;
+
+      if (leftRotorRef.current) {
+        leftRotorRef.current.setAttribute('transform', `rotate(${a.toFixed(1)} 138 104)`);
+      }
+      if (rightRotorRef.current) {
+        rightRotorRef.current.setAttribute('transform', `rotate(${rightAngle.toFixed(1)} 622 104)`);
+      }
+      if (leftRollerRef.current) {
+        leftRollerRef.current.setAttribute('transform', `rotate(${rollerAngle.toFixed(1)} 250 162)`);
+      }
+      if (rightRollerRef.current) {
+        rightRollerRef.current.setAttribute('transform', `rotate(${rollerAngle.toFixed(1)} 510 162)`);
+      }
+
+      // Analog VU meter needle ballistics (gentle harmonic bounce while moving, resting at -36deg when idle)
+      const speedNorm = Math.min(1, Math.abs(velocityRef.current) / 95);
+      const tSec = now / 1000;
+      const targetVuL =
+        speedNorm > 0.04
+          ? -34 + speedNorm * (36 + Math.sin(tSec * 9.3) * 11 + Math.sin(tSec * 21.1) * 5)
+          : -36;
+      const targetVuR =
+        speedNorm > 0.04
+          ? -34 + speedNorm * (34 + Math.cos(tSec * 8.1) * 12 + Math.sin(tSec * 17.7) * 5)
+          : -36;
+      vuLRef.current += (targetVuL - vuLRef.current) * Math.min(1, dt * 11);
+      vuRRef.current += (targetVuR - vuRRef.current) * Math.min(1, dt * 11);
+
+      if (vuLeftNeedleRef.current) {
+        vuLeftNeedleRef.current.setAttribute(
+          'transform',
+          `rotate(${vuLRef.current.toFixed(1)} 338 78)`,
+        );
+      }
+      if (vuRightNeedleRef.current) {
+        vuRightNeedleRef.current.setAttribute(
+          'transform',
+          `rotate(${vuRRef.current.toFixed(1)} 422 78)`,
+        );
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const getPointerAngle = useCallback((clientX: number, clientY: number, side: 'left' | 'right') => {
+    const svg = svgRef.current;
+    if (!svg) return 0;
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + ((side === 'left' ? 138 : 622) / 760) * rect.width;
+    const cy = rect.top + (104 / 216) * rect.height;
+    return (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
+  }, []);
+
+  const handleReelPointerDown = (
+    e: React.PointerEvent<SVGCircleElement>,
+    side: 'left' | 'right',
+  ) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    draggingSideRef.current = side;
+    setDraggingReel(side);
+    setWindMode(null);
+    lastPointerDegRef.current = getPointerAngle(e.clientX, e.clientY, side);
+    lastMoveTsRef.current = performance.now();
+    velocityRef.current = 0;
+  };
+
+  const handleReelPointerMove = (
+    e: React.PointerEvent<SVGCircleElement>,
+    side: 'left' | 'right',
+  ) => {
+    if (draggingSideRef.current !== side) return;
+    const now = performance.now();
+    const curDeg = getPointerAngle(e.clientX, e.clientY, side);
+    const delta = normalizeDegDelta(curDeg - lastPointerDegRef.current);
+    const dt = Math.max(0.008, (now - lastMoveTsRef.current) / 1000);
+    lastPointerDegRef.current = curDeg;
+    lastMoveTsRef.current = now;
+    angleRef.current = (angleRef.current + delta) % 360;
+    velocityRef.current = Math.max(-520, Math.min(520, delta / dt));
+    if (Math.abs(delta) >= 6) {
+      setTapeCounter((prev) => Math.max(0, Math.min(9999, prev + (delta > 0 ? 1 : -1))));
+    }
+  };
+
+  const handleReelPointerUp = (e: React.PointerEvent<SVGCircleElement>) => {
+    if (!draggingSideRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    draggingSideRef.current = null;
+    setDraggingReel(null);
+  };
+
+  // Relative ferric tape pack radii based on actual playlist counts
+  const maxTracks = Math.max(1, sourceTrackCount ?? 100, targetTrackCount ?? 100);
+  const leftPackR =
+    sourceTrackCount != null
+      ? Math.round(44 + (sourceTrackCount / maxTracks) * 28)
+      : 62;
+  const rightPackR =
+    targetTrackCount != null
+      ? Math.round(44 + (targetTrackCount / maxTracks) * 28)
+      : 62;
+
+  // Real tangential anchor points on the bottom-inner edges of left & right tape packs
+  const leftTapeX = (138 + leftPackR * 0.42).toFixed(1);
+  const leftTapeY = (104 + leftPackR * 0.91).toFixed(1);
+  const rightTapeX = (622 - rightPackR * 0.42).toFixed(1);
+  const rightTapeY = (104 + rightPackR * 0.91).toFixed(1);
+
+  const isEngaged = isSyncing || windMode !== null || draggingReel !== null;
+
   return (
-    <div className="relative size-[84px] sm:size-[94px] shrink-0 select-none">
-      <svg
-        viewBox="0 0 100 100"
+    <div className="relative bg-gradient-to-b from-[#232529] via-[#191B1F] to-[#131417] text-stone-100 border-b border-black/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.09),inset_0_-10px_24px_rgba(0,0,0,0.45)] overflow-hidden select-none">
+      {/* Subtle overhead studio spotlight & brushed gunmetal grain */}
+      <div
         aria-hidden="true"
-        className={cn(
-          'w-full h-full drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]',
-          spinning && 'animate-ts-reel-spin',
-        )}
-      >
-        <defs>
-          <linearGradient id="ts-reel-metal" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ECEEF1" />
-            <stop offset="32%" stopColor="#B8BEC6" />
-            <stop offset="56%" stopColor="#E6E9ED" />
-            <stop offset="82%" stopColor="#8F96A0" />
-            <stop offset="100%" stopColor="#CDD2D8" />
-          </linearGradient>
-          <radialGradient id="ts-reel-tape" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#1B1613" />
-            <stop offset="72%" stopColor="#2A211C" />
-            <stop offset="100%" stopColor="#17120F" />
-          </radialGradient>
-          <mask id="ts-reel-cutouts">
-            <circle cx="50" cy="50" r="47" fill="white" />
-            {/* Three authentic NAB trapezoidal flange windows */}
-            {[0, 120, 240].map((deg) => (
-              <path
-                key={deg}
-                d="M 38 14 A 38 38 0 0 1 62 14 L 56 32 A 19 19 0 0 0 44 32 Z"
-                fill="black"
-                transform={`rotate(${deg} 50 50)`}
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_60%_at_50%_0%,rgba(255,255,255,0.075)_0%,transparent_72%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0px, rgba(255,255,255,0.16) 1px, transparent 1px, transparent 3px)',
+        }}
+      />
+
+      {/* Four precision machined corner chassis screws */}
+      {(
+        [
+          { pos: 'top-2.5 left-2.5', rot: 'rotate-[18deg]' },
+          { pos: 'top-2.5 right-2.5', rot: 'rotate-[52deg]' },
+          { pos: 'bottom-2.5 left-2.5', rot: '-rotate-[24deg]' },
+          { pos: 'bottom-2.5 right-2.5', rot: 'rotate-[36deg]' },
+        ] as const
+      ).map((sc) => (
+        <span
+          key={sc.pos}
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute z-20 size-2.5 rounded-full bg-[radial-gradient(circle_at_35%_35%,#686D76_0%,#34373D_58%,#17191C_100%)] shadow-[inset_0_0.5px_1px_rgba(255,255,255,0.28),0_1px_2px_rgba(0,0,0,0.7)] grid place-items-center',
+            sc.pos,
+          )}
+        >
+          <span className={cn('relative block size-1.5 opacity-65', sc.rot)}>
+            <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1px] bg-black" />
+            <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1px] bg-black" />
+          </span>
+        </span>
+      ))}
+
+      {/* Top Engraved Deck Title Bar */}
+      <div className="relative z-10 px-6 sm:px-7 pt-3.5 pb-1 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/[0.11] text-[10px] font-mono tracking-wider text-stone-300 shrink-0 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]">
+            CH {String(ruleIndex + 1).padStart(2, '0')}
+          </span>
+          <h3
+            className="text-[15px] sm:text-[16px] font-semibold tracking-tight text-white truncate"
+            title={ruleName}
+          >
+            {ruleName}
+          </h3>
+          {isMultiSource && (
+            <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-white/[0.07] text-[10px] font-mono text-stone-300 shrink-0">
+              {t('rules.multiSource1', { sourcesLength: sourcesCount })}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Mechanical 4-digit odometer tape counter */}
+          <span className="hidden sm:inline-flex items-center gap-[1px] px-1.5 py-0.5 rounded bg-[#0C0D0F] border border-white/[0.1] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] font-mono text-[10.5px] tabular-nums tracking-[0.16em] text-stone-200">
+            {String(tapeCounter).padStart(4, '0')}
+          </span>
+          <span
+            className={cn(
+              'text-[10.5px] font-mono tracking-wider uppercase',
+              isSyncing
+                ? 'text-[#F07A50]'
+                : enabled
+                  ? 'text-stone-300'
+                  : 'text-stone-500',
+            )}
+          >
+            {isSyncing
+              ? liveProgressPct != null
+                ? `${liveProgressPct}%`
+                : t('app.syncing')
+              : enabled
+                ? t('common.enabled')
+                : t('rules.deckPaused')}
+          </span>
+          <Switch
+            size="sm"
+            checked={enabled}
+            onChange={onToggleEnabled}
+            aria-label={
+              enabled
+                ? t('rules.clickToPauseScheduled')
+                : t('rules.clickToEnableScheduled')
+            }
+          />
+        </div>
+      </div>
+
+      {/* Unified Physical 3D Revox Reel-to-Reel SVG Transport */}
+      <div className="relative z-10 px-3 sm:px-5">
+        <svg
+          ref={svgRef}
+          viewBox="0 0 760 216"
+          className="w-full h-auto max-h-[218px] block overflow-visible"
+        >
+          <defs>
+            <linearGradient id="ts-revox-metal" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#F2F4F7" />
+              <stop offset="28%" stopColor="#B8BEC7" />
+              <stop offset="52%" stopColor="#ECEFF2" />
+              <stop offset="78%" stopColor="#868D97" />
+              <stop offset="100%" stopColor="#D3D7DD" />
+            </linearGradient>
+            <linearGradient id="ts-revox-headplate" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#DDE1E6" />
+              <stop offset="50%" stopColor="#C1C6CE" />
+              <stop offset="100%" stopColor="#9FA5AE" />
+            </linearGradient>
+            <linearGradient id="ts-revox-chrome" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#7A808A" />
+              <stop offset="35%" stopColor="#F1F3F6" />
+              <stop offset="65%" stopColor="#B5BBC3" />
+              <stop offset="100%" stopColor="#6D737C" />
+            </linearGradient>
+            <radialGradient id="ts-revox-tape-pack" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#1B1512" />
+              <stop offset="68%" stopColor="#2D221C" />
+              <stop offset="94%" stopColor="#1E1612" />
+              <stop offset="100%" stopColor="#120D0A" />
+            </radialGradient>
+            <radialGradient id="ts-revox-reel-shadow" cx="50%" cy="50%" r="50%">
+              <stop offset="62%" stopColor="rgba(0,0,0,0.68)" />
+              <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+            </radialGradient>
+            <linearGradient id="ts-revox-vu-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#F3EFE4" />
+              <stop offset="100%" stopColor="#DDD6C5" />
+            </linearGradient>
+            <mask id="ts-revox-flange-mask-l">
+              <circle cx="138" cy="104" r="82" fill="white" />
+              {[0, 120, 240].map((deg) => (
+                <path
+                  key={deg}
+                  d="M 116 38 A 66 66 0 0 1 160 38 L 149 72 A 33 33 0 0 0 127 72 Z"
+                  fill="black"
+                  transform={`rotate(${deg} 138 104)`}
+                />
+              ))}
+            </mask>
+            <mask id="ts-revox-flange-mask-r">
+              <circle cx="622" cy="104" r="82" fill="white" />
+              {[0, 120, 240].map((deg) => (
+                <path
+                  key={deg}
+                  d="M 600 38 A 66 66 0 0 1 644 38 L 633 72 A 33 33 0 0 0 611 72 Z"
+                  fill="black"
+                  transform={`rotate(${deg} 622 104)`}
+                />
+              ))}
+            </mask>
+          </defs>
+
+          {/* Subtle recessed brushed-aluminum mounting plate behind center VU & headblock */}
+          <rect
+            x="272"
+            y="18"
+            width="216"
+            height="174"
+            rx="12"
+            fill="#141518"
+            stroke="rgba(255,255,255,0.08)"
+            strokeWidth="1"
+          />
+
+          {/* Twin Recessed Warm-Backlit Analog VU Meters (Upper Center) */}
+          <g aria-hidden="true">
+            {[
+              { cx: 338, x: 292, label: 'CH L' },
+              { cx: 422, x: 376, label: 'CH R' },
+            ].map((vu, idx) => (
+              <g key={vu.label}>
+                {/* Deep bezel */}
+                <rect
+                  x={vu.x}
+                  y="30"
+                  width="76"
+                  height="48"
+                  rx="6"
+                  fill="#0B0C0E"
+                  stroke="rgba(255,255,255,0.14)"
+                  strokeWidth="1"
+                />
+                {/* Warm backlit paper dial */}
+                <rect
+                  x={vu.x + 3}
+                  y="33"
+                  width="70"
+                  height="42"
+                  rx="4"
+                  fill="url(#ts-revox-vu-glass)"
+                  opacity={enabled || isEngaged ? 0.94 : 0.42}
+                />
+                {/* Calibrated dB arc & overload red zone */}
+                <path
+                  d={`M ${vu.cx - 25} 58 A 30 30 0 0 1 ${vu.cx + 12} 47`}
+                  fill="none"
+                  stroke="#2B2926"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={`M ${vu.cx + 13} 47 A 30 30 0 0 1 ${vu.cx + 25} 58`}
+                  fill="none"
+                  stroke="#C94A22"
+                  strokeWidth="1.8"
+                />
+                {/* Tiny VU tick hairlines */}
+                {[-32, -16, 0, 14, 28].map((deg) => (
+                  <line
+                    key={deg}
+                    x1={vu.cx}
+                    y1="44"
+                    x2={vu.cx}
+                    y2="47.5"
+                    stroke={deg >= 14 ? '#C94A22' : '#3A3732'}
+                    strokeWidth="0.9"
+                    transform={`rotate(${deg} ${vu.cx} 76)`}
+                  />
+                ))}
+                <text
+                  x={vu.cx}
+                  y="66"
+                  textAnchor="middle"
+                  fontSize="7"
+                  fontFamily="ui-monospace, SFMono-Regular, monospace"
+                  fontWeight="700"
+                  fill="#544F46"
+                  letterSpacing="0.8"
+                >
+                  VU · {idx === 0 ? 'L' : 'R'}
+                </text>
+                {/* Live spring-damped needle */}
+                <line
+                  ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}
+                  x1={vu.cx}
+                  y1="75"
+                  x2={vu.cx}
+                  y2="41"
+                  stroke="#171614"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                  transform={`rotate(-36 ${vu.cx} 78)`}
+                />
+                {/* Lower needle pivot shroud */}
+                <path
+                  d={`M ${vu.cx - 8} 75 A 8 8 0 0 1 ${vu.cx + 8} 75 Z`}
+                  fill="#191A1D"
+                />
+                {/* Top specular glass glint */}
+                <rect
+                  x={vu.x + 3}
+                  y="33"
+                  width="70"
+                  height="15"
+                  rx="3"
+                  fill="rgba(255,255,255,0.22)"
+                />
+              </g>
+            ))}
+          </g>
+
+          {/* Cast depth shadows under both reels */}
+          <circle cx="141" cy="110" r="89" fill="url(#ts-revox-reel-shadow)" />
+          <circle cx="625" cy="110" r="89" fill="url(#ts-revox-reel-shadow)" />
+
+          {/* Continuous Physical Ferric Magnetic Tape Path (connected tangentially to BOTH tape packs!) */}
+          <g aria-hidden="true">
+            <path
+              d={`M ${leftTapeX} ${leftTapeY} L 243 172 Q 250 176 260 176 L 500 176 Q 510 176 517 172 L ${rightTapeX} ${rightTapeY}`}
+              fill="none"
+              stroke="#2C221D"
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${leftTapeX} ${leftTapeY} L 243 172 Q 250 176 260 176 L 500 176 Q 510 176 517 172 L ${rightTapeX} ${rightTapeY}`}
+              fill="none"
+              stroke={isSyncing ? '#DE5526' : 'rgba(236,222,208,0.26)'}
+              strokeWidth={isSyncing ? '1.3' : '0.9'}
+              strokeDasharray={isSyncing ? '6 5' : undefined}
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* Three Polished Chrome Magnetic Tape Heads along the lower tape path */}
+          <g aria-hidden="true">
+            {[320, 380, 440].map((hx) => (
+              <g key={hx}>
+                <rect
+                  x={hx - 12}
+                  y="156"
+                  width="24"
+                  height="18"
+                  rx="4"
+                  fill="url(#ts-revox-chrome)"
+                  stroke="#1A1C1F"
+                  strokeWidth="1"
+                />
+                {/* Vertical magnetic gap slit */}
+                <line x1={hx} y1="158" x2={hx} y2="173" stroke="#18191B" strokeWidth="1.2" />
+              </g>
+            ))}
+
+            {/* Capstan Steel Spindle + Articulated Rubber Pinch Roller (snaps UP when engaged!) */}
+            <circle cx="472" cy="166" r="4.2" fill="url(#ts-revox-chrome)" stroke="#111214" strokeWidth="1" />
+            <g
+              className="transition-transform duration-250 ease-out"
+              style={{ transform: isEngaged ? 'translateY(-5px)' : 'translateY(0px)' }}
+            >
+              <circle cx="472" cy="186" r="10.5" fill="#18191B" stroke="#36393F" strokeWidth="1.2" />
+              <circle cx="472" cy="186" r="4.6" fill="url(#ts-revox-metal)" />
+              <circle cx="472" cy="186" r="1.8" fill="#18191B" />
+            </g>
+          </g>
+
+          {/* Machined Brushed-Aluminum Revox Headblock Cover Plate */}
+          <g>
+            <rect
+              x="284"
+              y="92"
+              width="192"
+              height="68"
+              rx="8"
+              fill="url(#ts-revox-headplate)"
+              stroke="rgba(255,255,255,0.45)"
+              strokeWidth="0.9"
+            />
+            {/* Recessed inner dark OLED/enamel badge window on headblock */}
+            <rect
+              x="298"
+              y="102"
+              width="164"
+              height="48"
+              rx="6"
+              fill="#17191D"
+              stroke="rgba(0,0,0,0.45)"
+              strokeWidth="1"
+            />
+            {/* Four corner headblock screws */}
+            {[
+              [291, 99],
+              [469, 99],
+              [291, 153],
+              [469, 153],
+            ].map(([sx, sy]) => (
+              <circle
+                key={`${sx}-${sy}`}
+                cx={sx}
+                cy={sy}
+                r="2.4"
+                fill="#767C86"
+                stroke="#43474E"
+                strokeWidth="0.7"
               />
             ))}
-          </mask>
-        </defs>
 
-        {/* Dark ferric magnetic tape pack wound behind aluminum flange */}
-        <circle cx="50" cy="50" r={tapeRadius} fill="url(#ts-reel-tape)" />
-        <circle
-          cx="50"
-          cy="50"
-          r={Math.max(20, tapeRadius - 4)}
-          fill="none"
-          stroke="rgba(255,255,255,0.06)"
-          strokeWidth="0.7"
-        />
+            {/* Headblock status text */}
+            <text
+              x="380"
+              y="122"
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight="600"
+              fill="#F4F5F7"
+            >
+              {syncMode === 'BIDIRECTIONAL' ? '⇄ ' : '→ '}
+              {syncModeLabel}
+            </text>
+            {isSyncing ? (
+              <>
+                <rect x="314" y="131" width="132" height="4" rx="2" fill="rgba(255,255,255,0.12)" />
+                <rect
+                  x="314"
+                  y="131"
+                  width={Math.max(18, Math.round(((liveProgressPct ?? 35) / 100) * 132))}
+                  height="4"
+                  rx="2"
+                  fill="#DE5526"
+                />
+                <text
+                  x="380"
+                  y="145"
+                  textAnchor="middle"
+                  fontSize="9"
+                  fontFamily="ui-monospace, SFMono-Regular, monospace"
+                  fill="#A5AAB2"
+                >
+                  {liveSubtitle.slice(0, 22)}
+                </text>
+              </>
+            ) : (
+              <text
+                x="380"
+                y="140"
+                textAnchor="middle"
+                fontSize="10.5"
+                fontFamily="ui-monospace, SFMono-Regular, monospace"
+                fontWeight={parityHasGap ? '700' : '500'}
+                fill={!enabled ? '#737882' : parityHasGap ? '#F08358' : '#B5BAC2'}
+              >
+                {parityText}
+              </text>
+            )}
+          </g>
 
-        {/* Machined brushed-aluminum 3-spoke flange */}
-        <circle
-          cx="50"
-          cy="50"
-          r="46.5"
-          fill="url(#ts-reel-metal)"
-          mask="url(#ts-reel-cutouts)"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r="46.5"
-          fill="none"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="0.9"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r="45.2"
-          fill="none"
-          stroke="rgba(0,0,0,0.35)"
-          strokeWidth="0.6"
-        />
+          {/* Left & Right Rotating Stainless Tension Guide Rollers */}
+          {[
+            { cx: 250, ref: leftRollerRef },
+            { cx: 510, ref: rightRollerRef },
+          ].map((roller) => (
+            <g key={roller.cx} ref={roller.ref} transform={`rotate(0 ${roller.cx} 162)`}>
+              <circle
+                cx={roller.cx}
+                cy="162"
+                r="12"
+                fill="url(#ts-revox-metal)"
+                stroke="#111215"
+                strokeWidth="1.2"
+              />
+              <circle cx={roller.cx} cy="162" r="8.2" fill="#2A2D33" />
+              <circle cx={roller.cx} cy="162" r="4" fill="#D2D6DC" />
+              {/* Tiny machined radial dot so rotation is visibly smooth */}
+              <circle cx={roller.cx} cy="155.5" r="1.2" fill="#B8BEC6" />
+            </g>
+          ))}
 
-        {/* Center NAB hub cap + 3 micro fasteners */}
-        <circle cx="50" cy="50" r="16.5" fill="#232529" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-        <circle cx="50" cy="50" r="11.5" fill="url(#ts-reel-metal)" />
-        <circle cx="50" cy="50" r="4.8" fill="#131416" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
-        {[30, 150, 270].map((deg) => (
-          <circle
-            key={deg}
-            cx="50"
-            cy="36.2"
-            r="1.35"
-            fill="#8D939C"
-            transform={`rotate(${deg} 50 50)`}
-          />
-        ))}
-      </svg>
+          {/* LEFT SCULPTURAL 3-SPOKE ALUMINUM MASTER REEL (Interactive Pointer-Draggable!) */}
+          <g>
+            {/* Wound ferric magnetic tape pack */}
+            <circle cx="138" cy="104" r={leftPackR} fill="url(#ts-revox-tape-pack)" />
+            <circle
+              cx="138"
+              cy="104"
+              r={Math.max(30, leftPackR - 7)}
+              fill="none"
+              stroke="rgba(255,255,255,0.06)"
+              strokeWidth="0.9"
+            />
+            <g ref={leftRotorRef} transform="rotate(18 138 104)">
+              <circle
+                cx="138"
+                cy="104"
+                r="82"
+                fill="url(#ts-revox-metal)"
+                mask="url(#ts-revox-flange-mask-l)"
+              />
+              <circle cx="138" cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
+              <circle cx="138" cy="104" r="80.2" fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth="0.9" />
+              {/* NAB 3-screw machined hub */}
+              <circle cx="138" cy="104" r="28" fill="#212327" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
+              <circle cx="138" cy="104" r="19" fill="url(#ts-revox-metal)" />
+              <circle cx="138" cy="104" r="8" fill="#121316" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
+              {[30, 150, 270].map((deg) => (
+                <circle
+                  key={deg}
+                  cx="138"
+                  cy="80.5"
+                  r="2.2"
+                  fill="#8F96A0"
+                  transform={`rotate(${deg} 138 104)`}
+                />
+              ))}
+            </g>
+            {/* Interactive drag target over Left Reel */}
+            <circle
+              cx="138"
+              cy="104"
+              r="84"
+              fill="transparent"
+              className={cn(
+                'touch-none',
+                draggingReel === 'left' ? 'cursor-grabbing' : 'cursor-grab',
+              )}
+              onPointerDown={(e) => handleReelPointerDown(e, 'left')}
+              onPointerMove={(e) => handleReelPointerMove(e, 'left')}
+              onPointerUp={handleReelPointerUp}
+              onPointerCancel={handleReelPointerUp}
+            />
+          </g>
+
+          {/* RIGHT SCULPTURAL 3-SPOKE ALUMINUM COPY REEL (Interactive Pointer-Draggable!) */}
+          <g>
+            <circle cx="622" cy="104" r={rightPackR} fill="url(#ts-revox-tape-pack)" />
+            <circle
+              cx="622"
+              cy="104"
+              r={Math.max(30, rightPackR - 7)}
+              fill="none"
+              stroke="rgba(255,255,255,0.06)"
+              strokeWidth="0.9"
+            />
+            <g ref={rightRotorRef} transform="rotate(44 622 104)">
+              <circle
+                cx="622"
+                cy="104"
+                r="82"
+                fill="url(#ts-revox-metal)"
+                mask="url(#ts-revox-flange-mask-r)"
+              />
+              <circle cx="622" cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="1.2" />
+              <circle cx="622" cy="104" r="80.2" fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth="0.9" />
+              <circle cx="622" cy="104" r="28" fill="#212327" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
+              <circle cx="622" cy="104" r="19" fill="url(#ts-revox-metal)" />
+              <circle cx="622" cy="104" r="8" fill="#121316" stroke="rgba(255,255,255,0.28)" strokeWidth="1" />
+              {[30, 150, 270].map((deg) => (
+                <circle
+                  key={deg}
+                  cx="622"
+                  cy="80.5"
+                  r="2.2"
+                  fill="#8F96A0"
+                  transform={`rotate(${deg} 622 104)`}
+                />
+              ))}
+            </g>
+            <circle
+              cx="622"
+              cy="104"
+              r="84"
+              fill="transparent"
+              className={cn(
+                'touch-none',
+                draggingReel === 'right' ? 'cursor-grabbing' : 'cursor-grab',
+              )}
+              onPointerDown={(e) => handleReelPointerDown(e, 'right')}
+              onPointerMove={(e) => handleReelPointerMove(e, 'right')}
+              onPointerUp={handleReelPointerUp}
+              onPointerCancel={handleReelPointerUp}
+            />
+          </g>
+        </svg>
+      </div>
+
+      {/* Bottom Silkscreen Channel Plate: Source Spec · Tactile REW/PLAY/FF Keys · Target Spec */}
+      <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        {/* Left: Source silkscreen label */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="size-7 rounded-lg bg-white/[0.06] border border-white/[0.1] grid place-items-center shrink-0">
+            <PlatformLogo platform={sourcePlatforms[0]!} className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
+              <span>{isMultiSource ? `SOURCES · ${sourcesCount}` : 'SOURCE'}</span>
+              {sourceTrackCount != null && (
+                <>
+                  <span className="text-stone-600">·</span>
+                  <span className="text-stone-200 tabular-nums">
+                    {t('recordRoom.trackCountUnit', { count: sourceTrackCount })}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={sourceTitle}>
+              {sourceTitle}
+            </div>
+          </div>
+        </div>
+
+        {/* Center: Tactile Mechanical Hardware Transport Switches (Hold/Click REW · SYNC · FF) */}
+        <div className="flex items-center justify-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onPointerDown={() => setWindMode('rew')}
+            onPointerUp={() => setWindMode(null)}
+            onPointerLeave={() => setWindMode(null)}
+            onPointerCancel={() => setWindMode(null)}
+            title="REW"
+            aria-label="REW"
+            className={cn(
+              'h-7 w-9 rounded-md border grid place-items-center transition-all cursor-pointer',
+              windMode === 'rew'
+                ? 'bg-[#D6DAE0] border-white text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] translate-y-[0.5px]'
+                : 'bg-gradient-to-b from-[#33363C] to-[#232529] border-white/[0.12] text-stone-300 hover:text-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]',
+            )}
+          >
+            <Rewind className="size-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={isSyncing ? onCancelSync : onSyncNow}
+            title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+            aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
+            className={cn(
+              'h-7 px-3 rounded-md border inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold tracking-wider transition-all cursor-pointer',
+              isSyncing
+                ? 'bg-[#C94A22] border-[#E8734A] text-white shadow-[inset_0_1px_3px_rgba(0,0,0,0.3)]'
+                : 'bg-gradient-to-b from-[#3A3E45] to-[#26292E] border-white/[0.15] text-stone-100 hover:from-[#464B54] hover:to-[#2F3339] shadow-[0_2px_5px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)]',
+            )}
+          >
+            {isSyncing ? (
+              <Square className="size-2.5 fill-current" />
+            ) : (
+              <Play className="size-2.5 fill-current text-[#F07A50]" />
+            )}
+            <span>{isSyncing ? 'STOP' : 'RUN'}</span>
+          </button>
+
+          <button
+            type="button"
+            onPointerDown={() => setWindMode('ff')}
+            onPointerUp={() => setWindMode(null)}
+            onPointerLeave={() => setWindMode(null)}
+            onPointerCancel={() => setWindMode(null)}
+            title="FF"
+            aria-label="FF"
+            className={cn(
+              'h-7 w-9 rounded-md border grid place-items-center transition-all cursor-pointer',
+              windMode === 'ff'
+                ? 'bg-[#D6DAE0] border-white text-stone-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)] translate-y-[0.5px]'
+                : 'bg-gradient-to-b from-[#33363C] to-[#232529] border-white/[0.12] text-stone-300 hover:text-white shadow-[0_2px_4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]',
+            )}
+          >
+            <FastForward className="size-3.5" />
+          </button>
+        </div>
+
+        {/* Right: Target silkscreen label */}
+        <div className="flex items-center sm:flex-row-reverse gap-2.5 min-w-0 sm:text-right">
+          <span className="size-7 rounded-lg bg-white/[0.06] border border-white/[0.1] grid place-items-center shrink-0">
+            <PlatformLogo platform={targetPlatform} className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center sm:justify-end gap-1.5 text-[10px] font-mono tracking-[0.12em] text-stone-400">
+              <span>TARGET</span>
+              {targetTrackCount != null && (
+                <>
+                  <span className="text-stone-600">·</span>
+                  <span className="text-stone-200 tabular-nums">
+                    {t('recordRoom.trackCountUnit', { count: targetTrackCount })}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="text-[12.5px] font-semibold text-stone-100 truncate" title={targetTitle}>
+              {targetTitle}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -243,7 +1053,6 @@ export function ReelToReelRulesDeck({
     ? orderedRules.findIndex((r) => r.id === selectedRule.id)
     : -1;
 
-  // Recent runs for selected rule (up to 4)
   const selectedRuleRuns = useMemo(() => {
     if (!selectedRule) return [];
     return runs
@@ -252,7 +1061,6 @@ export function ReelToReelRulesDeck({
       .slice(0, 4);
   }, [runs, selectedRule]);
 
-  // Latest live progress event for selected rule
   const latestEvent = useMemo(() => {
     if (!selectedRule) return null;
     for (let i = events.length - 1; i >= 0; i--) {
@@ -279,7 +1087,6 @@ export function ReelToReelRulesDeck({
     ? selectedRule.sourceTrackCount! - selectedRule.targetTrackCount!
     : null;
 
-  // Version policy summary
   const versionSummary = (() => {
     const resolved = resolveRuleVersionPreferences(selectedRule);
     const hasCustom =
@@ -294,7 +1101,6 @@ export function ReelToReelRulesDeck({
     }${resolved.strictOnly ? ` (${t('rules.versionPriority.badgeStrict')})` : ''}`;
   })();
 
-  // Active filter & guard summaries
   const activeGuards: string[] = [];
   if (selectedRule.skipInstrumental) activeGuards.push(t('rules.skipInstrumental'));
   if (selectedRule.skipRemix) activeGuards.push(t('rules.skipRemix'));
@@ -319,7 +1125,6 @@ export function ReelToReelRulesDeck({
     }
   }
 
-  // Live progress percentage when syncing
   const liveProgressPct =
     isSelectedSyncing &&
     latestEvent &&
@@ -336,21 +1141,18 @@ export function ReelToReelRulesDeck({
 
   const latestRun = selectedRuleRuns[0] ?? null;
 
-  // Tape spool fill balance (visual feedback reflecting relative playlist sizes)
-  const maxTracks = Math.max(
-    1,
-    selectedRule.sourceTrackCount ?? 100,
-    selectedRule.targetTrackCount ?? 100,
-  );
-  const leftFill = selectedRule.sourceTrackCount != null
-    ? 0.45 + (selectedRule.sourceTrackCount / maxTracks) * 0.48
-    : 0.72;
-  const rightFill = selectedRule.targetTrackCount != null
-    ? 0.45 + (selectedRule.targetTrackCount / maxTracks) * 0.48
-    : 0.72;
+  const parityText = !selectedRule.enabled
+    ? t('rules.deckPaused')
+    : selectedHasCounts
+      ? selectedCountGap === 0
+        ? t('rules.inSync')
+        : selectedCountGap! > 0
+          ? t('rules.source2', { countGap: selectedCountGap! })
+          : t('rules.target2', { absCountGap: Math.abs(selectedCountGap!) })
+      : t('rules.everyM', { rulePollIntervalMinutes: selectedRule.pollIntervalMinutes });
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-[336px_minmax(0,1fr)] gap-4 items-start">
       {/* Left Column: High-Density Master Patch Selector List */}
       <aside className="rounded-2xl bg-white dark:bg-zinc-900/95 border border-[#E4E4E0] dark:border-zinc-800 shadow-[0_6px_20px_-14px_rgba(20,20,18,0.1)] overflow-hidden">
         <div className="px-4 py-3 border-b border-[#EEEDE9] dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -394,7 +1196,7 @@ export function ReelToReelRulesDeck({
           )}
         </div>
 
-        <div className="p-2 space-y-1 max-h-[580px] overflow-y-auto">
+        <div className="p-2 space-y-1 max-h-[620px] overflow-y-auto">
           {filteredRules.map((rule) => {
             const ruleIdx = orderedRules.findIndex((r) => r.id === rule.id);
             const isSelected = rule.id === selectedRule.id;
@@ -447,7 +1249,6 @@ export function ReelToReelRulesDeck({
                   isDragOver && 'ring-1 ring-[#C94A22]',
                 )}
               >
-                {/* Row 1: Status dot + index + name + hover quick sync / reorder */}
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className={cn(
@@ -476,7 +1277,6 @@ export function ReelToReelRulesDeck({
                     {rule.name}
                   </span>
 
-                  {/* Hover quick sync / stop + reorder micro-controls */}
                   <div
                     className="flex items-center gap-0.5 shrink-0"
                     onClick={(e) => e.stopPropagation()}
@@ -529,7 +1329,6 @@ export function ReelToReelRulesDeck({
                   </div>
                 </div>
 
-                {/* Row 2: Platform logos + direction + interval + track parity */}
                 <div className="mt-1.5 pl-4 flex items-center justify-between gap-2 text-[11px]">
                   <div className="flex items-center gap-1.5 min-w-0 text-[#6F7278] dark:text-zinc-400">
                     <span className="inline-flex items-center gap-0.5 shrink-0">
@@ -580,213 +1379,36 @@ export function ReelToReelRulesDeck({
         </div>
       </aside>
 
-      {/* Right Main Stage: Compact Revox Reel-to-Reel Master Duplicator + Policy Matrix + Recent Runs */}
+      {/* Right Main Stage: Tactile 3D Revox Reel-to-Reel Tape Transport + Policy Matrix + Recent Runs */}
       <section className="rounded-2xl bg-white dark:bg-zinc-900/95 border border-[#E4E4E0] dark:border-zinc-800 shadow-[0_10px_28px_-16px_rgba(20,20,18,0.14)] overflow-hidden min-w-0">
-        {/* 1. Compact Matte-Charcoal Reel-to-Reel Tape Transport Bay */}
-        <div className="relative bg-gradient-to-b from-[#1D1F22] via-[#17181B] to-[#131417] text-stone-100 px-5 sm:px-6 pt-4 pb-5 border-b border-black/40 shadow-[inset_0_2px_14px_rgba(0,0,0,0.65)] overflow-hidden">
-          {/* Subtle anodized brushed grain */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-[0.12]"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0px, rgba(255,255,255,0.16) 1px, transparent 1px, transparent 3px)',
-            }}
-          />
+        {/* 1. Playable 3D Revox Tape Transport */}
+        <RevoxTapeTransport
+          ruleId={selectedRule.id}
+          ruleIndex={selectedRuleIndex}
+          ruleName={selectedRule.name}
+          isMultiSource={isSelectedMultiSource}
+          sourcesCount={selectedRule.sources?.length ?? 1}
+          sourcePlatforms={selectedSourcePlatforms}
+          targetPlatform={selectedRule.targetPlatform}
+          sourceTitle={sourceTitleDisplay}
+          targetTitle={targetTitleDisplay}
+          sourceTrackCount={selectedRule.sourceTrackCount}
+          targetTrackCount={selectedRule.targetTrackCount}
+          syncMode={selectedRule.syncMode}
+          syncModeLabel={syncModeLabels[selectedRule.syncMode].label}
+          enabled={selectedRule.enabled}
+          isSyncing={isSelectedSyncing}
+          liveProgressPct={liveProgressPct}
+          liveSubtitle={latestEvent?.trackTitle || latestEvent?.message || t('app.syncing')}
+          parityText={parityText}
+          parityHasGap={Boolean(selectedHasCounts && selectedCountGap !== 0)}
+          onToggleEnabled={() => onToggleRule(selectedRule)}
+          onSyncNow={() => onSyncRule(selectedRule.id)}
+          onCancelSync={() => onCancelSyncRule(selectedRule.id)}
+          t={t}
+        />
 
-          {/* Top Deck Micro-Header: Channel Index + Rule Title + Power Switch */}
-          <div className="relative z-10 flex items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/[0.1] text-[10px] font-mono tracking-wider text-stone-300 shrink-0">
-                CH {String(selectedRuleIndex + 1).padStart(2, '0')}
-              </span>
-              <h3
-                className="text-[15px] sm:text-[16px] font-semibold tracking-tight text-white truncate"
-                title={selectedRule.name}
-              >
-                {selectedRule.name}
-              </h3>
-              {isSelectedMultiSource && (
-                <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-white/[0.07] text-[10px] font-mono text-stone-300 shrink-0">
-                  {t('rules.multiSource1', { sourcesLength: selectedRule.sources!.length })}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span
-                className={cn(
-                  'text-[10.5px] font-mono tracking-wider uppercase',
-                  isSelectedSyncing
-                    ? 'text-[#F07A50]'
-                    : selectedRule.enabled
-                      ? 'text-stone-300'
-                      : 'text-stone-500',
-                )}
-              >
-                {isSelectedSyncing
-                  ? liveProgressPct != null
-                    ? `${liveProgressPct}%`
-                    : t('app.syncing')
-                  : selectedRule.enabled
-                    ? t('common.enabled')
-                    : t('rules.deckPaused')}
-              </span>
-              <Switch
-                size="sm"
-                checked={selectedRule.enabled}
-                onChange={() => onToggleRule(selectedRule)}
-                aria-label={
-                  selectedRule.enabled
-                    ? t('rules.clickToPauseScheduled')
-                    : t('rules.clickToEnableScheduled')
-                }
-              />
-            </div>
-          </div>
-
-          {/* Compact Dual-Reel & Center Magnetic Head Bridge Assembly */}
-          <div className="relative z-10 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(190px,225px)_minmax(0,1fr)] items-center gap-4">
-            {/* Left: Source Master Reel */}
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="relative shrink-0">
-                <OpenReelHub spinning={isSelectedSyncing} tapeFillRatio={leftFill} />
-                <span className="absolute -bottom-1 -right-1 size-7 rounded-lg bg-[#222428] border border-white/15 shadow-md grid place-items-center">
-                  <PlatformLogo platform={selectedSourcePlatforms[0]!} className="size-4" />
-                </span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[9.5px] font-mono tracking-[0.14em] uppercase text-stone-400">
-                  {isSelectedMultiSource
-                    ? t('rules.sources', { sourcesLength: selectedRule.sources!.length })
-                    : 'SOURCE'}
-                </div>
-                <div
-                  className="text-[13px] font-semibold text-stone-100 truncate mt-0.5"
-                  title={sourceTitleDisplay}
-                >
-                  {sourceTitleDisplay}
-                </div>
-                <div className="mt-1 flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-stone-400">
-                  {selectedRule.sourceTrackCount != null && (
-                    <span className="text-stone-200">
-                      {t('recordRoom.trackCountUnit', { count: selectedRule.sourceTrackCount })}
-                    </span>
-                  )}
-                  {isSelectedMultiSource && (
-                    <span className="inline-flex items-center gap-1">
-                      {selectedSourcePlatforms.map((p) => (
-                        <PlatformLogo key={p} platform={p} className="size-3" />
-                      ))}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Center: Magnetic Tape Path + Guide Rollers + Read/Write Head Bridge */}
-            <div className="relative flex flex-col items-center justify-center">
-              {/* Tensioned magnetic tape ribbon + chrome guide rollers */}
-              <svg
-                viewBox="0 0 220 26"
-                aria-hidden="true"
-                className="w-full h-5 mb-1.5 hidden md:block overflow-visible"
-              >
-                <path
-                  d="M 0 18 L 28 18 Q 38 18 44 10 L 176 10 Q 182 18 192 18 L 220 18"
-                  fill="none"
-                  stroke={isSelectedSyncing ? '#DE5526' : selectedRule.enabled ? '#72767E' : '#3E4147'}
-                  strokeWidth={isSelectedSyncing ? '2' : '1.5'}
-                  strokeDasharray={selectedRule.enabled ? undefined : '4 4'}
-                />
-                {/* Left & Right machined stainless guide rollers */}
-                <circle cx="34" cy="15" r="5" fill="#B8BEC6" stroke="#18191C" strokeWidth="1.5" />
-                <circle cx="34" cy="15" r="1.8" fill="#232529" />
-                <circle cx="186" cy="15" r="5" fill="#B8BEC6" stroke="#18191C" strokeWidth="1.5" />
-                <circle cx="186" cy="15" r="1.8" fill="#232529" />
-              </svg>
-
-              {/* Brushed-Metal Read/Write Head Bridge Readout */}
-              <div className="w-full rounded-xl bg-gradient-to-b from-[#282B30] to-[#1D1F23] border border-white/[0.12] px-3 py-2 text-center shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]">
-                <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-stone-100">
-                  {selectedRule.syncMode === 'BIDIRECTIONAL' ? (
-                    <ArrowLeftRight className="size-3 text-[#EC7246] shrink-0" />
-                  ) : (
-                    <ArrowRight className="size-3 text-stone-300 shrink-0" />
-                  )}
-                  <span className="truncate">{syncModeLabels[selectedRule.syncMode].label}</span>
-                </div>
-
-                {isSelectedSyncing ? (
-                  <div className="mt-1.5 space-y-1">
-                    <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
-                      <div
-                        className="h-full bg-[#DE5526] rounded-full transition-all duration-300"
-                        style={{ width: `${liveProgressPct ?? 35}%` }}
-                      />
-                    </div>
-                    <div className="text-[10px] font-mono text-stone-400 truncate">
-                      {latestEvent?.trackTitle ||
-                        latestEvent?.message ||
-                        t('app.syncing')}
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className={cn(
-                      'mt-0.5 text-[10.5px] font-mono tabular-nums truncate',
-                      !selectedRule.enabled
-                        ? 'text-stone-500'
-                        : selectedHasCounts && selectedCountGap !== 0
-                          ? 'text-[#F0865E] font-semibold'
-                          : 'text-stone-400',
-                    )}
-                  >
-                    {!selectedRule.enabled
-                      ? t('rules.deckPaused')
-                      : selectedHasCounts
-                        ? selectedCountGap === 0
-                          ? t('rules.inSync')
-                          : selectedCountGap! > 0
-                            ? t('rules.source2', { countGap: selectedCountGap! })
-                            : t('rules.target2', { absCountGap: Math.abs(selectedCountGap!) })
-                        : t('rules.everyM', {
-                            rulePollIntervalMinutes: selectedRule.pollIntervalMinutes,
-                          })}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right: Target Copy Reel */}
-            <div className="flex items-center md:flex-row-reverse gap-3.5 min-w-0 md:text-right">
-              <div className="relative shrink-0">
-                <OpenReelHub spinning={isSelectedSyncing} tapeFillRatio={rightFill} />
-                <span className="absolute -bottom-1 -left-1 md:left-auto md:-left-1 size-7 rounded-lg bg-[#222428] border border-white/15 shadow-md grid place-items-center">
-                  <PlatformLogo platform={selectedRule.targetPlatform} className="size-4" />
-                </span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[9.5px] font-mono tracking-[0.14em] uppercase text-stone-400">
-                  TARGET
-                </div>
-                <div
-                  className="text-[13px] font-semibold text-stone-100 truncate mt-0.5"
-                  title={targetTitleDisplay}
-                >
-                  {targetTitleDisplay}
-                </div>
-                <div className="mt-1 text-[11px] font-mono tabular-nums text-stone-200">
-                  {selectedRule.targetTrackCount != null
-                    ? t('recordRoom.trackCountUnit', { count: selectedRule.targetTrackCount })
-                    : selectedRule.targetPlaylistId}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Full Policy & Spec Matrix (Clean Architectural 4-Column Hairline Strip) */}
+        {/* 2. Full Policy & Spec Matrix */}
         <div className="px-5 sm:px-6 py-3.5 border-b border-[#EEEDE9] dark:border-zinc-800 bg-white dark:bg-zinc-900">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-y-3 gap-x-5">
             <div className="min-w-0">
