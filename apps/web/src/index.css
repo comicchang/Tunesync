@@ -1091,46 +1091,65 @@ html.dark .ts-lp-jacket {
   );
 }
 
-.ts-gatefold-panel-left {
-  background: #ffffff;
-  border: 1px solid #deded8;
-  border-right: none;
-  border-radius: 1px 0 0 1px;
-  box-shadow:
-    -14px 26px 46px -22px rgba(20, 20, 19, 0.2),
-    -4px 8px 16px -6px rgba(20, 20, 19, 0.08),
-    -2.5px 0 0 #ecece7,
-    -3.5px 0 0 #d8d8d2;
-}
-html.dark .ts-gatefold-panel-left {
-  background: #18181b;
-  border-color: #2c2c30;
-  box-shadow:
-    -16px 28px 50px -18px rgba(0, 0, 0, 0.65),
-    -2.5px 0 0 #232327,
-    -3.5px 0 0 #323238;
-}
-
+/* Mobile (< lg): completely flat, edge-to-edge layout with zero 3D book shadows */
+.ts-gatefold-panel-left,
 .ts-gatefold-panel-right {
   background: #ffffff;
-  border: 1px solid #deded8;
-  border-left: none;
-  border-radius: 0 1px 1px 0;
-  box-shadow:
-    16px 26px 46px -22px rgba(20, 20, 19, 0.22),
-    4px 8px 16px -6px rgba(20, 20, 19, 0.09),
-    2px 0 0 #262624,
-    4px 0 0 #ecece7,
-    5px 0 0 #d4d4ce;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
+
+html.dark .ts-gatefold-panel-left,
 html.dark .ts-gatefold-panel-right {
   background: #18181b;
-  border-color: #2c2c30;
-  box-shadow:
-    16px 28px 50px -18px rgba(0, 0, 0, 0.68),
-    2px 0 0 #09090b,
-    4px 0 0 #232327,
-    5px 0 0 #323238;
+  border: none;
+  box-shadow: none;
+}
+
+/* Desktop (lg+): tactile 3D opened double-panel gatefold LP sleeve */
+@media (min-width: 1024px) {
+  .ts-gatefold-panel-left {
+    background: #ffffff;
+    border: 1px solid #deded8;
+    border-right: none;
+    border-radius: 1px 0 0 1px;
+    box-shadow:
+      -14px 26px 46px -22px rgba(20, 20, 19, 0.2),
+      -4px 8px 16px -6px rgba(20, 20, 19, 0.08),
+      -2.5px 0 0 #ecece7,
+      -3.5px 0 0 #d8d8d2;
+  }
+  html.dark .ts-gatefold-panel-left {
+    background: #18181b;
+    border-color: #2c2c30;
+    box-shadow:
+      -16px 28px 50px -18px rgba(0, 0, 0, 0.65),
+      -2.5px 0 0 #232327,
+      -3.5px 0 0 #323238;
+  }
+
+  .ts-gatefold-panel-right {
+    background: #ffffff;
+    border: 1px solid #deded8;
+    border-left: none;
+    border-radius: 0 1px 1px 0;
+    box-shadow:
+      16px 26px 46px -22px rgba(20, 20, 19, 0.22),
+      4px 8px 16px -6px rgba(20, 20, 19, 0.09),
+      2px 0 0 #262624,
+      4px 0 0 #ecece7,
+      5px 0 0 #d4d4ce;
+  }
+  html.dark .ts-gatefold-panel-right {
+    background: #18181b;
+    border-color: #2c2c30;
+    box-shadow:
+      16px 28px 50px -18px rgba(0, 0, 0, 0.68),
+      2px 0 0 #09090b,
+      4px 0 0 #232327,
+      5px 0 0 #323238;
+  }
 }
 
 /* Smooth, zero-flicker physical gatefold sleeve glide & vinyl pocket slide */

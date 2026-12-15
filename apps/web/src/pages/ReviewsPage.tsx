@@ -2207,9 +2207,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
               {/* =============================================================
                   HERO: OPENED 12" GATEFOLD VINYL INNER SLEEVE + PEEKING BLACK DISC
                  ============================================================= */}
-              <div className="relative flex items-center justify-center lg:pr-[116px] xl:pr-[132px]">
-                {/* Stationary Gatefold Stage (Zero remount flicker, zero left-spine vinyl bleed!) */}
-                <div className="relative w-full max-w-[1096px] lg:h-[552px]">
+              <div className="relative -mx-4 sm:-mx-6 lg:mx-0 flex items-center justify-center lg:pr-[116px] xl:pr-[132px]">
+                {/* Stationary Gatefold Stage (Flat full-bleed on mobile, 3D gatefold on lg+) */}
+                <div className="relative w-full max-w-[1096px] lg:h-[552px] border-y border-[#eaeae5] dark:border-zinc-800 lg:border-0">
                   {/* Right-Pocket Spine Clip Container (clips strictly at left center spine, never clips right/top/bottom shadow!) */}
                   <div
                     aria-hidden="true"
@@ -2394,7 +2394,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     {/* =========================================================
                         LEFT INNER PANEL: ARCHIVAL LP LINER NOTES / 扉页
                        ========================================================= */}
-                    <div className="ts-gatefold-panel-left relative z-[4] h-full px-6 py-6 sm:px-7 sm:py-7 lg:pr-8 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
+                    <div className="ts-gatefold-panel-left relative z-[4] h-full px-4 py-5 sm:px-6 sm:py-6 lg:px-7 lg:py-7 lg:pr-8 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-white lg:via-white lg:via-[91%] lg:to-[#f4f4f1] dark:lg:from-zinc-900 dark:lg:via-zinc-900 dark:lg:via-[91%] dark:lg:to-zinc-950/90 flex flex-col justify-between gap-5 border-b lg:border-b-0 border-[#eaeae5] dark:border-zinc-800">
                       {/* Subtle archival paper dot grain */}
                       <div
                         aria-hidden="true"
@@ -2425,7 +2425,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                 }
                               }}
                               className={cn(
-                                'group/plate relative size-[156px] xl:size-[174px] bg-[#141413] overflow-hidden shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
+                                'group/plate relative size-[156px] xl:size-[174px] bg-[#141413] overflow-hidden shadow-none lg:shadow-[0_10px_20px_-10px_rgba(20,20,19,0.28)]',
                                 item.sourceTrack.previewUrl && 'cursor-pointer',
                               )}
                             >
@@ -2552,9 +2552,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                         </div>
                       </div>
 
-                      {/* Left Panel Pure Print Footer (exact 34px height matches right panel hairline across spine) */}
-                      <div className="relative z-[2] h-[34px] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-center justify-between gap-3 flex-nowrap text-[11px] shrink-0">
-                        <div className="flex items-center gap-4 flex-nowrap whitespace-nowrap min-w-0">
+                      {/* Left Panel Pure Print Footer (wraps cleanly on mobile; exact 34px height on lg+) */}
+                      <div className="relative z-[2] min-h-[34px] lg:h-[34px] pt-3 border-t border-[#141413] dark:border-zinc-200 flex items-center justify-between gap-x-3 gap-y-2 flex-wrap lg:flex-nowrap text-[11px] shrink-0">
+                        <div className="flex items-center gap-3.5 sm:gap-4 flex-wrap lg:flex-nowrap whitespace-nowrap min-w-0">
                           {isResolvedBucket ? (
                             <button
                               type="button"
@@ -2627,7 +2627,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                     {/* =========================================================
                         RIGHT POCKET PANEL: CLASSIC LP SIDE-A TRACKLIST SHEET
                        ========================================================= */}
-                    <div className="ts-gatefold-panel-right relative z-[2] px-6 py-6 sm:px-7 sm:py-7 lg:pl-8 lg:pr-7 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
+                    <div className="ts-gatefold-panel-right relative z-[2] px-4 py-5 sm:px-6 sm:py-6 lg:px-7 lg:py-7 lg:pl-8 lg:pr-7 bg-white dark:bg-zinc-900 lg:bg-gradient-to-r lg:from-[#f3f3f0] lg:via-white lg:via-[9%] lg:to-white dark:lg:from-zinc-950/90 dark:lg:via-zinc-900 dark:lg:via-[9%] dark:lg:to-zinc-900 flex flex-col justify-between gap-3 lg:h-full overflow-hidden">
                       {/* Subtle archival paper dot grain */}
                       <div
                         aria-hidden="true"
@@ -2650,8 +2650,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                       />
 
                       <div className="relative z-[2] flex-1 min-h-0 flex flex-col">
-                      {/* Side A Header + Merged Pressing Target Switcher (strict single-line, zero wrap flash) */}
-                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-3 flex-nowrap shrink-0">
+                      {/* Side A Header + Merged Pressing Target Switcher (wraps cleanly on mobile; single-line on lg+) */}
+                      <div className="pb-2.5 border-b border-[#141413] dark:border-zinc-200 flex items-baseline justify-between gap-x-3 gap-y-1.5 flex-wrap lg:flex-nowrap shrink-0">
                         <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-[#141413] dark:text-zinc-100 whitespace-nowrap shrink-0">
                           {t('reviews.vinylSideATitle')}
                         </span>
