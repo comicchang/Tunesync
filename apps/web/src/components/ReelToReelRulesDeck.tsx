@@ -342,88 +342,105 @@ function RevoxTapeTransport({
   const isEngaged = isSyncing || windMode !== null || draggingReel !== null;
   const tapePathD = `M ${leftTapeX} ${leftTapeY} L 242 171 Q 250 176 260 176 L 500 176 Q 510 176 518 171 L ${rightTapeX} ${rightTapeY}`;
 
-  // Reusable sculpted 3D NAB aluminum flange + trident hub renderer
+  // Reusable sculpted 3D NAB aluminum flange + 3-tier protruding trident hub renderer
   const renderNabFlange = (cx: number, maskId: string) => (
     <>
-      {/* Outer machined silver disc with anisotropic brushed butterfly reflections */}
-      <circle cx={cx} cy="104" r="82" fill="url(#ts-revox-metal-base)" mask={`url(#${maskId})`} />
-      {/* Conical anisotropic butterfly specular sheen (caught at 10 o'clock & 4 o'clock) */}
-      <g mask={`url(#${maskId})`} opacity="0.58">
-        <path
-          d={`M ${cx} 104 L ${cx - 86} 34 L ${cx - 12} 14 Z`}
-          fill="url(#ts-revox-cone-light)"
-        />
-        <path
-          d={`M ${cx} 104 L ${cx + 86} 174 L ${cx + 12} 194 Z`}
-          fill="url(#ts-revox-cone-light)"
-        />
-        <path
-          d={`M ${cx} 104 L ${cx + 82} 34 L ${cx + 88} 96 Z`}
-          fill="url(#ts-revox-cone-dark)"
-        />
-        <path
-          d={`M ${cx} 104 L ${cx - 82} 174 L ${cx - 88} 112 Z`}
-          fill="url(#ts-revox-cone-dark)"
-        />
+      {/* Front aluminum flange casts real depth shadow onto the wound ferric tape pack beneath it */}
+      <g filter="url(#ts-revox-flange-shadow)">
+        <circle cx={cx} cy="104" r="82" fill="url(#ts-revox-metal-base)" mask={`url(#${maskId})`} />
+        {/* Silky blurred anisotropic conical brushed-metal sheen (no sharp polygon edges) */}
+        <g mask={`url(#${maskId})`} filter="url(#ts-revox-sheen-blur)" opacity="0.65">
+          <path
+            d={`M ${cx} 104 L ${cx - 88} 26 L ${cx - 6} 10 Z`}
+            fill="rgba(255,255,255,0.78)"
+          />
+          <path
+            d={`M ${cx} 104 L ${cx + 88} 182 L ${cx + 6} 198 Z`}
+            fill="rgba(255,255,255,0.68)"
+          />
+          <path
+            d={`M ${cx} 104 L ${cx + 84} 28 L ${cx + 90} 98 Z`}
+            fill="rgba(16,19,24,0.48)"
+          />
+          <path
+            d={`M ${cx} 104 L ${cx - 84} 180 L ${cx - 90} 110 Z`}
+            fill="rgba(16,19,24,0.48)"
+          />
+        </g>
+        {/* Fine concentric lathe-turned micro-grooves on brushed aluminum flange */}
+        <g mask={`url(#${maskId})`} fill="none">
+          {[34, 41, 48, 55, 62, 69, 75, 79].map((r, i) => (
+            <circle
+              key={r}
+              cx={cx}
+              cy="104"
+              r={r}
+              stroke={i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(18,22,28,0.18)'}
+              strokeWidth="0.6"
+            />
+          ))}
+        </g>
+        {/* 3D chamfered inner cutout bevel walls (2mm machined aluminum plate thickness) */}
+        {[0, 120, 240].map((deg) => (
+          <g key={deg} transform={`rotate(${deg} ${cx} 104)`}>
+            <path
+              d={`M ${cx - 22} 38 A 66 66 0 0 1 ${cx + 22} 38 L ${cx + 11} 72 A 33 33 0 0 0 ${cx - 11} 72 Z`}
+              fill="none"
+              stroke="rgba(8,10,14,0.72)"
+              strokeWidth="1.8"
+            />
+            <path
+              d={`M ${cx - 21} 39.2 A 64.8 64.8 0 0 1 ${cx + 21} 39.2`}
+              fill="none"
+              stroke="rgba(255,255,255,0.34)"
+              strokeWidth="0.7"
+            />
+          </g>
+        ))}
+        {/* Directional 3D chamfered outer rim catching overhead studio light */}
+        <circle cx={cx} cy="104" r="81.6" fill="none" stroke="url(#ts-revox-rim-bevel)" strokeWidth="2.2" />
+        <circle cx={cx} cy="104" r="79.8" fill="none" stroke="rgba(12,14,18,0.42)" strokeWidth="0.9" />
       </g>
-      {/* Fine concentric lathe-turned micro-grooves on brushed aluminum flange */}
-      <g mask={`url(#${maskId})`} fill="none">
-        {[34, 41, 48, 55, 62, 69, 75, 79].map((r, i) => (
-          <circle
-            key={r}
-            cx={cx}
-            cy="104"
-            r={r}
-            stroke={i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(20,24,30,0.16)'}
+
+      {/* Tier 1: Protruding 3D NAB Outer Hub Collar casting directional shadow onto aluminum flange */}
+      <g filter="url(#ts-revox-hub-shadow)">
+        <circle cx={cx} cy="104" r="29.5" fill="url(#ts-revox-hub-well)" stroke="rgba(255,255,255,0.26)" strokeWidth="1" />
+        <circle cx={cx} cy="104" r="28" fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth="1.2" />
+      </g>
+
+      {/* Tier 2: Raised Brushed-Silver NAB Trident Clamping Turret */}
+      <g filter="url(#ts-revox-turret-shadow)">
+        <circle cx={cx} cy="104" r="22" fill="url(#ts-revox-metal-base)" stroke="url(#ts-revox-rim-bevel)" strokeWidth="1.2" />
+        {/* Three machined recessed radial NAB locking slots */}
+        {[0, 120, 240].map((deg) => (
+          <rect
+            key={deg}
+            x={cx - 2.3}
+            y="85.5"
+            width="4.6"
+            height="7.5"
+            rx="1.2"
+            fill="#1B1E23"
+            stroke="rgba(255,255,255,0.22)"
             strokeWidth="0.6"
+            transform={`rotate(${deg} ${cx} 104)`}
           />
         ))}
       </g>
-      {/* 3D chamfered inner cutout bevel walls (2mm solid aluminum plate thickness) */}
-      {[0, 120, 240].map((deg) => (
-        <path
-          key={deg}
-          d={`M ${cx - 22} 38 A 66 66 0 0 1 ${cx + 22} 38 L ${cx + 11} 72 A 33 33 0 0 0 ${cx - 11} 72 Z`}
-          fill="none"
-          stroke="rgba(12,14,18,0.62)"
-          strokeWidth="1.5"
-          transform={`rotate(${deg} ${cx} 104)`}
-        />
-      ))}
-      {/* Outer machined rim highlight & bevel */}
-      <circle cx={cx} cy="104" r="82" fill="none" stroke="rgba(255,255,255,0.68)" strokeWidth="1.1" />
-      <circle cx={cx} cy="104" r="80.6" fill="none" stroke="rgba(18,20,24,0.48)" strokeWidth="1.1" />
 
-      {/* 3D Sculpted NAB Trident Center Clamping Hub */}
-      <circle cx={cx} cy="104" r="30.5" fill="rgba(0,0,0,0.45)" />
-      <circle cx={cx} cy="104" r="29" fill="url(#ts-revox-hub-well)" stroke="rgba(255,255,255,0.24)" strokeWidth="1" />
-      <circle cx={cx} cy="104" r="22.5" fill="url(#ts-revox-metal-base)" stroke="rgba(0,0,0,0.42)" strokeWidth="0.9" />
-      {/* Three machined radial NAB locking lugs */}
-      {[0, 120, 240].map((deg) => (
-        <rect
-          key={deg}
-          x={cx - 2.3}
-          y="85.5"
-          width="4.6"
-          height="7.5"
-          rx="1.2"
-          fill="#22252A"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="0.6"
-          transform={`rotate(${deg} ${cx} 104)`}
-        />
-      ))}
-      {/* Recessed central locking cap + steel spindle pin */}
-      <circle cx={cx} cy="104" r="11.5" fill="#1E2024" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
-      <circle cx={cx} cy="104" r="5.5" fill="url(#ts-revox-chrome)" stroke="#0E0F11" strokeWidth="0.8" />
+      {/* Tier 3: Center Clamping Cap & Steel Spindle Pin */}
+      <g filter="url(#ts-revox-turret-shadow)">
+        <circle cx={cx} cy="104" r="11.5" fill="#1B1D22" stroke="rgba(255,255,255,0.22)" strokeWidth="0.9" />
+        <circle cx={cx} cy="104" r="5.6" fill="url(#ts-revox-chrome)" stroke="#0C0D0F" strokeWidth="0.9" />
+      </g>
       {[60, 180, 300].map((deg) => (
         <circle
           key={deg}
           cx={cx}
           cy="78.5"
           r="2.1"
-          fill="#626872"
-          stroke="#1E2025"
+          fill="#737984"
+          stroke="#191B1F"
           strokeWidth="0.7"
           transform={`rotate(${deg} ${cx} 104)`}
         />
@@ -600,6 +617,23 @@ function RevoxTapeTransport({
                 <stop offset="0%" stopColor="rgba(0,0,0,0.42)" />
                 <stop offset="26%" stopColor="rgba(0,0,0,0)" />
               </linearGradient>
+              <linearGradient id="ts-revox-rim-bevel" x1="15%" y1="10%" x2="85%" y2="90%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0.88)" />
+                <stop offset="45%" stopColor="rgba(208,213,220,0.35)" />
+                <stop offset="100%" stopColor="rgba(16,18,22,0.78)" />
+              </linearGradient>
+              <filter id="ts-revox-sheen-blur" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="7.5" />
+              </filter>
+              <filter id="ts-revox-flange-shadow" x="-18%" y="-18%" width="136%" height="136%">
+                <feDropShadow dx="0" dy="0" stdDeviation="4.2" floodColor="#000000" floodOpacity="0.78" />
+              </filter>
+              <filter id="ts-revox-hub-shadow" x="-30%" y="-30%" width="160%" height="160%">
+                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#000000" floodOpacity="0.82" />
+              </filter>
+              <filter id="ts-revox-turret-shadow" x="-35%" y="-35%" width="170%" height="170%">
+                <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#000000" floodOpacity="0.76" />
+              </filter>
               <filter id="ts-revox-tape-blur" x="-10%" y="-40%" width="120%" height="220%">
                 <feGaussianBlur stdDeviation="2.6" />
               </filter>
@@ -789,9 +823,9 @@ function RevoxTapeTransport({
               ))}
             </g>
 
-            {/* Realistic cast shadows beneath both 3D aluminum reels */}
-            <circle cx="142" cy="112" r="90" fill="url(#ts-revox-reel-shadow)" />
-            <circle cx="626" cy="112" r="90" fill="url(#ts-revox-reel-shadow)" />
+            {/* Deep directional 3D cast shadows beneath both raised aluminum reels */}
+            <ellipse cx="144" cy="116" rx="92" ry="90" fill="url(#ts-revox-reel-shadow)" />
+            <ellipse cx="628" cy="116" rx="92" ry="90" fill="url(#ts-revox-reel-shadow)" />
 
             {/* Suspended Ferric Magnetic Tape Cast Shadow onto Deck Plate (creates real 3D hover depth!) */}
             <path
