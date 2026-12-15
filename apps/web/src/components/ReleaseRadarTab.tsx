@@ -184,6 +184,7 @@ function RecordShopArrivalsBin({
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeBayIdx, setActiveBayIdx] = useState<number>(0);
+  const [hovered, setHovered] = useState<{ bayIdx: number; sIdx: number } | null>(null);
 
   // Keep active sleeve synced with newest available release whenever tracks/window change
   const activeEntry = useMemo(() => {
@@ -373,50 +374,98 @@ function RecordShopArrivalsBin({
                   />
 
                   {visibleSleeves.length > 0 ? (
-                    <div className="relative flex items-end justify-center w-full">
+                    <div
+                      onMouseLeave={() => {
+                        setHovered((prev) => (prev?.bayIdx === bayIdx ? null : prev));
+                      }}
+                      className="relative flex items-end justify-center w-full"
+                    >
                       {visibleSleeves.map((entry, sIdx) => {
                         const isActive = activeEntry?.track.id === entry.track.id;
+                        const isHovered = hovered?.bayIdx === bayIdx && hovered.sIdx === sIdx;
                         const isVeryFresh = entry.age <= 7;
                         const isPlaying = playingTrackId === entry.track.id;
+
+                        // Determine focal sleeve index within this bay (hover takes priority over active selection)
+                        const activeIdxInBay = visibleSleeves.findIndex(
+                          (it) => it.track.id === activeEntry?.track.id,
+                        );
+                        const bayHoveredIdx = hovered?.bayIdx === bayIdx ? hovered.sIdx : null;
+                        const focalIdx = bayHoveredIdx !== null ? bayHoveredIdx : activeIdxInBay;
+                        const isHoverMode = bayHoveredIdx !== null;
+
+                        // Smooth physical parting of neighboring LP jackets inside the oak bin
+                        let shiftX = 0;
+                        let shiftY = 0;
+                        let tiltDeg = 0;
+                        if (focalIdx !== -1) {
+                          if (sIdx < focalIdx) {
+                            shiftX = isHoverMode ? -14 : -5;
+                            tiltDeg = isHoverMode ? -1.4 : -0.5;
+                          } else if (sIdx > focalIdx) {
+                            shiftX = isHoverMode ? 24 : 14;
+                            tiltDeg = isHoverMode ? 1.4 : 0.6;
+                          } else {
+                            shiftY = isHoverMode ? -7 : -5;
+                          }
+                        }
+
+                        const isRaised = isHovered || (bayHoveredIdx === null && isActive);
 
                         return (
                           <button
                             key={entry.track.id}
                             type="button"
+                            onMouseEnter={() => setHovered({ bayIdx, sIdx })}
+                            onFocus={() => setHovered({ bayIdx, sIdx })}
+                            onBlur={() =>
+                              setHovered((prev) =>
+                                prev?.bayIdx === bayIdx && prev.sIdx === sIdx ? null : prev,
+                              )
+                            }
                             onClick={(e) => {
                               e.stopPropagation();
                               setActiveBayIdx(bayIdx);
                               setSelectedId(entry.track.id);
                             }}
                             title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
+                            style={{
+                              transform: `translate3d(${shiftX}px, ${shiftY}px, 0) rotate(${tiltDeg}deg)`,
+                            }}
                             className={cn(
-                              'group/sleeve relative size-[80px] sm:size-[88px] shrink-0 transition-all duration-250 ease-out cursor-pointer focus:outline-none',
-                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-4 sm:-ml-3.5',
-                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-2 sm:-ml-1.5',
-                              visibleSleeves.length === 2 && sIdx > 0 && 'ml-2',
-                              isActive
-                                ? '-translate-y-1.5 z-[23]'
-                                : 'z-[20] hover:-translate-y-1 hover:z-[22] opacity-[0.88] hover:opacity-100',
+                              'group/sleeve relative size-[82px] sm:size-[90px] shrink-0 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none will-change-transform',
+                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-[44px] lg:-ml-[40px]',
+                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-[32px] lg:-ml-[28px]',
+                              visibleSleeves.length === 2 && sIdx > 0 && '-ml-[18px]',
+                              isHovered
+                                ? 'z-[24]'
+                                : isActive
+                                  ? 'z-[23]'
+                                  : 'z-[20]',
                             )}
                           >
-                            {/* Subtle black grooved vinyl peeking slightly from top of the active sleeve */}
+                            {/* Peeking 12" matte grooved black vinyl emerging from the jacket's top opening */}
                             <span
                               aria-hidden="true"
                               className={cn(
-                                'pointer-events-none absolute left-1/2 -translate-x-1/2 w-[78%] aspect-square rounded-full bg-[radial-gradient(circle_at_50%_50%,#242321_0%,#141413_48%,#1E1D1B_50%,#111110_68%,#1D1C1A_70%,#0D0D0C_100%)] shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-300 ease-out',
-                                isActive
-                                  ? '-top-[11px] opacity-100'
-                                  : 'top-[2px] opacity-0 group-hover/sleeve:-top-[6px] group-hover/sleeve:opacity-85',
+                                'pointer-events-none absolute left-1/2 -translate-x-1/2 w-[78%] aspect-square rounded-full bg-[radial-gradient(circle_at_50%_50%,#252422_0%,#141413_46%,#1F1E1C_49%,#10100F_66%,#1D1C1A_69%,#0C0C0B_100%)] shadow-[0_2px_6px_rgba(0,0,0,0.36)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                isRaised ? '-top-[12px] opacity-100' : 'top-[2px] opacity-0',
                               )}
                             />
 
-                            {/* Grounded LP Cardboard Sleeve (bottom edge stays tucked behind front aluminum rail) */}
+                            {/* Top 2-ply LP jacket opening lip (subtle cream cardboard slit edge) */}
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -top-[1.5px] inset-x-[2px] h-[2px] rounded-t-[2px] bg-gradient-to-b from-[#EDE9DF] to-[#C8C2B6] opacity-85"
+                            />
+
+                            {/* Physical 12" LP Cardboard Jacket Sleeve */}
                             <span
                               className={cn(
-                                'relative block w-full h-full rounded-[4px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-250',
-                                isActive
-                                  ? 'shadow-[0_8px_18px_rgba(32,22,10,0.34),0_2px_4px_rgba(0,0,0,0.18)] ring-1 ring-black/25'
-                                  : 'shadow-[0_3px_8px_rgba(36,24,10,0.2)] ring-1 ring-black/15',
+                                'relative block w-full h-full rounded-[3px] overflow-hidden bg-[#ECE9E2] transition-shadow duration-300',
+                                isRaised
+                                  ? 'shadow-[0_10px_20px_rgba(32,22,10,0.38),-3px_2px_8px_rgba(24,16,8,0.22)] ring-1 ring-black/28'
+                                  : 'shadow-[-3px_3px_8px_rgba(32,22,10,0.28)] ring-1 ring-black/20',
                               )}
                             >
                               {entry.track.coverUrl ? (
@@ -427,7 +476,7 @@ function RecordShopArrivalsBin({
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
+                                <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 pl-2.5 flex flex-col justify-between text-left">
                                   <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
                                     {entry.track.artists[0] ?? ''}
                                   </span>
@@ -437,22 +486,31 @@ function RecordShopArrivalsBin({
                                 </div>
                               )}
 
-                              {/* Subtle LP sleeve paper edge highlight */}
+                              {/* Left folded cardboard LP spine crease + light edge */}
                               <span
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 rounded-[4px] ring-1 ring-inset ring-white/20"
+                                className="pointer-events-none absolute inset-y-0 left-0 w-[6px] bg-gradient-to-r from-black/30 via-white/18 to-transparent border-r border-black/18"
+                              />
+                              {/* Subtle matte paper wrap sheen + right sleeve opening shadow */}
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.16)_0%,transparent_42%,rgba(0,0,0,0.08)_100%)] ring-1 ring-inset ring-white/15"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-y-0 right-0 w-[2px] bg-gradient-to-l from-black/22 to-transparent"
                               />
 
                               {/* Compact Corner Arrival Sticker on very fresh active sleeve */}
                               {isActive && isVeryFresh && (
-                                <span className="absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 bg-[#D94E26] text-white text-[8.5px] font-mono font-bold leading-none shadow-xs">
+                                <span className="absolute top-1.5 right-1.5 rounded-[3px] px-1 py-0.5 bg-[#D94E26] text-white text-[8px] font-mono font-bold leading-none shadow-xs">
                                   NEW
                                 </span>
                               )}
 
                               {/* Tiny playing indicator when auditioning this sleeve */}
                               {isPlaying && (
-                                <span className="absolute bottom-2 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[8.5px] font-mono leading-none">
+                                <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-white text-[8px] font-mono leading-none">
                                   PLAY
                                 </span>
                               )}
