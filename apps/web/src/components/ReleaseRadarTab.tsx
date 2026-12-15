@@ -213,76 +213,91 @@ function RecordShopArrivalsBin({
     }
   };
 
-  const renderCalloutContent = (entry: { track: ReleaseRadarTrackDto; age: number }) => {
+  const renderPlacardBar = (entry: { track: ReleaseRadarTrackDto; age: number }) => {
     const tr = entry.track;
     const isPlaying = playingTrackId === tr.id;
+    const isVeryFresh = entry.age <= 7;
     const statusLabel = tr.inLibrary
       ? t('releaseRadar.inLibrary')
       : t('releaseRadar.uncollectedTag');
 
     return (
-      <>
-        <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[110px] truncate">
-          {tr.artists[0] ?? tr.seedArtist}
-        </span>
-        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0">·</span>
-        <span className="text-[#262624] dark:text-zinc-200 truncate" title={tr.title}>
-          {tr.title}
-        </span>
-        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
-        <span className="text-[#6E7177] dark:text-zinc-400 shrink-0 hidden sm:inline">
-          {getReleaseTypeLabel(tr.releaseType)}
-        </span>
-        <span className="text-[#A8A6A0] dark:text-zinc-600 shrink-0">·</span>
-        <span
-          className={cn(
-            'shrink-0 font-medium',
-            tr.inLibrary
-              ? 'text-[#6E7177] dark:text-zinc-400'
-              : 'text-[#C94A22] dark:text-[#EA7651]',
-          )}
-        >
-          {statusLabel}
-        </span>
-        {tr.previewUrl && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePreview(tr);
-            }}
-            aria-label={isPlaying ? t('library.pause') : t('library.play')}
-            className="ml-0.5 size-5 rounded-full bg-[#151514] hover:bg-[#2A2A28] dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 grid place-items-center shrink-0 transition-colors cursor-pointer"
-          >
-            {isPlaying ? (
-              <Pause className="size-2.5" />
-            ) : (
-              <Play className="size-2.5 translate-x-[0.5px]" />
+      <div className="mt-3 px-0.5 flex items-center justify-between gap-3 min-h-[28px]">
+        <div className="flex items-center gap-2 min-w-0 text-[12.5px]">
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded-[5px] text-[10.5px] font-mono font-semibold leading-none shrink-0',
+              isVeryFresh
+                ? 'bg-[#D94E26] text-white'
+                : 'bg-[#181817] dark:bg-zinc-200 text-white dark:text-zinc-950',
             )}
-          </button>
-        )}
-        {canSave && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSaveTrack(tr);
-            }}
-            title={t('releaseRadar.saveBtn')}
-            aria-label={t('releaseRadar.saveBtn')}
-            className="size-5 rounded-full bg-[#F2F1EE] hover:bg-[#E5E3DD] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#2E2E2B] dark:text-zinc-200 grid place-items-center shrink-0 transition-colors cursor-pointer"
           >
-            <BookmarkPlus className="size-2.5" />
-          </button>
-        )}
-      </>
+            {formatMmDd(tr.releaseDate)}
+          </span>
+          <span className="font-semibold text-[#141413] dark:text-zinc-100 shrink-0 max-w-[140px] truncate">
+            {tr.artists[0] ?? tr.seedArtist}
+          </span>
+          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0">·</span>
+          <span className="text-[#36373A] dark:text-zinc-300 truncate" title={tr.title}>
+            {tr.title}
+          </span>
+          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+          <span className="text-[11.5px] text-[#7A7D82] dark:text-zinc-400 shrink-0 hidden sm:inline">
+            {getReleaseTypeLabel(tr.releaseType)}
+          </span>
+          <span className="text-[#BDBBB5] dark:text-zinc-600 shrink-0 hidden sm:inline">·</span>
+          <span
+            className={cn(
+              'text-[11.5px] font-medium shrink-0 hidden sm:inline',
+              tr.inLibrary
+                ? 'text-[#7A7D82] dark:text-zinc-400'
+                : 'text-[#C94A22] dark:text-[#EA7651]',
+            )}
+          >
+            {statusLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {tr.previewUrl && (
+            <button
+              type="button"
+              onClick={() => onTogglePreview(tr)}
+              aria-label={isPlaying ? t('library.pause') : t('library.play')}
+              className={cn(
+                'h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium border transition-colors cursor-pointer',
+                isPlaying
+                  ? 'bg-[#151514] border-[#151514] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                  : 'bg-white dark:bg-zinc-900 border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800',
+              )}
+            >
+              {isPlaying ? (
+                <Pause className="size-3" />
+              ) : (
+                <Play className="size-3 translate-x-[0.5px]" />
+              )}
+              <span>{isPlaying ? t('library.pause') : t('library.play')}</span>
+            </button>
+          )}
+          {canSave && (
+            <button
+              type="button"
+              onClick={() => onSaveTrack(tr)}
+              className="h-7 px-2.5 rounded-lg inline-flex items-center gap-1 text-[11.5px] font-medium bg-white dark:bg-zinc-900 border border-[#E2E1DC] dark:border-zinc-700 text-[#262624] dark:text-zinc-200 hover:bg-[#F5F4F1] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <BookmarkPlus className="size-3 text-[#6B6E74] dark:text-zinc-400" />
+              <span>{t('releaseRadar.saveBtn')}</span>
+            </button>
+          )}
+        </div>
+      </div>
     );
   };
 
   return (
     <div className="px-5 sm:px-6 pb-4 select-none">
       {/* Row 1: Raised Record-Shop Plastic Index Divider Tabs */}
-      <div className="grid grid-cols-3 gap-2 px-2.5 sm:px-3.5 relative z-10 -mb-[1px]">
+      <div className="grid grid-cols-3 gap-2 px-2 sm:px-3 relative z-10 -mb-[1px]">
         {bays.map((bay, idx) => {
           const isActive = effectiveBayIdx === idx;
           return (
@@ -293,18 +308,18 @@ function RecordShopArrivalsBin({
               className={cn(
                 'relative flex items-center justify-center gap-1.5 rounded-t-[10px] border transition-colors cursor-pointer focus:outline-none',
                 isActive
-                  ? 'bg-white dark:bg-zinc-900 border-[#D5D3CD] dark:border-zinc-700 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.04)]'
-                  : 'mt-0.5 bg-[#F5F4F1] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E3E1DB] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#70747B] dark:text-zinc-400',
+                  ? 'bg-white dark:bg-zinc-900 border-[#D5D3CD] dark:border-zinc-700 border-b-transparent py-2 px-2.5 text-[11.5px] sm:text-[12px] font-semibold text-[#141413] dark:text-zinc-100 shadow-[0_-2px_6px_rgba(20,18,14,0.03)]'
+                  : 'mt-0.5 bg-[#F6F5F2] hover:bg-[#FAF9F6] dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border-[#E5E3DD] dark:border-zinc-700/70 border-b-[#D5D3CD] dark:border-b-zinc-700 py-1.5 px-2.5 text-[11.5px] sm:text-[12px] font-medium text-[#767A80] dark:text-zinc-400',
               )}
             >
               <span className="truncate">{t(bay.labelKey)}</span>
               {bay.items.length > 0 && (
                 <span
                   className={cn(
-                    'text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded-full leading-tight',
+                    'text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none',
                     isActive
                       ? 'bg-[#F0EFEA] dark:bg-zinc-800 text-[#45474C] dark:text-zinc-300'
-                      : 'text-[#96999E] dark:text-zinc-500',
+                      : 'text-[#9A9DA2] dark:text-zinc-500',
                   )}
                 >
                   {bay.items.length}
@@ -315,50 +330,46 @@ function RecordShopArrivalsBin({
         })}
       </div>
 
-      {/* Row 2: Pale-Oak Timber Display Bin + Brushed-Aluminum Retaining Rails */}
+      {/* Row 2: Light Japanese Pale-Oak Timber Display Bin + Brushed-Aluminum Retaining Rails */}
       <div
-        className="relative rounded-[12px] p-[8px] sm:p-[9px] border border-[#C6AF8E] dark:border-[#534637] shadow-[0_10px_24px_-14px_rgba(32,24,14,0.34),inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1px_0_rgba(68,48,26,0.22)] dark:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.1)]"
+        className="relative rounded-[12px] p-[7px] sm:p-[8px] border border-[#D2BFA2] dark:border-[#4F4335] shadow-[0_8px_20px_-14px_rgba(40,30,16,0.28),inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[0_12px_26px_-14px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.08)]"
         style={{
           backgroundImage:
-            'repeating-linear-gradient(90deg, rgba(112,82,48,0.045) 0px, rgba(112,82,48,0.045) 1px, transparent 1px, transparent 5px), linear-gradient(180deg, #E2D1B5 0%, #D1BA97 48%, #DECAA9 100%)',
+            'repeating-linear-gradient(90deg, rgba(120,90,54,0.035) 0px, rgba(120,90,54,0.035) 1px, transparent 1px, transparent 6px), linear-gradient(180deg, #E8DAC3 0%, #DAC7A9 52%, #E4D4BA 100%)',
         }}
       >
-        {/* Dark mode smoked-oak tint overlay */}
+        {/* Dark mode smoked-oak frame overlay */}
         <div
           aria-hidden="true"
-          className="pointer-events-none hidden dark:block absolute inset-0 rounded-[11px] bg-gradient-to-b from-[#3E342A]/92 via-[#2E261E]/95 to-[#382F25]/92"
+          className="pointer-events-none hidden dark:block absolute inset-0 rounded-[11px] bg-gradient-to-b from-[#3A3128]/92 via-[#2E261F]/95 to-[#362D24]/92"
         />
 
-        {/* Recessed 3-Bay Display Trough */}
-        <div className="relative rounded-[6px] bg-gradient-to-b from-[#2F261E] via-[#46392C] to-[#5F4E3D] dark:from-[#161310] dark:via-[#211C17] dark:to-[#2C251E] shadow-[inset_0_6px_14px_rgba(12,8,4,0.62)]">
+        {/* Warm Recessed Light-Oak 3-Bay Display Trough */}
+        <div className="relative rounded-[6px] bg-gradient-to-b from-[#C7B293] via-[#D6C4A7] to-[#DFD0B7] dark:from-[#1D1814] dark:via-[#251F19] dark:to-[#2D261F] shadow-[inset_0_10px_18px_-8px_rgba(64,44,20,0.34)] dark:shadow-[inset_0_8px_16px_rgba(0,0,0,0.6)]">
           {/* Top Brushed-Aluminum Inner Lip */}
           <div
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute inset-x-0 top-0 h-[6px] rounded-t-[6px] bg-gradient-to-b from-[#F2F4F6] via-[#CFD4D9] to-[#A6AEB6] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-10 shadow-[0_2px_4px_rgba(0,0,0,0.35)]',
+              'pointer-events-none absolute inset-x-0 top-0 h-[5px] rounded-t-[6px] bg-gradient-to-b from-[#F4F5F7] via-[#D8DCE0] to-[#B8BFC6] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-10 shadow-[0_1px_3px_rgba(48,34,16,0.18)]',
               isSweeping && 'animate-pulse',
             )}
           />
 
-          {/* Three Slotted Wooden Bays */}
-          <div className="relative grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x-[8px] divide-[#CBB38E] dark:divide-[#3A3026] min-h-[126px] sm:min-h-[136px]">
+          {/* Three Balanced Wooden Bays */}
+          <div className="relative grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x-[6px] divide-[#D7C3A4] dark:divide-[#382F26] min-h-[118px] sm:min-h-[126px]">
             {bays.map((bay, bayIdx) => {
-              const visibleSleeves = bay.items.slice(0, 5);
-              const isSelectedBay = effectiveBayIdx === bayIdx;
+              const visibleSleeves = bay.items.slice(0, 4);
 
               return (
                 <div
                   key={bay.id}
                   onClick={() => handleSelectBay(bayIdx)}
-                  className={cn(
-                    'relative flex items-end justify-center px-3 pt-5 pb-[11px] min-h-[126px] sm:min-h-[136px] transition-opacity',
-                    !isSelectedBay && bay.items.length === 0 && 'opacity-80',
-                  )}
+                  className="relative flex items-end justify-center px-4 sm:px-5 pt-5 pb-[10px] min-h-[118px] sm:min-h-[126px]"
                 >
-                  {/* Subtle recessed oak backwall light falloff */}
+                  {/* Subtle shelf-floor ambient shadow */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/35 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#5C4428]/18 dark:from-black/35 to-transparent"
                   />
 
                   {visibleSleeves.length > 0 ? (
@@ -379,12 +390,13 @@ function RecordShopArrivalsBin({
                             }}
                             title={`${entry.track.artists.join(' / ')} - ${entry.track.title}`}
                             className={cn(
-                              'group/sleeve relative size-[88px] sm:size-[98px] rounded-[5px] shrink-0 overflow-hidden bg-[#23201D] transition-all duration-300 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D94E26]',
-                              visibleSleeves.length >= 3 && sIdx > 0 && '-ml-6 sm:-ml-7',
-                              visibleSleeves.length === 2 && sIdx > 0 && '-ml-2',
+                              'group/sleeve relative size-[80px] sm:size-[88px] rounded-[5px] shrink-0 overflow-hidden bg-[#ECE9E2] transition-all duration-250 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D94E26]',
+                              visibleSleeves.length >= 4 && sIdx > 0 && '-ml-5 sm:-ml-4',
+                              visibleSleeves.length === 3 && sIdx > 0 && '-ml-2.5 sm:-ml-2',
+                              visibleSleeves.length === 2 && sIdx > 0 && 'ml-2',
                               isActive
-                                ? '-translate-y-4 sm:-translate-y-5 scale-[1.07] z-[35] shadow-[0_14px_28px_rgba(14,10,6,0.52),0_2px_6px_rgba(0,0,0,0.3)] ring-1 ring-white/30'
-                                : 'z-[20] hover:-translate-y-2 hover:z-[28] shadow-[0_6px_14px_rgba(10,8,5,0.42)] ring-1 ring-black/35 brightness-[0.92] hover:brightness-100',
+                                ? '-translate-y-3 sm:-translate-y-3.5 scale-[1.06] z-[35] shadow-[0_12px_22px_rgba(32,22,10,0.34),0_2px_6px_rgba(0,0,0,0.16)] ring-1 ring-white/80'
+                                : 'z-[20] hover:-translate-y-1.5 hover:z-[28] shadow-[0_4px_10px_rgba(36,24,10,0.22)] ring-1 ring-black/15',
                             )}
                           >
                             {entry.track.coverUrl ? (
@@ -395,11 +407,11 @@ function RecordShopArrivalsBin({
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <div className="w-full h-full bg-gradient-to-br from-[#EFECE6] to-[#D8D3C8] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
+                              <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 flex flex-col justify-between text-left">
                                 <span className="text-[8.5px] font-mono uppercase tracking-wider text-[#6E6A62] truncate">
                                   {entry.track.artists[0] ?? ''}
                                 </span>
-                                <span className="text-[10.5px] font-semibold leading-tight line-clamp-2">
+                                <span className="text-[10px] font-semibold leading-tight line-clamp-2">
                                   {entry.track.title}
                                 </span>
                               </div>
@@ -408,21 +420,13 @@ function RecordShopArrivalsBin({
                             {/* Subtle LP sleeve paper edge specular highlight */}
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 rounded-[5px] ring-1 ring-inset ring-white/20"
+                              className="pointer-events-none absolute inset-0 rounded-[5px] ring-1 ring-inset ring-white/25"
                             />
 
-                            {/* Vermilion Record-Shop Arrival Sticker on lifted sleeve */}
-                            {isActive && (
-                              <span
-                                className={cn(
-                                  'absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 text-[9px] font-mono font-bold leading-[1.1] text-center shadow-[0_2px_6px_rgba(0,0,0,0.3)]',
-                                  isVeryFresh
-                                    ? 'bg-[#D94E26] text-white'
-                                    : 'bg-[#181817]/90 text-white',
-                                )}
-                              >
-                                <span className="block">{formatMmDd(entry.track.releaseDate)}</span>
-                                {isVeryFresh && <span className="block text-[8px] tracking-wider">NEW</span>}
+                            {/* Compact Corner Arrival Sticker on lifted sleeve */}
+                            {isActive && isVeryFresh && (
+                              <span className="absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 bg-[#D94E26] text-white text-[8.5px] font-mono font-bold leading-none shadow-xs">
+                                NEW
                               </span>
                             )}
 
@@ -437,7 +441,7 @@ function RecordShopArrivalsBin({
                       })}
                     </div>
                   ) : (
-                    <div className="pb-4 text-[11px] font-mono tracking-wider text-[#B6A794]/65 dark:text-zinc-500/70">
+                    <div className="pb-4 text-[11px] font-mono tracking-wider text-[#7D684E]/75 dark:text-zinc-500/70">
                       {t('releaseRadar.binEmptyBay')}
                     </div>
                   )}
@@ -446,34 +450,16 @@ function RecordShopArrivalsBin({
             })}
           </div>
 
-          {/* Bottom Front Brushed-Aluminum Retaining Lip (Unselected sleeves tuck behind it; lifted sleeve rises above!) */}
+          {/* Bottom Front Brushed-Aluminum Retaining Lip (Unselected sleeves tuck cleanly behind it) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[10px] rounded-b-[6px] bg-gradient-to-b from-[#EEF0F2] via-[#CBD0D6] to-[#AEB5BC] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-2px_6px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.75)]"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[8px] rounded-b-[6px] bg-gradient-to-b from-[#F2F3F5] via-[#D4D8DD] to-[#B9C0C7] dark:from-zinc-500 dark:via-zinc-600 dark:to-zinc-800 z-[25] shadow-[0_-1px_4px_rgba(44,30,14,0.22),inset_0_1px_0_rgba(255,255,255,0.85)]"
           />
-
-          {/* Desktop Floating White Archival Spec Slip anchored cleanly beside the lifted sleeve */}
-          {activeEntry && (
-            <div
-              className={cn(
-                'hidden md:flex items-center gap-1.5 absolute top-3.5 z-40 rounded-xl bg-white/98 dark:bg-zinc-900/98 border border-[#DFDDD8] dark:border-zinc-700 px-3 py-1.5 text-[12px] shadow-[0_10px_24px_-8px_rgba(20,16,10,0.28)] backdrop-blur-xs transition-all duration-300',
-                effectiveBayIdx === 0 && 'left-[33.8%] max-w-[min(340px,62%)]',
-                effectiveBayIdx === 1 && 'left-[66.8%] max-w-[min(340px,calc(33.2%-12px))]',
-                effectiveBayIdx === 2 && 'right-[33.8%] max-w-[min(340px,62%)]',
-              )}
-            >
-              {renderCalloutContent(activeEntry)}
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Mobile Compact Spec Slip directly below bin */}
-      {activeEntry && (
-        <div className="mt-2.5 flex md:hidden items-center gap-1.5 rounded-xl bg-[#FAFAF8] dark:bg-zinc-900 border border-[#E5E4DF] dark:border-zinc-800 px-3 py-2 text-[12px] overflow-hidden">
-          {renderCalloutContent(activeEntry)}
-        </div>
-      )}
+      {/* Calm Single-Line Shelf Placard Below Bin (Zero Overlap with Covers) */}
+      {activeEntry && renderPlacardBar(activeEntry)}
     </div>
   );
 }
