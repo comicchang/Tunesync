@@ -156,7 +156,7 @@ function extractReleaseYear(dateStr?: string): string | null {
   return m ? m[1]! : null;
 }
 
-/** Realistic transparent acrylic CD Jewel Case (exact 142 × 125 mm proportions) */
+/** Authentic clear-polystyrene CD Jewel Case (142 × 125 mm) with translucent cover & gleaming optical CD underneath */
 function CdJewelCase({
   coverUrl,
   alt,
@@ -185,32 +185,88 @@ function CdJewelCase({
   return (
     <div
       className={cn(
-        'group/jewel relative w-[166px] sm:w-[178px] h-[146px] sm:h-[156px] rounded-[5px] p-[4px] select-none transition-transform duration-300',
-        // Outer crystal clear polystyrene jewel case housing
-        'bg-gradient-to-br from-white via-[#eeeff2] to-[#dcdde2] dark:from-zinc-700 dark:via-zinc-800 dark:to-zinc-900 border',
+        'group/jewel relative w-[184px] sm:w-[196px] h-[162px] sm:h-[172px] rounded-[3px] p-[5px] select-none transition-all duration-300',
+        // Outer crystal clear double-walled polystyrene shell with bright refractive rim
+        'bg-gradient-to-br from-white/95 via-[#e9ecf0]/90 to-[#cfd4dc]/92 dark:from-zinc-500/45 dark:via-zinc-700/55 dark:to-zinc-900/80 border',
         elevated
-          ? 'border-stone-300/95 dark:border-zinc-600 shadow-[0_14px_30px_rgba(20,20,19,0.14),0_2px_6px_rgba(20,20,19,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
-          : 'border-stone-300/80 dark:border-zinc-700 shadow-[0_6px_16px_rgba(20,20,19,0.08),inset_0_1px_0_rgba(255,255,255,0.85)]',
+          ? 'border-[#b9c0ca] dark:border-zinc-500/75 shadow-[0_18px_36px_rgba(20,20,19,0.16),0_4px_10px_rgba(20,20,19,0.08),inset_0_1px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(255,255,255,0.65)]'
+          : 'border-[#c8ced7] dark:border-zinc-600/70 shadow-[0_8px_20px_rgba(20,20,19,0.09),0_2px_4px_rgba(20,20,19,0.05),inset_0_1px_0_rgba(255,255,255,0.9)]',
       )}
     >
-      {/* Inner Jewel Case Assembly: Left Ribbed Plastic Spine + Right Square Album Booklet */}
-      <div className="relative size-full rounded-[3px] overflow-hidden flex border border-black/15 dark:border-white/10 bg-[#1a1b1f]">
-        {/* Left Translucent Ribbed CD Tray Spine */}
+      {/* Left Spine Upper & Lower Molded Clear Hinge Notches (signature jewel-case silhouette) */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-[1.5px] left-[19px] w-[9px] h-[4px] rounded-t-[1.5px] bg-white/90 dark:bg-zinc-400/70 border border-b-0 border-black/20"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-[1.5px] left-[19px] w-[9px] h-[4px] rounded-b-[1.5px] bg-white/90 dark:bg-zinc-400/70 border border-t-0 border-black/20"
+      />
+      {/* Right Edge Molded Thumb-Open Grip Lip */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute right-[1px] top-1/2 -translate-y-1/2 w-[2px] h-[34px] rounded-full bg-white/85 dark:bg-white/35 shadow-[0_0_2px_rgba(0,0,0,0.3)]"
+      />
+
+      {/* Inner Clear Polystyrene Case Assembly */}
+      <div className="relative size-full rounded-[1.5px] overflow-hidden flex border border-black/22 dark:border-white/15 bg-[#dfe3e8] dark:bg-zinc-900 shadow-[inset_0_1px_3px_rgba(0,0,0,0.22)]">
+        {/* LEFT: Authentic Translucent Frosted Ribbed Plastic Tray Spine */}
         <div
           aria-hidden="true"
-          className="relative w-[17px] h-full shrink-0 border-r border-black/25 bg-gradient-to-b from-[#404248] via-[#2c2e34] to-[#23252a]"
+          className="relative w-[22px] h-full shrink-0 border-r border-black/22 dark:border-white/15 bg-gradient-to-b from-[#d8dde4] via-[#c7cdd6] to-[#b5bcc7] dark:from-zinc-700 dark:via-zinc-800 dark:to-zinc-900"
           style={{
             backgroundImage:
-              'repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0px, rgba(255,255,255,0.14) 1px, rgba(0,0,0,0.34) 1px, rgba(0,0,0,0.34) 2.5px)',
+              'repeating-linear-gradient(90deg, rgba(255,255,255,0.62) 0px, rgba(255,255,255,0.62) 1.2px, rgba(20,24,32,0.18) 1.2px, rgba(20,24,32,0.18) 2.8px)',
           }}
         >
-          {/* Top & Bottom Clear Acrylic Hinge Pins */}
-          <span className="absolute top-2 inset-x-[3px] h-[6px] rounded-[1px] bg-white/30 border border-black/25" />
-          <span className="absolute bottom-2 inset-x-[3px] h-[6px] rounded-[1px] bg-white/30 border border-black/25" />
+          {/* Molded Upper & Lower Transparent Hinge Pins */}
+          <span className="absolute top-[7px] left-1/2 -translate-x-1/2 w-[12px] h-[9px] rounded-[1.5px] bg-white/60 dark:bg-white/15 border border-black/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]" />
+          <span className="absolute bottom-[7px] left-1/2 -translate-x-1/2 w-[12px] h-[9px] rounded-[1.5px] bg-white/60 dark:bg-white/15 border border-black/20 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]" />
+          {/* Vertical crystal light streak along hinge crease */}
+          <span className="absolute inset-y-0 right-0 w-[2px] bg-gradient-to-b from-white/75 via-white/30 to-white/70" />
         </div>
 
-        {/* Right Square Album Booklet Window */}
-        <div className="relative flex-1 h-full overflow-hidden bg-stone-200 dark:bg-zinc-800 grid place-items-center">
+        {/* RIGHT: Square Recessed CD Tray + Gleaming Optical Silver Disc + Translucent Album Cover Film */}
+        <div className="relative flex-1 h-full overflow-hidden bg-gradient-to-br from-[#e7eaef] via-[#d8dde4] to-[#c9cfd8] dark:from-zinc-800 dark:via-zinc-850 dark:to-zinc-950 grid place-items-center">
+          {/* Molded Circular CD Tray Well Shadow */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute size-[144px] sm:size-[152px] rounded-full border border-black/12 dark:border-white/10 shadow-[inset_0_2px_8px_rgba(0,0,0,0.2)]"
+          />
+
+          {/* LAYER 1: Real Full-Scale Iridescent Optical Compact Disc Underneath */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none relative size-[138px] sm:size-[146px] rounded-full ring-1 ring-black/25 shadow-[0_3px_10px_rgba(0,0,0,0.25)] grid place-items-center"
+            style={{
+              background:
+                'conic-gradient(from 18deg, #eceff3 0deg, #cfd8e8 32deg, #f3d7e4 56deg, #d7f0e6 84deg, #f7f4d6 112deg, #c6cedb 148deg, #f1f3f6 184deg, #cbd8eb 216deg, #efd3e2 246deg, #d2eee4 276deg, #f4f1d2 308deg, #cfd6e0 338deg, #eceff3 360deg)',
+              animation: 'ts-vinyl-spin 6.5s linear infinite',
+              animationPlayState: isPlaying ? 'running' : 'paused',
+              willChange: isPlaying ? 'transform' : undefined,
+            }}
+          >
+            {/* Subtle metallic concentric optical data tracks */}
+            <span
+              className="absolute inset-[3px] rounded-full opacity-55"
+              style={{
+                background:
+                  'repeating-radial-gradient(circle, transparent 0px, transparent 2px, rgba(255,255,255,0.32) 2px, rgba(255,255,255,0.32) 3px)',
+              }}
+            />
+            {/* Inner translucent polycarbonate clamping ring */}
+            <span className="relative size-[44px] rounded-full bg-white/55 dark:bg-zinc-200/40 border border-black/20 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)] grid place-items-center">
+              {/* Outer mirror stacking ring */}
+              <span className="size-[34px] rounded-full border border-white/75 grid place-items-center bg-[#d7dce3]/75">
+                {/* Molded multi-tooth rosette center spindle button */}
+                <span className="size-[20px] rounded-full bg-gradient-to-b from-[#f4f5f7] to-[#bcc2cc] border border-black/35 shadow-[inset_0_1px_2px_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.3)] grid place-items-center">
+                  <span className="size-[7px] rounded-full bg-[#3f434a]/75 shadow-[inset_0_1px_2px_rgba(0,0,0,0.65)]" />
+                </span>
+              </span>
+            </span>
+          </div>
+
+          {/* LAYER 2: Semi-Transparent Album Cover Art Overlay (lets silver CD & center hub show through!) */}
           {coverUrl && !failed ? (
             <img
               src={coverUrl}
@@ -219,33 +275,60 @@ function CdJewelCase({
               referrerPolicy="no-referrer"
               onError={() => setFailed(true)}
               className={cn(
-                'size-full object-cover transition-all duration-300',
-                muted ? 'saturate-[0.72] brightness-[0.92]' : 'saturate-[1.04]',
+                'pointer-events-none absolute inset-0 size-full object-cover transition-all duration-300',
+                muted
+                  ? 'opacity-[0.62] saturate-[0.75] group-hover/jewel:opacity-[0.52]'
+                  : 'opacity-[0.72] saturate-[1.05] group-hover/jewel:opacity-[0.62]',
               )}
+              style={{
+                // Soft radial transparency boost near the CD spindle hub & metallic disc ring
+                WebkitMaskImage:
+                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.74) 24%, rgba(0,0,0,0.94) 58%, rgba(0,0,0,1) 100%)',
+                maskImage:
+                  'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.74) 24%, rgba(0,0,0,0.94) 58%, rgba(0,0,0,1) 100%)',
+              }}
             />
-          ) : (
-            <div className="size-full grid place-items-center bg-gradient-to-br from-stone-100 to-stone-200 dark:from-zinc-800 dark:to-zinc-900">
-              <Disc3 className="size-10 text-stone-400 dark:text-zinc-600" aria-hidden="true" />
-            </div>
-          )}
+          ) : null}
 
-          {/* Tiny Authentic Clear Plastic Booklet Retaining Tabs (Top & Bottom) */}
+          {/* LAYER 3: Subtle Disc Highlight Bleeding Through Translucent Cover Film */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-[22%] w-[16px] h-[3.5px] rounded-b-[2px] bg-white/55 border-x border-b border-black/20"
+            className="pointer-events-none absolute size-[138px] sm:size-[146px] rounded-full mix-blend-screen opacity-30"
+            style={{
+              background:
+                'conic-gradient(from 42deg, rgba(255,255,255,0.65) 0deg, transparent 42deg, rgba(160,210,255,0.4) 95deg, transparent 150deg, rgba(255,255,255,0.55) 210deg, transparent 260deg, rgba(255,210,235,0.35) 310deg, rgba(255,255,255,0.65) 360deg)',
+            }}
+          />
+
+          {/* LAYER 4: Authentic 4 Molded Clear-Acrylic Booklet Retaining Tabs (2 Top, 2 Bottom) */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-[18%] w-[15px] h-[4.5px] rounded-b-[3px] bg-white/75 border-x border-b border-black/25 shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-[22%] w-[16px] h-[3.5px] rounded-t-[2px] bg-white/55 border-x border-t border-black/20"
+            className="pointer-events-none absolute top-0 right-[18%] w-[15px] h-[4.5px] rounded-b-[3px] bg-white/75 border-x border-b border-black/25 shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
           />
-
-          {/* Glossy Clear-Acrylic Lid Diagonal Specular Reflection */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[linear-gradient(124deg,rgba(255,255,255,0.34)_0%,rgba(255,255,255,0.08)_22%,transparent_23%,transparent_64%,rgba(255,255,255,0.14)_65%,transparent_80%)]"
+            className="pointer-events-none absolute bottom-0 left-[18%] w-[15px] h-[4.5px] rounded-t-[3px] bg-white/75 border-x border-t border-black/25 shadow-[0_-1px_2px_rgba(0,0,0,0.2)]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 right-[18%] w-[15px] h-[4.5px] rounded-t-[3px] bg-white/75 border-x border-t border-black/25 shadow-[0_-1px_2px_rgba(0,0,0,0.2)]"
           />
 
-          {/* Crisp Floating Play / Pause Audition Button on Cover Corner */}
+          {/* LAYER 5: Crystal-Clear Front Polystyrene Lid Reflection + Inner Bevel Glint */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),inset_0_-1px_0_rgba(255,255,255,0.35),inset_-1px_0_0_rgba(255,255,255,0.5)]"
+            style={{
+              background:
+                'linear-gradient(126deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.1) 21%, transparent 22%, transparent 62%, rgba(255,255,255,0.16) 63%, rgba(255,255,255,0.03) 78%, transparent 79%)',
+            }}
+          />
+
+          {/* Sleek Translucent Frosted Glass Play Button in Bottom-Right Corner */}
           {onTogglePlay && (
             <button
               type="button"
@@ -256,18 +339,18 @@ function CdJewelCase({
               title={playLabel}
               aria-label={playLabel}
               className={cn(
-                'absolute bottom-2 right-2 z-10 size-8 rounded-full grid place-items-center transition-all duration-150 cursor-pointer shadow-[0_3px_10px_rgba(0,0,0,0.38)]',
+                'absolute bottom-2 right-2 z-20 size-7 rounded-full grid place-items-center transition-all duration-150 cursor-pointer backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.32)]',
                 isPlaying
-                  ? 'bg-[#c94a22] text-white scale-105'
-                  : 'bg-white/92 hover:bg-white text-[#141413] opacity-90 group-hover/jewel:opacity-100 group-hover/jewel:scale-105',
+                  ? 'bg-[#c94a22] text-white ring-1 ring-white/40 scale-105'
+                  : 'bg-black/48 hover:bg-black/72 text-white ring-1 ring-white/35 opacity-85 group-hover/jewel:opacity-100 group-hover/jewel:scale-105',
               )}
             >
               {isLoadingPreview ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : isPlaying ? (
-                <Pause className="size-3.5 fill-current" />
+                <Pause className="size-3 fill-current" />
               ) : (
-                <Play className="size-3.5 fill-current ml-0.5" />
+                <Play className="size-3 fill-current ml-0.5" />
               )}
             </button>
           )}
@@ -1699,7 +1782,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
               {/* Bottom 4-Column Museum Archival Diff Spec Table */}
               <div className="px-5 sm:px-6 pb-4 space-y-3">
-                <div className="rounded-xl bg-stone-50/75 dark:bg-zinc-950/50 border border-stone-200/80 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/75 dark:divide-zinc-800">
+                <div className="rounded-xl bg-stone-50/75 dark:bg-zinc-950/50 border border-stone-200/80 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-[1.65fr_0.9fr_0.95fr_0.7fr] divide-y sm:divide-y-0 sm:divide-x divide-stone-200/75 dark:divide-zinc-800">
                   <div className="px-3.5 py-2.5 min-w-0">
                     <div className="text-[10.5px] text-stone-400 dark:text-zinc-500">
                       {t('playlistPolish.upgradeSpecAlbum')}
