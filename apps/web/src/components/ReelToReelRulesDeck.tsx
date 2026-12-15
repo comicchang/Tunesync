@@ -111,12 +111,11 @@ function RevoxTapeTransport({
   enabled,
   isSyncing,
   liveProgressPct,
+  liveProcessed,
   liveSubtitle,
   parityText,
   parityHasGap,
   onToggleEnabled,
-  onSyncNow,
-  onCancelSync,
   t,
 }: {
   ruleId: string;
@@ -135,12 +134,11 @@ function RevoxTapeTransport({
   enabled: boolean;
   isSyncing: boolean;
   liveProgressPct: number | null;
+  liveProcessed: number | null;
   liveSubtitle: string;
   parityText: string;
   parityHasGap: boolean;
   onToggleEnabled: () => void;
-  onSyncNow: () => void;
-  onCancelSync: () => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -158,31 +156,31 @@ function RevoxTapeTransport({
   const draggingSideRef = useRef<'left' | 'right' | null>(null);
   const lastPointerDegRef = useRef<number>(0);
   const lastMoveTsRef = useRef<number>(0);
-  const windModeRef = useRef<'rew' | 'ff' | null>(null);
   const isSyncingRef = useRef<boolean>(isSyncing);
   isSyncingRef.current = isSyncing;
 
-  const [windMode, setWindMode] = useState<'rew' | 'ff' | null>(null);
   const [draggingReel, setDraggingReel] = useState<'left' | 'right' | null>(null);
-  const [tapeCounter, setTapeCounter] = useState<number>(() =>
-    Math.min(9999, Math.max(0, targetTrackCount ?? sourceTrackCount ?? 0)),
+
+  // Honest mechanical 4-wheel counter: shows real processed tracks during sync, or real playlist track count at rest
+  const realCounterValue = Math.min(
+    9999,
+    Math.max(
+      0,
+      isSyncing && liveProcessed != null
+        ? liveProcessed
+        : (targetTrackCount ?? sourceTrackCount ?? 0),
+    ),
   );
 
   useEffect(() => {
-    setTapeCounter(Math.min(9999, Math.max(0, targetTrackCount ?? sourceTrackCount ?? 0)));
-    // Subtle mechanical load kick when switching to a different rule tape
-    velocityRef.current = 115;
-  }, [ruleId, sourceTrackCount, targetTrackCount]);
+    // Subtle mechanical load settle when switching to a different rule tape
+    velocityRef.current = 95;
+  }, [ruleId]);
 
-  useEffect(() => {
-    windModeRef.current = windMode;
-  }, [windMode]);
-
-  // 60fps inertial tape physics + coupled dual-reel / roller rotation + live analog VU meters
+  // 60fps butter-smooth inertial tape physics (zero React re-renders per frame!)
   useEffect(() => {
     let rafId = 0;
     let prevTs = performance.now();
-    let counterAccum = 0;
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -192,12 +190,7 @@ function RevoxTapeTransport({
       prevTs = now;
 
       if (!draggingSideRef.current) {
-        let targetVel = 0;
-        if (!reducedMotion) {
-          if (windModeRef.current === 'ff') targetVel = 340;
-          else if (windModeRef.current === 'rew') targetVel = -340;
-          else if (isSyncingRef.current) targetVel = 78;
-        }
+        const targetVel = !reducedMotion && isSyncingRef.current ? 78 : 0;
 
         if (targetVel !== 0) {
           velocityRef.current += (targetVel - velocityRef.current) * Math.min(1, dt * 6.5);
@@ -209,20 +202,13 @@ function RevoxTapeTransport({
         }
 
         if (velocityRef.current !== 0) {
-          const dAngle = velocityRef.current * dt;
-          angleRef.current = (angleRef.current + dAngle) % 360;
-          counterAccum += dAngle / 42;
-          if (Math.abs(counterAccum) >= 1) {
-            const step = Math.trunc(counterAccum);
-            counterAccum -= step;
-            setTapeCounter((prev) => Math.max(0, Math.min(9999, prev + step)));
-          }
+          angleRef.current = (angleRef.current + velocityRef.current * dt) % 360;
         }
       }
 
-      // Apply coupled hardware rotation to reels & tension rollers
+      // Apply coupled hardware rotation directly on SVG DOM nodes (no JSX transform props fighting rAF!)
       const a = angleRef.current;
-      const rightAngle = a * 0.94 + 27; // realistic slight diameter phase difference
+      const rightAngle = a * 0.94 + 27;
       const rollerAngle = a * 2.8;
 
       if (leftRotorRef.current) {
@@ -289,7 +275,6 @@ function RevoxTapeTransport({
     e.currentTarget.setPointerCapture(e.pointerId);
     draggingSideRef.current = side;
     setDraggingReel(side);
-    setWindMode(null);
     lastPointerDegRef.current = getPointerAngle(e.clientX, e.clientY, side);
     lastMoveTsRef.current = performance.now();
     velocityRef.current = 0;
@@ -308,9 +293,6 @@ function RevoxTapeTransport({
     lastMoveTsRef.current = now;
     angleRef.current = (angleRef.current + delta) % 360;
     velocityRef.current = Math.max(-520, Math.min(520, delta / dt));
-    if (Math.abs(delta) >= 6) {
-      setTapeCounter((prev) => Math.max(0, Math.min(9999, prev + (delta > 0 ? 1 : -1))));
-    }
   };
 
   const handleReelPointerUp = (e: React.PointerEvent<SVGCircleElement>) => {
@@ -339,7 +321,7 @@ function RevoxTapeTransport({
   const rightTapeX = (622 - rightPackR * 0.42).toFixed(1);
   const rightTapeY = (104 + rightPackR * 0.91).toFixed(1);
 
-  const isEngaged = isSyncing || windMode !== null || draggingReel !== null;
+  const isEngaged = isSyncing || draggingReel !== null;
   const tapePathD = `M ${leftTapeX} ${leftTapeY} L 242 171 Q 250 176 260 176 L 500 176 Q 510 176 518 171 L ${rightTapeX} ${rightTapeY}`;
 
   // Reusable sculpted 3D NAB aluminum flange + 3-tier protruding trident hub renderer
@@ -510,9 +492,9 @@ function RevoxTapeTransport({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {/* Mechanical 4-wheel recessed odometer counter */}
+            {/* Mechanical 4-wheel recessed odometer counter (real track / synced count) */}
             <span className="hidden sm:inline-flex items-center gap-[2px] px-1.5 py-0.5 rounded-[5px] bg-[#090A0C] border border-white/[0.12] shadow-[inset_0_2px_6px_rgba(0,0,0,0.95)]">
-              {String(tapeCounter)
+              {String(realCounterValue)
                 .padStart(4, '0')
                 .split('')
                 .map((digit, dIdx) => (
@@ -777,10 +759,7 @@ function RevoxTapeTransport({
                   </text>
 
                   {/* Spring-damped needle + offset cast shadow pivoted at exact center (cx, 76.5) */}
-                  <g
-                    ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}
-                    transform={`rotate(-44 ${vu.cx} 76.5)`}
-                  >
+                  <g ref={idx === 0 ? vuLeftNeedleRef : vuRightNeedleRef}>
                     <line
                       x1={vu.cx + 1.6}
                       y1="76.5"
@@ -999,7 +978,7 @@ function RevoxTapeTransport({
               <g key={roller.cx} filter="url(#ts-revox-soft-drop)">
                 {/* Recessed mounting collar */}
                 <circle cx={roller.cx} cy="162" r="14.5" fill="#0F1013" stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
-                <g ref={roller.ref} transform={`rotate(0 ${roller.cx} 162)`}>
+                <g ref={roller.ref}>
                   <circle
                     cx={roller.cx}
                     cy="162"
@@ -1030,7 +1009,7 @@ function RevoxTapeTransport({
                   strokeWidth="0.7"
                 />
               ))}
-              <g ref={leftRotorRef} transform="rotate(18 138 104)">
+              <g ref={leftRotorRef}>
                 {renderNabFlange(138, 'ts-revox-flange-mask-l')}
               </g>
               <circle
@@ -1063,7 +1042,7 @@ function RevoxTapeTransport({
                   strokeWidth="0.7"
                 />
               ))}
-              <g ref={rightRotorRef} transform="rotate(44 622 104)">
+              <g ref={rightRotorRef}>
                 {renderNabFlange(622, 'ts-revox-flange-mask-r')}
               </g>
               <circle
@@ -1084,8 +1063,8 @@ function RevoxTapeTransport({
           </svg>
         </div>
 
-        {/* Bottom Silkscreen Channel Plate + Recessed Piano-Key Transport Bay */}
-        <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        {/* Bottom Symmetrical Silkscreen Channel Plate: Source (Left) · Target (Right) */}
+        <div className="relative z-10 px-6 sm:px-7 pt-1 pb-4 grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
           {/* Left: Source silkscreen plate */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="size-7 rounded-lg bg-black/40 border border-white/[0.11] shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)] grid place-items-center shrink-0">
@@ -1107,85 +1086,6 @@ function RevoxTapeTransport({
                 {sourceTitle}
               </div>
             </div>
-          </div>
-
-          {/* Center: Precision Milled Revox / Braun Recessed Switch Strip */}
-          <div className="inline-flex items-center justify-center gap-[3px] p-[3px] rounded-[8px] bg-[#0B0C0E] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.08)] shrink-0">
-            <button
-              type="button"
-              onPointerDown={() => setWindMode('rew')}
-              onPointerUp={() => setWindMode(null)}
-              onPointerLeave={() => setWindMode(null)}
-              onPointerCancel={() => setWindMode(null)}
-              title="REW"
-              aria-label="REW"
-              className={cn(
-                'relative h-[28px] w-[36px] rounded-[5px] grid place-items-center transition-all duration-100 cursor-pointer focus:outline-none',
-                windMode === 'rew'
-                  ? 'bg-gradient-to-b from-[#1B1D21] to-[#24272C] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#30333A] via-[#26292F] to-[#1D1F24] text-stone-300 hover:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1.5px_0_#070809]',
-              )}
-            >
-              <svg viewBox="0 0 16 12" className="w-3 h-2.5 fill-current" aria-hidden="true">
-                <path d="M8 1.5L1.5 6 8 10.5V1.5ZM14.5 1.5L8 6l6.5 4.5V1.5Z" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              onClick={isSyncing ? onCancelSync : onSyncNow}
-              title={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
-              aria-label={isSyncing ? t('rules.stopSync') : t('common.syncNow')}
-              className={cn(
-                'relative h-[28px] px-4 rounded-[5px] inline-flex flex-col items-center justify-center transition-all duration-100 cursor-pointer focus:outline-none',
-                isSyncing
-                  ? 'bg-gradient-to-b from-[#1F2126] to-[#292C32] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.8)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#343840] via-[#282B31] to-[#1E2025] text-stone-100 hover:from-[#3C4049] hover:to-[#23262C] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_1.5px_0_#070809]',
-              )}
-            >
-              {/* Recessed hairline hardware pilot indicator slit */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'w-4 h-[2px] rounded-full mb-[3px] transition-colors',
-                  isSyncing
-                    ? 'bg-[#EC6335] shadow-[0_0_6px_rgba(236,99,53,0.9)]'
-                    : 'bg-[#D95528]/75',
-                )}
-              />
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold tracking-[0.14em] leading-none">
-                {isSyncing ? (
-                  <svg viewBox="0 0 10 10" className="w-2 h-2 fill-[#EC6335]" aria-hidden="true">
-                    <rect x="1.5" y="1.5" width="7" height="7" rx="1" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 10 10" className="w-2 h-2 fill-current" aria-hidden="true">
-                    <path d="M2 1.2L8.8 5 2 8.8V1.2Z" />
-                  </svg>
-                )}
-                <span>{isSyncing ? 'STOP' : 'RUN'}</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={() => setWindMode('ff')}
-              onPointerUp={() => setWindMode(null)}
-              onPointerLeave={() => setWindMode(null)}
-              onPointerCancel={() => setWindMode(null)}
-              title="FF"
-              aria-label="FF"
-              className={cn(
-                'relative h-[28px] w-[36px] rounded-[5px] grid place-items-center transition-all duration-100 cursor-pointer focus:outline-none',
-                windMode === 'ff'
-                  ? 'bg-gradient-to-b from-[#1B1D21] to-[#24272C] text-white shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] translate-y-[1px]'
-                  : 'bg-gradient-to-b from-[#30333A] via-[#26292F] to-[#1D1F24] text-stone-300 hover:text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1.5px_0_#070809]',
-              )}
-            >
-              <svg viewBox="0 0 16 12" className="w-3 h-2.5 fill-current" aria-hidden="true">
-                <path d="M1.5 1.5L8 6 1.5 10.5V1.5ZM8 1.5L14.5 6 8 10.5V1.5Z" />
-              </svg>
-            </button>
           </div>
 
           {/* Right: Target silkscreen plate */}
@@ -1622,12 +1522,11 @@ export function ReelToReelRulesDeck({
           enabled={selectedRule.enabled}
           isSyncing={isSelectedSyncing}
           liveProgressPct={liveProgressPct}
+          liveProcessed={typeof latestEvent?.processed === 'number' ? latestEvent.processed : null}
           liveSubtitle={latestEvent?.trackTitle || latestEvent?.message || t('app.syncing')}
           parityText={parityText}
           parityHasGap={Boolean(selectedHasCounts && selectedCountGap !== 0)}
           onToggleEnabled={() => onToggleRule(selectedRule)}
-          onSyncNow={() => onSyncRule(selectedRule.id)}
-          onCancelSync={() => onCancelSyncRule(selectedRule.id)}
           t={t}
         />
 
