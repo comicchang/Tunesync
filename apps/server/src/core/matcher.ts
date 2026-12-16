@@ -923,6 +923,7 @@ export function scoreCandidates(params: {
   llmEnabled: boolean;
   videoOptions?: VideoMatchOptions | null;
   videoRejectionReasons?: string[];
+  includeUnavailable?: boolean;
 }): MatchCandidate[] {
   const {
     rawCandidates,
@@ -937,6 +938,7 @@ export function scoreCandidates(params: {
     llmEnabled,
     videoOptions,
     videoRejectionReasons,
+    includeUnavailable = false,
   } = params;
 
   const expandedSourceAliases = Array.from(
@@ -976,7 +978,7 @@ export function scoreCandidates(params: {
     viewCount: number;
   }> = [];
   for (const cand of rawCandidates) {
-    if (cand.availability === 'UNAVAILABLE') {
+    if (cand.availability === 'UNAVAILABLE' && !includeUnavailable) {
       continue;
     }
     const blockedArtistHit = findBlockedCoverArtist(
@@ -1456,6 +1458,8 @@ export async function matchTrackAcrossPlatforms(params: {
   lookupCachedTargetByIsrc?: CachedIsrcLookup;
   quotaSaverMode?: boolean;
   videoOptions?: VideoMatchOptions | null;
+  /** Allow candidates whose source platform marks them unavailable (e.g. NetEase grey tracks in a Liked playlist). */
+  includeUnavailable?: boolean;
 }): Promise<TrackMatchOutcome> {
   const {
     sourceTrack,
@@ -1473,6 +1477,7 @@ export async function matchTrackAcrossPlatforms(params: {
     lookupCachedTargetByIsrc,
     quotaSaverMode = false,
     videoOptions = null,
+    includeUnavailable = false,
   } = params;
 
   const sourceIsVideo = isVideoPlatform(sourceTrack.platform);
@@ -1661,6 +1666,7 @@ export async function matchTrackAcrossPlatforms(params: {
       customAliasLookup,
       llmEnabled,
       videoOptions,
+      includeUnavailable,
     });
     const pass1Threshold = quotaSaverMode ? 0.78 : 0.82;
     const pass1Strong =
@@ -1761,6 +1767,7 @@ export async function matchTrackAcrossPlatforms(params: {
           blockedArtists,
           llmEnabled,
           videoOptions,
+          includeUnavailable,
         });
         const afterPass2SatisfiesVersion = Boolean(
           afterPass2Scored[0] &&
@@ -1819,6 +1826,7 @@ export async function matchTrackAcrossPlatforms(params: {
     llmEnabled,
     videoOptions,
     videoRejectionReasons,
+    includeUnavailable,
   });
   let topCandidates = scored.slice(0, 5);
 

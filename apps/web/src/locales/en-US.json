@@ -2250,6 +2250,8 @@
   "rules.skipInstrumentalKaraoke": "Skip Instrumental / Karaoke",
   "rules.skipNonMusic": "Skip Non-Music",
   "rules.skipNonMusicDesc": "Ideal for mixed YouTube / YouTube Music / Bilibili playlists: automatically skips podcasts, vlogs, reactions, tutorials, and gaming clips, and always honors your manual marks from AI Music Purifier.",
+  "rules.includeUnavailableTitle": "Match unavailable tracks",
+  "rules.includeUnavailableDesc": "Also allow candidates the platform marks unplayable (e.g. copyright-grey songs). Useful when syncing Liked Music: a like still shapes recommendations even if it cannot be played right now.",
   "rules.skipNonMusicTitle": "Auto-exclude non-music videos (AI + Rules)",
   "rules.skipRemix": "Skip Remix",
   "rules.skipRemixDjEdits": "Skip Remix / DJ Edits",

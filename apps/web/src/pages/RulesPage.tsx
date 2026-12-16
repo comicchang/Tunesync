@@ -701,6 +701,7 @@ export function RulesPage({
   const [editSkipInstrumental, setEditSkipInstrumental] = useState(false);
   const [editSkipRemix, setEditSkipRemix] = useState(false);
   const [editSkipNonMusic, setEditSkipNonMusic] = useState(false);
+  const [editIncludeUnavailable, setEditIncludeUnavailable] = useState(false);
   const [editExcludeKeywords, setEditExcludeKeywords] = useState('');
   const [editDeleteCircuitRatio, setEditDeleteCircuitRatio] = useState(30);
   const [editNotFoundRetryDays, setEditNotFoundRetryDays] = useState(7);
@@ -1075,6 +1076,7 @@ export function RulesPage({
     setEditSkipInstrumental(Boolean(rule.skipInstrumental));
     setEditSkipRemix(Boolean(rule.skipRemix));
     setEditSkipNonMusic(Boolean(rule.skipNonMusic));
+    setEditIncludeUnavailable(Boolean(rule.includeUnavailable));
     setEditExcludeKeywords(rule.excludeKeywords ?? '');
     setEditDeleteCircuitRatio(rule.deleteCircuitRatio ?? 30);
     setEditNotFoundRetryDays(rule.notFoundRetryDays ?? 7);
@@ -1291,6 +1293,7 @@ export function RulesPage({
         skipInstrumental: editSkipInstrumental,
         skipRemix: editSkipRemix,
         skipNonMusic: editSkipNonMusic,
+        includeUnavailable: editIncludeUnavailable,
         excludeKeywords: editExcludeKeywords.trim() || null,
         deleteCircuitRatio: Math.min(Math.max(Number(editDeleteCircuitRatio) || 30, 10), 100),
         notFoundRetryDays: Math.min(Math.max(Number(editNotFoundRetryDays) || 7, 1), 90),
@@ -3454,6 +3457,23 @@ export function RulesPage({
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                             {t('rules.skipNonMusicDesc')}
+                          </div>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-3 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 cursor-pointer hover:border-slate-300 dark:hover:border-zinc-700 sm:col-span-2">
+                        <input
+                          type="checkbox"
+                          checked={editIncludeUnavailable}
+                          onChange={(e) => setEditIncludeUnavailable(e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-blue-600 focus:ring-blue-500"
+                        />
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-medium text-slate-900 dark:text-zinc-100">
+                            {t('rules.includeUnavailableTitle')}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            {t('rules.includeUnavailableDesc')}
                           </div>
                         </div>
                       </label>
