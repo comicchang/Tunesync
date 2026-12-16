@@ -1512,82 +1512,109 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
 
             return (
               <div key={grp.groupKey} className="group flex flex-col min-w-0">
-                {/* Tactile Vinyl Sleeve (slides out & spins on hover; hinges open when selected) */}
-                <VinylSleeveThumb
-                  size="lg"
-                  coverUrl={grp.coverUrl}
-                  title={grp.title}
-                  seed={`${grp.title}:${grp.artists[0] ?? ''}`}
-                  isPlaying={isTrackPlaying}
-                  selected={checked}
-                  overlay={
-                    <div className="absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/70 via-black/5 to-black/35">
-                      {/* Top Strip: Select + Resonance / Rank + Duration */}
-                      <div className="flex items-start justify-between gap-1">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          <VinylCheckButton
-                            checked={checked}
-                            selectionActive={selectedKeys.size > 0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleSelectGroup(grp.groupKey);
-                            }}
-                            ariaLabel={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
-                          />
-                          {showOverlap ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e85d26] text-white text-[10px] font-semibold shadow-xs leading-none">
-                              <Flame className="size-2.5" />
-                              {grp.platformCount > 2
-                                ? t('dailyMix.overlapCountBadge', { count: grp.platformCount })
-                                : t('dailyMix.overlapBadge')}
-                            </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
-                              #{grp.bestRank}
+                {/* Tactile Vinyl Sleeve (click cover directly to hinge open & select, matching LibraryPage) */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={checked}
+                  aria-label={grp.title}
+                  onClick={() => toggleSelectGroup(grp.groupKey)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSelectGroup(grp.groupKey);
+                    }
+                  }}
+                  className={cn(
+                    'cursor-pointer select-none focus:outline-none transition-transform duration-300 ease-out',
+                    checked ? '-translate-y-1.5' : 'group-hover:-translate-y-1',
+                  )}
+                >
+                  <VinylSleeveThumb
+                    size="lg"
+                    coverUrl={grp.coverUrl}
+                    title={grp.title}
+                    seed={`${grp.title}:${grp.artists[0] ?? ''}`}
+                    isPlaying={isTrackPlaying}
+                    selected={checked}
+                    overlay={
+                      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2 bg-gradient-to-t from-black/70 via-black/5 to-black/35">
+                        {/* Top Strip: Select + Resonance / Rank + Duration */}
+                        <div className="flex items-start justify-between gap-1">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <VinylCheckButton
+                              checked={checked}
+                              selectionActive={selectedKeys.size > 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelectGroup(grp.groupKey);
+                              }}
+                              ariaLabel={t('dailyMix.selectAllVisibleBtn', { count: 1 })}
+                              className="pointer-events-auto"
+                            />
+                            {showOverlap ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#e85d26] text-white text-[10px] font-semibold shadow-xs leading-none">
+                                <Flame className="size-2.5" />
+                                {grp.platformCount > 2
+                                  ? t('dailyMix.overlapCountBadge', { count: grp.platformCount })
+                                  : t('dailyMix.overlapBadge')}
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
+                                #{grp.bestRank}
+                              </span>
+                            )}
+                          </div>
+
+                          {grp.durationMs && (
+                            <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none shrink-0">
+                              {formatDuration(grp.durationMs)}
                             </span>
                           )}
                         </div>
 
-                        {grp.durationMs && (
-                          <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none shrink-0">
-                            {formatDuration(grp.durationMs)}
-                          </span>
-                        )}
+                        {/* Bottom Strip: Play Button */}
+                        <div className="flex items-end justify-end">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handlePlayGroup(grp);
+                            }}
+                            aria-label={isTrackPlaying ? t('library.pause') : t('library.play')}
+                            className={cn(
+                              'pointer-events-auto size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                              isTrackPlaying
+                                ? 'bg-[#c94a22] text-white opacity-100 scale-100'
+                                : isActivePlayer || isLoadingPreview
+                                  ? 'bg-stone-950/90 text-white opacity-100 scale-100'
+                                  : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
+                            )}
+                          >
+                            {isLoadingPreview ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : isTrackPlaying ? (
+                              <Pause className="size-3.5" />
+                            ) : (
+                              <Play className="size-3.5 translate-x-[1px]" />
+                            )}
+                          </button>
+                        </div>
                       </div>
-
-                      {/* Bottom Strip: Play Button */}
-                      <div className="flex items-end justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void handlePlayGroup(grp)}
-                          aria-label={isTrackPlaying ? t('library.pause') : t('library.play')}
-                          className={cn(
-                            'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
-                            isTrackPlaying
-                              ? 'bg-[#f5efe4] text-stone-950 opacity-100 scale-100'
-                              : isActivePlayer || isLoadingPreview
-                                ? 'bg-stone-950/90 text-white opacity-100 scale-100'
-                                : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
-                          )}
-                        >
-                          {isLoadingPreview ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : isTrackPlaying ? (
-                            <Pause className="size-3.5" />
-                          ) : (
-                            <Play className="size-3.5 translate-x-[1px]" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  }
-                />
+                    }
+                  />
+                </div>
 
                 {/* Clean Spine Metadata underneath the Sleeve */}
                 <div className="pt-2.5 pr-5 flex flex-col gap-1.5 flex-1 min-w-0">
                   <div className="min-w-0">
                     <h3
-                      className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100 truncate leading-snug"
+                      className={cn(
+                        'text-[13px] font-semibold truncate leading-snug transition-colors',
+                        checked || isTrackPlaying
+                          ? 'text-[#b9481d] dark:text-[#ee8358]'
+                          : 'text-stone-900 dark:text-zinc-100',
+                      )}
                       title={grp.title}
                     >
                       {grp.title}
