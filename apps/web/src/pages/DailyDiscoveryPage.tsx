@@ -367,7 +367,7 @@ export function DailyDiscoveryPage({
       setManualTrackCount((prev) => (prev === 25 && cfgRes.trackCount ? cfgRes.trackCount : prev));
       if (aiRes) setAiSettings(aiRes);
       if (radarRes?.latest?.tracks) {
-        setRadarPreviewTracks(radarRes.latest.tracks.slice(0, 4));
+        setRadarPreviewTracks(radarRes.latest.tracks.slice(0, 6));
         setRadarTotalCount(radarRes.latest.tracks.length);
       } else {
         setRadarPreviewTracks([]);
@@ -766,19 +766,19 @@ export function DailyDiscoveryPage({
   };
 
   const renderSourceBadge = (kind: DailyDiscoveryTrackDto['sourceKind']) => {
-    // Only mark non-default exploration / AI tracks with a subtle archival kraft tag
+    // Only mark non-default exploration / AI tracks with a subtle cool studio tag
     if (kind === 'FAVORITE_ARTIST') {
       return null;
     }
     if (kind === 'AI_EXPLORE') {
       return (
-        <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0">
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0 bg-slate-100 dark:bg-zinc-800 border border-slate-200/90 dark:border-zinc-700 text-slate-600 dark:text-zinc-300">
           {t('dailyDiscovery.sourceAi')}
         </span>
       );
     }
     return (
-      <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0">
+      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium leading-none shrink-0 bg-slate-100 dark:bg-zinc-800 border border-slate-200/90 dark:border-zinc-700 text-slate-600 dark:text-zinc-300">
         {t('dailyDiscovery.sourceSimilar')}
       </span>
     );
@@ -813,15 +813,15 @@ export function DailyDiscoveryPage({
         className={cn(
           'group/row px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors',
           isPlaying
-            ? 'bg-[#f6f1e6] dark:bg-amber-950/25'
-            : 'hover:bg-[#f8f5ef]/85 dark:hover:bg-zinc-800/40',
+            ? 'bg-slate-100/90 dark:bg-zinc-800/65'
+            : 'hover:bg-slate-50/85 dark:hover:bg-zinc-800/40',
         )}
       >
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <span
             className={cn(
               'w-7 text-[11px] font-mono font-semibold tabular-nums text-right shrink-0',
-              isPlaying ? 'text-amber-700 dark:text-amber-400' : 'text-stone-400 dark:text-zinc-500',
+              isPlaying ? 'text-slate-900 dark:text-zinc-100' : 'text-slate-400 dark:text-zinc-500',
             )}
           >
             {showDate ? tr.runDate.slice(5) : (sideLabel ?? String(tr.position).padStart(2, '0'))}
@@ -851,26 +851,26 @@ export function DailyDiscoveryPage({
 
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
-              <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate max-w-[260px]">
+              <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate max-w-[260px]">
                 {tr.title}
               </span>
-              <span className="text-xs text-stone-500 dark:text-zinc-400 truncate">
+              <span className="text-xs text-slate-500 dark:text-zinc-400 truncate">
                 {tr.artists.join(' / ')}
                 {tr.album ? ` · ${tr.album}` : ''}
               </span>
               {tr.durationMs ? (
-                <span className="text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500 shrink-0">
+                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-zinc-500 shrink-0">
                   {formatDuration(tr.durationMs)}
                 </span>
               ) : null}
               {isPlaying && (
-                <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none shrink-0">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none shrink-0 bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
                   {t('recordRoom.needleOn')}
                 </span>
               )}
               {renderSourceBadge(tr.sourceKind)}
             </div>
-            <p className="text-[11.5px] text-stone-500 dark:text-zinc-400 truncate leading-relaxed">
+            <p className="text-[11.5px] text-slate-500 dark:text-zinc-400 truncate leading-relaxed">
               {tr.reason}
             </p>
           </div>
@@ -890,7 +890,7 @@ export function DailyDiscoveryPage({
                     target="_blank"
                     rel="noreferrer"
                     title={getPlatformLabel(plat, isEn)}
-                    className="size-6 rounded-full inline-grid place-items-center bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80 hover:border-stone-400 dark:hover:border-zinc-500 transition-colors"
+                    className="size-6 rounded-full inline-grid place-items-center bg-white dark:bg-zinc-900 border border-slate-200/85 dark:border-zinc-700/80 hover:border-slate-400 dark:hover:border-zinc-500 transition-colors"
                   >
                     <PlatformLogo platform={plat} className="size-3.5" />
                   </a>
@@ -913,7 +913,7 @@ export function DailyDiscoveryPage({
                   <span
                     key={entry.platform}
                     title={tooltip}
-                    className="relative inline-flex items-center justify-center size-6 rounded-full bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-700/90 ring-2 ring-[#fdfcf9] dark:ring-zinc-900 hover:z-10 hover:scale-110 transition-transform"
+                    className="relative inline-flex items-center justify-center size-6 rounded-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-700/90 ring-2 ring-white dark:ring-zinc-900 hover:z-10 hover:scale-110 transition-transform"
                   >
                     <PlatformLogo platform={entry.platform} className="size-3.5" />
                   </span>
@@ -1061,8 +1061,8 @@ export function DailyDiscoveryPage({
                         className={cn(
                           'inline-flex items-center h-7 rounded-full text-[11px] font-medium whitespace-nowrap border transition-colors shrink-0 overflow-hidden',
                           active
-                            ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
-                            : 'bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-zinc-600',
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 shadow-2xs'
+                            : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200/90 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600',
                         )}
                       >
                         <button
@@ -1285,28 +1285,28 @@ export function DailyDiscoveryPage({
 
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="ts-kraft-tag px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold tracking-wide">
+                        <span className="px-2 py-0.5 rounded text-[10.5px] font-mono font-semibold tracking-wide bg-slate-200/75 dark:bg-zinc-800/90 border border-slate-300/75 dark:border-zinc-700 text-slate-700 dark:text-zinc-200">
                           SIDE A · {selectedRun?.runDate ?? new Date().toISOString().slice(0, 10)}
                         </span>
                         {selectedRun?.themeLabel && (
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/85 dark:bg-zinc-900/80 border border-stone-200/90 dark:border-zinc-700 text-stone-800 dark:text-zinc-200">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/90 dark:bg-zinc-900/80 border border-slate-200/90 dark:border-zinc-700 text-slate-700 dark:text-zinc-200">
                             {selectedRun.themeLabel}
                           </span>
                         )}
                         {savedCount > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 text-slate-700 dark:text-zinc-300">
                             {t('dailyDiscovery.statSaved', { count: savedCount })}
                           </span>
                         )}
                       </div>
 
-                      <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-stone-900 dark:text-zinc-100 leading-snug">
+                      <h2 className="text-lg sm:text-[21px] font-bold tracking-tight text-slate-900 dark:text-zinc-100 leading-snug">
                         {dynamicRunTitle}
                       </h2>
 
-                      <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                      <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
                         {activePlayingTrack ? (
-                          <span className="font-medium text-amber-800 dark:text-amber-300">
+                          <span className="font-medium text-slate-900 dark:text-zinc-200">
                             {t('recordRoom.spinningPrefix', {
                               title: activePlayingTrack.title,
                               artists: activePlayingTrack.artists.join(' / '),
@@ -1327,10 +1327,10 @@ export function DailyDiscoveryPage({
                           onClick={() => setShowTuningDrawer((prev) => !prev)}
                           aria-expanded={showTuningDrawer}
                           className={cn(
-                            'h-10 inline-flex items-center gap-2.5 pl-2.5 pr-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400/60 dark:focus-visible:ring-zinc-500/60',
+                            'h-10 inline-flex items-center gap-2.5 pl-2.5 pr-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/60 dark:focus-visible:ring-zinc-500/60',
                             showTuningDrawer
-                              ? 'bg-[#e7e4de] dark:bg-zinc-800 border-stone-400/80 dark:border-zinc-600 text-stone-900 dark:text-zinc-100 shadow-[inset_0_1.5px_3px_rgba(28,25,23,0.12)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)]'
-                              : 'bg-white/85 dark:bg-zinc-900/85 border-stone-300/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(28,25,23,0.05)] dark:shadow-none',
+                              ? 'bg-slate-200/80 dark:bg-zinc-800 border-slate-300/90 dark:border-zinc-600 text-slate-900 dark:text-zinc-100 shadow-[inset_0_1.5px_3px_rgba(15,23,42,0.1)] dark:shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.45)]'
+                              : 'bg-white/90 dark:bg-zinc-900/85 border-slate-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-white dark:hover:bg-zinc-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(15,23,42,0.05)] dark:shadow-none',
                           )}
                         >
                           <span
@@ -1343,7 +1343,7 @@ export function DailyDiscoveryPage({
                           <span className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
                             {t('recordRoom.tuningDeck')}
                             {activeTuningCount > 0 && (
-                              <span className="ts-kraft-tag px-1.5 py-0.5 rounded text-[10px] font-mono leading-none">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono leading-none bg-slate-200/80 dark:bg-zinc-800 border border-slate-300/75 dark:border-zinc-700 text-slate-700 dark:text-zinc-200">
                                 {activeTuningCount}
                               </span>
                             )}
@@ -1378,7 +1378,7 @@ export function DailyDiscoveryPage({
                     </div>
 
                     {selectedRun && (
-                      <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400 flex-wrap">
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400 flex-wrap">
                         {pushedLabel && (
                           <>
                             <span className="truncate max-w-[240px]">
@@ -1690,18 +1690,18 @@ export function DailyDiscoveryPage({
                 </Card>
               ) : (
                 <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.72fr)_minmax(310px,1fr)] gap-5 items-start">
-                  {/* Left: Archival Paper Vinyl Liner-Notes Tracklist */}
-                  <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e7e2d9] dark:border-zinc-800 shadow-[0_1px_3px_rgba(28,25,23,0.03)] overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-dashed border-[#e7e2d9] dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap bg-[#faf8f3]/80 dark:bg-zinc-900/60">
+                  {/* Left: Cool-Neutral Studio Vinyl Liner-Notes Tracklist */}
+                  <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200/80 dark:border-zinc-800 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+                    <div className="px-5 py-3.5 border-b border-dashed border-slate-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 flex-wrap bg-[#f7f8fa] dark:bg-zinc-900/60">
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+                        <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100">
                           {t('recordRoom.linerTracklist')}
                         </span>
-                        <span className="text-[11.5px] font-mono text-stone-400 dark:text-zinc-500">
+                        <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500">
                           {t('recordRoom.trackCountUnit', { count: allRunTracks.length })}
                         </span>
                         {savedCount > 0 && (
-                          <div className="inline-flex items-center rounded-lg border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-0.5 gap-0.5">
+                          <div className="inline-flex items-center rounded-lg border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-0.5 gap-0.5">
                             {(
                               [
                                 {
@@ -1727,8 +1727,8 @@ export function DailyDiscoveryPage({
                                   className={cn(
                                     'px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
                                     active
-                                      ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
+                                      ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100',
                                   )}
                                 >
                                   {opt.label}
@@ -1759,7 +1759,7 @@ export function DailyDiscoveryPage({
                           size="xs"
                           onClick={() => void handleDeleteRun(selectedRun)}
                           title={t('dailyDiscovery.deleteRunTitle')}
-                          className="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400"
+                          className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -1767,16 +1767,16 @@ export function DailyDiscoveryPage({
                     </div>
 
                     {loadingRunId === selectedRun.id ? (
-                      <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-stone-500">
+                      <CardBody className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
                         <Loader2 className="size-4 animate-spin" />
                         {t('common.loading')}
                       </CardBody>
                     ) : visibleTracks.length === 0 ? (
-                      <CardBody className="py-10 text-center text-sm text-stone-500 dark:text-zinc-400">
+                      <CardBody className="py-10 text-center text-sm text-slate-500 dark:text-zinc-400">
                         {t('dailyDiscovery.filterSavedEmpty')}
                       </CardBody>
                     ) : (
-                      <div className="divide-y divide-dashed divide-[#ebe6dd] dark:divide-zinc-800/80">
+                      <div className="divide-y divide-dashed divide-slate-200/70 dark:divide-zinc-800/80">
                         {visibleTracks.map((tr, idx) => {
                           const sideLabel =
                             idx < sideSplitIdx
@@ -1788,14 +1788,14 @@ export function DailyDiscoveryPage({
                     )}
                   </section>
 
-                  {/* Right: Warm Walnut New-Release Display Shelf (新碟上架 · 实木陈列架) */}
-                  <aside className="ts-wood-wall rounded-2xl p-4 sm:p-5 space-y-4 xl:sticky xl:top-5">
-                    <div className="flex items-start justify-between gap-2">
+                  {/* Right: Flat-Laid New Releases Vinyl Grid (新碟上架 · 平铺唱片) */}
+                  <aside className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200/80 dark:border-zinc-800 shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-4 xl:sticky xl:top-5">
+                    <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 dark:border-zinc-800/80">
                       <div>
-                        <h3 className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+                        <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100">
                           {t('recordRoom.woodShelfTitle')}
                         </h3>
-                        <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
                           {radarTotalCount > 0
                             ? t('recordRoom.woodShelfCount', { count: radarTotalCount })
                             : t('recordRoom.woodShelfEmptyHint')}
@@ -1804,66 +1804,56 @@ export function DailyDiscoveryPage({
                       <button
                         type="button"
                         onClick={() => setSubTab('radar')}
-                        className="text-xs font-medium text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100 whitespace-nowrap cursor-pointer"
+                        className="text-xs font-medium text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-zinc-100 whitespace-nowrap cursor-pointer"
                       >
                         {t('recordRoom.woodShelfAllLink')}
                       </button>
                     </div>
 
                     {radarPreviewTracks.length === 0 ? (
-                      <div className="py-6 space-y-4 text-center">
-                        <div className="text-xs text-stone-500 dark:text-zinc-400">
+                      <div className="py-8 space-y-3 text-center">
+                        <div className="text-xs text-slate-500 dark:text-zinc-400">
                           {t('recordRoom.woodShelfEmptyBody')}
                         </div>
-                        <div className="ts-wood-shelf" />
                         <Button variant="secondary" size="sm" onClick={() => setSubTab('radar')}>
                           <Radio className="size-3.5" />
                           {t('recordRoom.openReleaseRadar')}
                         </Button>
                       </div>
                     ) : (
-                      <div className="space-y-5">
-                        {[0, 2].map((startIdx) => {
-                          const shelfRow = radarPreviewTracks.slice(startIdx, startIdx + 2);
-                          if (shelfRow.length === 0) return null;
-                          return (
-                            <div key={startIdx}>
-                              <div className="grid grid-cols-2 gap-4 px-2">
-                                {shelfRow.map((rel) => (
-                                  <button
-                                    key={rel.id}
-                                    type="button"
-                                    onClick={() => setSubTab('radar')}
-                                    className="flex flex-col items-center text-left group cursor-pointer"
-                                  >
-                                    <VinylSleeveThumb
-                                      size="md"
-                                      coverUrl={rel.coverUrl}
-                                      title={rel.title}
-                                      seed={`${rel.title}:${rel.artists[0] ?? ''}`}
-                                      overlay={
-                                        <div className="absolute inset-0 z-10 p-2 flex flex-col justify-between bg-gradient-to-t from-black/70 via-black/15 to-transparent">
-                                          <span className="ts-kraft-tag self-start text-[9px] font-semibold px-1.5 py-0.5 rounded leading-none">
-                                            {rel.releaseDate ? rel.releaseDate.slice(5) : t('recordRoom.newReleaseTag')}
-                                          </span>
-                                          <div>
-                                            <div className="text-[11.5px] font-bold text-white leading-tight line-clamp-1 drop-shadow">
-                                              {rel.title}
-                                            </div>
-                                            <div className="text-[9.5px] text-white/85 truncate mt-0.5">
-                                              {rel.artists.join(' / ')}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      }
-                                    />
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="ts-wood-shelf -mt-0.5" />
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-5 pt-0.5">
+                        {radarPreviewTracks.map((rel) => (
+                          <button
+                            key={rel.id}
+                            type="button"
+                            onClick={() => setSubTab('radar')}
+                            className="group/vinyl flex flex-col items-start text-left min-w-0 cursor-pointer focus-visible:outline-none"
+                          >
+                            <div className="w-full flex justify-start">
+                              <VinylSleeveThumb
+                                size="md"
+                                coverUrl={rel.coverUrl}
+                                title={rel.title}
+                                seed={`${rel.title}:${rel.artists[0] ?? ''}`}
+                              />
                             </div>
-                          );
-                        })}
+                            <div className="w-full mt-2.5 min-w-0 pr-2">
+                              <div className="text-[12.5px] font-semibold text-slate-900 dark:text-zinc-100 group-hover/vinyl:text-slate-700 dark:group-hover/vinyl:text-white truncate leading-snug transition-colors">
+                                {rel.title}
+                              </div>
+                              <div className="flex items-center justify-between gap-1.5 mt-0.5 min-w-0">
+                                <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                  {rel.artists.join(' / ')}
+                                </span>
+                                <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-zinc-500 shrink-0">
+                                  {rel.releaseDate
+                                    ? rel.releaseDate.slice(5)
+                                    : t('recordRoom.newReleaseTag')}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </aside>
