@@ -27,7 +27,9 @@ import { RateLimitError } from '../adapters/base.js';
 import {
   classifyTrackByRules,
   cleanTrackTitle,
+  extractTitleVariants,
   isUnwantedSpamCandidate,
+  normalizeComparable,
   resolveVersionPolicy,
 } from './classifier/rules.js';
 import { rerankWithLlm } from './classifier/llm.js';
@@ -37,7 +39,13 @@ import {
   listDiscogsFolders as fetchDiscogsFolders,
   parseDiscogsSource,
 } from './discogs.js';
-import { areTitlesMutuallyExclusive, artistSimilarity, titleSimilarity } from './matcher.js';
+import {
+  areTitlesMutuallyExclusive,
+  artistSimilarity,
+  hasCjkChars,
+  normalizeChineseNumeralsToArabic,
+  titleSimilarity,
+} from './matcher.js';
 import { cleanVideoTrackForMusicSync, evaluateVideoCandidate } from './video-matcher.js';
 import {
   parsePlaylistContent,
@@ -128,45 +136,189 @@ function toPseudoCanonicalTrack(
   };
 }
 
-function findMatchingExistingTrack(
-  input: ParsedTransferTrack,
-  pseudoTrack: CanonicalTrack,
-  targetPlatform: Platform,
-  existingTracks: CanonicalTrack[],
-): CanonicalTrack | null {
-  const inputIsrc = normalizeIsrc(input.isrc);
-  const inputVersion = classifyTrackByRules(pseudoTrack).versionType;
+interface IndexedExistingTrack {
+  track: CanonicalTrack;
+  versionType: TrackVersionType;
+}
+
+interface ExistingTrackIndex {
+  entries: IndexedExistingTrack[];
+  byTrackId: Map<string, CanonicalTrack>;
+  byIsrc: Map<string, CanonicalTrack>;
+  byNormTitle: Map<string, IndexedExistingTrack[]>;
+  byTitleToken: Map<string, IndexedExistingTrack[]>;
+}
+
+const TRANSFER_MAX_POSTING_LIST = 400;
+const TRANSFER_MAX_SHORTLIST = 120;
+
+function extractTransferTitleIndexKeys(track: CanonicalTrack): {
+  exactNorms: string[];
+  tokens: string[];
+} {
+  const variants = [
+    ...extractTitleVariants(track.title),
+    ...Object.values(track.localizedTitles ?? {}).flatMap(extractTitleVariants),
+  ];
+  const exactNorms = new Set<string>();
+  const tokens = new Set<string>();
+
+  const addNormKeys = (norm: string) => {
+    if (!norm) return;
+    exactNorms.add(norm);
+    for (const w of norm.split(' ')) {
+      if (w.length >= 2) tokens.add(`w:${w.slice(0, 16)}`);
+    }
+    const compact = norm.replace(/\s+/g, '');
+    for (let i = 0; i < compact.length - 1 && i < 24; i++) {
+      tokens.add(`b:${compact.slice(i, i + 2)}`);
+    }
+    if (compact.length > 0 && compact.length <= 4 && hasCjkChars(compact)) {
+      for (const ch of compact) {
+        tokens.add(`c:${ch}`);
+      }
+    } else if (compact.length === 1) {
+      tokens.add(`c:${compact}`);
+    }
+  };
+
+  for (const v of variants) {
+    const norm = normalizeComparable(v);
+    addNormKeys(norm);
+    if (/[0-9０-９零〇一二两三四五六七八九十百千万]/.test(v)) {
+      const numNorm = normalizeComparable(normalizeChineseNumeralsToArabic(v));
+      if (numNorm && numNorm !== norm) addNormKeys(numNorm);
+    }
+  }
+
+  return {
+    exactNorms: [...exactNorms],
+    tokens: [...tokens],
+  };
+}
+
+function buildExistingTrackIndex(existingTracks: CanonicalTrack[]): ExistingTrackIndex {
+  const entries: IndexedExistingTrack[] = [];
+  const byTrackId = new Map<string, CanonicalTrack>();
+  const byIsrc = new Map<string, CanonicalTrack>();
+  const byNormTitle = new Map<string, IndexedExistingTrack[]>();
+  const byTitleToken = new Map<string, IndexedExistingTrack[]>();
 
   for (const existing of existingTracks) {
     if (existing.availability === 'UNAVAILABLE') continue;
 
-    if (
-      input.sourcePlatform === targetPlatform &&
-      input.sourceTrackId &&
-      existing.trackId === input.sourceTrackId
-    ) {
-      return existing;
+    if (!byTrackId.has(existing.trackId)) {
+      byTrackId.set(existing.trackId, existing);
+    }
+    const normIsrc = normalizeIsrc(existing.isrc);
+    if (normIsrc && !byIsrc.has(normIsrc)) {
+      byIsrc.set(normIsrc, existing);
     }
 
-    const existingIsrc = normalizeIsrc(existing.isrc);
-    if (inputIsrc && existingIsrc && inputIsrc === existingIsrc) {
-      return existing;
-    }
+    const entry: IndexedExistingTrack = {
+      track: existing,
+      versionType: classifyTrackByRules(existing).versionType,
+    };
+    entries.push(entry);
 
-    const existingVersion = classifyTrackByRules(existing).versionType;
-    if (isConflictingLiveStudioVersion(inputVersion, existingVersion)) {
+    const { exactNorms, tokens } = extractTransferTitleIndexKeys(existing);
+    for (const norm of exactNorms) {
+      let list = byNormTitle.get(norm);
+      if (!list) {
+        list = [];
+        byNormTitle.set(norm, list);
+      }
+      list.push(entry);
+    }
+    for (const tok of tokens) {
+      let list = byTitleToken.get(tok);
+      if (!list) {
+        list = [];
+        byTitleToken.set(tok, list);
+      }
+      list.push(entry);
+    }
+  }
+
+  return {
+    entries,
+    byTrackId,
+    byIsrc,
+    byNormTitle,
+    byTitleToken,
+  };
+}
+
+function findMatchingExistingTrack(
+  input: ParsedTransferTrack,
+  pseudoTrack: CanonicalTrack,
+  targetPlatform: Platform,
+  index: ExistingTrackIndex,
+): CanonicalTrack | null {
+  if (input.sourcePlatform === targetPlatform && input.sourceTrackId) {
+    const idHit = index.byTrackId.get(input.sourceTrackId);
+    if (idHit) return idHit;
+  }
+
+  const inputIsrc = normalizeIsrc(input.isrc);
+  if (inputIsrc) {
+    const isrcHit = index.byIsrc.get(inputIsrc);
+    if (isrcHit) return isrcHit;
+  }
+
+  if (index.entries.length === 0) return null;
+
+  const inputVersion = classifyTrackByRules(pseudoTrack).versionType;
+  const { exactNorms, tokens } = extractTransferTitleIndexKeys(pseudoTrack);
+
+  const candidates: IndexedExistingTrack[] = [];
+  const seen = new Set<IndexedExistingTrack>();
+
+  for (const norm of exactNorms) {
+    const list = index.byNormTitle.get(norm);
+    if (!list) continue;
+    for (const entry of list) {
+      if (!seen.has(entry)) {
+        seen.add(entry);
+        candidates.push(entry);
+      }
+    }
+  }
+
+  const tokenHits = new Map<IndexedExistingTrack, number>();
+  for (const tok of tokens) {
+    const posting = index.byTitleToken.get(tok);
+    if (!posting || posting.length > TRANSFER_MAX_POSTING_LIST) continue;
+    for (const entry of posting) {
+      if (seen.has(entry)) continue;
+      tokenHits.set(entry, (tokenHits.get(entry) ?? 0) + 1);
+    }
+  }
+  if (tokenHits.size > 0) {
+    const sorted = Array.from(tokenHits.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, TRANSFER_MAX_SHORTLIST);
+    for (const [entry] of sorted) {
+      candidates.push(entry);
+    }
+  }
+
+  for (const entry of candidates) {
+    if (isConflictingLiveStudioVersion(inputVersion, entry.versionType)) {
       continue;
     }
 
-    const sTitle = titleSimilarity(pseudoTrack, existing);
+    const sTitle = titleSimilarity(pseudoTrack, entry.track);
+    if (sTitle < 0.85) continue;
+
     if (input.artists.length === 0) {
       if (sTitle >= 0.95) {
-        return existing;
+        return entry.track;
       }
     } else {
-      const sArtist = artistSimilarity(input.artists, existing.artists);
-      if (sTitle >= 0.85 && sArtist >= 0.6) {
-        return existing;
+      const sArtist = artistSimilarity(input.artists, entry.track.artists);
+      if (sArtist >= 0.6) {
+        return entry.track;
       }
     }
   }
@@ -317,6 +469,8 @@ export class PlaylistTransferService {
     }
 
     // Pass 1: Detect tracks already in the target playlist BEFORE searching (saves API quota)
+    const existingTrackIndex =
+      existingTracks.length > 0 ? buildExistingTrackIndex(existingTracks) : null;
     const workingTracks: ParsedTransferTrack[] = req.tracks.map((t) => ({ ...t }));
     const itemSlots: Array<TransferMatchItemDto | null> = new Array(workingTracks.length).fill(null);
     const pendingIndices: number[] = [];
@@ -325,12 +479,12 @@ export class PlaylistTransferService {
       const input = workingTracks[i]!;
       const pseudoTrack = toPseudoCanonicalTrack(input, targetAccount.platform);
 
-      if (existingTracks.length > 0) {
+      if (existingTrackIndex) {
         const matchedExisting = findMatchingExistingTrack(
           input,
           pseudoTrack,
           targetAccount.platform,
-          existingTracks,
+          existingTrackIndex,
         );
         if (matchedExisting) {
           const cls = classifyTrackByRules(matchedExisting);

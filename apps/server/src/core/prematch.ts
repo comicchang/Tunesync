@@ -1,4 +1,5 @@
 import type { CanonicalTrack, TrackVersionType } from '@tunesync/shared';
+import { drainResponse } from '../adapters/base.js';
 import { classifyTrackByRules, cleanTrackTitle, isUnwantedSpamCandidate } from './classifier/rules.js';
 import { getEnglishArtistAlias, hasCjkChars, stringSimilarity } from './matcher.js';
 
@@ -72,7 +73,10 @@ async function queryDeezerIsrc(
       `https://api.deezer.com/search?q=${encodeURIComponent(queryText)}&limit=6`,
       { signal: AbortSignal.timeout(4500) },
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await drainResponse(res);
+      return null;
+    }
     const json = (await res.json()) as { data?: DeezerSearchItem[] };
     const items = json.data ?? [];
     if (items.length === 0) return null;
@@ -103,6 +107,7 @@ async function queryDeezerIsrc(
       signal: AbortSignal.timeout(4500),
     });
     if (!detailRes.ok) {
+      await drainResponse(detailRes);
       return {
         previewUrl: bestItem.preview || undefined,
         englishArtistHint:
@@ -141,7 +146,10 @@ async function queryItunesPreview(
       `https://itunes.apple.com/search?term=${encodeURIComponent(queryText)}&country=hk&entity=song&limit=6`,
       { signal: AbortSignal.timeout(4500) },
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await drainResponse(res);
+      return null;
+    }
     const json = (await res.json()) as { results?: ItunesSearchItem[] };
     const items = json.results ?? [];
     if (items.length === 0) return null;

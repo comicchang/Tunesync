@@ -67,7 +67,7 @@ export function registerAuthRoutes(app: FastifyInstance, authManager: AuthManage
       return reply.code(400).send({ error: firstIssue || '参数校验失败' });
     }
     try {
-      const result = authManager.configure(parsed.data);
+      const result = await authManager.configure(parsed.data);
       const isHttps = isHttpsRequest(req);
       if (result.token && result.maxAgeSec) {
         reply.header('Set-Cookie', buildSessionCookie(result.token, result.maxAgeSec, isHttps));
@@ -105,7 +105,7 @@ export function registerAuthRoutes(app: FastifyInstance, authManager: AuthManage
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '密码参数无效' });
     }
     try {
-      const session = authManager.changeOwnPassword(
+      const session = await authManager.changeOwnPassword(
         getCurrentUserId(),
         parsed.data.currentPassword,
         parsed.data.newPassword,

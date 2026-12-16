@@ -8,7 +8,9 @@ import {
 } from '@tunesync/shared';
 import { toSimplifiedChinese } from '../core/classifier/rules.js';
 import {
+  chunkArray,
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -357,6 +359,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
 
     if (res.status === 429) {
       const retryHeader = Number(res.headers.get('retry-after') ?? '');
+      await drainResponse(res);
       const sec =
         Number.isFinite(retryHeader) && retryHeader > 0
           ? retryHeader
@@ -376,6 +379,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     }
 
     if (!res.ok) {
+      await drainResponse(res);
       throw new Error(`QQ Music API HTTP ${res.status}`);
     }
     return (await res.json()) as T;
@@ -403,6 +407,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
 
     const res = await fetchWithRetry(url, { headers: this.buildHeaders(creds) });
     if (!res.ok) {
+      await drainResponse(res);
       throw new Error(`查询 QQ 音乐歌单目录 dirId 失败 HTTP ${res.status}`);
     }
     const json = (await res.json()) as {
@@ -441,10 +446,49 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     creds: QQMusicCredentials,
     trackIds: string[],
   ): Promise<Array<{ songType: number; songId: number }>> {
+    const cleanedKeys = trackIds.map((rawId) => rawId.trim()).filter(Boolean);
+    if (cleanedKeys.length === 0) return [];
+
+    // Collect unique uncached non-numeric songMids to batch-resolve via CgiGetTrackInfo
+    const uncachedMids: string[] = [];
+    const seenUncached = new Set<string>();
+    for (const key of cleanedKeys) {
+      if (/^\d+$/.test(key)) continue;
+      if (this.songMetaByMid.has(key) || seenUncached.has(key)) continue;
+      seenUncached.add(key);
+      uncachedMids.push(key);
+    }
+
+    if (uncachedMids.length > 0) {
+      for (const batch of chunkArray(uncachedMids, 100)) {
+        try {
+          const res = await this.postMusicu<{
+            req_0?: {
+              code?: number;
+              data?: { tracks?: QQRawSong[] };
+            };
+          }>(creds, {
+            req_0: {
+              module: 'music.trackInfo.UniformRuleCtrl',
+              method: 'CgiGetTrackInfo',
+              param: {
+                mids: batch,
+                types: batch.map(() => 0),
+              },
+            },
+          });
+          const tracks = res.req_0?.data?.tracks;
+          if (Array.isArray(tracks) && tracks.length > 0) {
+            this.cacheRawSongs(tracks);
+          }
+        } catch {
+          // Fall back to per-song get_song_detail_yqq below for any missing items
+        }
+      }
+    }
+
     const result: Array<{ songType: number; songId: number }> = [];
-    for (const rawId of trackIds) {
-      const key = rawId.trim();
-      if (!key) continue;
+    for (const key of cleanedKeys) {
       if (/^\d+$/.test(key)) {
         result.push({ songType: 0, songId: Number(key) });
         continue;
@@ -454,7 +498,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
         result.push(cached);
         continue;
       }
-      // Look up numeric songId from songMid via get_song_detail_yqq
+      // Fallback: look up numeric songId from songMid via get_song_detail_yqq
       const detail = await this.postMusicu<{
         req_0?: {
           code?: number;
@@ -611,6 +655,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
           body,
         });
         if (!res.ok) {
+          await drainResponse(res);
           return { refreshed: false };
         }
 
@@ -818,6 +863,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
 
     const res = await fetchWithRetry(url, { headers: this.buildHeaders(creds) });
     if (!res.ok) {
+      await drainResponse(res);
       throw new Error(`获取 QQ 音乐歌单列表失败 HTTP ${res.status}`);
     }
     const json = (await res.json()) as {
@@ -988,7 +1034,9 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
       url.searchParams.set('g_tk', String(gtk));
 
       const res = await fetchWithRetry(url, { headers: this.buildHeaders(creds) });
-      if (res.ok) {
+      if (!res.ok) {
+        await drainResponse(res);
+      } else {
         const json = (await res.json()) as {
           code?: number;
           data?: {
@@ -1227,6 +1275,7 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
 
           const res = await fetchWithRetry(url, { headers: this.buildHeaders(creds) });
           if (!res.ok) {
+            await drainResponse(res);
             if (allRawSongs.length > 0) break;
             throw new Error(`拉取 QQ 音乐歌单 ${dissid} 失败 HTTP ${res.status}`);
           }

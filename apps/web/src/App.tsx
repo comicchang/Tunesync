@@ -34,13 +34,12 @@ import type {
   NotificationSettings,
   Platform,
   PlatformAccountDto,
-  ReviewItemDto,
-  SyncProgressEvent,
   SyncRuleDto,
   SyncRunDto,
   SystemVersionStatusDto,
 } from '@tunesync/shared';
-import { api } from './api';
+import { api, consumePrefetchedAuthStatus } from './api';
+import { clearSseEvents, pushSseEvent } from './sse-store';
 import { useTheme } from './lib/theme';
 import { localizeAlertMessage, useI18n } from './lib/i18n';
 import { Button, Modal, PageSuspenseFallback, StatusDot, Textarea, cn } from './components/ui';
@@ -236,8 +235,8 @@ export function App() {
   const [accounts, setAccounts] = useState<PlatformAccountDto[]>([]);
   const [rules, setRules] = useState<SyncRuleDto[]>([]);
   const [runs, setRuns] = useState<SyncRunDto[]>([]);
-  const [reviews, setReviews] = useState<ReviewItemDto[]>([]);
   const [actionableReviewCount, setActionableReviewCount] = useState<number>(0);
+  const [syncTickNonce, setSyncTickNonce] = useState<number>(0);
   const [deadTrackStatus, setDeadTrackStatus] = useState<DeadTrackMonitorStatusDto | null>(null);
   const [inboxPendingCount, setInboxPendingCount] = useState<number>(0);
   const [inboxRefreshNonce, setInboxRefreshNonce] = useState<number>(0);
@@ -249,7 +248,6 @@ export function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatusDto | null>(null);
   const [versionStatus, setVersionStatus] = useState<SystemVersionStatusDto | null>(null);
-  const [events, setEvents] = useState<SyncProgressEvent[]>([]);
   const [busyRuleIds, setBusyRuleIds] = useState<Set<string>>(() => new Set());
   const [syncingAll, setSyncingAll] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -310,14 +308,13 @@ export function App() {
             api.getAccounts(),
             api.getRules(),
             api.getRuns(),
-            api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 20 }),
+            api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 1 }),
             api.getDeadTrackStatus().catch(() => null),
             api.getInboxCounts().catch(() => null),
           ]);
           setAccounts(accs);
           setRules(rls);
           setRuns(rns);
-          setReviews(revList.items);
           setActionableReviewCount(revList.counts.actionable);
           setDeadTrackStatus(deadStatus);
           setInboxPendingCount(inboxCounts?.pendingItems ?? 0);
@@ -348,11 +345,10 @@ export function App() {
       const [rls, rns, revList] = await Promise.all([
         api.getRules(),
         api.getRuns(),
-        api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 20 }),
+        api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 1 }),
       ]);
       setRules(rls);
       setRuns(rns);
-      setReviews(revList.items);
       setActionableReviewCount(revList.counts.actionable);
     } catch {
       // ignore transient live-tick errors
@@ -367,7 +363,6 @@ export function App() {
     setAccounts([]);
     setRules([]);
     setRuns([]);
-    setReviews([]);
     setActionableReviewCount(0);
     setDeadTrackStatus(null);
     setInboxPendingCount(0);
@@ -375,13 +370,12 @@ export function App() {
     setNotificationSettings(null);
     setBusyRuleIds(new Set());
     setSyncingAll(false);
-    setEvents([]);
+    clearSseEvents();
   }, []);
 
   useEffect(() => {
     let active = true;
-    api
-      .getAuthStatus()
+    consumePrefetchedAuthStatus()
       .then((status) => {
         if (!active) return;
         setAuthStatus(status);
@@ -514,7 +508,7 @@ export function App() {
 
   useEffect(() => {
     if (!isUnlocked) return;
-    setEvents([]);
+    clearSseEvents();
     const unsubscribe = api.subscribeProgress((event) => {
       const now = Date.now();
       lastSseAtRef.current = now;
@@ -530,11 +524,12 @@ export function App() {
         }
         return;
       }
-      // Append chronologically so newest log lines appear at the bottom like a standard terminal
-      setEvents((prev) => [...prev, event].slice(-200));
+      // Append chronologically to external store so high-frequency SSE ticks never re-render App
+      pushSseEvent(event);
 
       if (event.type === 'sync_finished' || event.type === 'sync_error' || event.type === 'sync_started') {
         lastLiveRefreshRef.current = now;
+        setSyncTickNonce((n) => n + 1);
         void refreshAll({ silent: true });
       } else if (event.type === 'track_processed' && now - lastLiveRefreshRef.current >= 4000) {
         // Throttled lightweight refresh every 4s during long syncs
@@ -579,7 +574,6 @@ export function App() {
     });
   };
 
-  const handleClearEvents = useCallback(() => setEvents([]), []);
   const handleInboxCountsChange = useCallback(
     (c: { pendingItems: number }) => setInboxPendingCount(c.pendingItems),
     [],
@@ -647,58 +641,77 @@ export function App() {
     [handleNavigate],
   );
 
-  const handleSyncRule = async (ruleId: string) => {
-    setBusyRuleIds((prev) => {
-      if (prev.has(ruleId)) return prev;
-      const next = new Set(prev);
-      next.add(ruleId);
-      return next;
-    });
-    try {
-      const run = await api.syncRule(ruleId, true);
-      await refreshAll();
-      notify(
-        t('app.syncCompletedSummary', {
-          added: run.addedCount,
-          removedPart: run.removedCount
-            ? t('app.syncCompletedRemovedPart', { count: run.removedCount })
-            : '',
-          degraded: run.degradedCount,
-          review: run.reviewCount,
-          notFound: run.notFoundCount,
-        }),
-      );
-    } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), true);
-    } finally {
+  const handleNavigateAccounts = useCallback(() => {
+    handleNavigate('accounts');
+  }, [handleNavigate]);
+
+  const handleExtractChapters = useCallback(
+    (videoUrl: string) => {
+      handleNavigate('transfer', { transferVideoUrl: videoUrl });
+    },
+    [handleNavigate],
+  );
+
+  const handleSyncRule = useCallback(
+    async (ruleId: string) => {
       setBusyRuleIds((prev) => {
-        if (!prev.has(ruleId)) return prev;
+        if (prev.has(ruleId)) return prev;
         const next = new Set(prev);
-        next.delete(ruleId);
+        next.add(ruleId);
         return next;
       });
-    }
-  };
+      try {
+        const run = await api.syncRule(ruleId, true);
+        await refreshAll();
+        notify(
+          tRef.current('app.syncCompletedSummary', {
+            added: run.addedCount,
+            removedPart: run.removedCount
+              ? tRef.current('app.syncCompletedRemovedPart', { count: run.removedCount })
+              : '',
+            degraded: run.degradedCount,
+            review: run.reviewCount,
+            notFound: run.notFoundCount,
+          }),
+        );
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setBusyRuleIds((prev) => {
+          if (!prev.has(ruleId)) return prev;
+          const next = new Set(prev);
+          next.delete(ruleId);
+          return next;
+        });
+      }
+    },
+    [notify, refreshAll],
+  );
 
-  const handleCancelSyncRule = async (ruleId: string) => {
-    try {
-      const res = await api.cancelSyncRule(ruleId);
-      notify(res.message);
-    } catch (err) {
-      notify(err instanceof Error ? err.message : String(err), true);
-    }
-  };
+  const handleCancelSyncRule = useCallback(
+    async (ruleId: string) => {
+      try {
+        const res = await api.cancelSyncRule(ruleId);
+        notify(res.message);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), true);
+      }
+    },
+    [notify],
+  );
 
-  const handleSyncAllRules = async () => {
+  const handleSyncAllRules = useCallback(async () => {
     setSyncingAll(true);
     try {
       const res = await api.syncAllRules();
       await refreshAll();
       notify(
-        t('app.batchSyncCompleted', {
+        tRef.current('app.batchSyncCompleted', {
           started: res.started,
           skippedPart:
-            res.skipped > 0 ? t('app.batchSyncSkippedPart', { count: res.skipped }) : '',
+            res.skipped > 0
+              ? tRef.current('app.batchSyncSkippedPart', { count: res.skipped })
+              : '',
         }),
       );
     } catch (err) {
@@ -706,7 +719,7 @@ export function App() {
     } finally {
       setSyncingAll(false);
     }
-  };
+  }, [notify, refreshAll]);
 
   const deadTrackOpenCount = deadTrackStatus?.summary.open ?? 0;
   const activeRuleIds = new Set<string>([
@@ -1411,10 +1424,8 @@ export function App() {
                   accounts={accounts}
                   rules={rules}
                   runs={runs}
-                  reviews={reviews}
-                  events={events}
+                  actionableReviewCount={actionableReviewCount}
                   deadTrackStatus={deadTrackStatus}
-                  onClearEvents={handleClearEvents}
                   onSyncRule={handleSyncRule}
                   onCancelSyncRule={handleCancelSyncRule}
                   onSyncAllRules={handleSyncAllRules}
@@ -1440,10 +1451,8 @@ export function App() {
                   rules={rules}
                   onNotify={notify}
                   onRefresh={refreshAll}
-                  onNavigateAccounts={() => handleNavigate('accounts')}
-                  onExtractChapters={(videoUrl) =>
-                    handleNavigate('transfer', { transferVideoUrl: videoUrl })
-                  }
+                  onNavigateAccounts={handleNavigateAccounts}
+                  onExtractChapters={handleExtractChapters}
                   initialTab={librarySubTabTarget.tab}
                   initialTabNonce={librarySubTabTarget.nonce}
                 />
@@ -1456,8 +1465,6 @@ export function App() {
                   accounts={accounts}
                   rules={rules}
                   runs={runs}
-                  events={events}
-                  onClearEvents={handleClearEvents}
                   onRefresh={refreshAll}
                   onNotify={notify}
                   onSyncRule={handleSyncRule}
@@ -1471,7 +1478,7 @@ export function App() {
               )}
               {tab === 'reviews' && (
                 <ReviewsPage
-                  reviews={reviews}
+                  syncTickNonce={syncTickNonce}
                   rules={rules}
                   onRefresh={refreshAll}
                   onNotify={notify}
@@ -1485,7 +1492,7 @@ export function App() {
                   onNotify={notify}
                   onRefreshBadge={refreshDeadTrackBadge}
                   onRefreshGlobal={refreshAll}
-                  onNavigateAccounts={() => handleNavigate('accounts')}
+                  onNavigateAccounts={handleNavigateAccounts}
                   initialTab={deadTracksTarget.tab}
                   initialTabNonce={deadTracksTarget.nonce}
                   openScheduleNonce={deadTracksTarget.scheduleNonce}

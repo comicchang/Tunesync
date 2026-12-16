@@ -2,6 +2,7 @@ import type { CanonicalTrack, DeadTrackReason, PlaylistSummary } from '@tunesync
 import {
   chunkArray,
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -182,6 +183,7 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
 
     if (res.status === 429) {
       const retryAfterHeader = Number(res.headers.get('Retry-After') ?? '');
+      await drainResponse(res);
       const retryAfterSec =
         Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
           ? retryAfterHeader
@@ -241,9 +243,13 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
       headers: { Accept: 'application/json' },
     });
     if (res.status === 429 || res.status === 403) {
+      await drainResponse(res);
       throw new RateLimitError('apple_music', 60, 'Apple Music / iTunes 搜索均触发限流，请稍后继续');
     }
-    if (!res.ok) return [];
+    if (!res.ok) {
+      await drainResponse(res);
+      return [];
+    }
 
     const json = (await res.json()) as {
       results?: Array<{
@@ -582,23 +588,33 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
 
     // If storefront is non-CN (e.g. us/jp) and user tracks are localized, enrich Chinese titles via catalog batch lookup
     if (storefront !== 'cn' && tracks.length > 0 && locale.startsWith('zh')) {
-      const catalogIds = tracks.map((t) => t.trackId).filter((id) => /^\d+$/.test(id));
+      const tracksById = new Map<string, CanonicalTrack[]>();
+      const catalogIds: string[] = [];
+      for (const t of tracks) {
+        if (!/^\d+$/.test(t.trackId)) continue;
+        let bucket = tracksById.get(t.trackId);
+        if (!bucket) {
+          bucket = [];
+          tracksById.set(t.trackId, bucket);
+          catalogIds.push(t.trackId);
+        }
+        bucket.push(t);
+      }
       for (const batch of chunkArray(catalogIds, 100)) {
         try {
           const zhRes = await this.request<{ data?: AmRawSong[] }>(
             account,
             `/catalog/${storefront}/songs?ids=${batch.join(',')}&l=zh-Hans-CN`,
           );
-          const zhMap = new Map<string, string>();
           for (const song of zhRes.data ?? []) {
-            if (song.id && song.attributes?.name) {
-              zhMap.set(song.id, song.attributes.name.trim());
-            }
-          }
-          for (const t of tracks) {
-            const zhTitle = zhMap.get(t.trackId);
-            if (zhTitle && zhTitle !== t.title) {
-              t.localizedTitles = { ...(t.localizedTitles ?? {}), 'zh-Hans-CN': zhTitle };
+            const zhTitle = song.attributes?.name?.trim();
+            if (!song.id || !zhTitle) continue;
+            const matchedTracks = tracksById.get(song.id);
+            if (!matchedTracks) continue;
+            for (const t of matchedTracks) {
+              if (zhTitle !== t.title) {
+                t.localizedTitles = { ...(t.localizedTitles ?? {}), 'zh-Hans-CN': zhTitle };
+              }
             }
           }
         } catch {

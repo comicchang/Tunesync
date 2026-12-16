@@ -410,7 +410,7 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
       }
     }
 
-    if (results.length < limit) {
+    if (results.length < 3) {
       appendTracks(await this.runHubsSearch(account, primaryQuery, limit));
       const simplifiedPrimary = toSimplifiedChinese(primaryQuery);
       if (results.length < 3 && simplifiedPrimary !== primaryQuery) {
@@ -419,6 +419,26 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
     }
 
     return results.slice(0, limit);
+  }
+
+  private async runWithConcurrency<T>(
+    items: T[],
+    concurrency: number,
+    worker: (item: T) => Promise<void>,
+  ): Promise<void> {
+    if (items.length === 0) return;
+    let index = 0;
+    const workerCount = Math.min(concurrency, items.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (index < items.length) {
+          const item = items[index++];
+          if (item !== undefined) {
+            await worker(item);
+          }
+        }
+      }),
+    );
   }
 
   async addTracks(
@@ -430,13 +450,13 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
     if (cleanIds.length === 0) return;
 
     if (isPlexFavoritesId(playlistId)) {
-      for (const ratingKey of cleanIds) {
+      await this.runWithConcurrency(cleanIds, 6, async (ratingKey) => {
         await this.request(
           account,
           `/:/rate?key=${encodeURIComponent(ratingKey)}&identifier=com.plexapp.plugins.library&rating=10`,
           { method: 'PUT' },
         );
-      }
+      });
       return;
     }
 
@@ -461,13 +481,13 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
     if (cleanIds.length === 0) return;
 
     if (isPlexFavoritesId(playlistId)) {
-      for (const ratingKey of cleanIds) {
+      await this.runWithConcurrency(cleanIds, 6, async (ratingKey) => {
         await this.request(
           account,
           `/:/rate?key=${encodeURIComponent(ratingKey)}&identifier=com.plexapp.plugins.library&rating=-1`,
           { method: 'PUT' },
         );
-      }
+      });
       return;
     }
 
@@ -486,13 +506,13 @@ export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
       }
     }
 
-    for (const playlistItemID of playlistItemIds) {
+    await this.runWithConcurrency(playlistItemIds, 6, async (playlistItemID) => {
       await this.request(
         account,
         `/playlists/${encodeURIComponent(playlistId)}/items/${encodeURIComponent(playlistItemID)}`,
         { method: 'DELETE' },
       );
-    }
+    });
   }
 
   async createPlaylist(

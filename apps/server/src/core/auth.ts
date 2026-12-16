@@ -549,11 +549,11 @@ export class AuthManager {
     );
   }
 
-  configure(input: {
+  async configure(input: {
     action: 'enable' | 'change' | 'disable';
     currentPassword?: string;
     newPassword?: string;
-  }): { token?: string; maxAgeSec?: number; message: string } {
+  }): Promise<{ token?: string; maxAgeSec?: number; message: string }> {
     if (this.isManagedByEnv()) {
       throw new Error(
         '当前访问密码由环境变量 TUNESYNC_PASSWORD 强制管理，如需更改或关闭请修改环境变量后重启服务',
@@ -570,10 +570,11 @@ export class AuthManager {
       if (nextPwd.length < 6) {
         throw new Error('访问密码至少需要 6 位字符');
       }
+      const passwordHash = await hashPasswordAsync(nextPwd);
       this.saveConfig({
         ...cfg,
         enabled: true,
-        passwordHash: hashPassword(nextPwd),
+        passwordHash,
         sessionSecret: crypto.randomBytes(32).toString('hex'),
         updatedAt: Date.now(),
       });
@@ -588,17 +589,21 @@ export class AuthManager {
       if (!cfg.enabled || !cfg.passwordHash) {
         throw new Error('当前尚未开启访问密码，请直接设置新密码');
       }
-      if (!input.currentPassword || !verifyPasswordHash(input.currentPassword, cfg.passwordHash)) {
+      if (
+        !input.currentPassword ||
+        !(await verifyPasswordHashAsync(input.currentPassword, cfg.passwordHash))
+      ) {
         throw new Error('当前密码验证失败，请检查后重试');
       }
       const nextPwd = input.newPassword?.trim() ?? '';
       if (nextPwd.length < 6) {
         throw new Error('新密码至少需要 6 位字符');
       }
+      const passwordHash = await hashPasswordAsync(nextPwd);
       this.saveConfig({
         ...cfg,
         enabled: true,
-        passwordHash: hashPassword(nextPwd),
+        passwordHash,
         sessionSecret: crypto.randomBytes(32).toString('hex'),
         updatedAt: Date.now(),
       });
@@ -613,7 +618,10 @@ export class AuthManager {
     if (!cfg.enabled || !cfg.passwordHash) {
       return { message: '访问密码保护当前处于关闭状态' };
     }
-    if (!input.currentPassword || !verifyPasswordHash(input.currentPassword, cfg.passwordHash)) {
+    if (
+      !input.currentPassword ||
+      !(await verifyPasswordHashAsync(input.currentPassword, cfg.passwordHash))
+    ) {
       throw new Error('当前密码验证失败，无法关闭密码保护');
     }
     this.saveConfig({
@@ -659,12 +667,12 @@ export class AuthManager {
       .map((r) => this.mapUserRow(r));
   }
 
-  createUser(input: {
+  async createUser(input: {
     username: string;
     displayName: string;
     password: string;
     role?: UserRole;
-  }): UserDto {
+  }): Promise<UserDto> {
     const username = input.username.trim().toLowerCase();
     if (username === 'admin' || username === DEFAULT_USER_ID) {
       throw new Error('用户名 "admin" 为系统管理员保留，请使用其他用户名');
@@ -673,6 +681,7 @@ export class AuthManager {
     if (existing) {
       throw new Error(`用户名「${username}」已存在`);
     }
+    const passwordHash = await hashPasswordAsync(input.password);
     const now = Date.now();
     const id = `usr_${crypto.randomBytes(6).toString('hex')}`;
     const row: typeof users.$inferInsert = {
@@ -680,7 +689,7 @@ export class AuthManager {
       username,
       displayName: input.displayName.trim(),
       role: input.role === 'admin' ? 'admin' : 'member',
-      passwordHash: hashPassword(input.password),
+      passwordHash,
       disabled: false,
       createdAt: now,
       updatedAt: now,
@@ -689,14 +698,16 @@ export class AuthManager {
     return this.mapUserRow(this.ctx.db.select().from(users).where(eq(users.id, id)).get()!);
   }
 
-  updateUser(
+  async updateUser(
     id: string,
     input: { displayName?: string; password?: string; disabled?: boolean; role?: UserRole },
-  ): UserDto {
+  ): Promise<UserDto> {
     const existing = this.ctx.db.select().from(users).where(eq(users.id, id)).get();
     if (!existing) {
       throw new Error('成员不存在');
     }
+    const passwordHash =
+      input.password !== undefined ? await hashPasswordAsync(input.password) : undefined;
     const now = Date.now();
     const shouldRevokeSessions =
       input.password !== undefined || input.disabled === true || input.role !== undefined;
@@ -704,7 +715,7 @@ export class AuthManager {
       .update(users)
       .set({
         ...(input.displayName !== undefined ? { displayName: input.displayName.trim() } : {}),
-        ...(input.password !== undefined ? { passwordHash: hashPassword(input.password) } : {}),
+        ...(passwordHash !== undefined ? { passwordHash } : {}),
         ...(input.disabled !== undefined ? { disabled: Boolean(input.disabled) } : {}),
         ...(input.role !== undefined ? { role: input.role === 'admin' ? 'admin' : 'member' } : {}),
         ...(shouldRevokeSessions ? { tokenVersion: (existing.tokenVersion ?? 1) + 1 } : {}),
@@ -739,30 +750,31 @@ export class AuthManager {
     this.ctx.db.delete(users).where(eq(users.id, id)).run();
   }
 
-  changeOwnPassword(
+  async changeOwnPassword(
     userId: string,
     currentPassword: string,
     newPassword: string,
-  ): { token?: string; maxAgeSec?: number } {
+  ): Promise<{ token?: string; maxAgeSec?: number }> {
     if (userId === DEFAULT_USER_ID) {
-      const res = this.configure({ action: 'change', currentPassword, newPassword });
+      const res = await this.configure({ action: 'change', currentPassword, newPassword });
       return { token: res.token, maxAgeSec: res.maxAgeSec };
     }
     const row = this.ctx.db.select().from(users).where(eq(users.id, userId)).get();
     if (!row || row.disabled) {
       throw new Error('当前用户不可用');
     }
-    if (!verifyPasswordHash(currentPassword, row.passwordHash)) {
+    if (!(await verifyPasswordHashAsync(currentPassword, row.passwordHash))) {
       throw new Error('当前密码错误');
     }
     if (newPassword.trim().length < 6) {
       throw new Error('新密码至少需要 6 位字符');
     }
+    const passwordHash = await hashPasswordAsync(newPassword.trim());
     const nextTokenVersion = (row.tokenVersion ?? 1) + 1;
     this.ctx.db
       .update(users)
       .set({
-        passwordHash: hashPassword(newPassword.trim()),
+        passwordHash,
         tokenVersion: nextTokenVersion,
         updatedAt: Date.now(),
       })

@@ -828,33 +828,35 @@ export async function fetchDailyLyricQuote(
 
   const isVitest = process.env.VITEST === 'true';
 
-  // First check tracks that already have lyrics cached in SQLite (instant 0ms!)
-  const cachedLyricsRows = ctx.db
-    .select({
-      cacheKey: lyricsCache.cacheKey,
-      syncedLyrics: lyricsCache.syncedLyrics,
-      plainLyrics: lyricsCache.plainLyrics,
-      translatedLyrics: lyricsCache.translatedLyrics,
-      source: lyricsCache.source,
-      instrumental: lyricsCache.instrumental,
-    })
-    .from(lyricsCache)
-    .where(ne(lyricsCache.source, 'NONE'))
-    .all();
-
   const cachedByTitleArtist = new Map<
     string,
     { synced: string | null; plain: string | null; trans: string | null; source: string }
   >();
-  for (const row of cachedLyricsRows) {
-    if (row.instrumental) continue;
-    if (!row.syncedLyrics && !row.plainLyrics) continue;
-    cachedByTitleArtist.set(row.cacheKey.toLowerCase(), {
-      synced: row.syncedLyrics ?? null,
-      plain: row.plainLyrics ?? null,
-      trans: row.translatedLyrics ?? null,
-      source: row.source,
-    });
+  if (isVitest) {
+    // Offline-safe lookup in Vitest (avoid loading full lyrics_cache table in production)
+    const cachedLyricsRows = ctx.db
+      .select({
+        cacheKey: lyricsCache.cacheKey,
+        syncedLyrics: lyricsCache.syncedLyrics,
+        plainLyrics: lyricsCache.plainLyrics,
+        translatedLyrics: lyricsCache.translatedLyrics,
+        source: lyricsCache.source,
+        instrumental: lyricsCache.instrumental,
+      })
+      .from(lyricsCache)
+      .where(ne(lyricsCache.source, 'NONE'))
+      .all();
+
+    for (const row of cachedLyricsRows) {
+      if (row.instrumental) continue;
+      if (!row.syncedLyrics && !row.plainLyrics) continue;
+      cachedByTitleArtist.set(row.cacheKey.toLowerCase(), {
+        synced: row.syncedLyrics ?? null,
+        plain: row.plainLyrics ?? null,
+        trans: row.translatedLyrics ?? null,
+        source: row.source,
+      });
+    }
   }
 
   const rand = seededRandom(hashSeed(`lyric-quote:${userId}:${dateKey}:${seed}`));

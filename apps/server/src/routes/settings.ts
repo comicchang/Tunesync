@@ -507,10 +507,11 @@ export function registerSettingsRoutes(
   app.get('/api/backup/local/:fileName', async (req, reply) => {
     const { fileName } = req.params as { fileName: string };
     try {
-      const file = autoBackupService.readLocalBackupFile(fileName);
+      const file = await autoBackupService.createLocalBackupReadStreamAsync(fileName);
       reply.header('Content-Disposition', `attachment; filename="${file.fileName}"`);
       reply.header('Content-Type', 'application/json; charset=utf-8');
-      return reply.send(file.rawText);
+      reply.header('Content-Length', String(file.sizeBytes));
+      return reply.send(file.stream);
     } catch (err) {
       const code = err instanceof LocalBackupFileError ? err.statusCode : 400;
       return reply.code(code).send({
@@ -522,7 +523,7 @@ export function registerSettingsRoutes(
   app.delete('/api/backup/local/:fileName', async (req, reply) => {
     const { fileName } = req.params as { fileName: string };
     try {
-      const localFiles = autoBackupService.deleteLocalBackupFile(fileName);
+      const localFiles = await autoBackupService.deleteLocalBackupFileAsync(fileName);
       return { localFiles };
     } catch (err) {
       const code = err instanceof LocalBackupFileError ? err.statusCode : 400;
@@ -543,7 +544,7 @@ export function registerSettingsRoutes(
     }
 
     try {
-      const file = autoBackupService.readLocalBackupFile(fileName);
+      const file = await autoBackupService.readLocalBackupFileAsync(fileName);
       let rawJson: unknown;
       try {
         rawJson = JSON.parse(file.rawText);

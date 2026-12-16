@@ -15,7 +15,9 @@ import {
   type SearchQuery,
   type VideoQualityInspection,
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
+  MinIntervalLimiter,
   RateLimitError,
 } from './base.js';
 import { isOfficialMusicChannel, matchesPreferredCreator } from '../core/video-matcher.js';
@@ -451,8 +453,14 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
   readonly platform = 'bilibili' as const;
 
   private wbiCache: { imgKey: string; subKey: string; fetchedAt: number } | null = null;
+  private wbiInFlight: Promise<{ imgKey: string; subKey: string }> | null = null;
   private buvidCache: { b3?: string; b4?: string } | null = null;
+  private buvidInFlight: Promise<{ b3?: string; b4?: string } | null> | null = null;
   private readonly biliTicketCache = new BoundedMap<string, { ticket: string; expiresAtMs: number }>(64);
+  private readonly biliTicketInFlight = new Map<
+    string,
+    Promise<{ ticket: string; expiresAtSec: number } | null>
+  >();
   private readonly bvidToAidCache = new BoundedMap<string, number>(5_000);
   private readonly videoQualityCache = new BoundedMap<string, VideoQualityInspection>(2_000);
   private readonly searchCache = new BoundedMap<string, { items: CanonicalTrack[]; fetchedAt: number }>(1_000);
@@ -460,9 +468,9 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
   private readonly writeCooldownUntil = new Map<string, number>();
   private readonly searchCooldownStrikes = new Map<string, { count: number; lastAt: number }>();
   private readonly writeCooldownStrikes = new Map<string, { count: number; lastAt: number }>();
-  private lastSearchAt = 0;
+  private readonly searchLimiter = new MinIntervalLimiter(900, 500);
   private searchRequestCount = 0;
-  private readonly lastWriteAt = new Map<string, number>();
+  private readonly writeLimiters = new Map<string, MinIntervalLimiter>();
   private readonly writeBurstCount = new Map<string, number>();
   private readonly inflightPlaylistReads = new Map<string, Promise<CanonicalTrack[]>>();
   private readonly toviewCache = new BoundedMap<string, { tracks: CanonicalTrack[]; fetchedAt: number }>(64);
@@ -501,7 +509,10 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
           method: 'GET',
           headers: this.buildHeaders(rawCookie),
         });
-        if (!infoResp.ok) return false;
+        if (!infoResp.ok) {
+          await drainResponse(infoResp);
+          return false;
+        }
         const infoJson = (await infoResp.json()) as {
           code?: number;
           message?: string;
@@ -529,6 +540,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
           },
         );
         if (!correspondResp.ok) {
+          await drainResponse(correspondResp);
           throw new Error(`获取 Bilibili refresh_csrf 失败 (HTTP ${correspondResp.status})`);
         }
         const correspondHtml = await correspondResp.text();
@@ -557,6 +569,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
           },
         );
         if (!refreshResp.ok) {
+          await drainResponse(refreshResp);
           throw new Error(`Bilibili Cookie 续期请求失败 (HTTP ${refreshResp.status})`);
         }
         const refreshJson = (await refreshResp.json()) as {
@@ -603,7 +616,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
             csrf: newCsrf,
             refresh_token: oldRefreshToken,
           });
-          await fetchWithRetry(`${passportBase}/x/passport-login/web/confirm/refresh`, {
+          const confirmResp = await fetchWithRetry(`${passportBase}/x/passport-login/web/confirm/refresh`, {
             method: 'POST',
             headers: {
               ...this.buildHeaders(nextCookie),
@@ -612,6 +625,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
             },
             body: confirmBody.toString(),
           });
+          await drainResponse(confirmResp);
         } catch {
           // Non-fatal: new cookie and refresh_token are already safely persisted
         }
@@ -679,30 +693,42 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
     if (hasB3 && hasB4) return out;
 
     if (!this.buvidCache) {
-      try {
-        const res = await fetchWithRetry(
-          `${getBilibiliApiBase()}/x/frontend/finger/spi`,
-          {
-            headers: {
-              'User-Agent': BILIBILI_UA,
-              Referer: 'https://www.bilibili.com/',
-              'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
-            },
-          },
-          { timeoutMs: 8_000, retries: 1 },
-        );
-        if (res.ok) {
-          const json = (await res.json()) as BiliApiEnvelope<{ b_3?: string; b_4?: string }>;
-          if (json.code === 0 && (json.data?.b_3 || json.data?.b_4)) {
-            this.buvidCache = {
-              b3: json.data.b_3?.trim() || undefined,
-              b4: json.data.b_4?.trim() || undefined,
-            };
+      if (!this.buvidInFlight) {
+        this.buvidInFlight = (async () => {
+          try {
+            const res = await fetchWithRetry(
+              `${getBilibiliApiBase()}/x/frontend/finger/spi`,
+              {
+                headers: {
+                  'User-Agent': BILIBILI_UA,
+                  Referer: 'https://www.bilibili.com/',
+                  'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
+                },
+              },
+              { timeoutMs: 8_000, retries: 1 },
+            );
+            if (!res.ok) {
+              await drainResponse(res);
+              return null;
+            }
+            const json = (await res.json()) as BiliApiEnvelope<{ b_3?: string; b_4?: string }>;
+            if (json.code === 0 && (json.data?.b_3 || json.data?.b_4)) {
+              this.buvidCache = {
+                b3: json.data.b_3?.trim() || undefined,
+                b4: json.data.b_4?.trim() || undefined,
+              };
+              return this.buvidCache;
+            }
+            return null;
+          } catch {
+            // Non-fatal fallback
+            return null;
+          } finally {
+            this.buvidInFlight = null;
           }
-        }
-      } catch {
-        // Non-fatal fallback
+        })();
       }
+      await this.buvidInFlight;
     }
 
     if (!hasB3 && this.buvidCache?.b3) {
@@ -734,61 +760,74 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
       return this.upsertCookieField(out, 'bili_ticket', cached.ticket);
     }
 
-    try {
-      const csrf = extractCookieValue(out, 'bili_jct');
-      const hexsign = computeBilibiliTicketHexSign(nowSec);
-      const qs = new URLSearchParams({
-        key_id: 'ec02',
-        hexsign,
-        'context[ts]': String(nowSec),
-        csrf,
-      });
-      const res = await fetchWithRetry(
-        `${getBilibiliApiBase()}/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket?${qs.toString()}`,
-        {
-          method: 'POST',
-          headers: {
-            'User-Agent': BILIBILI_UA,
-            Referer: 'https://www.bilibili.com/',
-            Origin: 'https://www.bilibili.com',
-            'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
-          },
-        },
-        { timeoutMs: 8_000, retries: 0 },
-      );
-      if (res.ok) {
-        const json = (await res.json()) as BiliApiEnvelope<{
-          ticket?: string;
-          ttl?: number;
-          nav?: { img?: string; sub?: string };
-        }>;
-        const ticket = json.code === 0 ? json.data?.ticket?.trim() : '';
-        if (ticket) {
-          const ttlSec = Math.min(json.data?.ttl ?? 86_400, 86_400);
-          this.biliTicketCache.set(accountId, {
-            ticket,
-            expiresAtMs: Date.now() + ttlSec * 1000,
+    let inFlight = this.biliTicketInFlight.get(accountId);
+    if (!inFlight) {
+      inFlight = (async () => {
+        try {
+          const csrf = extractCookieValue(out, 'bili_jct');
+          const hexsign = computeBilibiliTicketHexSign(nowSec);
+          const qs = new URLSearchParams({
+            key_id: 'ec02',
+            hexsign,
+            'context[ts]': String(nowSec),
+            csrf,
           });
-          out = this.upsertCookieField(out, 'bili_ticket', ticket);
-          out = this.upsertCookieField(
-            out,
-            'bili_ticket_expires',
-            String(nowSec + ttlSec),
+          const res = await fetchWithRetry(
+            `${getBilibiliApiBase()}/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket?${qs.toString()}`,
+            {
+              method: 'POST',
+              headers: {
+                'User-Agent': BILIBILI_UA,
+                Referer: 'https://www.bilibili.com/',
+                Origin: 'https://www.bilibili.com',
+                'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
+              },
+            },
+            { timeoutMs: 8_000, retries: 0 },
           );
-          // Bonus: GenWebTicket also returns WBI nav keys
-          if (json.data?.nav?.img && json.data?.nav?.sub && !this.wbiCache) {
-            const extractKey = (u: string) =>
-              u.slice(u.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
-            const imgKey = extractKey(json.data.nav.img);
-            const subKey = extractKey(json.data.nav.sub);
-            if (imgKey && subKey) {
-              this.wbiCache = { imgKey, subKey, fetchedAt: Date.now() };
-            }
+          if (!res.ok) {
+            await drainResponse(res);
+            return null;
           }
+          const json = (await res.json()) as BiliApiEnvelope<{
+            ticket?: string;
+            ttl?: number;
+            nav?: { img?: string; sub?: string };
+          }>;
+          const ticket = json.code === 0 ? json.data?.ticket?.trim() : '';
+          if (ticket) {
+            const ttlSec = Math.min(json.data?.ttl ?? 86_400, 86_400);
+            this.biliTicketCache.set(accountId, {
+              ticket,
+              expiresAtMs: Date.now() + ttlSec * 1000,
+            });
+            // Bonus: GenWebTicket also returns WBI nav keys
+            if (json.data?.nav?.img && json.data?.nav?.sub && !this.wbiCache) {
+              const extractKey = (u: string) =>
+                u.slice(u.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+              const imgKey = extractKey(json.data.nav.img);
+              const subKey = extractKey(json.data.nav.sub);
+              if (imgKey && subKey) {
+                this.wbiCache = { imgKey, subKey, fetchedAt: Date.now() };
+              }
+            }
+            return { ticket, expiresAtSec: nowSec + ttlSec };
+          }
+          return null;
+        } catch {
+          // Non-fatal fallback
+          return null;
+        } finally {
+          this.biliTicketInFlight.delete(accountId);
         }
-      }
-    } catch {
-      // Non-fatal fallback
+      })();
+      this.biliTicketInFlight.set(accountId, inFlight);
+    }
+
+    const result = await inFlight;
+    if (result) {
+      out = this.upsertCookieField(out, 'bili_ticket', result.ticket);
+      out = this.upsertCookieField(out, 'bili_ticket_expires', String(result.expiresAtSec));
     }
     return out;
   }
@@ -865,6 +904,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
     );
 
     if (res.status === 412 || res.status === 429) {
+      await drainResponse(res);
       const cooldownSec =
         opts.channel === 'search' ? this.recordChannelRateLimit(account.id, 'search') : 25;
       throw new RateLimitError(
@@ -874,6 +914,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
       );
     }
     if (!res.ok) {
+      await drainResponse(res);
       throw new AdapterError(`Bilibili API HTTP ${res.status}`, res.status, res.status >= 500);
     }
 
@@ -959,6 +1000,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
     );
 
     if (res.status === 412 || res.status === 429) {
+      await drainResponse(res);
       const cooldownSec = this.recordChannelRateLimit(account.id, 'write');
       throw new RateLimitError(
         'bilibili',
@@ -967,6 +1009,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
       );
     }
     if (!res.ok) {
+      await drainResponse(res);
       throw new AdapterError(`Bilibili POST HTTP ${res.status}`, res.status, res.status >= 500);
     }
 
@@ -1002,14 +1045,23 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
     if (this.wbiCache && Date.now() - this.wbiCache.fetchedAt < 30 * 60_000) {
       return { imgKey: this.wbiCache.imgKey, subKey: this.wbiCache.subKey };
     }
-    const nav = await this.biliGet<BiliNavData>(account, '/x/web-interface/nav', false);
-    const imgUrl = nav?.wbi_img?.img_url || '';
-    const subUrl = nav?.wbi_img?.sub_url || '';
-    const extractKey = (u: string) => u.slice(u.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
-    const imgKey = extractKey(imgUrl) || '7cd084941338484aae1ad9425b84077c';
-    const subKey = extractKey(subUrl) || '4932caff0ff746eab6f01bf08b70ac45';
-    this.wbiCache = { imgKey, subKey, fetchedAt: Date.now() };
-    return { imgKey, subKey };
+    if (!this.wbiInFlight) {
+      this.wbiInFlight = (async () => {
+        try {
+          const nav = await this.biliGet<BiliNavData>(account, '/x/web-interface/nav', false);
+          const imgUrl = nav?.wbi_img?.img_url || '';
+          const subUrl = nav?.wbi_img?.sub_url || '';
+          const extractKey = (u: string) => u.slice(u.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+          const imgKey = extractKey(imgUrl) || '7cd084941338484aae1ad9425b84077c';
+          const subKey = extractKey(subUrl) || '4932caff0ff746eab6f01bf08b70ac45';
+          this.wbiCache = { imgKey, subKey, fetchedAt: Date.now() };
+          return { imgKey, subKey };
+        } finally {
+          this.wbiInFlight = null;
+        }
+      })();
+    }
+    return this.wbiInFlight;
   }
 
   private async biliWbiGet<T>(
@@ -1030,16 +1082,11 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
   private async throttleSearch(): Promise<void> {
     if (process.env.VITEST) return;
     this.searchRequestCount += 1;
-    // Gentle cadence (900-1400ms) + brief breather every 25 searches to stay under Gaia WAF sliding window
-    const isBreather = this.searchRequestCount % 25 === 0;
-    const minIntervalMs = isBreather
-      ? 2500 + Math.floor(Math.random() * 1500)
-      : 900 + Math.floor(Math.random() * 500);
-    const elapsed = Date.now() - this.lastSearchAt;
-    if (elapsed < minIntervalMs) {
-      await sleep(minIntervalMs - elapsed);
+    // Gentle cadence (900-1400ms) via atomic MinIntervalLimiter + brief breather every 25 searches
+    await this.searchLimiter.wait();
+    if (this.searchRequestCount % 25 === 0) {
+      await sleep(1600 + Math.floor(Math.random() * 1500));
     }
-    this.lastSearchAt = Date.now();
   }
 
   private async throttleWrite(accountId: string): Promise<void> {
@@ -1048,17 +1095,16 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
     const nextCount = prevCount + 1;
     this.writeBurstCount.set(accountId, nextCount);
 
-    // Human-like write pacing (1.8-2.6s) + 9-12s breather every 18 writes to avoid 60s fav WAF cliff
-    const isBreather = nextCount > 1 && nextCount % 18 === 0;
-    const minIntervalMs = isBreather
-      ? 9000 + Math.floor(Math.random() * 3000)
-      : 1800 + Math.floor(Math.random() * 800);
-    const lastAt = this.lastWriteAt.get(accountId) ?? 0;
-    const elapsed = Date.now() - lastAt;
-    if (lastAt > 0 && elapsed < minIntervalMs) {
-      await sleep(minIntervalMs - elapsed);
+    let limiter = this.writeLimiters.get(accountId);
+    if (!limiter) {
+      limiter = new MinIntervalLimiter(1800, 800);
+      this.writeLimiters.set(accountId, limiter);
     }
-    this.lastWriteAt.set(accountId, Date.now());
+    // Human-like write pacing (1.8-2.6s) via atomic MinIntervalLimiter + breather every 18 writes
+    await limiter.wait();
+    if (nextCount > 1 && nextCount % 18 === 0) {
+      await sleep(7200 + Math.floor(Math.random() * 3000));
+    }
   }
 
   async checkAuthHealth(account: AccountContext<BilibiliCredentials>): Promise<AuthHealth> {

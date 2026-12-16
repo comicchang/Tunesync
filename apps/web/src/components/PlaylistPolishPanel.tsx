@@ -557,11 +557,26 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
 
   useEffect(() => {
     if (mode !== 'upgrade' || !hasRunningUpgrade) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void loadUpgradeRuns();
-    }, 2500);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timerId: number | null = null;
+    const schedule = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        try {
+          if (!document.hidden) {
+            await loadUpgradeRuns();
+          }
+        } finally {
+          schedule();
+        }
+      }, 2500);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
   }, [mode, hasRunningUpgrade, loadUpgradeRuns]);
 
   useEffect(() => {

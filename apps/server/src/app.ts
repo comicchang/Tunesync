@@ -408,6 +408,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     await app.register(fastifyStatic, {
       root: webDistDir,
       prefix: '/',
+      preCompressed: true,
       cacheControl: false,
       setHeaders(res, filePath) {
         if (filePath.startsWith(assetsDirPrefix)) {

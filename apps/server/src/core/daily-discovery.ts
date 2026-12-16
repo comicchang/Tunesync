@@ -775,16 +775,26 @@ export class DailyDiscoveryService {
     const ownedTitleArtistKeys = new Set<string>();
     const ownedTitlesByArtist = new Map<string, Set<string>>();
 
-    // Optional source-rule scope + 30-day recency lookup from sync_track_mappings
-    const allMappings = this.ctx.db
-      .select({
-        ruleId: syncTrackMappings.ruleId,
-        sourceTrackKey: syncTrackMappings.sourceTrackKey,
-        targetTrackKey: syncTrackMappings.targetTrackKey,
-        lastSyncedAt: syncTrackMappings.lastSyncedAt,
-      })
-      .from(syncTrackMappings)
-      .all();
+    // Optional source-rule scope + 30-day recency lookup from sync_track_mappings (scoped to current user's owned rules)
+    const ownedRuleIds = this.ctx.db
+      .select({ id: syncRules.id })
+      .from(syncRules)
+      .where(eq(syncRules.userId, getCurrentUserId()))
+      .all()
+      .map((r) => r.id);
+    const allMappings =
+      ownedRuleIds.length > 0
+        ? this.ctx.db
+            .select({
+              ruleId: syncTrackMappings.ruleId,
+              sourceTrackKey: syncTrackMappings.sourceTrackKey,
+              targetTrackKey: syncTrackMappings.targetTrackKey,
+              lastSyncedAt: syncTrackMappings.lastSyncedAt,
+            })
+            .from(syncTrackMappings)
+            .where(inArray(syncTrackMappings.ruleId, ownedRuleIds))
+            .all()
+        : [];
 
     const scopedTrackKeys: Set<string> | null =
       cfg.sourceRuleIds.length > 0 ? new Set<string>() : null;
@@ -3058,68 +3068,70 @@ export class DailyDiscoveryService {
     let newlySavedCount = 0;
     const updatedTrackIds: string[] = [];
 
-    for (const tr of tracks) {
-      let matchedRef: LibPlaylistRef | undefined;
+    this.ctx.sqlite.transaction(() => {
+      for (const tr of tracks) {
+        let matchedRef: LibPlaylistRef | undefined;
 
-      // 1. Exact platform:trackId match
-      for (const [plat, link] of Object.entries(tr.platformLinks)) {
-        if (!link?.trackId) continue;
-        const found = byPlatformKey.get(`${plat}:${link.trackId}`);
-        if (found) {
-          matchedRef = found;
-          break;
+        // 1. Exact platform:trackId match
+        for (const [plat, link] of Object.entries(tr.platformLinks)) {
+          if (!link?.trackId) continue;
+          const found = byPlatformKey.get(`${plat}:${link.trackId}`);
+          if (found) {
+            matchedRef = found;
+            break;
+          }
         }
-      }
-      // 2. Exact ISRC match
-      if (!matchedRef && tr.isrc) {
-        matchedRef = byIsrc.get(tr.isrc.trim().toUpperCase());
-      }
-      // 3. Normalized title + artist match
-      if (!matchedRef) {
-        const normTitle = normalizeDiscoveryToken(tr.title);
-        if (normTitle) {
-          for (const artist of tr.artists) {
-            const aKey = normalizeArtistKey(artist);
-            if (!aKey) continue;
-            const found = byTitleArtist.get(`${normTitle}::${aKey}`);
-            if (found) {
-              matchedRef = found;
-              break;
+        // 2. Exact ISRC match
+        if (!matchedRef && tr.isrc) {
+          matchedRef = byIsrc.get(tr.isrc.trim().toUpperCase());
+        }
+        // 3. Normalized title + artist match
+        if (!matchedRef) {
+          const normTitle = normalizeDiscoveryToken(tr.title);
+          if (normTitle) {
+            for (const artist of tr.artists) {
+              const aKey = normalizeArtistKey(artist);
+              if (!aKey) continue;
+              const found = byTitleArtist.get(`${normTitle}::${aKey}`);
+              if (found) {
+                matchedRef = found;
+                break;
+              }
             }
           }
         }
+
+        if (!matchedRef) continue;
+        if (skipPlaylistKeys?.has(`${matchedRef.accountId}:${matchedRef.playlistId}`)) continue;
+        const alreadyRecorded = tr.savedToPlaylists.some(
+          (s) =>
+            (s.accountId === matchedRef!.accountId && s.playlistId === matchedRef!.playlistId) ||
+            (s.platform === matchedRef!.platform &&
+              s.playlistName.trim().toLowerCase() === matchedRef!.playlistName.trim().toLowerCase()),
+        );
+        if (alreadyRecorded) continue;
+
+        const nextSaved: DailyDiscoverySavedRecordDto[] = [
+          ...tr.savedToPlaylists,
+          {
+            accountId: matchedRef.accountId,
+            platform: matchedRef.platform,
+            playlistId: matchedRef.playlistId,
+            playlistName: matchedRef.playlistName,
+            savedAt: now,
+            source: 'app_sync',
+          },
+        ];
+        tr.savedToPlaylists = nextSaved;
+        this.ctx.db
+          .update(dailyDiscoveryTracks)
+          .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
+          .where(eq(dailyDiscoveryTracks.id, tr.id))
+          .run();
+        newlySavedCount++;
+        updatedTrackIds.push(tr.id);
       }
-
-      if (!matchedRef) continue;
-      if (skipPlaylistKeys?.has(`${matchedRef.accountId}:${matchedRef.playlistId}`)) continue;
-      const alreadyRecorded = tr.savedToPlaylists.some(
-        (s) =>
-          (s.accountId === matchedRef!.accountId && s.playlistId === matchedRef!.playlistId) ||
-          (s.platform === matchedRef!.platform &&
-            s.playlistName.trim().toLowerCase() === matchedRef!.playlistName.trim().toLowerCase()),
-      );
-      if (alreadyRecorded) continue;
-
-      const nextSaved: DailyDiscoverySavedRecordDto[] = [
-        ...tr.savedToPlaylists,
-        {
-          accountId: matchedRef.accountId,
-          platform: matchedRef.platform,
-          playlistId: matchedRef.playlistId,
-          playlistName: matchedRef.playlistName,
-          savedAt: now,
-          source: 'app_sync',
-        },
-      ];
-      tr.savedToPlaylists = nextSaved;
-      this.ctx.db
-        .update(dailyDiscoveryTracks)
-        .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
-        .where(eq(dailyDiscoveryTracks.id, tr.id))
-        .run();
-      newlySavedCount++;
-      updatedTrackIds.push(tr.id);
-    }
+    })();
 
     return { newlySavedCount, updatedTrackIds };
   }
@@ -3280,61 +3292,63 @@ export class DailyDiscoveryService {
     }
 
     const now = Date.now();
-    for (const tr of tracks) {
-      let modified = false;
-      let nextSaved = [...tr.savedToPlaylists];
+    this.ctx.sqlite.transaction(() => {
+      for (const tr of tracks) {
+        let modified = false;
+        let nextSaved = [...tr.savedToPlaylists];
 
-      for (const pl of fetchedPlaylists) {
-        const platformLink = tr.platformLinks[pl.platform];
-        let matched = Boolean(platformLink?.trackId && pl.trackIds.has(String(platformLink.trackId)));
-        if (!matched && tr.isrc && pl.isrcs.has(tr.isrc.trim().toUpperCase())) {
-          matched = true;
-        }
-        if (!matched) {
-          const normTitle = normalizeDiscoveryToken(tr.title);
-          if (normTitle) {
-            for (const artist of tr.artists) {
-              const aKey = normalizeArtistKey(artist);
-              if (aKey && pl.titleArtistKeys.has(`${normTitle}::${aKey}`)) {
-                matched = true;
-                break;
+        for (const pl of fetchedPlaylists) {
+          const platformLink = tr.platformLinks[pl.platform];
+          let matched = Boolean(platformLink?.trackId && pl.trackIds.has(String(platformLink.trackId)));
+          if (!matched && tr.isrc && pl.isrcs.has(tr.isrc.trim().toUpperCase())) {
+            matched = true;
+          }
+          if (!matched) {
+            const normTitle = normalizeDiscoveryToken(tr.title);
+            if (normTitle) {
+              for (const artist of tr.artists) {
+                const aKey = normalizeArtistKey(artist);
+                if (aKey && pl.titleArtistKeys.has(`${normTitle}::${aKey}`)) {
+                  matched = true;
+                  break;
+                }
               }
             }
           }
-        }
 
-        const existingIdx = nextSaved.findIndex(
-          (s) => s.accountId === pl.accountId && s.playlistId === pl.playlistId,
-        );
-        if (matched) {
-          if (existingIdx === -1) {
-            nextSaved.push({
-              accountId: pl.accountId,
-              platform: pl.platform,
-              playlistId: pl.playlistId,
-              playlistName: pl.playlistName,
-              savedAt: now,
-              source: 'app_sync',
-            });
-            newlySavedCount++;
+          const existingIdx = nextSaved.findIndex(
+            (s) => s.accountId === pl.accountId && s.playlistId === pl.playlistId,
+          );
+          if (matched) {
+            if (existingIdx === -1) {
+              nextSaved.push({
+                accountId: pl.accountId,
+                platform: pl.platform,
+                playlistId: pl.playlistId,
+                playlistName: pl.playlistName,
+                savedAt: now,
+                source: 'app_sync',
+              });
+              newlySavedCount++;
+              modified = true;
+            }
+          } else if (existingIdx !== -1 && nextSaved[existingIdx]!.source === 'app_sync') {
+            nextSaved = nextSaved.filter((_, idx) => idx !== existingIdx);
+            removedCount++;
             modified = true;
           }
-        } else if (existingIdx !== -1 && nextSaved[existingIdx]!.source === 'app_sync') {
-          nextSaved = nextSaved.filter((_, idx) => idx !== existingIdx);
-          removedCount++;
-          modified = true;
+        }
+
+        if (modified) {
+          tr.savedToPlaylists = nextSaved;
+          this.ctx.db
+            .update(dailyDiscoveryTracks)
+            .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
+            .where(eq(dailyDiscoveryTracks.id, tr.id))
+            .run();
         }
       }
-
-      if (modified) {
-        tr.savedToPlaylists = nextSaved;
-        this.ctx.db
-          .update(dailyDiscoveryTracks)
-          .set({ savedToPlaylistsJson: JSON.stringify(nextSaved) })
-          .where(eq(dailyDiscoveryTracks.id, tr.id))
-          .run();
-      }
-    }
+    })();
 
     // Reconcile remaining playlists (not fetched live above) from local library cache
     const fetchedKeys = new Set(fetchedPlaylists.map((p) => `${p.accountId}:${p.playlistId}`));
@@ -3380,15 +3394,23 @@ export class DailyDiscoveryService {
   }
 
   getHistory(params?: { search?: string; limit?: number }): DailyDiscoveryHistoryResponseDto {
+    const userId = getCurrentUserId();
     const limit = Math.max(1, Math.min(90, params?.limit ?? 30));
-    const allRuns = this.ctx.db
+
+    const totalRow = this.ctx.sqlite
+      .prepare('SELECT COUNT(*) AS cnt FROM daily_discovery_runs WHERE user_id = ?')
+      .get(userId) as { cnt: number } | undefined;
+    const totalRuns = totalRow?.cnt ?? 0;
+
+    const pagedRuns = this.ctx.db
       .select()
       .from(dailyDiscoveryRuns)
-      .where(eq(dailyDiscoveryRuns.userId, getCurrentUserId()))
+      .where(eq(dailyDiscoveryRuns.userId, userId))
       .orderBy(desc(dailyDiscoveryRuns.runDate), desc(dailyDiscoveryRuns.createdAt))
+      .limit(limit)
       .all();
 
-    const runs = allRuns.slice(0, limit).map((r, idx) => {
+    const runs = pagedRuns.map((r, idx) => {
       if (idx === 0) {
         const tRows = this.ctx.db
           .select()
@@ -3407,34 +3429,73 @@ export class DailyDiscoveryService {
     let matchedTracks: DailyDiscoveryTrackDto[] | undefined;
     if (query) {
       const simplifiedQ = toSimplifiedChinese(query).toLowerCase();
-      const ownedRunIds = allRuns.map((r) => r.id);
-      const allTrackRows =
-        ownedRunIds.length > 0
-          ? this.ctx.db
-              .select()
-              .from(dailyDiscoveryTracks)
-              .where(inArray(dailyDiscoveryTracks.runId, ownedRunIds))
-              .orderBy(desc(dailyDiscoveryTracks.runDate), desc(dailyDiscoveryTracks.createdAt))
-              .all()
-          : [];
-      matchedTracks = allTrackRows
-        .map((r) => this.mapTrackRow(r))
-        .filter((tr) => {
-          const hay = toSimplifiedChinese(
-            `${tr.title} ${tr.artists.join(' ')} ${tr.album ?? ''} ${tr.seedArtist} ${tr.reason} ${tr.runDate}`,
-          ).toLowerCase();
-          return hay.includes(simplifiedQ);
-        })
-        .slice(0, 100);
-      if (matchedTracks.length > 0) {
-        this.reconcileTracksWithLibrary(matchedTracks);
+      const escapeLike = (s: string) => `%${s.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+      const likeRaw = escapeLike(query);
+      const likeSimp = escapeLike(simplifiedQ);
+
+      const likeClauses = [
+        "t.title LIKE ? ESCAPE '\\'",
+        "t.artists_json LIKE ? ESCAPE '\\'",
+        "COALESCE(t.album, '') LIKE ? ESCAPE '\\'",
+        "t.seed_artist LIKE ? ESCAPE '\\'",
+        "t.reason LIKE ? ESCAPE '\\'",
+        "t.run_date LIKE ? ESCAPE '\\'",
+      ];
+      const sqlParams: unknown[] = [userId, likeRaw, likeRaw, likeRaw, likeRaw, likeRaw, likeRaw];
+      if (likeSimp !== likeRaw) {
+        likeClauses.push(
+          "t.title LIKE ? ESCAPE '\\'",
+          "t.artists_json LIKE ? ESCAPE '\\'",
+          "COALESCE(t.album, '') LIKE ? ESCAPE '\\'",
+          "t.seed_artist LIKE ? ESCAPE '\\'",
+          "t.reason LIKE ? ESCAPE '\\'",
+        );
+        sqlParams.push(likeSimp, likeSimp, likeSimp, likeSimp, likeSimp);
+      }
+
+      const candidateIdRows = this.ctx.sqlite
+        .prepare(
+          `SELECT t.id
+           FROM daily_discovery_tracks t
+           JOIN daily_discovery_runs r ON r.id = t.run_id
+           WHERE r.user_id = ?
+             AND (${likeClauses.join(' OR ')})
+           ORDER BY t.run_date DESC, t.created_at DESC
+           LIMIT 200`,
+        )
+        .all(...sqlParams) as Array<{ id: string }>;
+
+      const candidateIds = candidateIdRows.map((row) => row.id);
+      if (candidateIds.length > 0) {
+        const fetchedRows = this.ctx.db
+          .select()
+          .from(dailyDiscoveryTracks)
+          .where(inArray(dailyDiscoveryTracks.id, candidateIds))
+          .all();
+        const rowById = new Map(fetchedRows.map((row) => [row.id, row]));
+        matchedTracks = candidateIds
+          .map((id) => rowById.get(id))
+          .filter((row): row is typeof dailyDiscoveryTracks.$inferSelect => Boolean(row))
+          .map((r) => this.mapTrackRow(r))
+          .filter((tr) => {
+            const hay = toSimplifiedChinese(
+              `${tr.title} ${tr.artists.join(' ')} ${tr.album ?? ''} ${tr.seedArtist} ${tr.reason} ${tr.runDate}`,
+            ).toLowerCase();
+            return hay.includes(simplifiedQ);
+          })
+          .slice(0, 100);
+        if (matchedTracks.length > 0) {
+          this.reconcileTracksWithLibrary(matchedTracks);
+        }
+      } else {
+        matchedTracks = [];
       }
     }
 
     return {
       runs,
       ...(matchedTracks ? { matchedTracks } : {}),
-      totalRuns: allRuns.length,
+      totalRuns,
     };
   }
 

@@ -295,9 +295,17 @@ function useArtistGridCols(): number {
   };
   const [cols, setCols] = useState<number>(compute);
   useEffect(() => {
-    const onResize = () => setCols(compute());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const queries = [
+      window.matchMedia('(min-width: 1280px)'),
+      window.matchMedia('(min-width: 1024px)'),
+      window.matchMedia('(min-width: 640px)'),
+    ];
+    const onChange = () => setCols(compute());
+    for (const mq of queries) mq.addEventListener('change', onChange);
+    return () => {
+      for (const mq of queries) mq.removeEventListener('change', onChange);
+    };
   }, []);
   return cols;
 }
@@ -450,7 +458,6 @@ export function LibraryArtistsGrid({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {rowItems.map((item) => {
                 const isSelected = expandedArtist?.artist === item.artist;
-                const cardBackdrop = item.avatarUrl;
 
                 return (
                   <button
@@ -467,18 +474,11 @@ export function LibraryArtistsGrid({
                   >
                     {/* Top Record-Store Divider Header */}
                     <div className="relative px-4 pt-4 pb-3.5 border-b border-stone-100 dark:border-zinc-800/80 overflow-hidden">
-                      {cardBackdrop && (
-                        <img
-                          src={cardBackdrop}
-                          alt=""
-                          aria-hidden="true"
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          className="pointer-events-none absolute inset-0 size-full object-cover opacity-[0.14] dark:opacity-[0.18] blur-2xl scale-125 saturate-125"
-                        />
-                      )}
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/35 via-white/70 to-white dark:from-zinc-900/40 dark:via-zinc-900/75 dark:to-zinc-900" />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_85%_95%_at_18%_0%,rgba(216,90,43,0.08),transparent_68%)] dark:bg-[radial-gradient(ellipse_85%_95%_at_18%_0%,rgba(226,109,63,0.14),transparent_68%)]"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-stone-50/60 via-white/75 to-white dark:from-zinc-800/35 dark:via-zinc-900/80 dark:to-zinc-900" />
 
                       <div className="relative z-10 flex items-center gap-3.5 min-w-0">
                         <ArtistSpinningDisc
@@ -896,9 +896,17 @@ function useAlbumGridCols(): number {
   };
   const [cols, setCols] = useState<number>(compute);
   useEffect(() => {
-    const onResize = () => setCols(compute());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const queries = [
+      window.matchMedia('(min-width: 1280px)'),
+      window.matchMedia('(min-width: 1024px)'),
+      window.matchMedia('(min-width: 640px)'),
+    ];
+    const onChange = () => setCols(compute());
+    for (const mq of queries) mq.addEventListener('change', onChange);
+    return () => {
+      for (const mq of queries) mq.removeEventListener('change', onChange);
+    };
   }, []);
   return cols;
 }
@@ -1051,7 +1059,7 @@ export function LibraryAlbumsGrid({
                           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2">
                             <div className="flex items-start justify-between gap-1">
                               {yearLabel ? (
-                                <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-[9.5px] font-mono text-white/95 leading-none">
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9.5px] font-mono text-white/95 leading-none">
                                   {yearLabel}
                                 </span>
                               ) : (
@@ -1068,7 +1076,7 @@ export function LibraryAlbumsGrid({
                             </div>
 
                             <div className="flex justify-end">
-                              <span className="px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-xs text-[10px] font-mono text-white/95 leading-none tabular-nums">
+                              <span className="px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-mono text-white/95 leading-none tabular-nums">
                                 {t('library.trackCountShort', { count: item.trackCount })}
                               </span>
                             </div>

@@ -561,6 +561,26 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
     return results.slice(0, limit);
   }
 
+  private async runWithConcurrency<T>(
+    items: T[],
+    concurrency: number,
+    worker: (item: T) => Promise<void>,
+  ): Promise<void> {
+    if (items.length === 0) return;
+    let index = 0;
+    const workerCount = Math.min(concurrency, items.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (index < items.length) {
+          const item = items[index++];
+          if (item !== undefined) {
+            await worker(item);
+          }
+        }
+      }),
+    );
+  }
+
   async addTracks(
     account: AccountContext<JellyfinCredentials>,
     playlistId: string,
@@ -571,14 +591,14 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
 
     const { baseUrl, token, userId } = await this.ensureAuth(account);
     if (isJellyfinFavoritesId(playlistId)) {
-      for (const trackId of cleanIds) {
+      await this.runWithConcurrency(cleanIds, 6, async (trackId) => {
         await this.requestJson<void>(
           baseUrl,
           token,
           `/Users/${encodeURIComponent(userId)}/FavoriteItems/${encodeURIComponent(trackId)}`,
           { method: 'POST' },
         );
-      }
+      });
       return;
     }
 
@@ -606,14 +626,14 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
 
     const { baseUrl, token, userId } = await this.ensureAuth(account);
     if (isJellyfinFavoritesId(playlistId)) {
-      for (const trackId of cleanIds) {
+      await this.runWithConcurrency(cleanIds, 6, async (trackId) => {
         await this.requestJson<void>(
           baseUrl,
           token,
           `/Users/${encodeURIComponent(userId)}/FavoriteItems/${encodeURIComponent(trackId)}`,
           { method: 'DELETE' },
         );
-      }
+      });
       return;
     }
 

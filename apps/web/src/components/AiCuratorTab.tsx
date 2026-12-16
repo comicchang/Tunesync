@@ -686,18 +686,31 @@ export function AiCuratorTab({
 
   useEffect(() => {
     if (!hasGenerating) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void api
-        .getAiCuratorHistory(30)
-        .then((hist) => {
-          setHistory(hist.playlists);
-        })
-        .catch(() => {
+    let cancelled = false;
+    let timerId: number | null = null;
+    const schedule = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        try {
+          if (!document.hidden) {
+            const hist = await api.getAiCuratorHistory(30);
+            if (!cancelled) {
+              setHistory(hist.playlists);
+            }
+          }
+        } catch {
           // keep polling
-        });
-    }, 2500);
-    return () => window.clearInterval(timer);
+        } finally {
+          schedule();
+        }
+      }, 2500);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
   }, [hasGenerating]);
 
   const selectedPlaylist = useMemo(

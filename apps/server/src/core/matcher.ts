@@ -242,18 +242,24 @@ const ARTIST_ALIAS_GROUPS: string[][] = [
   ['王唯旖', '王呈章'],
 ];
 
-const ARTIST_ALIAS_INDEX = new Map<string, Set<string>>();
-for (const group of ARTIST_ALIAS_GROUPS) {
-  const normalizedGroup = new Set(group.map(normalizeComparable));
-  for (const alias of normalizedGroup) {
-    const existing = ARTIST_ALIAS_INDEX.get(alias);
-    if (existing) {
-      for (const member of existing) normalizedGroup.add(member);
+let artistAliasIndexCache: Map<string, Set<string>> | null = null;
+function getArtistAliasIndex(): Map<string, Set<string>> {
+  if (artistAliasIndexCache) return artistAliasIndexCache;
+  const index = new Map<string, Set<string>>();
+  for (const group of ARTIST_ALIAS_GROUPS) {
+    const normalizedGroup = new Set(group.map(normalizeComparable));
+    for (const alias of normalizedGroup) {
+      const existing = index.get(alias);
+      if (existing) {
+        for (const member of existing) normalizedGroup.add(member);
+      }
+    }
+    for (const alias of normalizedGroup) {
+      index.set(alias, normalizedGroup);
     }
   }
-  for (const alias of normalizedGroup) {
-    ARTIST_ALIAS_INDEX.set(alias, normalizedGroup);
-  }
+  artistAliasIndexCache = index;
+  return index;
 }
 
 export function buildArtistAliasLookup(
@@ -288,7 +294,7 @@ export function isKnownArtistName(
 ): boolean {
   const norm = normalizeComparable(name);
   if (!norm || norm.length < 2) return false;
-  if (ARTIST_ALIAS_INDEX.has(norm)) return true;
+  if (getArtistAliasIndex().has(norm)) return true;
   if (customAliasLookup?.has(norm)) return true;
   return false;
 }
@@ -332,10 +338,11 @@ export function splitArtistTokens(artist: string): string[] {
 
 export function getArtistAliases(artist: string, extraAliases: string[] = []): string[] {
   const set = new Set<string>([artist]);
+  const aliasIndex = getArtistAliasIndex();
   for (const token of splitArtistTokens(artist)) {
     set.add(token);
     const norm = normalizeComparable(token);
-    const group = ARTIST_ALIAS_INDEX.get(norm);
+    const group = aliasIndex.get(norm);
     if (group) {
       for (const a of group) set.add(a);
     }
@@ -526,8 +533,9 @@ export function titleSimilarity(source: CanonicalTrack, candidate: CanonicalTrac
 export function areTitlesMutuallyExclusive(
   source: CanonicalTrack,
   candidate: CanonicalTrack,
+  precomputedSim?: number,
 ): boolean {
-  const sim = titleSimilarity(source, candidate);
+  const sim = precomputedSim ?? titleSimilarity(source, candidate);
   if (sim >= 0.85) return false;
 
   const srcClean = normalizeComparable(cleanTrackTitle(source.title));
@@ -706,20 +714,23 @@ export function detectArtistKnockoffPair(
   }
 
   // If ANY source artist matches ANY candidate artist exactly (including aliases & benign wrappers), NOT a knockoff!
+  const candNormSet = new Set<string>();
+  const candStrippedSet = new Set<string>();
+  for (const ca of candArtists) {
+    for (const a2 of expand(ca)) {
+      const n2 = normalizeComparable(a2);
+      const s2 = stripBenignArtistDecorations(a2);
+      if (n2) candNormSet.add(n2);
+      if (s2) candStrippedSet.add(s2);
+    }
+  }
   for (const sa of sourceArtists) {
     const saAliases = expand(sa, dynamicAliases);
-    for (const ca of candArtists) {
-      const caAliases = expand(ca);
-      for (const a1 of saAliases) {
-        const n1 = normalizeComparable(a1);
-        const s1 = stripBenignArtistDecorations(a1);
-        for (const a2 of caAliases) {
-          const n2 = normalizeComparable(a2);
-          const s2 = stripBenignArtistDecorations(a2);
-          if ((n1 && n1 === n2) || (s1 && s1 === s2)) {
-            return { isKnockoff: false };
-          }
-        }
+    for (const a1 of saAliases) {
+      const n1 = normalizeComparable(a1);
+      const s1 = stripBenignArtistDecorations(a1);
+      if ((n1 && candNormSet.has(n1)) || (s1 && candStrippedSet.has(s1))) {
+        return { isKnockoff: false };
       }
     }
   }
@@ -757,40 +768,57 @@ export function artistSimilarity(
     return [...set];
   };
 
+  const preExpandedCand: Array<{
+    raw: string;
+    hasCjk: boolean;
+    compactLen: number;
+  }> = [];
+  const candNormSet = new Set<string>();
+  const candStrippedSet = new Set<string>();
+  for (const ca of candArtists) {
+    for (const a2 of expandWithLookup(ca)) {
+      const n2 = normalizeComparable(a2);
+      const s2 = stripBenignArtistDecorations(a2);
+      if (n2) candNormSet.add(n2);
+      if (s2) candStrippedSet.add(s2);
+      const hasCjk = hasCjkChars(s2);
+      preExpandedCand.push({
+        raw: a2,
+        hasCjk,
+        compactLen: hasCjk ? s2.replace(/\s+/g, '').length : 0,
+      });
+    }
+  }
+
   for (const sa of sourceArtists) {
     const saAliases = expandWithLookup(sa, dynamicAliases);
-    for (const ca of candArtists) {
-      const caAliases = expandWithLookup(ca);
-      for (const a1 of saAliases) {
-        const n1 = normalizeComparable(a1);
-        const s1 = stripBenignArtistDecorations(a1);
-        for (const a2 of caAliases) {
-          const n2 = normalizeComparable(a2);
-          const s2 = stripBenignArtistDecorations(a2);
-          if ((n1 && n1 === n2) || (s1 && s1 === s2)) {
-            return 1.0;
-          }
+    for (const a1 of saAliases) {
+      const n1 = normalizeComparable(a1);
+      const s1 = stripBenignArtistDecorations(a1);
+      if ((n1 && candNormSet.has(n1)) || (s1 && candStrippedSet.has(s1))) {
+        return 1.0;
+      }
+      const s1HasCjk = hasCjkChars(s1);
+      const c1Len = s1HasCjk ? s1.replace(/\s+/g, '').length : 0;
 
-          // Strict CJK artist comparison: NEVER let substring/1-char overlap inflate knockoffs
-          // (e.g. 王菲 vs 王菲菲, 林俊杰 vs 小林俊杰, 姜姜 vs 蒋蒋, 毛不易 vs 毛不二).
-          if (hasCjkChars(s1) && hasCjkChars(s2)) {
-            const knockoff = detectCjkTokenKnockoff(a1, a2);
-            if (knockoff.isKnockoff) {
-              best = Math.max(best, 0.08);
-              continue;
-            }
-            const c1 = s1.replace(/\s+/g, '');
-            const c2 = s2.replace(/\s+/g, '');
-            if (Math.max(c1.length, c2.length) <= 5) {
-              // Distinct short Chinese artist names are almost always different people
-              best = Math.max(best, 0.12);
-              continue;
-            }
+      for (const c of preExpandedCand) {
+        // Strict CJK artist comparison: NEVER let substring/1-char overlap inflate knockoffs
+        // (e.g. 王菲 vs 王菲菲, 林俊杰 vs 小林俊杰, 姜姜 vs 蒋蒋, 毛不易 vs 毛不二).
+        if (s1HasCjk && c.hasCjk) {
+          const knockoff = detectCjkTokenKnockoff(a1, c.raw);
+          if (knockoff.isKnockoff) {
+            best = Math.max(best, 0.08);
+            continue;
           }
-
-          const sim = stringSimilarity(a1, a2);
-          if (sim > best) best = sim;
+          if (Math.max(c1Len, c.compactLen) <= 5) {
+            // Distinct short Chinese artist names are almost always different people
+            best = Math.max(best, 0.12);
+            continue;
+          }
         }
+
+        const sim = stringSimilarity(a1, c.raw);
+        if (sim > best) best = sim;
       }
     }
   }
@@ -914,6 +942,30 @@ export function scoreCandidates(params: {
   const expandedSourceAliases = Array.from(
     new Set(sourceTrack.artists.flatMap((a) => getArtistAliases(a, dynamicAliases))),
   );
+  const normalizedSourceAliasesForTitle = expandedSourceAliases
+    .map(normalizeComparable)
+    .filter((na) => na.length >= 2);
+  const sourceVersionType = classifyTrackByRules(sourceTrack).versionType;
+  const sourceIsInstrumental = sourceVersionType === 'INSTRUMENTAL';
+  const sourceIsrcUpper = sourceTrack.isrc?.toUpperCase() ?? '';
+  const srcCleanTitle = cleanTrackTitle(sourceTrack.title);
+  const srcCleanHasCjk = hasCjkChars(srcCleanTitle);
+  const srcYear = parseReleaseYear(sourceTrack.releaseDate);
+  const sourceHasKnownEnglishAlias = sourceTrack.artists.some((a) =>
+    Boolean(getEnglishArtistAlias(a)),
+  );
+  const extractMeaningfulLatin = (raw: string): string =>
+    raw
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(
+        /\b(?:live|feat|ft|remix|dj|ost|ver|version|explicit|clean|edit|mix|acoustic|unplugged|remaster|remastered|single|album|instrumental|karaoke|studio|from|the)\b/gi,
+        ' ',
+      )
+      .match(/[a-z]{3,}/g)
+      ?.join(' ') ?? '';
+  const srcLatin = extractMeaningfulLatin(sourceTrack.title);
+
   const scored: Array<{
     candidate: MatchCandidate;
     preferredRank: number | null;
@@ -967,11 +1019,11 @@ export function scoreCandidates(params: {
         : rawCls;
     const isrcMatched =
       usedIsrcExactHit &&
+      Boolean(sourceIsrcUpper) &&
       Boolean(cand.isrc) &&
-      cand.isrc?.toUpperCase() === sourceTrack.isrc?.toUpperCase();
+      cand.isrc!.toUpperCase() === sourceIsrcUpper;
     const isHardInstrumentalConflict =
-      cls.versionType === 'INSTRUMENTAL' &&
-      classifyTrackByRules(sourceTrack).versionType !== 'INSTRUMENTAL';
+      cls.versionType === 'INSTRUMENTAL' && !sourceIsInstrumental;
     if (
       isHardInstrumentalConflict ||
       (!isrcMatched && isUnwantedSpamCandidate(sourceTrack, cand, cls.versionType))
@@ -980,8 +1032,10 @@ export function scoreCandidates(params: {
     }
 
     let sTitle = isrcMatched ? 1.0 : titleSimilarity(sourceTrack, cand);
+    let cleanedVideoTitleSim: number | undefined;
     if (!isrcMatched && cleanedVideoCand) {
-      sTitle = Math.max(sTitle, titleSimilarity(sourceTrack, cleanedVideoCand));
+      cleanedVideoTitleSim = titleSimilarity(sourceTrack, cleanedVideoCand);
+      sTitle = Math.max(sTitle, cleanedVideoTitleSim);
     }
 
     let sArtist = artistSimilarity(
@@ -1002,11 +1056,8 @@ export function scoreCandidates(params: {
       );
       if (sArtist < 0.85) {
         const normCandTitle = normalizeComparable(cand.title);
-        const artistFoundInTitle = sourceTrack.artists.some((sa) =>
-          getArtistAliases(sa, dynamicAliases).some((alias) => {
-            const normAlias = normalizeComparable(alias);
-            return normAlias.length >= 2 && normCandTitle.includes(normAlias);
-          }),
+        const artistFoundInTitle = normalizedSourceAliasesForTitle.some((normAlias) =>
+          normCandTitle.includes(normAlias),
         );
         if (artistFoundInTitle) {
           sArtist = Math.max(sArtist, 0.94);
@@ -1036,11 +1087,10 @@ export function scoreCandidates(params: {
     // 2) Cross-script with <15% title similarity AND >25s duration drift (e.g. 动力火车 "我很好骗" 5:13 vs
     //    homonymous Western band POWER STATION "Friend Zone Blues" 7:12 +119s).
     // Genuine cross-script translations (e.g. 晴天 vs Sunny Day) have matching duration and are NOT flagged.
-    const srcCleanTitle = cleanTrackTitle(sourceTrack.title);
     const candCleanTitle = cleanTrackTitle(
       candIsVideo && cleanedVideoCand ? cleanedVideoCand.title : cand.title,
     );
-    const sameScriptTitles = hasCjkChars(srcCleanTitle) === hasCjkChars(candCleanTitle);
+    const sameScriptTitles = srcCleanHasCjk === hasCjkChars(candCleanTitle);
     const durDiffSec =
       sourceTrack.durationMs && cand.durationMs
         ? Math.abs(sourceTrack.durationMs - cand.durationMs) / 1000
@@ -1057,6 +1107,7 @@ export function scoreCandidates(params: {
       (areTitlesMutuallyExclusive(
         sourceTrack,
         candIsVideo && cleanedVideoCand ? cleanedVideoCand : cand,
+        candIsVideo && cleanedVideoCand ? cleanedVideoTitleSim : sTitle,
       ) ||
         crossScriptDurationMismatch);
 
@@ -1064,7 +1115,6 @@ export function scoreCandidates(params: {
     // Do NOT grant album/year bonus when the song title itself is a different track on the same album
     // (e.g. "Staring At You" vs "Love and War" on the same album) or on a non-preferred cross-version match.
     const sAlbum = albumSimilarity(sourceTrack, cand);
-    const srcYear = parseReleaseYear(sourceTrack.releaseDate);
     const candYear = parseReleaseYear(cand.releaseDate);
     const yearClose = srcYear !== null && candYear !== null && Math.abs(srcYear - candYear) <= 1;
     const allowAlbumYearBonus =
@@ -1083,9 +1133,6 @@ export function scoreCandidates(params: {
     // candidate reaches the LLM reranker!
     // However, if the CJK source artist ALREADY has a known English alias (e.g. 林宥嘉 -> Yoga Lin)
     // and the Latin candidate still scores < 0.35 (e.g. "WilB da water"), it is a different artist, not an alias.
-    const sourceHasKnownEnglishAlias = sourceTrack.artists.some((a) =>
-      Boolean(getEnglishArtistAlias(a)),
-    );
     const crossScriptArtistSuspected =
       llmEnabled &&
       sTitle >= 0.72 &&
@@ -1097,18 +1144,7 @@ export function scoreCandidates(params: {
     // keep it competitive so it enters Top-5 and gets accurately judged by the local/cloud LLM!
     // Never fire when BOTH raw titles already carry meaningful Latin words (e.g. "Superstar" vs "9420(英文版Love u so much)",
     // "断了/Broken" vs "All Tied Up In You", "不可阻挡 (Burn It All Down)" vs "FIRESTARTER") and still have <25% similarity.
-    const extractMeaningfulLatin = (raw: string): string =>
-      raw
-        .normalize('NFKC')
-        .toLowerCase()
-        .replace(
-          /\b(?:live|feat|ft|remix|dj|ost|ver|version|explicit|clean|edit|mix|acoustic|unplugged|remaster|remastered|single|album|instrumental|karaoke|studio|from|the)\b/gi,
-          ' ',
-        )
-        .match(/[a-z]{3,}/g)
-        ?.join(' ') ?? '';
-    const srcLatin = extractMeaningfulLatin(sourceTrack.title);
-    const candLatin = extractMeaningfulLatin(cand.title);
+    const candLatin = srcLatin ? extractMeaningfulLatin(cand.title) : '';
     const bothHaveDisjointLatinTitles =
       Boolean(srcLatin && candLatin) && stringSimilarity(srcLatin, candLatin) < 0.25;
 

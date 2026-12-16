@@ -3,6 +3,7 @@ import type { CanonicalTrack, PlaylistSummary } from '@tunesync/shared';
 import {
   chunkArray,
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -243,7 +244,7 @@ export async function loginQobuzWithPassword(
 export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
   readonly platform = 'qobuz' as const;
   private readonly limiter = new MinIntervalLimiter(240, 80);
-  private readonly playlistTrackIdCache = new BoundedMap<string, string[]>(128);
+  private readonly playlistTrackIdCache = new BoundedMap<string, Map<string, string[]>>(32);
   private cooldownUntil = 0;
 
   private async throttle(): Promise<void> {
@@ -290,6 +291,7 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
 
     if (res.status === 429) {
       const retryAfter = Number(res.headers.get('retry-after') ?? '');
+      await drainResponse(res);
       const sec =
         Number.isFinite(retryAfter) && retryAfter > 0
           ? retryAfter
@@ -458,13 +460,9 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
       return tracks;
     }
 
-    // Clear stale cached playlist_track_id entries for this playlist
-    const prefix = `${id}:`;
-    for (const key of this.playlistTrackIdCache.keys()) {
-      if (key.startsWith(prefix)) {
-        this.playlistTrackIdCache.delete(key);
-      }
-    }
+    // Replace cached playlist_track_id entries for this playlist with a fresh per-playlist map
+    const playlistMap = new Map<string, string[]>();
+    this.playlistTrackIdCache.set(id, playlistMap);
 
     const tracks: CanonicalTrack[] = [];
     const limit = 500;
@@ -483,10 +481,9 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
         if (!mapped) continue;
         tracks.push(mapped);
         if (raw.playlist_track_id !== undefined && raw.playlist_track_id !== null) {
-          const cacheKey = `${id}:${mapped.trackId}`;
-          const existing = this.playlistTrackIdCache.get(cacheKey) ?? [];
+          const existing = playlistMap.get(mapped.trackId) ?? [];
           existing.push(String(raw.playlist_track_id));
-          this.playlistTrackIdCache.set(cacheKey, existing);
+          playlistMap.set(mapped.trackId, existing);
         }
       }
 
@@ -602,13 +599,25 @@ export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
       return;
     }
 
-    // Always fetch playlist tracks to resolve authoritative playlist_track_id values
-    await this.getPlaylistTracks(account, id);
+    // Only re-fetch playlist tracks when the cached map is absent or missing requested track IDs
+    let playlistMap = this.playlistTrackIdCache.get(id);
+    const neededCounts = new Map<string, number>();
+    for (const tid of trackIds) {
+      neededCounts.set(tid, (neededCounts.get(tid) ?? 0) + 1);
+    }
+    const needsRefresh =
+      !playlistMap ||
+      [...neededCounts.entries()].some(
+        ([tid, count]) => (playlistMap?.get(tid)?.length ?? 0) < count,
+      );
+    if (needsRefresh) {
+      await this.getPlaylistTracks(account, id);
+      playlistMap = this.playlistTrackIdCache.get(id);
+    }
 
     const ptIds: string[] = [];
     for (const tid of trackIds) {
-      const key = `${id}:${tid}`;
-      const list = this.playlistTrackIdCache.get(key);
+      const list = playlistMap?.get(tid);
       if (list && list.length > 0) {
         const ptId = list.shift();
         if (ptId) ptIds.push(ptId);

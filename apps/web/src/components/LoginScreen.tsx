@@ -112,10 +112,31 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
           }}
         />
 
-        {/* Animated Soft Cobalt & Sky Ambient Light Ribbons */}
-        <div className="animate-lockscreen-a absolute -top-[18%] left-[12%] h-[520px] w-[520px] rounded-full bg-[#d85a2b]/20 dark:bg-[#d85a2b]/24 blur-[110px]" />
-        <div className="animate-lockscreen-b absolute -bottom-[20%] right-[10%] h-[540px] w-[540px] rounded-full bg-amber-300/20 dark:bg-amber-500/12 blur-[120px]" />
-        <div className="animate-lockscreen-c absolute top-[38%] left-1/2 -translate-x-1/2 h-[360px] w-[580px] rounded-full bg-[#d85a2b]/15 dark:bg-[#e26d3f]/14 blur-[100px]" />
+        {/* Animated Soft Warm Ambient Light Ribbons (pure radial-gradient, zero GPU Gaussian blur) */}
+        <div
+          className="animate-lockscreen-a absolute -top-[24%] left-[4%] h-[760px] w-[760px] rounded-full will-change-transform"
+          style={{
+            background: isDark
+              ? 'radial-gradient(circle, rgba(216,90,43,0.22) 0%, rgba(216,90,43,0.08) 42%, transparent 72%)'
+              : 'radial-gradient(circle, rgba(216,90,43,0.18) 0%, rgba(216,90,43,0.06) 42%, transparent 72%)',
+          }}
+        />
+        <div
+          className="animate-lockscreen-b absolute -bottom-[26%] right-[4%] h-[780px] w-[780px] rounded-full will-change-transform"
+          style={{
+            background: isDark
+              ? 'radial-gradient(circle, rgba(245,158,11,0.12) 0%, rgba(245,158,11,0.04) 44%, transparent 72%)'
+              : 'radial-gradient(circle, rgba(252,211,77,0.20) 0%, rgba(252,211,77,0.07) 44%, transparent 72%)',
+          }}
+        />
+        <div
+          className="animate-lockscreen-c absolute top-[28%] left-1/2 -translate-x-1/2 h-[580px] w-[820px] rounded-full will-change-transform"
+          style={{
+            background: isDark
+              ? 'radial-gradient(ellipse at center, rgba(226,109,63,0.14) 0%, rgba(226,109,63,0.04) 45%, transparent 72%)'
+              : 'radial-gradient(ellipse at center, rgba(216,90,43,0.14) 0%, rgba(216,90,43,0.04) 45%, transparent 72%)',
+          }}
+        />
 
         {/* 2-Layer Balanced Calm Water Swell (crisp subtle contour + serene continuous flow) */}
         <div className="absolute inset-x-0 bottom-0 h-[52vh] min-h-[300px] max-h-[540px] overflow-hidden">
@@ -123,7 +144,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
           <svg
             viewBox="0 0 2880 420"
             preserveAspectRatio="none"
-            className="animate-water-slow absolute bottom-0 left-0 h-full w-[200%] blur-[0.75px] will-change-transform"
+            className="animate-water-slow absolute bottom-0 left-0 h-full w-[200%] will-change-transform"
           >
             <defs>
               <linearGradient id="ts-water-1" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -148,7 +169,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
           <svg
             viewBox="0 0 2880 420"
             preserveAspectRatio="none"
-            className="animate-water-mid absolute bottom-0 left-0 h-[82%] w-[200%] blur-[0.5px] will-change-transform"
+            className="animate-water-mid absolute bottom-0 left-0 h-[82%] w-[200%] will-change-transform"
           >
             <defs>
               <linearGradient id="ts-water-2" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -220,7 +241,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
           </div>
 
           {/* Frosted Glass Unlock Card (same rounded-2xl / border grammar as Tunesync Cards) */}
-          <div className="w-full rounded-2xl bg-white/72 dark:bg-zinc-900/72 backdrop-blur-2xl border border-white/80 dark:border-zinc-800/90 ring-1 ring-slate-900/[0.04] dark:ring-white/[0.04] shadow-[0_24px_60px_-20px_rgba(15,23,42,0.14)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.65)] p-6 space-y-5">
+          <div className="w-full rounded-2xl bg-white/82 dark:bg-zinc-900/82 backdrop-blur-md border border-white/80 dark:border-zinc-800/90 ring-1 ring-slate-900/[0.04] dark:ring-white/[0.04] shadow-[0_24px_60px_-20px_rgba(15,23,42,0.14)] dark:shadow-[0_28px_70px_-16px_rgba(0,0,0,0.65)] p-6 space-y-5">
             {/* Native Squircle Brand Header (matches Sidebar logo treatment, zero circle wrapper) */}
             <div className="flex items-center gap-3.5">
               <img

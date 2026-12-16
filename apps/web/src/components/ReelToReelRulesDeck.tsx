@@ -21,7 +21,6 @@ import {
   isVideoPlatform,
   resolveRuleVersionPreferences,
   resolveVideoContentPriorities,
-  type SyncProgressEvent,
   type SyncRuleDto,
   type SyncRunDto,
 } from '@tunesync/shared';
@@ -29,11 +28,11 @@ import { getVersionPolicyLabel } from './Badges';
 import { PlatformLogo } from './PlatformLogos';
 import { Switch, cn } from './ui';
 import type { TranslationKey } from '../lib/i18n';
+import { useLatestSseEventForRule } from '../sse-store';
 
 interface ReelToReelRulesDeckProps {
   orderedRules: SyncRuleDto[];
   runs: SyncRunDto[];
-  events: SyncProgressEvent[];
   busyRuleIds: ReadonlySet<string>;
   dryRunLoadingId: string | null;
   diffLoadingId: string | null;
@@ -1230,7 +1229,6 @@ function RevoxTapeTransport({
 export function ReelToReelRulesDeck({
   orderedRules,
   runs,
-  events,
   busyRuleIds,
   dryRunLoadingId,
   diffLoadingId,
@@ -1295,14 +1293,7 @@ export function ReelToReelRulesDeck({
       .slice(0, 4);
   }, [runs, selectedRule]);
 
-  const latestEvent = useMemo(() => {
-    if (!selectedRule) return null;
-    for (let i = events.length - 1; i >= 0; i--) {
-      const ev = events[i]!;
-      if (ev.ruleId === selectedRule.id) return ev;
-    }
-    return null;
-  }, [events, selectedRule]);
+  const latestEvent = useLatestSseEventForRule(selectedRule?.id ?? null);
 
   if (!selectedRule) return null;
 

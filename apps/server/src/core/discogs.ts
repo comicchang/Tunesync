@@ -4,7 +4,7 @@ import type {
   TransferParseDiscogsRequest,
   TransferParseResultDto,
 } from '@tunesync/shared';
-import { MinIntervalLimiter } from '../adapters/base.js';
+import { drainResponse, MinIntervalLimiter } from '../adapters/base.js';
 
 const DEFAULT_DISCOGS_API_BASE = 'https://api.discogs.com';
 const DISCOGS_USER_AGENT = 'Tunesync/1.0 (+https://github.com/listill/Tunesync)';
@@ -106,24 +106,28 @@ async function fetchDiscogsJson<T>(pathAndQuery: string, token?: string): Promis
     });
 
     if (res.status === 401 || res.status === 403) {
+      await drainResponse(res);
       throw new DiscogsError(
         'Discogs 拒绝访问（私有收藏或权限不足），请填写有效的 Personal Access Token 后重试',
         res.status,
       );
     }
     if (res.status === 404) {
+      await drainResponse(res);
       throw new DiscogsError(
         '未找到对应的 Discogs 用户名、收藏夹或唱片条目，请检查输入是否正确',
         404,
       );
     }
     if (res.status === 429) {
+      await drainResponse(res);
       throw new DiscogsError(
         '触发 Discogs API 请求频率限制 (HTTP 429)，请稍后再试或配置 Personal Access Token 提高配额',
         429,
       );
     }
     if (!res.ok) {
+      await drainResponse(res);
       throw new DiscogsError(`Discogs 接口请求失败 (HTTP ${res.status})`, 502);
     }
 

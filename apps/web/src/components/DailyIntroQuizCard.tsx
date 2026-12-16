@@ -210,6 +210,7 @@ export function DailyIntroQuizCard({
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(30);
   const [noPreview, setNoPreview] = useState(false);
+  const lastTimeUpdateTsRef = useRef(0);
 
   const stopQuizAudio = useCallback(() => {
     const audio = audioRef.current;
@@ -761,6 +762,9 @@ export function DailyIntroQuizCard({
         onTimeUpdate={() => {
           const audio = audioRef.current;
           if (!audio) return;
+          const now = performance.now();
+          if (!audio.paused && now - lastTimeUpdateTsRef.current < 250) return;
+          lastTimeUpdateTsRef.current = now;
           setCurrentSec(audio.currentTime);
           if (Number.isFinite(audio.duration) && audio.duration > 0) {
             setDurationSec(audio.duration);

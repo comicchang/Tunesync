@@ -57,6 +57,7 @@ import {
 } from '../adapters/index.js';
 import {
   classifyTrackByRules,
+  extractTitleVariants,
   normalizeComparable,
   resolveVersionPolicy,
 } from './classifier/rules.js';
@@ -70,6 +71,7 @@ import {
   hasCjkChars,
   isCrossScriptArtistPair,
   matchTrackAcrossPlatforms,
+  normalizeChineseNumeralsToArabic,
   titleSimilarity,
 } from './matcher.js';
 import { findBlockedCoverArtist } from './artist-guard.js';
@@ -215,6 +217,13 @@ export class SyncService {
   >();
   private artistAliasCache: Record<string, string[]> | null = null;
   private blockedCoverArtistsCache: string[] | null = null;
+  private readonly aiSettingsCache = new Map<string, AiSettings>();
+  private readonly notificationSettingsCache = new Map<string, NotificationSettings>();
+  private readonly musicBrainzSettingsCache = new Map<string, MusicBrainzSettings>();
+  private readonly discogsSettingsCache = new Map<
+    string,
+    { username: string; token?: string; hasToken: boolean }
+  >();
 
   constructor(
     private readonly ctx: DbContext,
@@ -414,9 +423,17 @@ export class SyncService {
     this.saveArtistAliasCache(aliases);
   }
 
-  reloadAfterBackupRestore(): void {
+  clearRuntimeCaches(): void {
     this.artistAliasCache = null;
     this.blockedCoverArtistsCache = null;
+    this.aiSettingsCache.clear();
+    this.notificationSettingsCache.clear();
+    this.musicBrainzSettingsCache.clear();
+    this.discogsSettingsCache.clear();
+  }
+
+  reloadAfterBackupRestore(): void {
+    this.clearRuntimeCaches();
     this.liveRuleCounts.clear();
     this.persistLiveRuleCounts();
   }
@@ -641,16 +658,21 @@ export class SyncService {
   }
 
   getAiSettings(): AiSettings {
+    const cacheKey = getCurrentUserId();
+    const cached = this.aiSettingsCache.get(cacheKey);
+    if (cached) return structuredClone(cached);
+
     const row = this.ctx.db
       .select()
       .from(appSettings)
       .where(eq(appSettings.key, 'ai_settings'))
       .get();
 
-    if (!row) {
-      return this.normalizeAiSettings(null);
-    }
-    return this.normalizeAiSettings(decryptJson<AiSettings>(row.valueEncrypted, this.ctx.dataDir));
+    const result = !row
+      ? this.normalizeAiSettings(null)
+      : this.normalizeAiSettings(decryptJson<AiSettings>(row.valueEncrypted, this.ctx.dataDir));
+    this.aiSettingsCache.set(cacheKey, structuredClone(result));
+    return result;
   }
 
   getAiSettingsForScope(scope: 'sync_matching' | 'discovery'): AiSettings {
@@ -761,18 +783,25 @@ export class SyncService {
         set: { valueEncrypted: encrypted, updatedAt: now },
       })
       .run();
+    this.aiSettingsCache.clear();
+    this.aiSettingsCache.set(getCurrentUserId(), structuredClone(merged));
     return merged;
   }
 
   getNotificationSettings(): NotificationSettings {
+    const cacheKey = getCurrentUserId();
+    const cached = this.notificationSettingsCache.get(cacheKey);
+    if (cached) return structuredClone(cached);
+
     const row = this.ctx.db
       .select()
       .from(appSettings)
       .where(eq(appSettings.key, 'notification_settings'))
       .get();
 
+    let result: NotificationSettings;
     if (!row) {
-      return {
+      result = {
         enabled: false,
         provider: 'webhook',
         webhookUrl: '',
@@ -787,15 +816,17 @@ export class SyncService {
         onMissingTracks: false,
         missingTrackWebhookUrl: '',
       };
+    } else {
+      const stored = decryptJson<NotificationSettings>(row.valueEncrypted, this.ctx.dataDir);
+      result = {
+        ...stored,
+        onMissingTracks: stored.onMissingTracks ?? false,
+        missingTrackWebhookUrl: stored.missingTrackWebhookUrl ?? '',
+        hasTelegramBotToken: Boolean(stored.telegramBotToken?.trim()),
+      };
     }
-
-    const stored = decryptJson<NotificationSettings>(row.valueEncrypted, this.ctx.dataDir);
-    return {
-      ...stored,
-      onMissingTracks: stored.onMissingTracks ?? false,
-      missingTrackWebhookUrl: stored.missingTrackWebhookUrl ?? '',
-      hasTelegramBotToken: Boolean(stored.telegramBotToken?.trim()),
-    };
+    this.notificationSettingsCache.set(cacheKey, structuredClone(result));
+    return result;
   }
 
   saveNotificationSettings(next: NotificationSettings): NotificationSettings {
@@ -829,40 +860,51 @@ export class SyncService {
       })
       .run();
 
-    return {
+    const saved: NotificationSettings = {
       ...merged,
       hasTelegramBotToken: Boolean(merged.telegramBotToken?.trim()),
     };
+    this.notificationSettingsCache.clear();
+    this.notificationSettingsCache.set(getCurrentUserId(), structuredClone(saved));
+    return saved;
   }
 
   getMusicBrainzSettings(): MusicBrainzSettings {
+    const cacheKey = getCurrentUserId();
+    const cached = this.musicBrainzSettingsCache.get(cacheKey);
+    if (cached) return { ...cached };
+
     const row = this.ctx.db
       .select()
       .from(appSettings)
       .where(eq(appSettings.key, 'musicbrainz_settings'))
       .get();
 
+    let result: MusicBrainzSettings;
     if (!row) {
-      return {
+      result = {
         enabled: false,
         enrichMissingIsrc: true,
         assistVersionClassification: true,
       };
+    } else {
+      try {
+        const stored = decryptJson<Partial<MusicBrainzSettings>>(row.valueEncrypted, this.ctx.dataDir);
+        result = {
+          enabled: Boolean(stored.enabled),
+          enrichMissingIsrc: stored.enrichMissingIsrc ?? true,
+          assistVersionClassification: stored.assistVersionClassification ?? true,
+        };
+      } catch {
+        result = {
+          enabled: false,
+          enrichMissingIsrc: true,
+          assistVersionClassification: true,
+        };
+      }
     }
-    try {
-      const stored = decryptJson<Partial<MusicBrainzSettings>>(row.valueEncrypted, this.ctx.dataDir);
-      return {
-        enabled: Boolean(stored.enabled),
-        enrichMissingIsrc: stored.enrichMissingIsrc ?? true,
-        assistVersionClassification: stored.assistVersionClassification ?? true,
-      };
-    } catch {
-      return {
-        enabled: false,
-        enrichMissingIsrc: true,
-        assistVersionClassification: true,
-      };
-    }
+    this.musicBrainzSettingsCache.set(cacheKey, { ...result });
+    return result;
   }
 
   saveMusicBrainzSettings(input: MusicBrainzSettings): MusicBrainzSettings {
@@ -881,40 +923,50 @@ export class SyncService {
         set: { valueEncrypted: encrypted, updatedAt: now },
       })
       .run();
+    this.musicBrainzSettingsCache.clear();
+    this.musicBrainzSettingsCache.set(getCurrentUserId(), { ...merged });
     return merged;
   }
 
   getDiscogsSettings(): { username: string; token?: string; hasToken: boolean } {
+    const cacheKey = getCurrentUserId();
+    const cached = this.discogsSettingsCache.get(cacheKey);
+    if (cached) return { ...cached };
+
     const row = this.ctx.db
       .select()
       .from(appSettings)
       .where(eq(appSettings.key, 'discogs_settings'))
       .get();
 
+    let result: { username: string; token?: string; hasToken: boolean };
     if (!row) {
-      return {
+      result = {
         username: '',
         hasToken: false,
       };
+    } else {
+      try {
+        const stored = decryptJson<{ username?: string; token?: string }>(
+          row.valueEncrypted,
+          this.ctx.dataDir,
+        );
+        const username = stored.username?.trim() ?? '';
+        const token = stored.token?.trim() || undefined;
+        result = {
+          username,
+          ...(token ? { token } : {}),
+          hasToken: Boolean(token),
+        };
+      } catch {
+        result = {
+          username: '',
+          hasToken: false,
+        };
+      }
     }
-    try {
-      const stored = decryptJson<{ username?: string; token?: string }>(
-        row.valueEncrypted,
-        this.ctx.dataDir,
-      );
-      const username = stored.username?.trim() ?? '';
-      const token = stored.token?.trim() || undefined;
-      return {
-        username,
-        ...(token ? { token } : {}),
-        hasToken: Boolean(token),
-      };
-    } catch {
-      return {
-        username: '',
-        hasToken: false,
-      };
-    }
+    this.discogsSettingsCache.set(cacheKey, { ...result });
+    return result;
   }
 
   saveDiscogsSettings(
@@ -946,11 +998,14 @@ export class SyncService {
       })
       .run();
 
-    return {
+    const saved = {
       username,
       ...(token ? { token } : {}),
       hasToken: Boolean(token),
     };
+    this.discogsSettingsCache.clear();
+    this.discogsSettingsCache.set(getCurrentUserId(), { ...saved });
+    return saved;
   }
 
   async classifyTrack(track: CanonicalTrack): Promise<VersionClassification> {
@@ -1006,28 +1061,35 @@ export class SyncService {
     void dispatchNotification(settings, msg).catch(() => {});
   }
 
-  private loadTrackByCacheKey(cacheKey: string): CanonicalTrack | null {
-    const row = this.ctx.db
-      .select()
-      .from(trackCatalogCache)
-      .where(eq(trackCatalogCache.cacheKey, cacheKey))
-      .get();
-    if (!row) return null;
-    return {
-      platform: row.platform as Platform,
-      trackId: row.trackId,
-      title: row.title,
-      localizedTitles: row.localizedTitlesJson ? JSON.parse(row.localizedTitlesJson) : undefined,
-      subtitle: row.subtitle ?? undefined,
-      artists: JSON.parse(row.artistsJson) as string[],
-      album: row.album ?? undefined,
-      releaseDate: row.releaseDate ?? undefined,
-      durationMs: row.durationMs ?? undefined,
-      isrc: row.isrc ?? undefined,
-      coverUrl: row.coverUrl ?? undefined,
-      externalUrl: row.externalUrl ?? undefined,
-      versionType: row.versionType as CanonicalTrack['versionType'],
-    };
+  private loadTracksByCacheKeys(cacheKeys: string[]): Map<string, CanonicalTrack> {
+    const map = new Map<string, CanonicalTrack>();
+    const uniqueKeys = Array.from(new Set(cacheKeys.filter(Boolean)));
+    if (uniqueKeys.length === 0) return map;
+    for (const chunk of chunkArray(uniqueKeys, 500)) {
+      const rows = this.ctx.db
+        .select()
+        .from(trackCatalogCache)
+        .where(inArray(trackCatalogCache.cacheKey, chunk))
+        .all();
+      for (const row of rows) {
+        map.set(row.cacheKey, {
+          platform: row.platform as Platform,
+          trackId: row.trackId,
+          title: row.title,
+          localizedTitles: row.localizedTitlesJson ? JSON.parse(row.localizedTitlesJson) : undefined,
+          subtitle: row.subtitle ?? undefined,
+          artists: JSON.parse(row.artistsJson) as string[],
+          album: row.album ?? undefined,
+          releaseDate: row.releaseDate ?? undefined,
+          durationMs: row.durationMs ?? undefined,
+          isrc: row.isrc ?? undefined,
+          coverUrl: row.coverUrl ?? undefined,
+          externalUrl: row.externalUrl ?? undefined,
+          versionType: row.versionType as CanonicalTrack['versionType'],
+        });
+      }
+    }
+    return map;
   }
 
   private computeMirrorRemovals(params: {
@@ -1078,6 +1140,7 @@ export class SyncService {
     const mappingIdsToRemove: string[] = [];
     const orphanMappingIds: string[] = [];
     const targetTracksPreview: CanonicalTrack[] = [];
+    const previewCacheKeys: string[] = [];
     const seenTargetIds = new Set<string>();
 
     for (const m of existingMappings) {
@@ -1096,12 +1159,19 @@ export class SyncService {
         ) {
           seenTargetIds.add(targetId);
           targetIdsToRemove.push(targetId);
-          const cached = this.loadTrackByCacheKey(m.targetTrackKey);
-          if (cached) targetTracksPreview.push(cached);
+          previewCacheKeys.push(m.targetTrackKey);
         }
       } else {
         // Track was removed from source before it was ever synced; safe to clear stale mapping/review
         orphanMappingIds.push(m.id);
+      }
+    }
+
+    if (previewCacheKeys.length > 0) {
+      const cachedMap = this.loadTracksByCacheKeys(previewCacheKeys);
+      for (const cacheKey of previewCacheKeys) {
+        const cached = cachedMap.get(cacheKey);
+        if (cached) targetTracksPreview.push(cached);
       }
     }
 
@@ -1247,6 +1317,7 @@ export class SyncService {
     const removeFromSourceMappingIds: string[] = [];
     const orphanMappingIds: string[] = [];
     const previewTracks: CanonicalTrack[] = [];
+    const previewCacheKeys: string[] = [];
     const seenTargetDel = new Set<string>();
     const seenSourceDel = new Set<string>();
 
@@ -1264,8 +1335,7 @@ export class SyncService {
         if (!seenTargetDel.has(bId)) {
           seenTargetDel.add(bId);
           removeFromTargetIds.push(bId);
-          const cached = this.loadTrackByCacheKey(m.targetTrackKey!);
-          if (cached) previewTracks.push(cached);
+          previewCacheKeys.push(m.targetTrackKey!);
         }
       } else if (inA && !inB && wasInB) {
         // Deleted on Side B since last snapshot -> remove from Side A
@@ -1273,11 +1343,18 @@ export class SyncService {
         if (!seenSourceDel.has(aId)) {
           seenSourceDel.add(aId);
           removeFromSourceIds.push(aId);
-          const cached = this.loadTrackByCacheKey(m.sourceTrackKey);
-          if (cached) previewTracks.push(cached);
+          previewCacheKeys.push(m.sourceTrackKey);
         }
       } else if (!inA && !inB) {
         orphanMappingIds.push(m.id);
+      }
+    }
+
+    if (previewCacheKeys.length > 0) {
+      const cachedMap = this.loadTracksByCacheKeys(previewCacheKeys);
+      for (const cacheKey of previewCacheKeys) {
+        const cached = cachedMap.get(cacheKey);
+        if (cached) previewTracks.push(cached);
       }
     }
 
@@ -1511,14 +1588,38 @@ export class SyncService {
     return key;
   }
 
-  private buildCrossSourceEquivContext(
-    allMappings?: Array<typeof syncTrackMappings.$inferSelect>,
-  ): {
+  private buildCrossSourceEquivContext(options?: {
+    allMappings?: Array<typeof syncTrackMappings.$inferSelect>;
+    userId?: string;
+    seedTrackKeys?: Iterable<string>;
+  }): {
     equivAdj: Map<string, Set<string>>;
     cachedIsrcByKey: Map<string, string>;
     cachedTitleTrackByKey: Map<string, CanonicalTrack>;
   } {
-    const mappings = allMappings ?? this.ctx.db.select().from(syncTrackMappings).all();
+    let mappings: Array<typeof syncTrackMappings.$inferSelect>;
+    if (options?.allMappings) {
+      mappings = options.allMappings;
+    } else {
+      const scopeUserId = options?.userId ?? getCurrentUserId();
+      const userRuleIds = this.ctx.db
+        .select({ id: syncRules.id })
+        .from(syncRules)
+        .where(eq(syncRules.userId, scopeUserId))
+        .all()
+        .map((r) => r.id);
+      mappings = [];
+      for (const chunk of chunkArray(userRuleIds, 500)) {
+        mappings.push(
+          ...this.ctx.db
+            .select()
+            .from(syncTrackMappings)
+            .where(inArray(syncTrackMappings.ruleId, chunk))
+            .all(),
+        );
+      }
+    }
+
     const equivAdj = new Map<string, Set<string>>();
     const linkEquiv = (a: string, b: string) => {
       if (!a || !b || a === b) return;
@@ -1536,45 +1637,66 @@ export class SyncService {
       setB.add(a);
     };
 
-    const cacheRows = this.ctx.db
-      .select({
-        cacheKey: trackCatalogCache.cacheKey,
-        platform: trackCatalogCache.platform,
-        trackId: trackCatalogCache.trackId,
-        title: trackCatalogCache.title,
-        localizedTitlesJson: trackCatalogCache.localizedTitlesJson,
-        isrc: trackCatalogCache.isrc,
-      })
-      .from(trackCatalogCache)
-      .all();
-    const cachedIsrcByKey = new Map<string, string>();
-    const cachedTitleTrackByKey = new Map<string, CanonicalTrack>();
-    for (const row of cacheRows) {
-      if (row.isrc?.trim()) {
-        cachedIsrcByKey.set(row.cacheKey, row.isrc.trim().toUpperCase());
+    const confirmedMappings: Array<typeof syncTrackMappings.$inferSelect> = [];
+    const relevantCacheKeys = new Set<string>();
+    if (options?.seedTrackKeys) {
+      for (const k of options.seedTrackKeys) {
+        if (k) relevantCacheKeys.add(k);
       }
-      cachedTitleTrackByKey.set(row.cacheKey, {
-        platform: row.platform as Platform,
-        trackId: row.trackId,
-        title: row.title,
-        localizedTitles: row.localizedTitlesJson ? JSON.parse(row.localizedTitlesJson) : undefined,
-        artists: [],
-      });
     }
-
     for (const m of mappings) {
       if (
         (m.status === 'SYNCED' || m.status === 'DEGRADED') &&
         m.sourceTrackKey &&
         m.targetTrackKey
       ) {
-        const cachedSrc = cachedTitleTrackByKey.get(m.sourceTrackKey);
-        const cachedDst = cachedTitleTrackByKey.get(m.targetTrackKey);
-        if (cachedSrc && cachedDst && areTitlesMutuallyExclusive(cachedSrc, cachedDst)) {
-          continue;
-        }
-        linkEquiv(m.sourceTrackKey, m.targetTrackKey);
+        confirmedMappings.push(m);
+        relevantCacheKeys.add(m.sourceTrackKey);
+        relevantCacheKeys.add(m.targetTrackKey);
       }
+    }
+
+    const cachedIsrcByKey = new Map<string, string>();
+    const cachedTitleTrackByKey = new Map<string, CanonicalTrack>();
+    if (relevantCacheKeys.size > 0) {
+      for (const chunk of chunkArray(Array.from(relevantCacheKeys), 500)) {
+        const cacheRows = this.ctx.db
+          .select({
+            cacheKey: trackCatalogCache.cacheKey,
+            platform: trackCatalogCache.platform,
+            trackId: trackCatalogCache.trackId,
+            title: trackCatalogCache.title,
+            localizedTitlesJson: trackCatalogCache.localizedTitlesJson,
+            isrc: trackCatalogCache.isrc,
+          })
+          .from(trackCatalogCache)
+          .where(inArray(trackCatalogCache.cacheKey, chunk))
+          .all();
+        for (const row of cacheRows) {
+          if (row.isrc?.trim()) {
+            cachedIsrcByKey.set(row.cacheKey, row.isrc.trim().toUpperCase());
+          }
+          cachedTitleTrackByKey.set(row.cacheKey, {
+            platform: row.platform as Platform,
+            trackId: row.trackId,
+            title: row.title,
+            localizedTitles: row.localizedTitlesJson
+              ? JSON.parse(row.localizedTitlesJson)
+              : undefined,
+            artists: [],
+          });
+        }
+      }
+    }
+
+    for (const m of confirmedMappings) {
+      const targetTrackKey = m.targetTrackKey!;
+      const cachedSrc = cachedTitleTrackByKey.get(m.sourceTrackKey);
+      const cachedDst = cachedTitleTrackByKey.get(targetTrackKey);
+      if (cachedSrc && cachedDst && areTitlesMutuallyExclusive(cachedSrc, cachedDst)) {
+        continue;
+      }
+      linkEquiv(m.sourceTrackKey, targetTrackKey);
     }
 
     return { equivAdj, cachedIsrcByKey, cachedTitleTrackByKey };
@@ -1711,7 +1833,16 @@ export class SyncService {
       };
     }
 
-    const { equivAdj, cachedIsrcByKey } = this.buildCrossSourceEquivContext();
+    const batchSeedKeys = new Set<string>();
+    for (const b of batches) {
+      for (const tr of b.tracks) {
+        batchSeedKeys.add(makeTrackCacheKey(tr.platform ?? b.platform, tr.trackId));
+      }
+    }
+    const { equivAdj, cachedIsrcByKey } = this.buildCrossSourceEquivContext({
+      userId: rule.userId,
+      seedTrackKeys: batchSeedKeys,
+    });
     const dedup = deduplicateMultiSourceTracks(batches, {
       equivAdj,
       cachedIsrcByKey,
@@ -1841,6 +1972,7 @@ export class SyncService {
 
     const ruleVideoOptions = this.parseRuleVideoOptions(rule);
     const ruleVersionPriorities = this.parseRuleVersionPriorities(rule);
+    const customAliasLookup = buildArtistAliasLookup(this.loadArtistAliasCache());
     const blockedArtistsSet = this.getBlockedCoverArtistsSet();
     for (let i = 0; i < slice.length; i++) {
       const track = slice[i]!;
@@ -1854,7 +1986,7 @@ export class SyncService {
         aiSettings,
         prefetchedIsrcMap,
         resolveArtistAliases,
-        customAliasLookup: buildArtistAliasLookup(this.loadArtistAliasCache()),
+        customAliasLookup,
         blockedArtists: blockedArtistsSet,
         prematchEnricher,
         lookupCachedTargetByIsrc,
@@ -1953,6 +2085,7 @@ export class SyncService {
         : undefined;
       const reverseIsrcLookup = this.makeCachedIsrcLookup(sourceAccount.platform);
 
+      const reverseCustomAliasLookup = buildArtistAliasLookup(this.loadArtistAliasCache());
       for (const bTrack of reverseCandidates) {
         const outcome = await matchTrackAcrossPlatforms({
           sourceTrack: bTrack,
@@ -1963,7 +2096,7 @@ export class SyncService {
           strictVersionOnly: Boolean(rule.strictVersionOnly),
           aiSettings,
           resolveArtistAliases,
-          customAliasLookup: buildArtistAliasLookup(this.loadArtistAliasCache()),
+          customAliasLookup: reverseCustomAliasLookup,
           blockedArtists: blockedArtistsSet,
           prematchEnricher: reversePrematchEnricher,
           lookupCachedTargetByIsrc: reverseIsrcLookup,
@@ -2628,6 +2761,10 @@ export class SyncService {
         return !abortController.signal.aborted;
       };
 
+      const commitPendingBatch = this.ctx.sqlite.transaction((fns: Array<() => void>) => {
+        for (const commit of fns) commit();
+      });
+
       flushPendingWrites = async () => {
         if (toWriteTargetIds.length === 0) return;
         const batch = toWriteTargetIds.splice(0, toWriteTargetIds.length);
@@ -2637,7 +2774,7 @@ export class SyncService {
           flushedWriteCount += batch.length;
           consecutiveFlushErrors = 0;
           consecutiveRateLimitWaits = 0;
-          for (const commit of commits) commit();
+          commitPendingBatch(commits);
         } catch (err) {
           // Put unwritten tracks & DB commits back so failed writes are NEVER falsely marked SYNCED!
           toWriteTargetIds.unshift(...batch);
@@ -3288,6 +3425,8 @@ export class SyncService {
             };
 
             let revConsecutiveErrors = 0;
+            const reverseCustomAliasLookup = buildArtistAliasLookup(this.loadArtistAliasCache());
+            const reverseBlockedArtistsSet = this.getBlockedCoverArtistsSet();
             for (let i = 0; i < pendingReverseTracks.length; i++) {
               if (abortController.signal.aborted) {
                 try {
@@ -3307,13 +3446,13 @@ export class SyncService {
                   targetAdapter: sourceAdapter,
                   targetAccount: sourceAccount,
                   policy,
-                  versionPriorities: this.parseRuleVersionPriorities(rule),
+                  versionPriorities: ruleVersionPriorities,
                   strictVersionOnly: Boolean(rule.strictVersionOnly),
                   aiSettings,
                   prefetchedIsrcMap: reverseIsrcMap,
                   resolveArtistAliases,
-                  customAliasLookup: buildArtistAliasLookup(this.loadArtistAliasCache()),
-                  blockedArtists: this.getBlockedCoverArtistsSet(),
+                  customAliasLookup: reverseCustomAliasLookup,
+                  blockedArtists: reverseBlockedArtistsSet,
                   prematchEnricher: reversePrematchEnricher,
                   lookupCachedTargetByIsrc: reverseIsrcLookup,
                   videoOptions: ruleVideoOptions,
@@ -4339,7 +4478,22 @@ export class SyncService {
     const checkedAt = Date.now();
     this.setLiveRuleCounts(rule.id, sourceTracks.length, targetTracks.length);
 
-    const allMappings = this.ctx.db.select().from(syncTrackMappings).all();
+    const userRuleIds = this.ctx.db
+      .select({ id: syncRules.id })
+      .from(syncRules)
+      .where(eq(syncRules.userId, rule.userId))
+      .all()
+      .map((r) => r.id);
+    const allMappings: Array<typeof syncTrackMappings.$inferSelect> = [];
+    for (const chunk of chunkArray(userRuleIds, 500)) {
+      allMappings.push(
+        ...this.ctx.db
+          .select()
+          .from(syncTrackMappings)
+          .where(inArray(syncTrackMappings.ruleId, chunk))
+          .all(),
+      );
+    }
     const mappings = allMappings.filter((m) => m.ruleId === rule.id);
 
     const forwardBySourceKey = new Map<string, typeof syncTrackMappings.$inferSelect>();
@@ -4357,8 +4511,16 @@ export class SyncService {
       }
     }
 
-    // Build cross-rule equivalence graph & ISRC enrichment from all confirmed mappings + catalog cache
-    const { equivAdj, cachedIsrcByKey } = this.buildCrossSourceEquivContext(allMappings);
+    const seedTrackKeys = new Set<string>();
+    for (const s of sourceTracks) seedTrackKeys.add(makeTrackCacheKey(s.platform, s.trackId));
+    for (const t of targetTracks) seedTrackKeys.add(makeTrackCacheKey(t.platform, t.trackId));
+
+    // Build cross-rule equivalence graph & ISRC enrichment from current user's confirmed mappings + relevant cache rows
+    const { equivAdj, cachedIsrcByKey } = this.buildCrossSourceEquivContext({
+      allMappings,
+      userId: rule.userId,
+      seedTrackKeys,
+    });
 
     // Collect equivalence component (up to 2 hops) and all known ISRCs for a track
     const getEquivInfo = (track: CanonicalTrack): { keys: Set<string>; isrcs: Set<string> } => {
@@ -4388,17 +4550,6 @@ export class SyncService {
       return { keys, isrcs };
     };
 
-    const sourceEquiv = new Map<string, { keys: Set<string>; isrcs: Set<string> }>();
-    for (const s of sourceTracks) {
-      const sKey = makeTrackCacheKey(s.platform, s.trackId);
-      if (!sourceEquiv.has(sKey)) sourceEquiv.set(sKey, getEquivInfo(s));
-    }
-    const targetEquiv = new Map<string, { keys: Set<string>; isrcs: Set<string> }>();
-    for (const t of targetTracks) {
-      const tKey = makeTrackCacheKey(t.platform, t.trackId);
-      if (!targetEquiv.has(tKey)) targetEquiv.set(tKey, getEquivInfo(t));
-    }
-
     const aliasCache = this.loadArtistAliasCache();
     const getCachedAliases = (artists: string[]): string[] => {
       const out: string[] = [];
@@ -4410,97 +4561,257 @@ export class SyncService {
     };
 
     const DUET_RE = /(?:合唱版?|对唱版?|\bduet\b)/i;
+    const YUE_RE = /粤语|粵語|cantonese/i;
+    const GUO_RE = /国语|國語|mandarin/i;
     const VOCAL_VARIANT_RE = /(?:女声版|男声版|童声版|戏腔版|民谣版|摇滚版|吉他版|钢琴版|DJ版|粤语版|国语版|英文版|日语版)/i;
+    const SOLO_EDITION_RE = /(?:独唱版|\bsolo\s*version\b)/i;
+    const DUET_EDITION_RE = /(?:合唱版|对唱版|\bduet\s*version\b)/i;
 
-    const hasDistinctEditionConflict = (a: CanonicalTrack, b: CanonicalTrack): boolean => {
-      const aText = `${a.title} ${a.subtitle ?? ''} ${a.album ?? ''}`;
-      const bText = `${b.title} ${b.subtitle ?? ''} ${b.album ?? ''}`;
+    const extractDiffTitleIndexKeys = (
+      track: CanonicalTrack,
+    ): { exactNormTitles: string[]; titleTokens: string[] } => {
+      const variants = [
+        ...extractTitleVariants(track.title),
+        ...Object.values(track.localizedTitles ?? {}).flatMap(extractTitleVariants),
+      ];
+      const exactNorms = new Set<string>();
+      const tokens = new Set<string>();
+      const addNormKeys = (norm: string) => {
+        if (!norm) return;
+        exactNorms.add(norm);
+        for (const w of norm.split(' ')) {
+          if (w.length >= 2) tokens.add(`w:${w.slice(0, 16)}`);
+        }
+        const compact = norm.replace(/\s+/g, '');
+        for (let i = 0; i < compact.length - 1 && i < 24; i++) {
+          tokens.add(`b:${compact.slice(i, i + 2)}`);
+        }
+        if (compact.length > 0 && compact.length <= 4 && hasCjkChars(compact)) {
+          for (const ch of compact) tokens.add(`c:${ch}`);
+        } else if (compact.length === 1) {
+          tokens.add(`c:${compact}`);
+        }
+      };
+      for (const v of variants) {
+        const norm = normalizeComparable(v);
+        addNormKeys(norm);
+        if (/[0-9０-９零〇一二两三四五六七八九十百千万]/.test(v)) {
+          const numNorm = normalizeComparable(normalizeChineseNumeralsToArabic(v));
+          if (numNorm && numNorm !== norm) addNormKeys(numNorm);
+        }
+      }
+      return { exactNormTitles: [...exactNorms], titleTokens: [...tokens] };
+    };
+
+    interface DiffTrackMeta {
+      track: CanonicalTrack;
+      key: string;
+      equivKeys: Set<string>;
+      isrcs: Set<string>;
+      effectiveVersion: TrackVersionType;
+      editionDuet: boolean;
+      editionYue: boolean;
+      editionGuo: boolean;
+      editionVocalVar: string | null;
+      hasSoloEditionTag: boolean;
+      hasDuetEditionTag: boolean;
+      hasCjkArtist: boolean;
+      cachedAliases: string[];
+      exactNormTitles: string[];
+      titleTokens: string[];
+    }
+
+    const buildDiffTrackMeta = (
+      track: CanonicalTrack,
+      equivCache: Map<string, { keys: Set<string>; isrcs: Set<string> }>,
+    ): DiffTrackMeta => {
+      const key = makeTrackCacheKey(track.platform, track.trackId);
+      let equiv = equivCache.get(key);
+      if (!equiv) {
+        equiv = getEquivInfo(track);
+        equivCache.set(key, equiv);
+      }
+      const editionText = `${track.title} ${track.subtitle ?? ''} ${track.album ?? ''}`;
+      const effectiveVersion: TrackVersionType =
+        track.versionType && track.versionType !== 'UNKNOWN'
+          ? track.versionType
+          : classifyTrackByRules(track).versionType;
+      const { exactNormTitles, titleTokens } = extractDiffTitleIndexKeys(track);
+      return {
+        track,
+        key,
+        equivKeys: equiv.keys,
+        isrcs: equiv.isrcs,
+        effectiveVersion,
+        editionDuet: DUET_RE.test(editionText),
+        editionYue: YUE_RE.test(editionText),
+        editionGuo: GUO_RE.test(editionText),
+        editionVocalVar: editionText.match(VOCAL_VARIANT_RE)?.[0]?.toLowerCase() ?? null,
+        hasSoloEditionTag: SOLO_EDITION_RE.test(track.title),
+        hasDuetEditionTag: DUET_EDITION_RE.test(track.title),
+        hasCjkArtist: track.artists.some((a) => hasCjkChars(a)),
+        cachedAliases: getCachedAliases(track.artists),
+        exactNormTitles,
+        titleTokens,
+      };
+    };
+
+    const equivMemo = new Map<string, { keys: Set<string>; isrcs: Set<string> }>();
+    const sourceMetas: DiffTrackMeta[] = sourceTracks.map((s) => buildDiffTrackMeta(s, equivMemo));
+    const targetMetas: DiffTrackMeta[] = targetTracks.map((t) => buildDiffTrackMeta(t, equivMemo));
+
+    interface DiffTrackIndex {
+      metas: DiffTrackMeta[];
+      byOwnKey: Map<string, DiffTrackMeta[]>;
+      byIsrc: Map<string, DiffTrackMeta[]>;
+      byNormTitle: Map<string, DiffTrackMeta[]>;
+      byTitleToken: Map<string, DiffTrackMeta[]>;
+    }
+
+    const buildDiffIndex = (metas: DiffTrackMeta[]): DiffTrackIndex => {
+      const byOwnKey = new Map<string, DiffTrackMeta[]>();
+      const byIsrc = new Map<string, DiffTrackMeta[]>();
+      const byNormTitle = new Map<string, DiffTrackMeta[]>();
+      const byTitleToken = new Map<string, DiffTrackMeta[]>();
+      const pushMap = (map: Map<string, DiffTrackMeta[]>, k: string, item: DiffTrackMeta) => {
+        let arr = map.get(k);
+        if (!arr) {
+          arr = [];
+          map.set(k, arr);
+        }
+        arr.push(item);
+      };
+      for (const meta of metas) {
+        pushMap(byOwnKey, meta.key, meta);
+        for (const isrc of meta.isrcs) pushMap(byIsrc, isrc, meta);
+        for (const nt of meta.exactNormTitles) pushMap(byNormTitle, nt, meta);
+        for (const tok of meta.titleTokens) pushMap(byTitleToken, tok, meta);
+      }
+      return { metas, byOwnKey, byIsrc, byNormTitle, byTitleToken };
+    };
+
+    const DIFF_MAX_POSTING_LIST = 400;
+    const DIFF_MAX_SHORTLIST = 120;
+
+    const shortlistDiffCandidates = (
+      query: DiffTrackMeta,
+      index: DiffTrackIndex,
+    ): DiffTrackMeta[] => {
+      if (index.metas.length <= 64) {
+        return index.metas;
+      }
+      const candidates: DiffTrackMeta[] = [];
+      const seen = new Set<DiffTrackMeta>();
+      const addList = (list: DiffTrackMeta[] | undefined) => {
+        if (!list) return;
+        for (const item of list) {
+          if (!seen.has(item)) {
+            seen.add(item);
+            candidates.push(item);
+          }
+        }
+      };
+
+      // Priority 1: direct/transitive mapping equivalence keys
+      for (const ek of query.equivKeys) addList(index.byOwnKey.get(ek));
+      // Priority 2: direct or inherited ISRCs
+      for (const isrc of query.isrcs) addList(index.byIsrc.get(isrc));
+      // Priority 3: exact normalized title (including localized & cross-numeral variants)
+      for (const nt of query.exactNormTitles) addList(index.byNormTitle.get(nt));
+
+      // Priority 4: inverted title-token / bigram shortlist
+      const tokenHits = new Map<DiffTrackMeta, number>();
+      for (const tok of query.titleTokens) {
+        const posting = index.byTitleToken.get(tok);
+        if (!posting || posting.length > DIFF_MAX_POSTING_LIST) continue;
+        for (const item of posting) {
+          if (seen.has(item)) continue;
+          tokenHits.set(item, (tokenHits.get(item) ?? 0) + 1);
+        }
+      }
+      if (tokenHits.size > 0) {
+        const sorted = Array.from(tokenHits.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, DIFF_MAX_SHORTLIST);
+        for (const [item] of sorted) {
+          candidates.push(item);
+        }
+      }
+      return candidates;
+    };
+
+    const sourceIndex = buildDiffIndex(sourceMetas);
+    const targetIndex = buildDiffIndex(targetMetas);
+
+    const hasDistinctEditionConflictMeta = (a: DiffTrackMeta, b: DiffTrackMeta): boolean => {
       // Duet vs solo edition (e.g. "半城烟沙 (合唱版)" by 许嵩/金莎 vs "半城烟沙" by 许嵩)
-      if (DUET_RE.test(aText) !== DUET_RE.test(bText)) {
-        return true;
-      }
+      if (a.editionDuet !== b.editionDuet) return true;
       // Explicit Cantonese vs Mandarin edition
-      const aYue = /粤语|粵語|cantonese/i.test(aText);
-      const bYue = /粤语|粵語|cantonese/i.test(bText);
-      const aGuo = /国语|國語|mandarin/i.test(aText);
-      const bGuo = /国语|國語|mandarin/i.test(bText);
-      if ((aYue && bGuo) || (aGuo && bYue)) {
-        return true;
-      }
+      if ((a.editionYue && b.editionGuo) || (a.editionGuo && b.editionYue)) return true;
       // Explicit vocal/arrangement variant tag present on only one side
-      const aVar = aText.match(VOCAL_VARIANT_RE)?.[0]?.toLowerCase() ?? null;
-      const bVar = bText.match(VOCAL_VARIANT_RE)?.[0]?.toLowerCase() ?? null;
-      if (aVar !== bVar) {
-        return true;
-      }
+      if (a.editionVocalVar !== b.editionVocalVar) return true;
       return false;
     };
 
     const scorePairEquivalence = (
-      sTrack: CanonicalTrack,
-      tTrack: CanonicalTrack,
+      sMeta: DiffTrackMeta,
+      tMeta: DiffTrackMeta,
     ): { score: number; reason: string } => {
-      // Hard sanity check: two completely unrelated same-script titles (e.g. "海藏" vs "璀璨冒险人")
-      // must never be considered equivalent even if a stale mapping or distributor ISRC collided.
-      if (areTitlesMutuallyExclusive(sTrack, tTrack)) {
-        return { score: 0, reason: '' };
-      }
+      const sTrack = sMeta.track;
+      const tTrack = tMeta.track;
 
-      const sKey = makeTrackCacheKey(sTrack.platform, sTrack.trackId);
-      const tKey = makeTrackCacheKey(tTrack.platform, tTrack.trackId);
-      const sInfo = sourceEquiv.get(sKey);
-      const tInfo = targetEquiv.get(tKey);
-
-      // 1. Direct or cross-rule transitive mapping equivalence
-      if (sInfo?.keys.has(tKey) || tInfo?.keys.has(sKey)) {
+      // 1. Direct or cross-rule transitive mapping equivalence (cheap O(1) check first)
+      if (sMeta.equivKeys.has(tMeta.key) || tMeta.equivKeys.has(sMeta.key)) {
+        // Hard sanity check: unrelated same-script titles must never match even if a stale mapping collided.
+        if (areTitlesMutuallyExclusive(sTrack, tTrack)) {
+          return { score: 0, reason: '' };
+        }
         return { score: 1.0, reason: '跨规则映射表已记录为同一曲目' };
       }
 
-      // 2. Direct or inherited ISRC match
-      if (sInfo && tInfo && sInfo.isrcs.size > 0 && tInfo.isrcs.size > 0) {
-        for (const isrc of sInfo.isrcs) {
-          if (tInfo.isrcs.has(isrc)) {
+      // 2. Direct or inherited ISRC match (cheap O(1) check before title comparison)
+      if (sMeta.isrcs.size > 0 && tMeta.isrcs.size > 0) {
+        for (const isrc of sMeta.isrcs) {
+          if (tMeta.isrcs.has(isrc)) {
+            if (areTitlesMutuallyExclusive(sTrack, tTrack)) {
+              return { score: 0, reason: '' };
+            }
             return { score: 0.99, reason: `ISRC 编码一致（${isrc}）` };
           }
         }
       }
 
       // Distinct musical editions (e.g. Duet/合唱版 vs Solo, Cantonese vs Mandarin) are NOT duplicates
-      if (hasDistinctEditionConflict(sTrack, tTrack)) {
+      if (hasDistinctEditionConflictMeta(sMeta, tMeta)) {
         return { score: 0, reason: '' };
       }
 
       // 3. Title + Artist similarity (Traditional/Simplified + bilingual variants + alias table + LLM alias cache)
       const tSim = titleSimilarity(sTrack, tTrack);
       if (tSim < 0.84) return { score: 0, reason: '' };
+      if (tSim < 0.85 && areTitlesMutuallyExclusive(sTrack, tTrack, tSim)) {
+        return { score: 0, reason: '' };
+      }
 
-      const dynamicAliases = [
-        ...getCachedAliases(sTrack.artists),
-        ...getCachedAliases(tTrack.artists),
-      ];
+      const dynamicAliases =
+        sMeta.cachedAliases.length > 0 || tMeta.cachedAliases.length > 0
+          ? [...sMeta.cachedAliases, ...tMeta.cachedAliases]
+          : [];
 
       // Duet vs solo & Live vs Studio distinction in unmapped diff equivalence / duplicate detection:
       // Intentional cross-version syncs (e.g. Live -> Studio) are already matched via Pass 1 sync_track_mappings;
       // unmapped Pass 2/3 must NOT conflate duet vs solo (蔡依林/五月天 vs 五月天) or Live vs Studio copies.
-      const SOLO_EDITION_RE = /(?:独唱版|\bsolo\s*version\b)/i;
-      const DUET_EDITION_RE = /(?:合唱版|对唱版|\bduet\s*version\b)/i;
       if (
-        SOLO_EDITION_RE.test(sTrack.title) !== SOLO_EDITION_RE.test(tTrack.title) ||
-        DUET_EDITION_RE.test(sTrack.title) !== DUET_EDITION_RE.test(tTrack.title) ||
+        sMeta.hasSoloEditionTag !== tMeta.hasSoloEditionTag ||
+        sMeta.hasDuetEditionTag !== tMeta.hasDuetEditionTag ||
         findMissingDuetArtists(sTrack, tTrack, dynamicAliases).length > 0 ||
         findMissingDuetArtists(tTrack, sTrack, dynamicAliases).length > 0
       ) {
         return { score: 0, reason: '' };
       }
 
-      const sEffVer: TrackVersionType =
-        sTrack.versionType && sTrack.versionType !== 'UNKNOWN'
-          ? sTrack.versionType
-          : classifyTrackByRules(sTrack).versionType;
-      const tEffVer: TrackVersionType =
-        tTrack.versionType && tTrack.versionType !== 'UNKNOWN'
-          ? tTrack.versionType
-          : classifyTrackByRules(tTrack).versionType;
+      const sEffVer = sMeta.effectiveVersion;
+      const tEffVer = tMeta.effectiveVersion;
       if (
         (sEffVer === 'LIVE' && (tEffVer === 'STUDIO' || tEffVer === 'ACOUSTIC')) ||
         (tEffVer === 'LIVE' && (sEffVer === 'STUDIO' || sEffVer === 'ACOUSTIC'))
@@ -4523,8 +4834,8 @@ export class SyncService {
           : null;
 
       // 4. Exact/near-exact title + cross-script artist (e.g. CJK vs Latin Romanization not yet in alias table) + close duration
-      const sHasCjk = sTrack.artists.some((a) => hasCjkChars(a));
-      const tHasCjk = tTrack.artists.some((a) => hasCjkChars(a));
+      const sHasCjk = sMeta.hasCjkArtist;
+      const tHasCjk = tMeta.hasCjkArtist;
       if (tSim >= 0.95 && sHasCjk !== tHasCjk) {
         if (durDiffMs === null || durDiffMs <= 12_000) {
           return {
@@ -4554,28 +4865,26 @@ export class SyncService {
       return { score: 0, reason: '' };
     };
 
-    const targetTrackByKey = new Map<string, CanonicalTrack>();
-    for (const t of targetTracks) {
-      const tKey = makeTrackCacheKey(t.platform, t.trackId);
-      if (!targetTrackByKey.has(tKey)) targetTrackByKey.set(tKey, t);
+    const targetMetaByKey = new Map<string, DiffTrackMeta>();
+    for (const tm of targetMetas) {
+      if (!targetMetaByKey.has(tm.key)) targetMetaByKey.set(tm.key, tm);
     }
-    const sourceTrackByKey = new Map<string, CanonicalTrack>();
-    for (const s of sourceTracks) {
-      const sKey = makeTrackCacheKey(s.platform, s.trackId);
-      if (!sourceTrackByKey.has(sKey)) sourceTrackByKey.set(sKey, s);
+    const sourceMetaByKey = new Map<string, DiffTrackMeta>();
+    for (const sm of sourceMetas) {
+      if (!sourceMetaByKey.has(sm.key)) sourceMetaByKey.set(sm.key, sm);
     }
 
-    const targetKeySet = new Set(targetTrackByKey.keys());
-    const sourceKeySet = new Set(sourceTrackByKey.keys());
+    const targetKeySet = new Set(targetMetaByKey.keys());
+    const sourceKeySet = new Set(sourceMetaByKey.keys());
 
     const matchedSourceKeys = new Set<string>();
     const matchedTargetKeys = new Set<string>();
-    const primaryTargetBySourceKey = new Map<string, CanonicalTrack>();
-    const primarySourceByTargetKey = new Map<string, CanonicalTrack>();
+    const primaryTargetBySourceKey = new Map<string, DiffTrackMeta>();
+    const primarySourceByTargetKey = new Map<string, DiffTrackMeta>();
 
     // Pass 1: Match via recorded sync_track_mappings for this rule
-    for (const sTrack of sourceTracks) {
-      const sKey = makeTrackCacheKey(sTrack.platform, sTrack.trackId);
+    for (const sMeta of sourceMetas) {
+      const sKey = sMeta.key;
       const m = forwardBySourceKey.get(sKey);
       if (
         m &&
@@ -4583,67 +4892,65 @@ export class SyncService {
         m.targetTrackKey &&
         targetKeySet.has(m.targetTrackKey)
       ) {
-        const primaryTarget = targetTrackByKey.get(m.targetTrackKey);
+        const primaryTargetMeta = targetMetaByKey.get(m.targetTrackKey);
         const isManualConfirmed = Boolean(m.matchReason?.includes('人工审核'));
         if (
-          primaryTarget &&
+          primaryTargetMeta &&
           !isManualConfirmed &&
-          areTitlesMutuallyExclusive(sTrack, primaryTarget)
+          areTitlesMutuallyExclusive(sMeta.track, primaryTargetMeta.track)
         ) {
           // Ignore historical AI-hallucinated mapping between obviously different songs
           continue;
         }
         matchedSourceKeys.add(sKey);
         matchedTargetKeys.add(m.targetTrackKey);
-        if (primaryTarget) {
-          primaryTargetBySourceKey.set(sKey, primaryTarget);
-          primarySourceByTargetKey.set(m.targetTrackKey, sTrack);
+        if (primaryTargetMeta) {
+          primaryTargetBySourceKey.set(sKey, primaryTargetMeta);
+          primarySourceByTargetKey.set(m.targetTrackKey, sMeta);
         }
       }
     }
 
-    // Pass 2: Best-pair matching among remaining unmatched source & target tracks
-    const remainingTargets = targetTracks.filter(
-      (t) => !matchedTargetKeys.has(makeTrackCacheKey(t.platform, t.trackId)),
-    );
-    for (const sTrack of sourceTracks) {
-      const sKey = makeTrackCacheKey(sTrack.platform, sTrack.trackId);
+    // Pass 2: Best-pair matching among remaining unmatched source & target tracks (shortlisted via index)
+    for (let i = 0; i < sourceMetas.length; i++) {
+      if (i > 0 && i % 100 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const sMeta = sourceMetas[i]!;
+      const sKey = sMeta.key;
       if (matchedSourceKeys.has(sKey)) continue;
 
-      let bestTargetTrack: CanonicalTrack | null = null;
-      let bestTargetKey: string | null = null;
+      let bestTargetMeta: DiffTrackMeta | null = null;
       let bestScore = 0;
 
-      for (const tTrack of remainingTargets) {
-        const tKey = makeTrackCacheKey(tTrack.platform, tTrack.trackId);
-        if (matchedTargetKeys.has(tKey)) continue;
-        const { score } = scorePairEquivalence(sTrack, tTrack);
+      const candidates = shortlistDiffCandidates(sMeta, targetIndex);
+      for (const tMeta of candidates) {
+        if (matchedTargetKeys.has(tMeta.key)) continue;
+        const { score } = scorePairEquivalence(sMeta, tMeta);
         if (score > bestScore) {
           bestScore = score;
-          bestTargetKey = tKey;
-          bestTargetTrack = tTrack;
+          bestTargetMeta = tMeta;
           if (score >= 0.99) break;
         }
       }
 
-      if (bestTargetKey && bestTargetTrack && bestScore >= 0.85) {
+      if (bestTargetMeta && bestScore >= 0.85) {
         matchedSourceKeys.add(sKey);
-        matchedTargetKeys.add(bestTargetKey);
-        primaryTargetBySourceKey.set(sKey, bestTargetTrack);
-        primarySourceByTargetKey.set(bestTargetKey, sTrack);
+        matchedTargetKeys.add(bestTargetMeta.key);
+        primaryTargetBySourceKey.set(sKey, bestTargetMeta);
+        primarySourceByTargetKey.set(bestTargetMeta.key, sMeta);
       }
     }
 
     // Pass 3: Duplicate / alternate-edition check with explicit explanations so tracks that ALREADY
     // exist on the other side under another album edition or duplicate entry are surfaced clearly
-    const resolveEffectiveVersion = (tr: CanonicalTrack): TrackVersionType => {
-      if (tr.versionType && tr.versionType !== 'UNKNOWN') return tr.versionType;
-      return classifyTrackByRules(tr).versionType;
-    };
-    const isLiveVsStudioDistinct = (a: CanonicalTrack, b: CanonicalTrack | undefined): boolean => {
+    const isLiveVsStudioDistinctMeta = (
+      a: DiffTrackMeta,
+      b: DiffTrackMeta | undefined,
+    ): boolean => {
       if (!b) return false;
-      const va = resolveEffectiveVersion(a);
-      const vb = resolveEffectiveVersion(b);
+      const va = a.effectiveVersion;
+      const vb = b.effectiveVersion;
       return (
         (va === 'LIVE' && (vb === 'STUDIO' || vb === 'ACOUSTIC')) ||
         (vb === 'LIVE' && (va === 'STUDIO' || va === 'ACOUSTIC'))
@@ -4652,14 +4959,18 @@ export class SyncService {
 
     const duplicateInTarget: RuleDiffDuplicateItem[] = [];
     const firstTargetPosByKey = new Map<string, number>();
-    for (let idx = 0; idx < targetTracks.length; idx++) {
-      const tTrack = targetTracks[idx]!;
-      const tKey = makeTrackCacheKey(tTrack.platform, tTrack.trackId);
+    for (let idx = 0; idx < targetMetas.length; idx++) {
+      if (idx > 0 && idx % 100 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const tMeta = targetMetas[idx]!;
+      const tTrack = tMeta.track;
+      const tKey = tMeta.key;
       const firstPos = firstTargetPosByKey.get(tKey);
       if (firstPos !== undefined) {
         // Exact same trackId appears multiple times in the target playlist
-        const counterpart = primarySourceByTargetKey.get(tKey) ?? tTrack;
-        const primary = targetTrackByKey.get(tKey);
+        const counterpart = primarySourceByTargetKey.get(tKey)?.track ?? tTrack;
+        const primary = targetMetaByKey.get(tKey)?.track;
         duplicateInTarget.push({
           track: tTrack,
           side: 'TARGET',
@@ -4674,27 +4985,29 @@ export class SyncService {
 
       if (matchedTargetKeys.has(tKey)) continue;
 
-      let bestSource: CanonicalTrack | null = null;
+      let bestSourceMeta: DiffTrackMeta | null = null;
       let bestRes = { score: 0, reason: '' };
-      for (const sTrack of sourceTracks) {
-        const res = scorePairEquivalence(sTrack, tTrack);
+      const candidates = shortlistDiffCandidates(tMeta, sourceIndex);
+      for (const sMeta of candidates) {
+        const res = scorePairEquivalence(sMeta, tMeta);
         if (res.score > bestRes.score) {
           bestRes = res;
-          bestSource = sTrack;
+          bestSourceMeta = sMeta;
           if (res.score >= 0.99) break;
         }
       }
 
-      if (bestSource && bestRes.score >= 0.85) {
-        const sKey = makeTrackCacheKey(bestSource.platform, bestSource.trackId);
-        const primarySameSide = primaryTargetBySourceKey.get(sKey);
+      if (bestSourceMeta && bestRes.score >= 0.85) {
+        const primarySameSideMeta = primaryTargetBySourceKey.get(bestSourceMeta.key);
         if (
-          isLiveVsStudioDistinct(tTrack, bestSource) ||
-          isLiveVsStudioDistinct(tTrack, primarySameSide)
+          isLiveVsStudioDistinctMeta(tMeta, bestSourceMeta) ||
+          isLiveVsStudioDistinctMeta(tMeta, primarySameSideMeta)
         ) {
           continue;
         }
         matchedTargetKeys.add(tKey);
+        const primarySameSide = primarySameSideMeta?.track;
+        const bestSource = bestSourceMeta.track;
         const albumHint =
           primarySameSide && primarySameSide.album && tTrack.album && primarySameSide.album !== tTrack.album
             ? `（当前副本专辑《${tTrack.album}》，目标歌单主版本专辑《${primarySameSide.album}》）`
@@ -4714,13 +5027,17 @@ export class SyncService {
 
     const duplicateInSource: RuleDiffDuplicateItem[] = [];
     const firstSourcePosByKey = new Map<string, number>();
-    for (let idx = 0; idx < sourceTracks.length; idx++) {
-      const sTrack = sourceTracks[idx]!;
-      const sKey = makeTrackCacheKey(sTrack.platform, sTrack.trackId);
+    for (let idx = 0; idx < sourceMetas.length; idx++) {
+      if (idx > 0 && idx % 100 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const sMeta = sourceMetas[idx]!;
+      const sTrack = sMeta.track;
+      const sKey = sMeta.key;
       const firstPos = firstSourcePosByKey.get(sKey);
       if (firstPos !== undefined) {
-        const counterpart = primaryTargetBySourceKey.get(sKey) ?? sTrack;
-        const primary = sourceTrackByKey.get(sKey);
+        const counterpart = primaryTargetBySourceKey.get(sKey)?.track ?? sTrack;
+        const primary = sourceMetaByKey.get(sKey)?.track;
         duplicateInSource.push({
           track: sTrack,
           side: 'SOURCE',
@@ -4735,27 +5052,29 @@ export class SyncService {
 
       if (matchedSourceKeys.has(sKey)) continue;
 
-      let bestTarget: CanonicalTrack | null = null;
+      let bestTargetMeta: DiffTrackMeta | null = null;
       let bestRes = { score: 0, reason: '' };
-      for (const tTrack of targetTracks) {
-        const res = scorePairEquivalence(sTrack, tTrack);
+      const candidates = shortlistDiffCandidates(sMeta, targetIndex);
+      for (const tMeta of candidates) {
+        const res = scorePairEquivalence(sMeta, tMeta);
         if (res.score > bestRes.score) {
           bestRes = res;
-          bestTarget = tTrack;
+          bestTargetMeta = tMeta;
           if (res.score >= 0.99) break;
         }
       }
 
-      if (bestTarget && bestRes.score >= 0.85) {
-        const tKey = makeTrackCacheKey(bestTarget.platform, bestTarget.trackId);
-        const primarySameSide = primarySourceByTargetKey.get(tKey);
+      if (bestTargetMeta && bestRes.score >= 0.85) {
+        const primarySameSideMeta = primarySourceByTargetKey.get(bestTargetMeta.key);
         if (
-          isLiveVsStudioDistinct(sTrack, bestTarget) ||
-          isLiveVsStudioDistinct(sTrack, primarySameSide)
+          isLiveVsStudioDistinctMeta(sMeta, bestTargetMeta) ||
+          isLiveVsStudioDistinctMeta(sMeta, primarySameSideMeta)
         ) {
           continue;
         }
         matchedSourceKeys.add(sKey);
+        const primarySameSide = primarySameSideMeta?.track;
+        const bestTarget = bestTargetMeta.track;
         const albumHint =
           primarySameSide && primarySameSide.album && sTrack.album && primarySameSide.album !== sTrack.album
             ? `（当前副本专辑《${sTrack.album}》，源歌单主版本专辑《${primarySameSide.album}》）`
@@ -5256,6 +5575,9 @@ export class SyncService {
       });
 
       const ruleVideoOptions = this.parseRuleVideoOptions(rule);
+      const ruleVersionPriorities = this.parseRuleVersionPriorities(rule);
+      const customAliasLookup = buildArtistAliasLookup(this.loadArtistAliasCache());
+      const blockedArtistsSet = this.getBlockedCoverArtistsSet();
       for (const track of crossPlatformTracks) {
         try {
           const outcome = await matchTrackAcrossPlatforms({
@@ -5263,13 +5585,13 @@ export class SyncService {
             targetAdapter: destAdapter,
             targetAccount: destAccount,
             policy,
-            versionPriorities: this.parseRuleVersionPriorities(rule),
+            versionPriorities: ruleVersionPriorities,
             strictVersionOnly: Boolean(rule.strictVersionOnly),
             aiSettings,
             prefetchedIsrcMap,
             resolveArtistAliases,
-            customAliasLookup: buildArtistAliasLookup(this.loadArtistAliasCache()),
-            blockedArtists: this.getBlockedCoverArtistsSet(),
+            customAliasLookup,
+            blockedArtists: blockedArtistsSet,
             prematchEnricher,
             lookupCachedTargetByIsrc,
             videoOptions: ruleVideoOptions,

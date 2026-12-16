@@ -385,6 +385,31 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
     return groups;
   }, [view, filter]);
 
+  const [renderLimit, setRenderLimit] = useState(48);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRenderLimit(48);
+  }, [filter, view?.dateKey, viewMode]);
+
+  const hasMoreGroups = visibleGroups.length > renderLimit;
+
+  useEffect(() => {
+    if (!hasMoreGroups) return;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setRenderLimit((n) => n + 48);
+        }
+      },
+      { rootMargin: '320px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreGroups, renderLimit]);
+
   const toggleSelectGroup = (groupKey: string) => {
     setSelectedKeys((prev) => {
       const next = new Set(prev);
@@ -1501,8 +1526,9 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
         />
       ) : viewMode === 'grid' ? (
         /* Open Gallery Vinyl Sleeves Grid (Hover slides out & spins the vinyl disc) */
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7 animate-ts-page">
-          {visibleGroups.map((grp) => {
+        <div className="space-y-4 animate-ts-page">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+          {visibleGroups.slice(0, renderLimit).map((grp) => {
             const checked = selectedKeys.has(grp.groupKey);
             const isActivePlayer = playerGroup?.groupKey === grp.groupKey;
             const isTrackPlaying = isActivePlayer && isPlaying;
@@ -1560,14 +1586,14 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                                   : t('dailyMix.overlapBadge')}
                               </span>
                             ) : (
-                              <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
+                              <span className="px-1.5 py-0.5 rounded bg-black/75 text-white/95 text-[10px] font-mono leading-none">
                                 #{grp.bestRank}
                               </span>
                             )}
                           </div>
 
                           {grp.durationMs && (
-                            <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-black/75 text-white/95 text-[10px] font-mono leading-none shrink-0">
                               {formatDuration(grp.durationMs)}
                             </span>
                           )}
@@ -1583,7 +1609,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                             }}
                             aria-label={isTrackPlaying ? t('library.pause') : t('library.play')}
                             className={cn(
-                              'pointer-events-auto size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                              'pointer-events-auto size-8 rounded-full shadow-md grid place-items-center transition-all duration-150 cursor-pointer',
                               isTrackPlaying
                                 ? 'bg-[#c94a22] text-white opacity-100 scale-100'
                                 : isActivePlayer || isLoadingPreview
@@ -1738,10 +1764,22 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
             );
           })}
         </div>
+        {hasMoreGroups && (
+          <div ref={loadMoreRef} className="pt-2 flex justify-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setRenderLimit((n) => n + 48)}
+            >
+              {t('common.loadMoreTracks', { count: visibleGroups.length - renderLimit })}
+            </Button>
+          </div>
+        )}
+        </div>
       ) : (
         /* Clean Studio Tracklist View */
         <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
-          {visibleGroups.map((grp) => {
+          {visibleGroups.slice(0, renderLimit).map((grp) => {
             const checked = selectedKeys.has(grp.groupKey);
             const isActivePlayer = playerGroup?.groupKey === grp.groupKey;
             const isTrackPlaying = isActivePlayer && isPlaying;
@@ -1928,6 +1966,17 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
               </div>
             );
           })}
+          {hasMoreGroups && (
+            <div ref={loadMoreRef} className="py-3 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setRenderLimit((n) => n + 48)}
+              >
+                {t('common.loadMoreTracks', { count: visibleGroups.length - renderLimit })}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

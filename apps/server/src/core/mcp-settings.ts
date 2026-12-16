@@ -44,6 +44,7 @@ export class McpSettingsManager {
   private readonly envEnabledOverride?: boolean;
   private readonly envReadOnlyOverride?: boolean;
   private readonly toolCount: number;
+  private cachedStored: StoredMcpSettings | null | undefined = undefined;
 
   constructor(
     private readonly ctx: DbContext,
@@ -63,21 +64,30 @@ export class McpSettingsManager {
   }
 
   private loadStored(): StoredMcpSettings | null {
+    if (this.cachedStored !== undefined) {
+      return this.cachedStored;
+    }
     const row = this.ctx.db
       .select()
       .from(appSettings)
       .where(eq(appSettings.key, MCP_SETTINGS_KEY))
       .get();
-    if (!row) return null;
+    if (!row) {
+      this.cachedStored = null;
+      return null;
+    }
     try {
       const parsed = decryptJson<Partial<StoredMcpSettings>>(row.valueEncrypted, this.ctx.dataDir);
-      return {
+      const resolved: StoredMcpSettings = {
         enabled: Boolean(parsed.enabled),
         readOnly: Boolean(parsed.readOnly),
         token: typeof parsed.token === 'string' ? parsed.token : '',
         updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : row.updatedAt,
       };
+      this.cachedStored = resolved;
+      return resolved;
     } catch {
+      this.cachedStored = null;
       return null;
     }
   }
@@ -99,6 +109,7 @@ export class McpSettingsManager {
         },
       })
       .run();
+    this.cachedStored = { ...next };
   }
 
   isManagedByEnv(): boolean {

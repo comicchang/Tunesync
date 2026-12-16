@@ -18,7 +18,6 @@ import {
   classifyTrackByRules,
   cleanTrackTitle,
   normalizeComparable,
-  toSimplifiedChinese,
 } from './classifier/rules.js';
 import {
   artistSimilarity,
@@ -56,9 +55,9 @@ export function isRemasterOrHiResTrack(track: CanonicalTrack): boolean {
 }
 
 function normalizeTrackDedupeKey(track: CanonicalTrack, versionType: TrackVersionType): string {
-  const cleanTitle = normalizeComparable(toSimplifiedChinese(cleanTrackTitle(track.title)));
+  const cleanTitle = normalizeComparable(cleanTrackTitle(track.title));
   const artists = (track.artists ?? [])
-    .map((a) => normalizeComparable(toSimplifiedChinese(a)))
+    .map((a) => normalizeComparable(a))
     .filter(Boolean)
     .sort()
     .join('|');
@@ -637,7 +636,7 @@ export class PlaylistPolishService {
         continue;
       }
 
-      const normSourceTitle = normalizeComparable(toSimplifiedChinese(cleanTitle));
+      const normSourceTitle = normalizeComparable(cleanTitle);
       let bestFinding: VersionUpgradeFindingDto | null = null;
 
       for (const cand of candidates) {
@@ -645,7 +644,7 @@ export class PlaylistPolishService {
         const candCls = classifyTrackByRules(cand);
         if (candCls.versionType !== 'STUDIO') continue;
 
-        const normCandTitle = normalizeComparable(toSimplifiedChinese(cleanTrackTitle(cand.title)));
+        const normCandTitle = normalizeComparable(cleanTrackTitle(cand.title));
         if (!normCandTitle || normCandTitle !== normSourceTitle) continue;
 
         if (detectArtistKnockoffPair(track.artists, cand.artists).isKnockoff) continue;

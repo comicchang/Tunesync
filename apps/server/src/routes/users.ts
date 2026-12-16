@@ -18,7 +18,7 @@ export function registerUserRoutes(app: FastifyInstance, authManager: AuthManage
         .send({ error: parsed.error.issues[0]?.message || '成员参数无效', details: parsed.error.flatten() });
     }
     try {
-      const user = authManager.createUser(parsed.data);
+      const user = await authManager.createUser(parsed.data);
       return reply.code(201).send(user);
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
@@ -34,7 +34,7 @@ export function registerUserRoutes(app: FastifyInstance, authManager: AuthManage
         .send({ error: parsed.error.issues[0]?.message || '成员更新参数无效' });
     }
     try {
-      return authManager.updateUser(id, parsed.data);
+      return await authManager.updateUser(id, parsed.data);
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }

@@ -380,7 +380,7 @@ function parseRetryAfterSec(header: string | null, fallback = 5): number {
 export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
   readonly platform = 'tidal' as const;
   private readonly limiter = new MinIntervalLimiter(550, 150);
-  private readonly itemIdCache = new BoundedMap<string, string[]>(128);
+  private readonly itemIdCache = new BoundedMap<string, Map<string, string[]>>(32);
   private cooldownUntil = 0;
 
   private async throttle(): Promise<void> {
@@ -754,13 +754,9 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
       return tracks;
     }
 
-    // Clear stale cached itemIds for this playlist before repopulating
-    const prefix = `${id}:`;
-    for (const key of this.itemIdCache.keys()) {
-      if (key.startsWith(prefix)) {
-        this.itemIdCache.delete(key);
-      }
-    }
+    // Replace cached itemIds for this playlist with a fresh per-playlist map
+    const playlistItemMap = new Map<string, string[]>();
+    this.itemIdCache.set(id, playlistItemMap);
 
     const tracks: CanonicalTrack[] = [];
     let nextUrl: string | null =
@@ -779,10 +775,9 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
         if (!item?.id) continue;
         const itemId = typeof item.meta?.itemId === 'string' ? item.meta.itemId : undefined;
         if (itemId) {
-          const cacheKey = `${id}:${item.id}`;
-          const existing = this.itemIdCache.get(cacheKey) ?? [];
+          const existing = playlistItemMap.get(item.id) ?? [];
           existing.push(itemId);
-          this.itemIdCache.set(cacheKey, existing);
+          playlistItemMap.set(item.id, existing);
         }
 
         const resolved = item.attributes
@@ -1009,14 +1004,23 @@ export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
     }
 
     // Ensure itemId cache is populated for this playlist
-    const needsRefresh = trackIds.some((tid) => !this.itemIdCache.get(`${id}:${tid}`)?.length);
+    let playlistItemMap = this.itemIdCache.get(id);
+    const neededCounts = new Map<string, number>();
+    for (const tid of trackIds) {
+      neededCounts.set(tid, (neededCounts.get(tid) ?? 0) + 1);
+    }
+    const needsRefresh =
+      !playlistItemMap ||
+      [...neededCounts.entries()].some(
+        ([tid, count]) => (playlistItemMap?.get(tid)?.length ?? 0) < count,
+      );
     if (needsRefresh) {
       await this.getPlaylistTracks(account, id);
+      playlistItemMap = this.itemIdCache.get(id);
     }
 
     const payloadItems = trackIds.map((tid) => {
-      const key = `${id}:${tid}`;
-      const list = this.itemIdCache.get(key);
+      const list = playlistItemMap?.get(tid);
       const itemId = list && list.length > 0 ? list.shift() : undefined;
       return {
         id: String(tid),

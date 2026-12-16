@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -36,6 +36,7 @@ export interface LyricsSheetModalProps {
   isPreviewLoading: boolean;
   audioTimeMs: number;
   audioDurationMs: number;
+  audioRef?: RefObject<HTMLAudioElement | null>;
   showTranslation: boolean;
   onChangeShowTranslation: (next: boolean) => void;
   hasTranslations: boolean;
@@ -64,6 +65,7 @@ export function LyricsSheetModal({
   isPreviewLoading,
   audioTimeMs,
   audioDurationMs,
+  audioRef,
   showTranslation,
   onChangeShowTranslation,
   hasTranslations,
@@ -78,6 +80,34 @@ export function LyricsSheetModal({
   const { t } = useI18n();
   const [showTimestamps, setShowTimestamps] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [liveAudioTimeMs, setLiveAudioTimeMs] = useState(audioTimeMs);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
+  // Keep local time synced when paused/seeking or switching tracks
+  useEffect(() => {
+    setLiveAudioTimeMs(audioTimeMs);
+  }, [audioTimeMs, track?.cacheKey]);
+
+  // Poll audioRef locally at 5 Hz while modal is open & playing so parent LibraryPage does not re-render
+  useEffect(() => {
+    if (!track || !isCurrentTrack || !isPlaying || !audioRef) return;
+    const syncNow = () => {
+      const audio = audioRef.current;
+      if (audio) {
+        setLiveAudioTimeMs(Math.round(audio.currentTime * 1000));
+      }
+    };
+    syncNow();
+    const timer = window.setInterval(syncNow, 200);
+    return () => window.clearInterval(timer);
+  }, [track, isCurrentTrack, isPlaying, audioRef]);
 
   // Reset transient copy/timestamp states whenever track changes
   useEffect(() => {
@@ -128,19 +158,12 @@ export function LyricsSheetModal({
   const isTrackPlaying = isCurrentTrack && isPlaying;
   const releaseYear = track.releaseDate?.slice(0, 4);
   const artistText = track.artists.join(' / ') || t('common.unknownArtist');
+  const effectiveAudioTimeMs = isCurrentTrack ? liveAudioTimeMs : 0;
   const progressPct =
     isCurrentTrack && audioDurationMs > 0
-      ? Math.max(0, Math.min(100, (audioTimeMs / audioDurationMs) * 100))
+      ? Math.max(0, Math.min(100, (effectiveAudioTimeMs / audioDurationMs) * 100))
       : 0;
   const externalLinks = canonicalTrack ? getTrackLinks(canonicalTrack) : { webUrl: null, appUrl: null };
-
-  const copyTimerRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
 
   const handleCopyLyrics = async () => {
     if (!copyableText) return;
@@ -261,7 +284,7 @@ export function LyricsSheetModal({
                 />
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono text-white/45 tabular-nums">
-                <span>{isCurrentTrack ? formatDuration(audioTimeMs) : '0:00'}</span>
+                <span>{isCurrentTrack ? formatDuration(effectiveAudioTimeMs) : '0:00'}</span>
                 <span>
                   {isCurrentTrack
                     ? formatDuration(audioDurationMs)

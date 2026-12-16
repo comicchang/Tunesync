@@ -823,6 +823,22 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
     }
   }, [onNotify]);
 
+  const pollLatest = useCallback(async () => {
+    try {
+      const latestRes = await api.getReleaseRadarLatest(10);
+      setHistory(latestRes.history);
+      setSelectedRun((prev) => {
+        if (prev) {
+          const found = latestRes.history.find((h) => h.id === prev.id);
+          if (found) return found;
+        }
+        return latestRes.latest;
+      });
+    } catch {
+      // ignore transient polling error
+    }
+  }, []);
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
@@ -834,12 +850,27 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
 
   useEffect(() => {
     if (!hasRunningRadar) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void loadAll(true);
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [hasRunningRadar, loadAll]);
+    let cancelled = false;
+    let timerId: number | null = null;
+    const schedule = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        try {
+          if (!document.hidden) {
+            await pollLatest();
+          }
+        } finally {
+          schedule();
+        }
+      }, 2500);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [hasRunningRadar, pollLatest]);
 
   useEffect(() => {
     if (!saveTrack || !saveAccountId) return;
@@ -1057,6 +1088,34 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
     }
     return { thisWeek, earlier };
   }, [visibleReleases]);
+
+  const [renderLimit, setRenderLimit] = useState(48);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRenderLimit(48);
+  }, [selectedRun?.id, binFilter, viewMode]);
+
+  const hasMoreVisibleItems =
+    viewMode === 'gallery'
+      ? visibleReleases.length > renderLimit
+      : visibleTracks.length > renderLimit;
+
+  useEffect(() => {
+    if (!hasMoreVisibleItems) return;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setRenderLimit((n) => n + 48);
+        }
+      },
+      { rootMargin: '320px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreVisibleItems, renderLimit]);
 
   const focusedMultiTrackAlbum = useMemo(() => {
     if (binFilter?.type === 'release') {
@@ -1343,10 +1402,10 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 <div className="flex items-start justify-between gap-1">
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none backdrop-blur-xs',
+                      'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none',
                       isVeryFresh
                         ? 'bg-[#d96236] text-white shadow-xs'
-                        : 'bg-black/60 text-stone-100',
+                        : 'bg-black/75 text-stone-100',
                     )}
                   >
                     <span>{getFreshDateLabel(group.releaseDate)}</span>
@@ -1358,7 +1417,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     {group.seedArtistPinned && (
                       <span
                         title={t('releaseRadar.pinnedArtistBadge')}
-                        className="size-5 rounded bg-black/55 text-[#f0b464] grid place-items-center backdrop-blur-xs"
+                        className="size-5 rounded bg-black/75 text-[#f0b464] grid place-items-center"
                       >
                         <Pin className="size-2.5" />
                       </span>
@@ -1366,7 +1425,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     {group.inLibraryAll && (
                       <span
                         title={t('releaseRadar.inLibrary')}
-                        className="size-5 rounded bg-black/55 text-stone-200 grid place-items-center backdrop-blur-xs"
+                        className="size-5 rounded bg-black/75 text-stone-200 grid place-items-center"
                       >
                         <Check className="size-2.5" />
                       </span>
@@ -1375,7 +1434,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                 </div>
 
                 <div className="flex items-end justify-between gap-1">
-                  <span className="px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-mono font-semibold backdrop-blur-xs leading-none">
+                  <span className="px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono font-semibold leading-none">
                     {t('releaseRadar.albumTracksBtn', { count: group.tracks.length })}
                   </span>
 
@@ -1388,7 +1447,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                       }}
                       aria-label={isAnyPlaying ? t('library.pause') : t('library.play')}
                       className={cn(
-                        'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                        'size-8 rounded-full shadow-md grid place-items-center transition-all duration-150 cursor-pointer',
                         isAnyPlaying
                           ? 'bg-[#f4efe4] text-stone-950 opacity-100 scale-100'
                           : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
@@ -1474,10 +1533,10 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               <div className="flex items-start justify-between gap-1">
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none backdrop-blur-xs',
+                    'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold leading-none',
                     isVeryFresh
                       ? 'bg-[#d96236] text-white shadow-xs'
-                      : 'bg-black/60 text-stone-100',
+                      : 'bg-black/75 text-stone-100',
                   )}
                 >
                   <span>{getFreshDateLabel(tr.releaseDate)}</span>
@@ -1489,7 +1548,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   {tr.seedArtistPinned && (
                     <span
                       title={t('releaseRadar.pinnedArtistBadge')}
-                      className="size-5 rounded bg-black/55 text-[#f0b464] grid place-items-center backdrop-blur-xs"
+                      className="size-5 rounded bg-black/75 text-[#f0b464] grid place-items-center"
                     >
                       <Pin className="size-2.5" />
                     </span>
@@ -1497,7 +1556,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                   {tr.inLibrary && (
                     <span
                       title={t('releaseRadar.inLibrary')}
-                      className="size-5 rounded bg-black/55 text-stone-200 grid place-items-center backdrop-blur-xs"
+                      className="size-5 rounded bg-black/75 text-stone-200 grid place-items-center"
                     >
                       <Check className="size-2.5" />
                     </span>
@@ -1508,7 +1567,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               {/* Bottom strip: duration + preview play */}
               <div className="flex items-end justify-between gap-1">
                 {tr.durationMs ? (
-                  <span className="px-1.5 py-0.5 rounded bg-black/55 text-white/90 text-[10px] font-mono backdrop-blur-xs leading-none">
+                  <span className="px-1.5 py-0.5 rounded bg-black/75 text-white/95 text-[10px] font-mono leading-none">
                     {formatDuration(tr.durationMs)}
                   </span>
                 ) : (
@@ -1521,7 +1580,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     onClick={() => togglePreview(tr)}
                     aria-label={isPlaying ? t('library.pause') : t('library.play')}
                     className={cn(
-                      'size-8 rounded-full shadow-md backdrop-blur-xs grid place-items-center transition-all duration-150 cursor-pointer',
+                      'size-8 rounded-full shadow-md grid place-items-center transition-all duration-150 cursor-pointer',
                       isPlaying
                         ? 'bg-[#f4efe4] text-stone-950 opacity-100 scale-100'
                         : 'bg-stone-950/85 hover:bg-stone-900 text-white opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0',
@@ -2239,34 +2298,49 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-                    {releaseBands.thisWeek.map(renderReleaseGalleryCard)}
+                    {releaseBands.thisWeek.slice(0, renderLimit).map(renderReleaseGalleryCard)}
                   </div>
                 </div>
 
-                <div className="space-y-3.5 pt-2 border-t border-dashed border-stone-200 dark:border-zinc-800">
-                  <div className="flex items-center gap-2 px-0.5">
-                    <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
-                      {t('releaseRadar.freshBandEarlier')}
-                    </h3>
-                    <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
-                      {releaseBands.earlier.length}
-                    </span>
+                {renderLimit > releaseBands.thisWeek.length && (
+                  <div className="space-y-3.5 pt-2 border-t border-dashed border-stone-200 dark:border-zinc-800">
+                    <div className="flex items-center gap-2 px-0.5">
+                      <h3 className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                        {t('releaseRadar.freshBandEarlier')}
+                      </h3>
+                      <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
+                        {releaseBands.earlier.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
+                      {releaseBands.earlier
+                        .slice(0, Math.max(0, renderLimit - releaseBands.thisWeek.length))
+                        .map(renderReleaseGalleryCard)}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-                    {releaseBands.earlier.map(renderReleaseGalleryCard)}
-                  </div>
-                </div>
+                )}
               </>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-7">
-                {visibleReleases.map(renderReleaseGalleryCard)}
+                {visibleReleases.slice(0, renderLimit).map(renderReleaseGalleryCard)}
               </div>
             ))}
+          {hasMoreVisibleItems && (
+            <div ref={loadMoreRef} className="pt-2 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setRenderLimit((n) => n + 48)}
+              >
+                {t('common.loadMoreItems', { count: visibleReleases.length - renderLimit })}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         /* Clean Chronological Release Timeline */
         <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden shadow-[0_1px_3px_rgba(24,24,27,0.03)] animate-ts-page">
-          {visibleTracks.map((tr) => {
+          {visibleTracks.slice(0, renderLimit).map((tr) => {
             const isPlaying = playingTrackId === tr.id;
             const age = daysSinceRelease(tr.releaseDate);
             const isVeryFresh = age !== null && age <= 7;
@@ -2433,6 +2507,17 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
               </div>
             );
           })}
+          {hasMoreVisibleItems && (
+            <div ref={loadMoreRef} className="py-3 flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setRenderLimit((n) => n + 48)}
+              >
+                {t('common.loadMoreTracks', { count: visibleTracks.length - renderLimit })}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

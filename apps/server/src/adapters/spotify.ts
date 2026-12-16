@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { CanonicalTrack, DeadTrackReason, PlaylistSummary } from '@tunesync/shared';
 import {
   chunkArray,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -260,7 +261,10 @@ async function fetchLiveSpotifySearchHashes(force = false): Promise<{
       },
       signal: AbortSignal.timeout(8000),
     });
-    if (!htmlRes.ok) throw new Error(`HTTP ${htmlRes.status}`);
+    if (!htmlRes.ok) {
+      await drainResponse(htmlRes);
+      throw new Error(`HTTP ${htmlRes.status}`);
+    }
     const html = await htmlRes.text();
     const playerJsMatch = html.match(
       /https:\/\/open\.spotifycdn\.com\/cdn\/build\/web-player\/web-player\.[0-9a-f]+\.js/,
@@ -626,6 +630,7 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
 
     if (res.status === 429) {
       const retryHeader = res.headers.get('Retry-After');
+      await drainResponse(res);
       const retryAfterSec = Math.max(2, Number(retryHeader ?? '5') || 5);
       // If Retry-After is short (<= 45s), sleep and retry automatically; if huge, record per-account cooldown & throw RateLimitError so SyncEngine flushes progress cleanly
       if (retries > 0 && retryAfterSec <= 45) {
@@ -980,6 +985,7 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
     }
 
     if (res.status === 401 || res.status === 403) {
+      await drainResponse(res);
       // Clear expired web search config and let caller gracefully fall back to Plan 2
       const updated: SpotifyCredentials = {
         ...account.credentials,

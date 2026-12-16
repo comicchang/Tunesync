@@ -2,6 +2,7 @@ import type { CanonicalTrack, PlaylistSummary } from '@tunesync/shared';
 import {
   chunkArray,
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -439,6 +440,7 @@ export class DeezerAdapter implements MusicPlatformAdapter<DeezerCredentials> {
 
     if (res.status === 429) {
       const retryHeader = Number(res.headers.get('retry-after') ?? '');
+      await drainResponse(res);
       const sec =
         Number.isFinite(retryHeader) && retryHeader > 0
           ? retryHeader
@@ -541,6 +543,7 @@ export class DeezerAdapter implements MusicPlatformAdapter<DeezerCredentials> {
 
     if (res.status === 429) {
       const retryHeader = Number(res.headers.get('retry-after') ?? '');
+      await drainResponse(res);
       const sec =
         Number.isFinite(retryHeader) && retryHeader > 0
           ? retryHeader
@@ -600,6 +603,7 @@ export class DeezerAdapter implements MusicPlatformAdapter<DeezerCredentials> {
 
     if (res.status === 429) {
       const retryAfter = Number(res.headers.get('retry-after') ?? '');
+      await drainResponse(res);
       const sec =
         Number.isFinite(retryAfter) && retryAfter > 0
           ? retryAfter
@@ -618,6 +622,7 @@ export class DeezerAdapter implements MusicPlatformAdapter<DeezerCredentials> {
     }
 
     if (res.status === 401 || res.status === 403) {
+      await drainResponse(res);
       throw new DeezerApiError(`Deezer 访问凭证无效 (HTTP ${res.status})`, 300, 'OAuthException');
     }
 

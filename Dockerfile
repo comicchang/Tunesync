@@ -34,7 +34,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   && pnpm --filter @tunesync/server build \
   && pnpm --filter @tunesync/server deploy --prod --legacy --store-dir=/pnpm/store /prod/server \
   && find /prod/server/node_modules -type d \( -name "deps" -o -name "src" \) -path "*better-sqlite3*" -prune -exec rm -rf {} + \
-  && find /prod/server/node_modules -type f \( -name "*.map" -o -name "*.md" \) -delete
+  && find /prod/server/node_modules -type d -path "*openai/src" -prune -exec rm -rf {} + \
+  && find /prod/server/node_modules -type d -path "*@modelcontextprotocol/sdk/dist/cjs" -prune -exec rm -rf {} + \
+  && find /prod/server/node_modules -type d -path "*opencc-js/dist/umd" -prune -exec rm -rf {} + \
+  && find /prod/server/node_modules -type d \( -name "pg-core" -o -name "gel-core" -o -name "mysql-core" -o -name "singlestore-core" -o -name "libsql" -o -name "prisma" -o -name "aws-data-api" \) -path "*drizzle-orm*" -prune -exec rm -rf {} + \
+  && find /prod/server/node_modules -type f \( -name "*.map" -o -name "*.md" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" \) -delete
 
 FROM node:22-bookworm-slim AS runner
 

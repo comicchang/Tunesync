@@ -1,5 +1,5 @@
-import { eq, inArray } from 'drizzle-orm';
-import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
+import { and, eq, gte, inArray } from 'drizzle-orm';
+import { getCurrentUserId } from './user-context.js';
 import { toSimplifiedChinese } from './classifier/rules.js';
 import { getArtistAliases } from './matcher.js';
 import {
@@ -33,15 +33,17 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+const VALID_PLATFORMS = new Set<string>(PlatformSchema.options);
+const VALID_VERSION_TYPES = new Set<string>(TrackVersionTypeSchema.options);
+
 function parsePlatform(value: string | null | undefined): Platform | null {
-  if (!value) return null;
-  const parsed = PlatformSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  if (!value || !VALID_PLATFORMS.has(value)) return null;
+  return value as Platform;
 }
 
 function normalizeVersionType(value: string | null | undefined): TrackVersionType {
-  const parsed = TrackVersionTypeSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'UNKNOWN';
+  if (!value || !VALID_VERSION_TYPES.has(value)) return 'UNKNOWN';
+  return value as TrackVersionType;
 }
 
 function parseArtistsJson(raw: string): string[] {
@@ -159,7 +161,7 @@ interface DailyRunAccumulator {
 }
 
 interface CachedInsightsEntry {
-  dbChanges: number;
+  fingerprint: string;
   expiresAt: number;
   value: InsightsOverviewDto;
 }
@@ -170,6 +172,21 @@ const insightsCacheByDb = new WeakMap<
   Map<string, CachedInsightsEntry>
 >();
 
+function readInsightsCacheFingerprint(sqlite: DbContext['sqlite']): string {
+  const row = sqlite
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) || ':' || COALESCE(SUM(CASE WHEN health_status = 'ACTIVE' THEN 1 ELSE 0 END), 0) || ':' || COALESCE(MAX(last_checked_at), 0) FROM platform_accounts) || '|' ||
+        (SELECT COUNT(*) || ':' || COALESCE(SUM(enabled), 0) || ':' || COALESCE(MAX(created_at), 0) FROM sync_rules) || '|' ||
+        (SELECT COUNT(*) || ':' || COALESCE(SUM(CASE WHEN status = 'SYNCED' THEN 1 ELSE 0 END), 0) || ':' || COALESCE(MAX(last_synced_at), 0) FROM sync_track_mappings) || '|' ||
+        (SELECT COUNT(*) || ':' || COALESCE(SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END), 0) || ':' || COALESCE(MAX(last_detected_at), 0) || ':' || COALESCE(MAX(resolved_at), 0) FROM dead_track_findings) || '|' ||
+        (SELECT COUNT(*) || ':' || COALESCE(MAX(started_at), 0) || ':' || COALESCE(MAX(finished_at), 0) FROM sync_runs) || '|' ||
+        (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM track_catalog_cache) AS fp`,
+    )
+    .get() as { fp: string } | undefined;
+  return row?.fp ?? '';
+}
+
 export function computeInsightsOverview(
   ctx: DbContext,
   range: InsightsRange = '30d',
@@ -177,21 +194,43 @@ export function computeInsightsOverview(
   const now = Date.now();
   const uid = getCurrentUserId();
   const cacheKey = `${uid}:${range}`;
-  const dbChanges =
-    (ctx.sqlite.prepare('SELECT total_changes() AS c').get() as { c: number } | undefined)?.c ?? 0;
+  const fingerprint = readInsightsCacheFingerprint(ctx.sqlite);
   let perDb = insightsCacheByDb.get(ctx.sqlite);
   const hit = perDb?.get(cacheKey);
-  if (hit && hit.dbChanges === dbChanges && hit.expiresAt > now) {
+  if (hit && hit.fingerprint === fingerprint && hit.expiresAt > now) {
     return hit.value;
   }
 
+  // Compute sync runs range cutoff up front so SQL can filter started_at >= cutoffMs
+  let cutoffMs = 0;
+  let fixedDateKeys: string[] | null = null;
+  if (range === '7d') {
+    const window = buildRecentDateKeys(now, 7);
+    fixedDateKeys = window.dateKeys;
+    cutoffMs = window.cutoffMs;
+  } else if (range === '30d') {
+    const window = buildRecentDateKeys(now, 30);
+    fixedDateKeys = window.dateKeys;
+    cutoffMs = window.cutoffMs;
+  }
+
   const accounts = ctx.db
-    .select()
+    .select({
+      id: platformAccounts.id,
+      platform: platformAccounts.platform,
+      healthStatus: platformAccounts.healthStatus,
+    })
     .from(platformAccounts)
     .where(eq(platformAccounts.userId, uid))
     .all();
   const rules = ctx.db
-    .select()
+    .select({
+      id: syncRules.id,
+      enabled: syncRules.enabled,
+      sourceAccountId: syncRules.sourceAccountId,
+      targetAccountId: syncRules.targetAccountId,
+      extraSourcesJson: syncRules.extraSourcesJson,
+    })
     .from(syncRules)
     .where(eq(syncRules.userId, uid))
     .all();
@@ -200,7 +239,13 @@ export function computeInsightsOverview(
   const mappings =
     ownedRuleIds.length > 0
       ? ctx.db
-          .select()
+          .select({
+            ruleId: syncTrackMappings.ruleId,
+            sourceTrackKey: syncTrackMappings.sourceTrackKey,
+            targetTrackKey: syncTrackMappings.targetTrackKey,
+            direction: syncTrackMappings.direction,
+            status: syncTrackMappings.status,
+          })
           .from(syncTrackMappings)
           .where(inArray(syncTrackMappings.ruleId, ownedRuleIds))
           .all()
@@ -208,28 +253,66 @@ export function computeInsightsOverview(
   const deadFindings =
     ownedAccountIds.length > 0
       ? ctx.db
-          .select()
+          .select({
+            platform: deadTrackFindings.platform,
+          })
           .from(deadTrackFindings)
-          .where(inArray(deadTrackFindings.accountId, ownedAccountIds))
+          .where(
+            and(
+              eq(deadTrackFindings.status, 'OPEN'),
+              inArray(deadTrackFindings.accountId, ownedAccountIds),
+            ),
+          )
           .all()
       : [];
-  const allRuns =
+  const runsInRange =
     ownedRuleIds.length > 0
       ? ctx.db
-          .select()
+          .select({
+            status: syncRuns.status,
+            addedCount: syncRuns.addedCount,
+            startedAt: syncRuns.startedAt,
+            finishedAt: syncRuns.finishedAt,
+          })
           .from(syncRuns)
-          .where(inArray(syncRuns.ruleId, ownedRuleIds))
+          .where(
+            cutoffMs > 0
+              ? and(inArray(syncRuns.ruleId, ownedRuleIds), gte(syncRuns.startedAt, cutoffMs))
+              : inArray(syncRuns.ruleId, ownedRuleIds),
+          )
           .all()
       : [];
-  const allCacheRows = ctx.db.select().from(trackCatalogCache).all();
-  let cacheRows = allCacheRows;
-  if (uid !== DEFAULT_USER_ID) {
-    const ownedTrackKeys = new Set<string>();
-    for (const m of mappings) {
-      ownedTrackKeys.add(m.sourceTrackKey);
-      if (m.targetTrackKey) ownedTrackKeys.add(m.targetTrackKey);
-    }
-    cacheRows = allCacheRows.filter((c) => ownedTrackKeys.has(c.cacheKey));
+
+  // Scope track_catalog_cache load strictly to keys referenced by the user's mappings
+  const ownedTrackKeySet = new Set<string>();
+  for (const m of mappings) {
+    ownedTrackKeySet.add(m.sourceTrackKey);
+    if (m.targetTrackKey) ownedTrackKeySet.add(m.targetTrackKey);
+  }
+  const ownedTrackKeys = Array.from(ownedTrackKeySet);
+  const cacheRows: Array<{
+    cacheKey: string;
+    platform: string;
+    title: string;
+    artistsJson: string;
+    coverUrl: string | null;
+    versionType: string;
+  }> = [];
+  for (let i = 0; i < ownedTrackKeys.length; i += 400) {
+    const chunk = ownedTrackKeys.slice(i, i + 400);
+    const chunkRows = ctx.db
+      .select({
+        cacheKey: trackCatalogCache.cacheKey,
+        platform: trackCatalogCache.platform,
+        title: trackCatalogCache.title,
+        artistsJson: trackCatalogCache.artistsJson,
+        coverUrl: trackCatalogCache.coverUrl,
+        versionType: trackCatalogCache.versionType,
+      })
+      .from(trackCatalogCache)
+      .where(inArray(trackCatalogCache.cacheKey, chunk))
+      .all();
+    cacheRows.push(...chunkRows);
   }
 
   const accountPlatformMap = new Map<string, Platform>();
@@ -294,6 +377,15 @@ export function computeInsightsOverview(
   }
 
   const artistMap = new Map<string, ArtistAccumulator>();
+  const canonicalArtistMemo = new Map<string, string>();
+  const getCanonicalArtist = (name: string): string => {
+    let key = canonicalArtistMemo.get(name);
+    if (key === undefined) {
+      key = resolveCanonicalArtistKey(name);
+      canonicalArtistMemo.set(name, key);
+    }
+    return key;
+  };
 
   for (const row of cacheRows) {
     const platform = parsePlatform(row.platform);
@@ -307,12 +399,12 @@ export function computeInsightsOverview(
     const artists = parseArtistsJson(row.artistsJson);
     if (artists.length > 0) {
       const normTitle = normalizeKeyPart(row.title);
-      const canonicalPrimaryArtist = resolveCanonicalArtistKey(artists[0] ?? '');
+      const canonicalPrimaryArtist = getCanonicalArtist(artists[0] ?? '');
       const dedupTrackKey = normTitle ? `${normTitle}|${canonicalPrimaryArtist}` : row.cacheKey;
 
       const seenArtistsInTrack = new Set<string>();
       for (const displayName of artists) {
-        const canonicalArtist = resolveCanonicalArtistKey(displayName);
+        const canonicalArtist = getCanonicalArtist(displayName);
         if (!canonicalArtist || seenArtistsInTrack.has(canonicalArtist)) continue;
         seenArtistsInTrack.add(canonicalArtist);
 
@@ -376,10 +468,9 @@ export function computeInsightsOverview(
     }
   }
 
-  // Open dead tracks aggregation
+  // Open dead tracks aggregation (already filtered to status = 'OPEN' in SQL)
   let openDeadTracks = 0;
   for (const finding of deadFindings) {
-    if (finding.status !== 'OPEN') continue;
     openDeadTracks += 1;
     const platform = parsePlatform(finding.platform);
     if (platform) {
@@ -393,21 +484,6 @@ export function computeInsightsOverview(
     effectiveMappings > 0
       ? round1(((syncedMappings + degradedMappings) / effectiveMappings) * 100)
       : 0;
-
-  // Sync runs range filtering & daily trend buckets
-  let cutoffMs = 0;
-  let fixedDateKeys: string[] | null = null;
-  if (range === '7d') {
-    const window = buildRecentDateKeys(now, 7);
-    fixedDateKeys = window.dateKeys;
-    cutoffMs = window.cutoffMs;
-  } else if (range === '30d') {
-    const window = buildRecentDateKeys(now, 30);
-    fixedDateKeys = window.dateKeys;
-    cutoffMs = window.cutoffMs;
-  }
-
-  const runsInRange = allRuns.filter((run) => run.startedAt >= cutoffMs);
 
   let totalAddedInRange = 0;
   let totalCompletedDurationMs = 0;
@@ -623,7 +699,7 @@ export function computeInsightsOverview(
     insightsCacheByDb.set(ctx.sqlite, perDb);
   }
   perDb.set(cacheKey, {
-    dbChanges,
+    fingerprint,
     expiresAt: Date.now() + INSIGHTS_CACHE_TTL_MS,
     value: result,
   });

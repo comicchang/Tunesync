@@ -18,6 +18,8 @@ PRAGMA synchronous = NORMAL;
 PRAGMA temp_store = MEMORY;
 PRAGMA busy_timeout = 5000;
 PRAGMA foreign_keys = ON;
+PRAGMA cache_size = -64000;
+PRAGMA mmap_size = 268435456;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -718,8 +720,15 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     CREATE INDEX IF NOT EXISTS idx_review_queue_mapping ON review_queue(mapping_id);
     CREATE INDEX IF NOT EXISTS idx_review_queue_resolved_created ON review_queue(resolved, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_sync_mappings_target_key ON sync_track_mappings(target_track_key);
+    CREATE INDEX IF NOT EXISTS idx_sync_mappings_source_key ON sync_track_mappings(source_track_key);
     CREATE INDEX IF NOT EXISTS idx_sync_mappings_rule_status ON sync_track_mappings(rule_id, status);
+    CREATE INDEX IF NOT EXISTS idx_sync_mappings_rule_status_synced ON sync_track_mappings(rule_id, status, last_synced_at DESC);
     CREATE INDEX IF NOT EXISTS idx_dead_tracks_status_account ON dead_track_findings(status, account_id);
+    CREATE INDEX IF NOT EXISTS idx_dead_tracks_account_status_detected ON dead_track_findings(account_id, status, last_detected_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_track_catalog_platform_isrc ON track_catalog_cache(platform, isrc);
+    CREATE INDEX IF NOT EXISTS idx_release_radar_user_scanned ON release_radar_runs(user_id, scanned_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_daily_discovery_user_date ON daily_discovery_runs(user_id, run_date DESC, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_ai_curated_user_created ON ai_curated_playlists(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_artist_discovery_fetched ON artist_discovery_cache(fetched_at);
   `);
 
@@ -845,15 +854,12 @@ export function pruneOrphanedTrackCatalogCache(ctx: DbContext): number {
   const result = ctx.sqlite
     .prepare(
       `DELETE FROM track_catalog_cache
-       WHERE NOT EXISTS (
-         SELECT 1 FROM sync_track_mappings m
-         WHERE m.source_track_key = track_catalog_cache.cache_key
-            OR m.target_track_key = track_catalog_cache.cache_key
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM dead_track_findings d
-         WHERE d.status = 'OPEN'
-           AND (d.platform || ':' || d.track_id) = track_catalog_cache.cache_key
+       WHERE cache_key NOT IN (
+         SELECT source_track_key FROM sync_track_mappings
+         UNION
+         SELECT target_track_key FROM sync_track_mappings WHERE target_track_key IS NOT NULL
+         UNION
+         SELECT platform || ':' || track_id FROM dead_track_findings WHERE status = 'OPEN'
        )`,
     )
     .run();

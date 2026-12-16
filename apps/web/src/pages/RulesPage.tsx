@@ -44,12 +44,12 @@ import {
   type RuleDiffDuplicateItem,
   type RuleSourceInput,
   type SyncMode,
-  type SyncProgressEvent,
   type SyncRuleDto,
   type SyncRunDto,
   type VideoMatchOptions,
 } from '@tunesync/shared';
 import { api } from '../api';
+import { getSseEventCountSnapshot, useSseEventCount } from '../sse-store';
 import {
   DEFAULT_VIDEO_MATCH_OPTIONS,
   VideoMatchOptionsPanel,
@@ -122,8 +122,6 @@ interface Props {
   accounts: PlatformAccountDto[];
   rules: SyncRuleDto[];
   runs: SyncRunDto[];
-  events: SyncProgressEvent[];
-  onClearEvents: () => void;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
   onSyncRule: (ruleId: string) => void;
@@ -133,6 +131,24 @@ interface Props {
   busyRuleIds: ReadonlySet<string>;
   initialTab?: RulesSubTab;
   initialTabNonce?: number;
+}
+
+function makeDiffDupKey(item: RuleDiffDuplicateItem, idx: number): string {
+  return `${item.side}:${item.track.trackId}:${idx}`;
+}
+
+function RulesLiveLogsLabel({ terminalOpen }: { terminalOpen: boolean }) {
+  const { t } = useI18n();
+  const count = useSseEventCount();
+  return (
+    <>
+      {terminalOpen
+        ? t('history.hideLiveLogs')
+        : t('history.liveLogs', {
+            eventsLength: count > 0 ? ` (${count})` : '',
+          })}
+    </>
+  );
 }
 
 interface TargetSlot {
@@ -257,8 +273,6 @@ export function RulesPage({
   accounts,
   rules,
   runs,
-  events,
-  onClearEvents,
   onRefresh,
   onNotify,
   onSyncRule,
@@ -363,7 +377,9 @@ export function RulesPage({
   const ephemeralPanelRef = useRef<EphemeralArchivePanelHandle | null>(null);
   const [ephemeralScanning, setEphemeralScanning] = useState(false);
   const historyPageRef = useRef<HistoryPageHandle | null>(null);
-  const [historyTerminalOpen, setHistoryTerminalOpen] = useState(events.length > 0);
+  const [historyTerminalOpen, setHistoryTerminalOpen] = useState(
+    () => getSseEventCountSnapshot() > 0,
+  );
   const [historyLoading, setHistoryLoading] = useState(false);
   const hasWritableAccounts = accounts.some((a) => a.authMode !== 'public_only');
 
@@ -514,6 +530,7 @@ export function RulesPage({
     'onlyInSource',
   );
   const [diffSearch, setDiffSearch] = useState('');
+  const [debouncedDiffSearch, setDebouncedDiffSearch] = useState('');
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedDupKeys, setSelectedDupKeys] = useState<string[]>([]);
@@ -523,8 +540,100 @@ export function RulesPage({
   const selectedDupSet = useMemo(() => new Set(selectedDupKeys), [selectedDupKeys]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedDiffSearch(diffSearch.trim().toLowerCase());
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [diffSearch]);
+
+  useEffect(() => {
     setDiffRenderLimit(150);
-  }, [diffTab, diffResult?.ruleId, diffSearch]);
+  }, [diffTab, diffResult?.ruleId, debouncedDiffSearch]);
+
+  const diffComputed = useMemo(() => {
+    if (!diffResult) return null;
+    const allDuplicates: RuleDiffDuplicateItem[] = [
+      ...(diffResult.duplicateInTarget ?? []),
+      ...(diffResult.duplicateInSource ?? []),
+    ];
+    const missingItems = diffResult.onlyInSource.filter((item) => item.missingOnTarget);
+    const q = debouncedDiffSearch;
+
+    const visibleSourceList =
+      diffTab === 'onlyInSource'
+        ? q
+          ? diffResult.onlyInSource.filter((item) =>
+              [
+                item.track.title,
+                ...item.track.artists,
+                item.track.album ?? '',
+                item.note ?? '',
+                item.matchReason ?? '',
+              ]
+                .join(' ')
+                .toLowerCase()
+                .includes(q),
+            )
+          : diffResult.onlyInSource
+        : [];
+
+    const visibleTargetList =
+      diffTab === 'onlyInTarget'
+        ? q
+          ? diffResult.onlyInTarget.filter((item) =>
+              [
+                item.track.title,
+                ...item.track.artists,
+                item.track.album ?? '',
+                item.note ?? '',
+                item.matchReason ?? '',
+              ]
+                .join(' ')
+                .toLowerCase()
+                .includes(q),
+            )
+          : diffResult.onlyInTarget
+        : [];
+
+    const visibleDupList =
+      diffTab === 'duplicates'
+        ? q
+          ? allDuplicates.filter((item) =>
+              [
+                item.track.title,
+                ...item.track.artists,
+                item.track.album ?? '',
+                item.reason,
+                item.matchedCounterpart.title,
+                ...item.matchedCounterpart.artists,
+              ]
+                .join(' ')
+                .toLowerCase()
+                .includes(q),
+            )
+          : allDuplicates
+        : [];
+
+    const visibleMissingIds = visibleSourceList
+      .filter((x) => x.missingOnTarget)
+      .map((x) => x.track.trackId);
+    const visibleTargetIds = visibleTargetList.map((x) => x.track.trackId);
+    const dupKeyMap = new Map<string, RuleDiffDuplicateItem>();
+    visibleDupList.forEach((item, idx) => {
+      dupKeyMap.set(makeDiffDupKey(item, idx), item);
+    });
+
+    return {
+      allDuplicates,
+      missingItems,
+      visibleSourceList,
+      visibleTargetList,
+      visibleDupList,
+      visibleMissingIds,
+      visibleTargetIds,
+      dupKeyMap,
+    };
+  }, [diffResult, diffTab, debouncedDiffSearch]);
   const [resyncingMissingMode, setResyncingMissingMode] = useState<
     'restore_mapped' | 'reset_and_resync' | null
   >(null);
@@ -549,17 +658,19 @@ export function RulesPage({
       setCopyDestPlaylists([]);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     api
-      .getPlaylists(copyDestAccountId)
+      .getPlaylists(copyDestAccountId, { signal: controller.signal })
       .then((list) => {
-        if (active) setCopyDestPlaylists(list.filter((p) => p.editable !== false));
+        if (!controller.signal.aborted) {
+          setCopyDestPlaylists(list.filter((p) => p.editable !== false));
+        }
       })
       .catch(() => {
-        if (active) setCopyDestPlaylists([]);
+        if (!controller.signal.aborted) setCopyDestPlaylists([]);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [copyModalPayload, copyDestAccountId]);
 
@@ -604,17 +715,17 @@ export function RulesPage({
       setEditSourcePlaylists([]);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     api
-      .getPlaylists(editSourceAccountId)
+      .getPlaylists(editSourceAccountId, { signal: controller.signal })
       .then((list) => {
-        if (active) setEditSourcePlaylists(list);
+        if (!controller.signal.aborted) setEditSourcePlaylists(list);
       })
       .catch(() => {
-        if (active) setEditSourcePlaylists([]);
+        if (!controller.signal.aborted) setEditSourcePlaylists([]);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [editingRule, editSourceAccountId]);
 
@@ -623,17 +734,19 @@ export function RulesPage({
       setEditTargetPlaylists([]);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     api
-      .getPlaylists(editTargetAccountId)
+      .getPlaylists(editTargetAccountId, { signal: controller.signal })
       .then((list) => {
-        if (active) setEditTargetPlaylists(list.filter((p) => p.editable !== false));
+        if (!controller.signal.aborted) {
+          setEditTargetPlaylists(list.filter((p) => p.editable !== false));
+        }
       })
       .catch(() => {
-        if (active) setEditTargetPlaylists([]);
+        if (!controller.signal.aborted) setEditTargetPlaylists([]);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [editingRule, editTargetAccountId]);
 
@@ -642,17 +755,17 @@ export function RulesPage({
       setSourcePlaylists([]);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     api
-      .getPlaylists(sourceAccountId)
+      .getPlaylists(sourceAccountId, { signal: controller.signal })
       .then((list) => {
-        if (active) setSourcePlaylists(list);
+        if (!controller.signal.aborted) setSourcePlaylists(list);
       })
       .catch(() => {
-        if (active) setSourcePlaylists([]);
+        if (!controller.signal.aborted) setSourcePlaylists([]);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [sourceAccountId]);
 
@@ -1720,11 +1833,7 @@ export function RulesPage({
               onClick={() => historyPageRef.current?.toggleTerminal()}
             >
               <Terminal className="size-3.5" />
-              {historyTerminalOpen
-                ? t('history.hideLiveLogs')
-                : t('history.liveLogs', {
-                    eventsLength: events.length > 0 ? ` (${events.length})` : '',
-                  })}
+              <RulesLiveLogsLabel terminalOpen={historyTerminalOpen} />
             </Button>
             <Button
               type="button"
@@ -1771,8 +1880,6 @@ export function RulesPage({
             ref={historyPageRef}
             rules={rules}
             runs={runs}
-            events={events}
-            onClearEvents={onClearEvents}
             onRefreshRuns={onRefresh}
             embedded
             hideInlineActions
@@ -2493,7 +2600,6 @@ export function RulesPage({
         <ReelToReelRulesDeck
           orderedRules={orderedRules}
           runs={runs}
-          events={events}
           busyRuleIds={busyRuleIds}
           dryRunLoadingId={dryRunLoadingId}
           diffLoadingId={diffLoadingId}
@@ -3548,68 +3654,23 @@ export function RulesPage({
           )
         }
       >
-        {diffResult && (() => {
-          const allDuplicates: RuleDiffDuplicateItem[] = [
-            ...(diffResult.duplicateInTarget ?? []),
-            ...(diffResult.duplicateInSource ?? []),
-          ];
-          const missingItems = diffResult.onlyInSource.filter((item) => item.missingOnTarget);
-          const q = diffSearch.trim().toLowerCase();
+        {diffResult && diffComputed && (() => {
+          const {
+            allDuplicates,
+            missingItems,
+            visibleSourceList,
+            visibleTargetList,
+            visibleDupList,
+            visibleMissingIds,
+            visibleTargetIds,
+            dupKeyMap,
+          } = diffComputed;
+          const makeDupKey = makeDiffDupKey;
 
-          const visibleSourceList = q
-            ? diffResult.onlyInSource.filter((item) =>
-                [
-                  item.track.title,
-                  ...item.track.artists,
-                  item.track.album ?? '',
-                  item.note ?? '',
-                  item.matchReason ?? '',
-                ]
-                  .join(' ')
-                  .toLowerCase()
-                  .includes(q),
-              )
-            : diffResult.onlyInSource;
-
-          const visibleTargetList = q
-            ? diffResult.onlyInTarget.filter((item) =>
-                [
-                  item.track.title,
-                  ...item.track.artists,
-                  item.track.album ?? '',
-                  item.note ?? '',
-                  item.matchReason ?? '',
-                ]
-                  .join(' ')
-                  .toLowerCase()
-                  .includes(q),
-              )
-            : diffResult.onlyInTarget;
-
-          const visibleDupList = q
-            ? allDuplicates.filter((item) =>
-                [
-                  item.track.title,
-                  ...item.track.artists,
-                  item.track.album ?? '',
-                  item.reason,
-                  item.matchedCounterpart.title,
-                  ...item.matchedCounterpart.artists,
-                ]
-                  .join(' ')
-                  .toLowerCase()
-                  .includes(q),
-              )
-            : allDuplicates;
-
-          const visibleMissingIds = visibleSourceList
-            .filter((x) => x.missingOnTarget)
-            .map((x) => x.track.trackId);
           const allVisibleMissingSelected =
             visibleMissingIds.length > 0 &&
             visibleMissingIds.every((id) => selectedSourceSet.has(id));
 
-          const visibleTargetIds = visibleTargetList.map((x) => x.track.trackId);
           const allVisibleTargetSelected =
             visibleTargetIds.length > 0 &&
             visibleTargetIds.every((id) => selectedTargetSet.has(id));
@@ -3619,12 +3680,6 @@ export function RulesPage({
           const diffSourceAccount = accounts.find((a) => a.id === diffResult.sourceAccountId);
           const isDiffSourceReadOnly = isPublicOnlyAccount(diffSourceAccount);
 
-          const makeDupKey = (item: RuleDiffDuplicateItem, idx: number) =>
-            `${item.side}:${item.track.trackId}:${idx}`;
-          const dupKeyMap = new Map<string, RuleDiffDuplicateItem>();
-          visibleDupList.forEach((item, idx) => {
-            dupKeyMap.set(makeDupKey(item, idx), item);
-          });
           const allVisibleDupsSelected =
             visibleDupList.length > 0 &&
             visibleDupList.every((item, idx) => selectedDupSet.has(makeDupKey(item, idx)));

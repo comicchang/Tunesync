@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { CanonicalTrack, DeadTrackReason, PlaylistSummary } from '@tunesync/shared';
 import {
   computeTrackListFingerprint,
+  drainResponse,
   fetchWithRetry,
   MinIntervalLimiter,
   RateLimitError,
@@ -731,6 +732,7 @@ export class YouTubeMusicAdapter implements MusicPlatformAdapter<YouTubeMusicCre
 
     if (res.status === 429) {
       const retryHeader = Number(res.headers.get('Retry-After') ?? '');
+      await drainResponse(res);
       if (rateLimitAttempt < 1 && Number.isFinite(retryHeader) && retryHeader > 0 && retryHeader <= 30) {
         if (!process.env.VITEST) {
           syncEventBus.emit({
@@ -752,6 +754,7 @@ export class YouTubeMusicAdapter implements MusicPlatformAdapter<YouTubeMusicCre
     }
 
     if (res.status === 401 || res.status === 403) {
+      await drainResponse(res);
       throw new Error(
         `YouTube Music 鉴权失败 (HTTP ${res.status})：Cookie 可能已过期，请重新从 music.youtube.com 复制 Cookie 或 cURL`,
       );
@@ -759,6 +762,7 @@ export class YouTubeMusicAdapter implements MusicPlatformAdapter<YouTubeMusicCre
 
     if (!res.ok) {
       if (res.status === 502 || res.status === 503 || res.status === 504) {
+        await drainResponse(res);
         throw new Error(
           `YouTube Music 上游服务响应超时或暂不可用 (HTTP ${res.status})，曲库较大时可能偶发，请稍后重试`,
         );

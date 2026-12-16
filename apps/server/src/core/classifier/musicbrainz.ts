@@ -3,7 +3,7 @@ import type {
   MusicBrainzTestResultDto,
   TrackVersionType,
 } from '@tunesync/shared';
-import { MinIntervalLimiter } from '../../adapters/base.js';
+import { drainResponse, MinIntervalLimiter } from '../../adapters/base.js';
 import { artistSimilarity, titleSimilarity } from '../matcher.js';
 import { cleanTrackTitle, normalizeComparable } from './rules.js';
 
@@ -264,6 +264,7 @@ async function fetchMusicBrainzJson<T>(pathAndQuery: string): Promise<{ ok: bool
       signal: controller.signal,
     });
     if (!res.ok) {
+      await drainResponse(res);
       return { ok: false, status: res.status, error: `HTTP ${res.status}` };
     }
     const data = (await res.json()) as T;

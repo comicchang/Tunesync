@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -40,6 +40,234 @@ import {
   type SelectOption,
 } from './ui';
 import { useI18n } from '../lib/i18n';
+
+interface PurifierFilmstripCardProps {
+  item: MusicPurifyItemDto;
+  index: number;
+  isSaving: boolean;
+  isPlaying: boolean;
+  categoryLabel: string;
+  cutCueTitle: string;
+  restoreCueTitle: string;
+  uncertainLabel: string;
+  keepAudioLabel: string;
+  muteTagLabel: string;
+  pausePreviewTitle: string;
+  playPreviewTitle: string;
+  onToggleVerdict: (item: MusicPurifyItemDto, nextVerdict: MusicContentVerdict) => void;
+  onTogglePreview: (trackKey: string, previewUrl?: string) => void;
+}
+
+const PurifierFilmstripCard = memo(function PurifierFilmstripCard({
+  item,
+  index,
+  isSaving,
+  isPlaying,
+  categoryLabel,
+  cutCueTitle,
+  restoreCueTitle,
+  uncertainLabel,
+  keepAudioLabel,
+  muteTagLabel,
+  pausePreviewTitle,
+  playPreviewTitle,
+  onToggleVerdict,
+  onTogglePreview,
+}: PurifierFilmstripCardProps) {
+  const { track, classification } = item;
+  const isMusic = classification.verdict === 'MUSIC';
+  const isNonMusic = classification.verdict === 'NON_MUSIC';
+  const isUncertain = classification.verdict === 'UNCERTAIN';
+  const frameNo = String(index + 1).padStart(2, '0');
+  const durationShort =
+    track.durationMs && track.durationMs > 0 ? formatDuration(track.durationMs) : '--:--';
+  const showNamedCategory =
+    classification.category !== 'other' && classification.category !== 'song';
+
+  const handleFlipFrame = () => {
+    if (isSaving) return;
+    onToggleVerdict(item, isMusic ? 'NON_MUSIC' : 'MUSIC');
+  };
+
+  return (
+    <article className="group/cell flex flex-col bg-[#0a0b0e] select-none">
+      {/* Top 35mm Film Edge: Clean Frame Index + Category + Square Sprockets */}
+      <div className="px-2 pt-1.5 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-t border-white/[0.05]">
+        <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-wider px-1">
+          <span className="text-amber-200/50">{frameNo}</span>
+          <span
+            className={cn(
+              'truncate font-sans text-[10px]',
+              isMusic ? 'text-zinc-400' : 'text-zinc-600',
+            )}
+          >
+            {showNamedCategory ? categoryLabel : ''}
+          </span>
+        </div>
+        <FilmSprocketRow holes={8} />
+      </div>
+
+      {/* Center 16:9 Cinema Frame (clean NLE clip enable/disable — zero red slash, zero clutter) */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={handleFlipFrame}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleFlipFrame();
+          }
+        }}
+        title={isMusic ? cutCueTitle : restoreCueTitle}
+        className={cn(
+          'group/frame relative aspect-video mx-[3px] rounded-[4px] overflow-hidden bg-[#15171d] cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f9734c]',
+          isMusic
+            ? 'ring-1 ring-white/[0.08] group-hover/cell:ring-white/30'
+            : 'ring-1 ring-white/[0.04] group-hover/cell:ring-white/20',
+        )}
+      >
+        {/* Video Frame Cover Art */}
+        {track.coverUrl ? (
+          <img
+            src={track.coverUrl}
+            alt={track.title}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className={cn(
+              'size-full object-cover transition-all duration-300',
+              isMusic && 'group-hover/cell:scale-[1.02] brightness-95',
+              isNonMusic &&
+                'grayscale opacity-40 brightness-[0.75] group-hover/cell:opacity-60',
+              isUncertain &&
+                'saturate-[0.65] brightness-[0.8] group-hover/cell:brightness-95',
+            )}
+            decoding="async"
+          />
+        ) : (
+          <div className="size-full grid place-items-center bg-gradient-to-br from-[#1b1d24] to-[#111216] text-zinc-600">
+            <Disc3 className="size-8" aria-hidden="true" />
+          </div>
+        )}
+
+        {/* Bottom Editorial Scrim for Crisp Title Legibility */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/92 via-black/45 to-transparent"
+        />
+
+        {/* Uncertain Frame Minimal Indicator */}
+        {isUncertain && (
+          <span className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 rounded-[4px] bg-black/80 border border-amber-400/40 text-[10px] font-medium text-amber-200">
+            {uncertainLabel}
+          </span>
+        )}
+
+        {/* Top-Right Compact Utility Actions (Preview Audio + External Video Link) */}
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover/cell:opacity-100 transition-opacity">
+          {track.previewUrl && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePreview(classification.trackKey, track.previewUrl);
+              }}
+              title={isPlaying ? pausePreviewTitle : playPreviewTitle}
+              className={cn(
+                'size-6 rounded-full grid place-items-center transition-colors cursor-pointer',
+                isPlaying
+                  ? 'bg-[#c94a22] text-white'
+                  : 'bg-black/80 hover:bg-black/90 text-white border border-white/20',
+              )}
+            >
+              {isPlaying ? (
+                <Pause className="size-2.5 fill-current" />
+              ) : (
+                <Play className="size-2.5 fill-current ml-0.5" />
+              )}
+            </button>
+          )}
+          {track.externalUrl && (
+            <a
+              href={track.externalUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={track.title}
+              className="size-6 rounded-full bg-black/80 hover:bg-black/90 text-white border border-white/20 grid place-items-center transition-colors"
+            >
+              <ExternalLink className="size-2.5" />
+            </a>
+          )}
+        </div>
+
+        {/* Bottom Frame Title + Channel */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pb-2 pt-4">
+          <div
+            className={cn(
+              'text-[12px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] transition-colors',
+              isNonMusic ? 'text-zinc-500 line-through decoration-zinc-500/70' : 'text-white',
+            )}
+          >
+            {track.title}
+          </div>
+          <div
+            className={cn(
+              'text-[10px] truncate mt-0.5',
+              isNonMusic ? 'text-zinc-600' : 'text-zinc-300/75',
+            )}
+          >
+            {track.channelName || track.artists.join(' / ')}
+          </div>
+        </div>
+      </div>
+
+      {/* Parallel Audio-Stem Track Directly Beneath Video Frame (clear active/skipped toggle) */}
+      <div className="px-[3px] pt-[5px] pb-[4px] bg-[#0a0b0e]">
+        <button
+          type="button"
+          onClick={handleFlipFrame}
+          className={cn(
+            'w-full h-[28px] rounded-[4px] px-2.5 border flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#f9734c]/70',
+            isMusic
+              ? 'border-transparent bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]'
+              : isUncertain
+                ? 'border-dashed border-amber-400/40 bg-[#1d1c17] hover:bg-[#27241c] text-amber-200'
+                : 'border-dashed border-white/[0.1] hover:border-white/[0.2] bg-[#13151b] hover:bg-[#1c1f28] text-zinc-500 hover:text-zinc-200',
+          )}
+        >
+          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium whitespace-nowrap shrink-0">
+            {isMusic ? (
+              <>
+                <Music2 className="size-3 shrink-0" aria-hidden="true" />
+                <span>{keepAudioLabel}</span>
+              </>
+            ) : isUncertain ? (
+              <span>{uncertainLabel}</span>
+            ) : (
+              <span>{muteTagLabel}</span>
+            )}
+          </span>
+
+          <FilmAudioWaveform
+            seed={classification.trackKey}
+            active={isMusic}
+            muted={isNonMusic}
+            playing={isPlaying}
+          />
+        </button>
+      </div>
+
+      {/* Bottom 35mm Film Edge: Single Timecode Print + Sprocket Perforations */}
+      <div className="px-2 pt-1 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-b border-white/[0.06]">
+        <div className="flex items-center justify-between text-[8.5px] font-mono tracking-wider text-zinc-500 px-1">
+          <span>A-{frameNo}</span>
+          <span>{durationShort}</span>
+        </div>
+        <FilmSprocketRow holes={8} />
+      </div>
+    </article>
+  );
+});
 
 interface Props {
   accounts: PlatformAccountDto[];
@@ -377,7 +605,7 @@ export function MusicPurifierPanel({
           else if (nextCls.verdict === 'NON_MUSIC') nonMusicCount += 1;
           else uncertainCount += 1;
           if (nextCls.source === 'MANUAL') manualCount += 1;
-          return { ...item, classification: nextCls };
+          return patch ? { ...item, classification: nextCls } : item;
         });
 
         return {
@@ -393,90 +621,95 @@ export function MusicPurifierPanel({
     [],
   );
 
-  const handleToggleItemVerdict = async (
-    item: MusicPurifyItemDto,
-    nextVerdict: MusicContentVerdict,
-  ) => {
-    const key = item.classification.trackKey;
-    const prevClassification = item.classification;
-    const prevSelected = selectedIds.has(item.track.trackId);
-    const nextCategory: MusicContentCategory =
-      nextVerdict === 'MUSIC'
-        ? prevClassification.category === 'other'
-          ? 'song'
-          : prevClassification.category
-        : prevClassification.category;
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
 
-    // 1. Optimistic instant UI flip (zero blocking spinner!)
-    applyLocalOverrides([
-      {
-        trackKey: key,
-        verdict: nextVerdict,
-        category: nextCategory,
-        reason: prevClassification.reason,
-      },
-    ]);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (nextVerdict === 'MUSIC') next.add(item.track.trackId);
-      else next.delete(item.track.trackId);
-      return next;
-    });
+  const handleToggleItemVerdict = useCallback(
+    async (item: MusicPurifyItemDto, nextVerdict: MusicContentVerdict) => {
+      const key = item.classification.trackKey;
+      const prevClassification = item.classification;
+      const prevSelected = selectedIdsRef.current.has(item.track.trackId);
+      const nextCategory: MusicContentCategory =
+        nextVerdict === 'MUSIC'
+          ? prevClassification.category === 'other'
+            ? 'song'
+            : prevClassification.category
+          : prevClassification.category;
 
-    // 2. Persist override quietly in background; roll back cleanly on failure
-    setSavingOverrideKeys((prev) => new Set(prev).add(key));
-    try {
-      const res = await api.overrideMusicPurifier({
-        overrides: [
-          {
-            platform: item.track.platform,
-            trackId: item.track.trackId,
-            verdict: nextVerdict,
-            category: nextCategory,
-          },
-        ],
-      });
-      applyLocalOverrides(res.items);
-    } catch (err) {
-      // Roll back optimistic state on error
-      setScanResult((prev) => {
-        if (!prev) return prev;
-        let musicCount = 0;
-        let nonMusicCount = 0;
-        let uncertainCount = 0;
-        let manualCount = 0;
-        const rolledItems = prev.items.map((it) => {
-          const cls = it.classification.trackKey === key ? prevClassification : it.classification;
-          if (cls.verdict === 'MUSIC') musicCount += 1;
-          else if (cls.verdict === 'NON_MUSIC') nonMusicCount += 1;
-          else uncertainCount += 1;
-          if (cls.source === 'MANUAL') manualCount += 1;
-          return it.classification.trackKey === key ? { ...it, classification: prevClassification } : it;
-        });
-        return {
-          ...prev,
-          musicCount,
-          nonMusicCount,
-          uncertainCount,
-          manualCount,
-          items: rolledItems,
-        };
-      });
+      // 1. Optimistic instant UI flip (zero blocking spinner!)
+      applyLocalOverrides([
+        {
+          trackKey: key,
+          verdict: nextVerdict,
+          category: nextCategory,
+          reason: prevClassification.reason,
+        },
+      ]);
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        if (prevSelected) next.add(item.track.trackId);
+        if (nextVerdict === 'MUSIC') next.add(item.track.trackId);
         else next.delete(item.track.trackId);
         return next;
       });
-      onNotify(err instanceof Error ? err.message : String(err), true);
-    } finally {
-      setSavingOverrideKeys((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-    }
-  };
+
+      // 2. Persist override quietly in background; roll back cleanly on failure
+      setSavingOverrideKeys((prev) => new Set(prev).add(key));
+      try {
+        const res = await api.overrideMusicPurifier({
+          overrides: [
+            {
+              platform: item.track.platform,
+              trackId: item.track.trackId,
+              verdict: nextVerdict,
+              category: nextCategory,
+            },
+          ],
+        });
+        applyLocalOverrides(res.items);
+      } catch (err) {
+        // Roll back optimistic state on error
+        setScanResult((prev) => {
+          if (!prev) return prev;
+          let musicCount = 0;
+          let nonMusicCount = 0;
+          let uncertainCount = 0;
+          let manualCount = 0;
+          const rolledItems = prev.items.map((it) => {
+            const cls = it.classification.trackKey === key ? prevClassification : it.classification;
+            if (cls.verdict === 'MUSIC') musicCount += 1;
+            else if (cls.verdict === 'NON_MUSIC') nonMusicCount += 1;
+            else uncertainCount += 1;
+            if (cls.source === 'MANUAL') manualCount += 1;
+            return it.classification.trackKey === key
+              ? { ...it, classification: prevClassification }
+              : it;
+          });
+          return {
+            ...prev,
+            musicCount,
+            nonMusicCount,
+            uncertainCount,
+            manualCount,
+            items: rolledItems,
+          };
+        });
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          if (prevSelected) next.add(item.track.trackId);
+          else next.delete(item.track.trackId);
+          return next;
+        });
+        onNotify(err instanceof Error ? err.message : String(err), true);
+      } finally {
+        setSavingOverrideKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+    },
+    [applyLocalOverrides, onNotify],
+  );
 
   const handleBatchMark = async (nextVerdict: MusicContentVerdict) => {
     if (!scanResult || selectedIds.size === 0) return;
@@ -526,6 +759,32 @@ export function MusicPurifierPanel({
       return true;
     });
   }, [scanResult, verdictFilter, searchQuery]);
+
+  const [filmstripRenderLimit, setFilmstripRenderLimit] = useState(40);
+  const filmstripScrollRef = useRef<HTMLDivElement | null>(null);
+  const filmstripLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setFilmstripRenderLimit(40);
+  }, [verdictFilter, searchQuery, scanResult?.accountId, scanResult?.playlistId]);
+
+  const hasMoreFilmstripItems = filteredItems.length > filmstripRenderLimit;
+
+  useEffect(() => {
+    if (!hasMoreFilmstripItems) return;
+    const sentinel = filmstripLoadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setFilmstripRenderLimit((n) => n + 40);
+        }
+      },
+      { root: filmstripScrollRef.current, rootMargin: '240px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreFilmstripItems, filmstripRenderLimit]);
 
   // Open extract modal with smart defaults (same account if writable, else first writable)
   const openExtractModal = () => {
@@ -813,219 +1072,39 @@ export function MusicPurifierPanel({
                 {t('purifier.noFilteredItems')}
               </div>
             ) : (
-              <div className="p-3 sm:p-4 max-h-[650px] overflow-y-auto">
+              <div ref={filmstripScrollRef} className="p-3 sm:p-4 max-h-[650px] overflow-y-auto">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-5 gap-x-0">
-                  {filteredItems.map((item, idx) => {
-                    const { track, classification } = item;
-                    const isSaving = savingOverrideKeys.has(classification.trackKey);
-                    const isMusic = classification.verdict === 'MUSIC';
-                    const isNonMusic = classification.verdict === 'NON_MUSIC';
-                    const isUncertain = classification.verdict === 'UNCERTAIN';
-                    const isThisPlaying = playingPreviewKey === classification.trackKey;
-                    const categoryLabel = t(getCategoryTranslationKey(classification.category));
-                    const frameNo = String(idx + 1).padStart(2, '0');
-                    const durationShort =
-                      track.durationMs && track.durationMs > 0
-                        ? formatDuration(track.durationMs)
-                        : '--:--';
-
-                    const handleFlipFrame = () => {
-                      if (isSaving) return;
-                      void handleToggleItemVerdict(item, isMusic ? 'NON_MUSIC' : 'MUSIC');
-                    };
-
-                    const showNamedCategory =
-                      classification.category !== 'other' && classification.category !== 'song';
-
-                    return (
-                      <article
-                        key={classification.trackKey}
-                        className="group/cell flex flex-col bg-[#0a0b0e] select-none"
-                      >
-                        {/* Top 35mm Film Edge: Clean Frame Index + Category + Square Sprockets */}
-                        <div className="px-2 pt-1.5 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-t border-white/[0.05]">
-                          <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-wider px-1">
-                            <span className="text-amber-200/50">{frameNo}</span>
-                            <span
-                              className={cn(
-                                'truncate font-sans text-[10px]',
-                                isMusic ? 'text-zinc-400' : 'text-zinc-600',
-                              )}
-                            >
-                              {showNamedCategory ? categoryLabel : ''}
-                            </span>
-                          </div>
-                          <FilmSprocketRow holes={8} />
-                        </div>
-
-                        {/* Center 16:9 Cinema Frame (clean NLE clip enable/disable — zero red slash, zero clutter) */}
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={handleFlipFrame}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              handleFlipFrame();
-                            }
-                          }}
-                          title={isMusic ? t('purifier.filmCutCue') : t('purifier.filmRestoreCue')}
-                          className={cn(
-                            'group/frame relative aspect-video mx-[3px] rounded-[4px] overflow-hidden bg-[#15171d] cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f9734c]',
-                            isMusic
-                              ? 'ring-1 ring-white/[0.08] group-hover/cell:ring-white/30'
-                              : 'ring-1 ring-white/[0.04] group-hover/cell:ring-white/20',
-                          )}
-                        >
-                          {/* Video Frame Cover Art */}
-                          {track.coverUrl ? (
-                            <img
-                              src={track.coverUrl}
-                              alt={track.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              className={cn(
-                                'size-full object-cover transition-all duration-300',
-                                isMusic && 'group-hover/cell:scale-[1.02] brightness-95',
-                                isNonMusic &&
-                                  'grayscale opacity-40 brightness-[0.75] group-hover/cell:opacity-60',
-                                isUncertain &&
-                                  'saturate-[0.65] brightness-[0.8] group-hover/cell:brightness-95',
-                              )} decoding="async"
-                            />
-                          ) : (
-                            <div className="size-full grid place-items-center bg-gradient-to-br from-[#1b1d24] to-[#111216] text-zinc-600">
-                              <Disc3 className="size-8" aria-hidden="true" />
-                            </div>
-                          )}
-
-                          {/* Bottom Editorial Scrim for Crisp Title Legibility */}
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-black/92 via-black/45 to-transparent"
-                          />
-
-                          {/* Uncertain Frame Minimal Indicator */}
-                          {isUncertain && (
-                            <span className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 rounded-[4px] bg-black/75 border border-amber-400/40 text-[10px] font-medium text-amber-200 backdrop-blur-xs">
-                              {t('purifier.filmUncertainLabel')}
-                            </span>
-                          )}
-
-                          {/* Top-Right Compact Utility Actions (Preview Audio + External Video Link) */}
-                          <div className="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover/cell:opacity-100 transition-opacity">
-                            {track.previewUrl && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleTogglePreviewAudio(
-                                    classification.trackKey,
-                                    track.previewUrl,
-                                  );
-                                }}
-                                title={
-                                  isThisPlaying
-                                    ? t('common.pausePreview')
-                                    : t('common.play30sPreview')
-                                }
-                                className={cn(
-                                  'size-6 rounded-full grid place-items-center backdrop-blur-md transition-colors cursor-pointer',
-                                  isThisPlaying
-                                    ? 'bg-[#c94a22] text-white'
-                                    : 'bg-black/65 hover:bg-black/85 text-white border border-white/20',
-                                )}
-                              >
-                                {isThisPlaying ? (
-                                  <Pause className="size-2.5 fill-current" />
-                                ) : (
-                                  <Play className="size-2.5 fill-current ml-0.5" />
-                                )}
-                              </button>
-                            )}
-                            {track.externalUrl && (
-                              <a
-                                href={track.externalUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                title={track.title}
-                                className="size-6 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 grid place-items-center backdrop-blur-md transition-colors"
-                              >
-                                <ExternalLink className="size-2.5" />
-                              </a>
-                            )}
-                          </div>
-
-                          {/* Bottom Frame Title + Channel */}
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pb-2 pt-4">
-                            <div
-                              className={cn(
-                                'text-[12px] font-semibold leading-snug truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] transition-colors',
-                                isNonMusic ? 'text-zinc-500 line-through decoration-zinc-500/70' : 'text-white',
-                              )}
-                            >
-                              {track.title}
-                            </div>
-                            <div
-                              className={cn(
-                                'text-[10px] truncate mt-0.5',
-                                isNonMusic ? 'text-zinc-600' : 'text-zinc-300/75',
-                              )}
-                            >
-                              {track.channelName || track.artists.join(' / ')}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Parallel Audio-Stem Track Directly Beneath Video Frame (clear active/skipped toggle) */}
-                        <div className="px-[3px] pt-[5px] pb-[4px] bg-[#0a0b0e]">
-                          <button
-                            type="button"
-                            onClick={handleFlipFrame}
-                            className={cn(
-                              'w-full h-[28px] rounded-[4px] px-2.5 border flex items-center justify-between gap-2 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#f9734c]/70',
-                              isMusic
-                                ? 'border-transparent bg-gradient-to-r from-[#c94a22] to-[#db5c30] hover:from-[#d45228] hover:to-[#e36538] text-white shadow-[0_2px_8px_rgba(201,74,34,0.28),inset_0_1px_0_rgba(255,255,255,0.18)]'
-                                : isUncertain
-                                  ? 'border-dashed border-amber-400/40 bg-[#1d1c17] hover:bg-[#27241c] text-amber-200'
-                                  : 'border-dashed border-white/[0.1] hover:border-white/[0.2] bg-[#13151b] hover:bg-[#1c1f28] text-zinc-500 hover:text-zinc-200',
-                            )}
-                          >
-                            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium whitespace-nowrap shrink-0">
-                              {isMusic ? (
-                                <>
-                                  <Music2 className="size-3 shrink-0" aria-hidden="true" />
-                                  <span>{t('purifier.filmKeepAudio')}</span>
-                                </>
-                              ) : isUncertain ? (
-                                <span>{t('purifier.filmUncertainLabel')}</span>
-                              ) : (
-                                <span>{t('purifier.filmMuteTag')}</span>
-                              )}
-                            </span>
-
-                            <FilmAudioWaveform
-                              seed={classification.trackKey}
-                              active={isMusic}
-                              muted={isNonMusic}
-                              playing={isThisPlaying}
-                            />
-                          </button>
-                        </div>
-
-                        {/* Bottom 35mm Film Edge: Single Timecode Print + Sprocket Perforations */}
-                        <div className="px-2 pt-1 pb-1.5 bg-[#0a0b0e] space-y-1.5 border-b border-white/[0.06]">
-                          <div className="flex items-center justify-between text-[8.5px] font-mono tracking-wider text-zinc-500 px-1">
-                            <span>A-{frameNo}</span>
-                            <span>{durationShort}</span>
-                          </div>
-                          <FilmSprocketRow holes={8} />
-                        </div>
-                      </article>
-                    );
-                  })}
+                  {filteredItems.slice(0, filmstripRenderLimit).map((item, idx) => (
+                    <PurifierFilmstripCard
+                      key={item.classification.trackKey}
+                      item={item}
+                      index={idx}
+                      isSaving={savingOverrideKeys.has(item.classification.trackKey)}
+                      isPlaying={playingPreviewKey === item.classification.trackKey}
+                      categoryLabel={t(getCategoryTranslationKey(item.classification.category))}
+                      cutCueTitle={t('purifier.filmCutCue')}
+                      restoreCueTitle={t('purifier.filmRestoreCue')}
+                      uncertainLabel={t('purifier.filmUncertainLabel')}
+                      keepAudioLabel={t('purifier.filmKeepAudio')}
+                      muteTagLabel={t('purifier.filmMuteTag')}
+                      pausePreviewTitle={t('common.pausePreview')}
+                      playPreviewTitle={t('common.play30sPreview')}
+                      onToggleVerdict={handleToggleItemVerdict}
+                      onTogglePreview={handleTogglePreviewAudio}
+                    />
+                  ))}
                 </div>
+                {hasMoreFilmstripItems && (
+                  <div ref={filmstripLoadMoreRef} className="pt-4 pb-1 flex justify-center">
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setFilmstripRenderLimit((n) => n + 40)}
+                    >
+                      {t('common.loadMoreTracks', { count: filteredItems.length - filmstripRenderLimit })}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </section>

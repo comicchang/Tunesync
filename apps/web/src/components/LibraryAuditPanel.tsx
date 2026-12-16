@@ -973,15 +973,76 @@ export function LibraryAuditPanel({
 
   // Physical pointer drag-vinyl-off-platter-to-crate interaction
   const crateRef = useRef<HTMLElement | null>(null);
+  const dragGhostOuterRef = useRef<HTMLDivElement | null>(null);
+  const dragGhostInnerRef = useRef<HTMLDivElement | null>(null);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const suppressNextClickRef = useRef(false);
   const [dragVinyl, setDragVinyl] = useState<{
     side: 'A' | 'B';
     slot: DeckSlot;
-    x: number;
-    y: number;
-    tilt: number;
+    initialX: number;
+    initialY: number;
     overCrate: boolean;
   } | null>(null);
+
+  // Progressive rendering limits for horizontal pair queue & crate list
+  const [groupsRenderLimit, setGroupsRenderLimit] = useState(36);
+  const [crateRenderLimit, setCrateRenderLimit] = useState(60);
+  const groupsLoadMoreRef = useRef<HTMLDivElement | null>(null);
+  const crateScrollRef = useRef<HTMLDivElement | null>(null);
+  const crateLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setGroupsRenderLimit(36);
+  }, [categoryFilter, searchInput, scope, platformFilter, ruleFilter, livePlaylistId]);
+
+  useEffect(() => {
+    if (activeGroupIndex >= groupsRenderLimit) {
+      setGroupsRenderLimit(activeGroupIndex + 12);
+    }
+  }, [activeGroupIndex, groupsRenderLimit]);
+
+  const hasMoreGroups = visibleGroups.length > groupsRenderLimit;
+  useEffect(() => {
+    if (!hasMoreGroups) return;
+    const sentinel = groupsLoadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setGroupsRenderLimit((n) => n + 36);
+        }
+      },
+      { root: queueScrollRef.current, rootMargin: '200px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreGroups, groupsRenderLimit]);
+
+  const hasMoreCrateTracks = queuedCrateTracks.length > crateRenderLimit;
+  useEffect(() => {
+    if (!hasMoreCrateTracks) return;
+    const sentinel = crateLoadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setCrateRenderLimit((n) => n + 60);
+        }
+      },
+      { root: crateScrollRef.current, rootMargin: '160px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreCrateTracks, crateRenderLimit]);
+
+  // Ensure active pointer listeners & userSelect are cleaned up on unmount
+  useEffect(() => {
+    return () => {
+      activeDragCleanupRef.current?.();
+      activeDragCleanupRef.current = null;
+    };
+  }, []);
 
   const toggleSelectKeyRef = useRef(toggleSelectKey);
   toggleSelectKeyRef.current = toggleSelectKey;
@@ -994,13 +1055,19 @@ export function LibraryAuditPanel({
         if (!slot || !slot.canRemove || isAlreadyEjected) return;
         if (e.button !== 0) return;
 
+        // Clean up any prior dangling drag listeners before starting a new drag
+        activeDragCleanupRef.current?.();
+
         const startX = e.clientX;
         const startY = e.clientY;
         let lastX = startX;
         let dragging = false;
+        let lastOverCrate = false;
 
+        // Cache crate drop-zone rect once on pointerdown to avoid layout thrashing on pointermove
+        const cachedCrateRect = crateRef.current?.getBoundingClientRect() ?? null;
         const checkOverCrate = (cx: number, cy: number): boolean => {
-          const rect = crateRef.current?.getBoundingClientRect();
+          const rect = cachedCrateRect ?? crateRef.current?.getBoundingClientRect();
           if (!rect) return false;
           const pad = 32;
           return (
@@ -1019,6 +1086,16 @@ export function LibraryAuditPanel({
             suppressNextClickRef.current = true;
             document.body.style.userSelect = 'none';
             onStopPreviewRef.current?.();
+            lastOverCrate = checkOverCrate(ev.clientX, ev.clientY);
+            setDragVinyl({
+              side,
+              slot,
+              initialX: ev.clientX,
+              initialY: ev.clientY,
+              overCrate: lastOverCrate,
+            });
+            lastX = ev.clientX;
+            return;
           }
 
           const vx = ev.clientX - lastX;
@@ -1026,14 +1103,18 @@ export function LibraryAuditPanel({
           const tilt = Math.max(-16, Math.min(16, vx * 0.45));
           const overCrate = checkOverCrate(ev.clientX, ev.clientY);
 
-          setDragVinyl({
-            side,
-            slot,
-            x: ev.clientX,
-            y: ev.clientY,
-            tilt,
-            overCrate,
-          });
+          if (dragGhostOuterRef.current) {
+            dragGhostOuterRef.current.style.transform = `translate3d(${ev.clientX - 86}px, ${ev.clientY - 86}px, 0)`;
+          }
+          if (dragGhostInnerRef.current) {
+            dragGhostInnerRef.current.style.transform = `scale(${overCrate ? 0.64 : 0.92}) rotate(${overCrate ? -8 : tilt}deg)`;
+          }
+
+          // Only update React state when crossing the crate drop-zone boundary
+          if (overCrate !== lastOverCrate) {
+            lastOverCrate = overCrate;
+            setDragVinyl((prev) => (prev && prev.overCrate !== overCrate ? { ...prev, overCrate } : prev));
+          }
         };
 
         const cleanup = () => {
@@ -1041,7 +1122,11 @@ export function LibraryAuditPanel({
           window.removeEventListener('pointerup', handlePointerUp);
           window.removeEventListener('pointercancel', handlePointerCancel);
           document.body.style.userSelect = '';
+          if (activeDragCleanupRef.current === cleanup) {
+            activeDragCleanupRef.current = null;
+          }
         };
+        activeDragCleanupRef.current = cleanup;
 
         const handlePointerUp = (ev: PointerEvent) => {
           cleanup();
@@ -2201,7 +2286,7 @@ export function LibraryAuditPanel({
               ref={queueScrollRef}
               className="flex-1 flex items-center gap-2 overflow-x-auto py-2 px-1 ts-scrollbar-none"
             >
-              {visibleGroups.map((group) => {
+              {visibleGroups.slice(0, groupsRenderLimit).map((group) => {
                 const isActive = group.id === activeGroup.id;
                 const { deckA, deckB } = resolveGroupDecks(group, 0);
                 const hasQueuedRemoval = group.tracks.some((tr) => selectedKeys.has(tr.key));
@@ -2336,6 +2421,17 @@ export function LibraryAuditPanel({
                   </button>
                 );
               })}
+              {hasMoreGroups && (
+                <div ref={groupsLoadMoreRef} className="shrink-0 flex items-center pl-1 pr-2">
+                  <button
+                    type="button"
+                    onClick={() => setGroupsRenderLimit((n) => n + 36)}
+                    className="h-9 px-3 rounded-xl border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-medium text-stone-600 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-500 whitespace-nowrap cursor-pointer"
+                  >
+                    {t('common.expandMoreCount', { count: visibleGroups.length - groupsRenderLimit })}
+                  </button>
+                </div>
+              )}
             </div>
 
             <button
@@ -2520,8 +2616,11 @@ export function LibraryAuditPanel({
 
             {/* Queued Disc List Inside Crate */}
             {queuedCrateTracks.length > 0 && (
-              <div className="divide-y divide-stone-100 dark:divide-zinc-800/80 max-h-[244px] overflow-y-auto">
-                {queuedCrateTracks.map(({ track, groupId }) => (
+              <div
+                ref={crateScrollRef}
+                className="divide-y divide-stone-100 dark:divide-zinc-800/80 max-h-[244px] overflow-y-auto"
+              >
+                {queuedCrateTracks.slice(0, crateRenderLimit).map(({ track, groupId }) => (
                   <div
                     key={track.key}
                     className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40 transition-colors"
@@ -2574,6 +2673,17 @@ export function LibraryAuditPanel({
                     </button>
                   </div>
                 ))}
+                {hasMoreCrateTracks && (
+                  <div ref={crateLoadMoreRef} className="py-2 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setCrateRenderLimit((n) => n + 60)}
+                      className="text-[11px] font-medium text-stone-500 hover:text-stone-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
+                    >
+                      {t('common.loadMoreTracks', { count: queuedCrateTracks.length - crateRenderLimit })}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -2648,17 +2758,19 @@ export function LibraryAuditPanel({
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            ref={dragGhostOuterRef}
             aria-hidden="true"
             className="pointer-events-none fixed top-0 left-0 z-[95]"
             style={{
-              transform: `translate3d(${dragVinyl.x - 86}px, ${dragVinyl.y - 86}px, 0)`,
+              transform: `translate3d(${dragVinyl.initialX - 86}px, ${dragVinyl.initialY - 86}px, 0)`,
               willChange: 'transform',
             }}
           >
             <div
+              ref={dragGhostInnerRef}
               className="size-[172px] rounded-full overflow-hidden ring-1 ring-white/15 shadow-[0_26px_54px_rgba(12,12,16,0.52)] grid place-items-center transition-transform duration-150 ease-out"
               style={{
-                transform: `scale(${dragVinyl.overCrate ? 0.64 : 0.92}) rotate(${dragVinyl.overCrate ? -8 : dragVinyl.tilt}deg)`,
+                transform: `scale(${dragVinyl.overCrate ? 0.64 : 0.92}) rotate(${dragVinyl.overCrate ? -8 : 0}deg)`,
                 background:
                   'repeating-radial-gradient(circle at 50% 50%, #111113 0px, #111113 2.1px, #1f1f23 2.9px, #0b0b0c 4.1px)',
               }}

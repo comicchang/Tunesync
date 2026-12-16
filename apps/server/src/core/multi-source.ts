@@ -6,10 +6,13 @@ import type {
 } from '@tunesync/shared';
 import {
   classifyTrackByRules,
+  extractTitleVariants,
   normalizeComparable,
 } from './classifier/rules.js';
 import {
   getArtistAliases,
+  hasCjkChars,
+  normalizeChineseNumeralsToArabic,
   stringSimilarity,
   titleSimilarity,
 } from './matcher.js';
@@ -270,6 +273,59 @@ export function getRuleSourceSpecs(rule: {
   return specs;
 }
 
+const MAX_TITLE_POSTING_LIST = 400;
+const MAX_SHORTLIST_CANDIDATES = 120;
+
+function extractMultiSourceTitleIndexKeys(track: CanonicalTrack): {
+  exactNorms: string[];
+  tokens: string[];
+} {
+  const variants = [
+    ...extractTitleVariants(track.title),
+    ...Object.values(track.localizedTitles ?? {}).flatMap(extractTitleVariants),
+  ];
+  const exactNorms = new Set<string>();
+  const tokens = new Set<string>();
+
+  const addNormKeys = (norm: string) => {
+    if (!norm) return;
+    exactNorms.add(norm);
+    const words = norm.split(' ');
+    for (const w of words) {
+      if (w.length >= 2) {
+        tokens.add(`w:${w.slice(0, 16)}`);
+      }
+    }
+    const compact = norm.replace(/\s+/g, '');
+    for (let i = 0; i < compact.length - 1 && i < 24; i++) {
+      tokens.add(`b:${compact.slice(i, i + 2)}`);
+    }
+    if (compact.length > 0 && compact.length <= 4 && hasCjkChars(compact)) {
+      for (const ch of compact) {
+        tokens.add(`c:${ch}`);
+      }
+    } else if (compact.length === 1) {
+      tokens.add(`c:${compact}`);
+    }
+  };
+
+  for (const v of variants) {
+    const norm = normalizeComparable(v);
+    addNormKeys(norm);
+    if (/[0-9０-９零〇一二两三四五六七八九十百千万]/.test(v)) {
+      const numNorm = normalizeComparable(normalizeChineseNumeralsToArabic(v));
+      if (numNorm && numNorm !== norm) {
+        addNormKeys(numNorm);
+      }
+    }
+  }
+
+  return {
+    exactNorms: [...exactNorms],
+    tokens: [...tokens],
+  };
+}
+
 export function deduplicateMultiSourceTracks(
   batches: MultiSourceBatch[],
   options?: MultiSourceDedupOptions,
@@ -295,7 +351,28 @@ export function deduplicateMultiSourceTracks(
   const keptEntries: KeptEntry[] = [];
   const keptByTrackKey = new Map<string, KeptEntry>();
   const keptByIsrc = new Map<string, KeptEntry>();
+  const keptByNormTitle = new Map<string, KeptEntry[]>();
+  const keptByTitleToken = new Map<string, KeptEntry[]>();
   const duplicates: MultiSourceDuplicateItem[] = [];
+
+  const indexKeptEntryTitles = (entry: KeptEntry, keys: { exactNorms: string[]; tokens: string[] }) => {
+    for (const norm of keys.exactNorms) {
+      let list = keptByNormTitle.get(norm);
+      if (!list) {
+        list = [];
+        keptByNormTitle.set(norm, list);
+      }
+      if (!list.includes(entry)) list.push(entry);
+    }
+    for (const tok of keys.tokens) {
+      let list = keptByTitleToken.get(tok);
+      if (!list) {
+        list = [];
+        keptByTitleToken.set(tok, list);
+      }
+      if (!list.includes(entry)) list.push(entry);
+    }
+  };
 
   for (const batch of batches) {
     for (const rawTrack of batch.tracks) {
@@ -348,42 +425,87 @@ export function deduplicateMultiSourceTracks(
         }
       }
 
-      // 4. Cross-platform normalized metadata match
-      const candVersion = getEffectiveVersionType(rawTrack);
-      const candArtistSet = expandArtistSet(rawTrack.artists, customAliasLookup);
+      // 4. Cross-platform normalized metadata match (shortlisted via title index)
+      let candVersion: TrackVersionType | undefined;
+      let candArtistSet: Set<string> | undefined;
+      let titleKeys: { exactNorms: string[]; tokens: string[] } | undefined;
 
       if (!matchedEntry) {
-        for (const entry of keptEntries) {
-          if (!areVersionTypesCompatible(entry.versionType, candVersion)) {
-            continue;
-          }
-          if (hasDistinctEditionConflict(entry.track, rawTrack)) {
-            continue;
-          }
-          if (
-            entry.track.durationMs &&
-            rawTrack.durationMs &&
-            Math.abs(entry.track.durationMs - rawTrack.durationMs) > 15_000
-          ) {
-            continue;
+        candVersion = getEffectiveVersionType(rawTrack);
+        candArtistSet = expandArtistSet(rawTrack.artists, customAliasLookup);
+        titleKeys = extractMultiSourceTitleIndexKeys(rawTrack);
+
+        if (keptEntries.length > 0) {
+          const candidates: KeptEntry[] = [];
+          const seenCandidates = new Set<KeptEntry>();
+
+          for (const norm of titleKeys.exactNorms) {
+            const exactList = keptByNormTitle.get(norm);
+            if (!exactList) continue;
+            for (const entry of exactList) {
+              if (!seenCandidates.has(entry)) {
+                seenCandidates.add(entry);
+                candidates.push(entry);
+              }
+            }
           }
 
-          const tSim = titleSimilarity(entry.track, rawTrack);
-          if (tSim < 0.85) continue;
+          const tokenHits = new Map<KeptEntry, number>();
+          for (const tok of titleKeys.tokens) {
+            const posting = keptByTitleToken.get(tok);
+            if (!posting || posting.length > MAX_TITLE_POSTING_LIST) continue;
+            for (const entry of posting) {
+              if (seenCandidates.has(entry)) continue;
+              tokenHits.set(entry, (tokenHits.get(entry) ?? 0) + 1);
+            }
+          }
+          if (tokenHits.size > 0) {
+            const sortedFuzzy = Array.from(tokenHits.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, MAX_SHORTLIST_CANDIDATES);
+            for (const [entry] of sortedFuzzy) {
+              candidates.push(entry);
+            }
+          }
 
-          const aSim = computeArtistOverlap(entry.artistSet, candArtistSet);
-          if (aSim < 0.65) continue;
+          for (const entry of candidates) {
+            if (!areVersionTypesCompatible(entry.versionType, candVersion)) {
+              continue;
+            }
+            if (hasDistinctEditionConflict(entry.track, rawTrack)) {
+              continue;
+            }
+            if (
+              entry.track.durationMs &&
+              rawTrack.durationMs &&
+              Math.abs(entry.track.durationMs - rawTrack.durationMs) > 15_000
+            ) {
+              continue;
+            }
 
-          if (tSim >= 0.88 || aSim >= 0.85) {
-            matchedEntry = entry;
-            matchReason = `跨源元数据一致（标题 ${Math.round(tSim * 100)}% / 歌手 ${Math.round(aSim * 100)}%）`;
-            break;
+            const tSim = titleSimilarity(entry.track, rawTrack);
+            if (tSim < 0.85) continue;
+
+            const aSim = computeArtistOverlap(entry.artistSet, candArtistSet);
+            if (aSim < 0.65) continue;
+
+            if (tSim >= 0.88 || aSim >= 0.85) {
+              matchedEntry = entry;
+              matchReason = `跨源元数据一致（标题 ${Math.round(tSim * 100)}% / 歌手 ${Math.round(aSim * 100)}%）`;
+              break;
+            }
           }
         }
       }
 
       if (matchedEntry) {
+        const hadNewLocalizedTitles = Boolean(
+          rawTrack.localizedTitles && Object.keys(rawTrack.localizedTitles).length > 0,
+        );
         enrichKeptTrack(matchedEntry.track, rawTrack);
+        if (hadNewLocalizedTitles) {
+          indexKeptEntryTitles(matchedEntry, extractMultiSourceTitleIndexKeys(matchedEntry.track));
+        }
         // Register dropped track's key and ISRCs against the kept entry for subsequent sources
         if (!keptByTrackKey.has(trackKey)) {
           keptByTrackKey.set(trackKey, matchedEntry);
@@ -409,8 +531,8 @@ export function deduplicateMultiSourceTracks(
       };
       const entry: KeptEntry = {
         track: keptTrack,
-        versionType: candVersion,
-        artistSet: candArtistSet,
+        versionType: candVersion ?? getEffectiveVersionType(rawTrack),
+        artistSet: candArtistSet ?? expandArtistSet(rawTrack.artists, customAliasLookup),
       };
       keptEntries.push(entry);
       keptByTrackKey.set(trackKey, entry);
@@ -419,6 +541,7 @@ export function deduplicateMultiSourceTracks(
           keptByIsrc.set(isrc, entry);
         }
       }
+      indexKeptEntryTitles(entry, titleKeys ?? extractMultiSourceTitleIndexKeys(keptTrack));
     }
   }
 

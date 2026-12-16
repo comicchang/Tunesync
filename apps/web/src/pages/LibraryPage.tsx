@@ -418,6 +418,19 @@ export function LibraryPage({
   const expandedArtistReqIdRef = useRef(0);
   const expandedArtistCacheRef = useRef<Map<string, LibraryTrackDto[]>>(new Map());
 
+  const setBoundedExpandedCache = useCallback(
+    (cache: Map<string, LibraryTrackDto[]>, key: string, items: LibraryTrackDto[]) => {
+      if (cache.has(key)) cache.delete(key);
+      cache.set(key, items);
+      while (cache.size > 30) {
+        const oldestKey = cache.keys().next().value;
+        if (oldestKey === undefined) break;
+        cache.delete(oldestKey);
+      }
+    },
+    [],
+  );
+
   const handleDimensionChange = useCallback((next: LibraryDimension) => {
     setDimension(next);
     setPage(1);
@@ -496,7 +509,6 @@ export function LibraryPage({
   const progressFillRef = useRef<HTMLDivElement | null>(null);
   const progressThumbRef = useRef<HTMLSpanElement | null>(null);
   const progressTimeTextRef = useRef<HTMLSpanElement | null>(null);
-  const lyricsOpenRef = useRef(false);
   const volumeBarRef = useRef<HTMLDivElement | null>(null);
   const draggingVolumeRef = useRef(false);
   const [draggingVolume, setDraggingVolume] = useState(false);
@@ -656,75 +668,88 @@ export function LibraryPage({
   }, [onNotify, t]);
 
   const loadTracksSeqRef = useRef(0);
+  const loadTracksAbortRef = useRef<AbortController | null>(null);
 
   const loadTracks = useCallback(async () => {
+    loadTracksAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadTracksAbortRef.current = controller;
     const seq = ++loadTracksSeqRef.current;
     setLoading(true);
     try {
       if (dimension === 'artists') {
-        const res = await api.getLibraryArtists({
-          platform: (platform || undefined) as Platform | undefined,
-          accountId: accountId || undefined,
-          ruleId: ruleId || undefined,
-          tag: tagFilter || undefined,
-          language: languageFilter || undefined,
-          decade: decadeFilter || undefined,
-          onlyStarred: onlyStarred || undefined,
-          showArchived: showArchived || undefined,
-          q: debouncedQ || undefined,
-          sort: groupSort,
-          page,
-          pageSize: 24,
-        });
-        if (seq !== loadTracksSeqRef.current) return;
+        const res = await api.getLibraryArtists(
+          {
+            platform: (platform || undefined) as Platform | undefined,
+            accountId: accountId || undefined,
+            ruleId: ruleId || undefined,
+            tag: tagFilter || undefined,
+            language: languageFilter || undefined,
+            decade: decadeFilter || undefined,
+            onlyStarred: onlyStarred || undefined,
+            showArchived: showArchived || undefined,
+            q: debouncedQ || undefined,
+            sort: groupSort,
+            page,
+            pageSize: 24,
+          },
+          { signal: controller.signal },
+        );
+        if (seq !== loadTracksSeqRef.current || controller.signal.aborted) return;
         setArtistsList(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
         if (res.page !== page) setPage(res.page);
       } else if (dimension === 'albums') {
-        const res = await api.getLibraryAlbums({
-          platform: (platform || undefined) as Platform | undefined,
-          accountId: accountId || undefined,
-          ruleId: ruleId || undefined,
-          tag: tagFilter || undefined,
-          language: languageFilter || undefined,
-          decade: decadeFilter || undefined,
-          artist: artistDrilldown || undefined,
-          onlyStarred: onlyStarred || undefined,
-          showArchived: showArchived || undefined,
-          q: debouncedQ || undefined,
-          sort: groupSort,
-          page,
-          pageSize: 24,
-        });
-        if (seq !== loadTracksSeqRef.current) return;
+        const res = await api.getLibraryAlbums(
+          {
+            platform: (platform || undefined) as Platform | undefined,
+            accountId: accountId || undefined,
+            ruleId: ruleId || undefined,
+            tag: tagFilter || undefined,
+            language: languageFilter || undefined,
+            decade: decadeFilter || undefined,
+            artist: artistDrilldown || undefined,
+            onlyStarred: onlyStarred || undefined,
+            showArchived: showArchived || undefined,
+            q: debouncedQ || undefined,
+            sort: groupSort,
+            page,
+            pageSize: 24,
+          },
+          { signal: controller.signal },
+        );
+        if (seq !== loadTracksSeqRef.current || controller.signal.aborted) return;
         setAlbumsList(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
         if (res.page !== page) setPage(res.page);
       } else {
-        const res = await api.getLibraryTracks({
-          platform: (platform || undefined) as Platform | undefined,
-          accountId: accountId || undefined,
-          ruleId: ruleId || undefined,
-          versionType: (versionType || undefined) as TrackVersionType | undefined,
-          tag: tagFilter || undefined,
-          language: languageFilter || undefined,
-          decade: decadeFilter || undefined,
-          durationBucket: durationFilter || undefined,
-          coverage: coverageFilter !== 'all' ? coverageFilter : undefined,
-          artist: artistDrilldown || undefined,
-          album: albumDrilldown || undefined,
-          onlyDead: onlyDead || undefined,
-          onlyStarred: onlyStarred || undefined,
-          showArchived: showArchived || undefined,
-          searchLyrics: searchLyrics || undefined,
-          q: debouncedQ || undefined,
-          sort,
-          page,
-          pageSize,
-        });
-        if (seq !== loadTracksSeqRef.current) return;
+        const res = await api.getLibraryTracks(
+          {
+            platform: (platform || undefined) as Platform | undefined,
+            accountId: accountId || undefined,
+            ruleId: ruleId || undefined,
+            versionType: (versionType || undefined) as TrackVersionType | undefined,
+            tag: tagFilter || undefined,
+            language: languageFilter || undefined,
+            decade: decadeFilter || undefined,
+            durationBucket: durationFilter || undefined,
+            coverage: coverageFilter !== 'all' ? coverageFilter : undefined,
+            artist: artistDrilldown || undefined,
+            album: albumDrilldown || undefined,
+            onlyDead: onlyDead || undefined,
+            onlyStarred: onlyStarred || undefined,
+            showArchived: showArchived || undefined,
+            searchLyrics: searchLyrics || undefined,
+            q: debouncedQ || undefined,
+            sort,
+            page,
+            pageSize,
+          },
+          { signal: controller.signal },
+        );
+        if (seq !== loadTracksSeqRef.current || controller.signal.aborted) return;
         setTracks(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
@@ -733,6 +758,7 @@ export function LibraryPage({
         }
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       if (seq !== loadTracksSeqRef.current) return;
       onNotify(
         err instanceof Error
@@ -779,6 +805,9 @@ export function LibraryPage({
   useEffect(() => {
     if (section !== 'browse') return;
     void loadTracks();
+    return () => {
+      loadTracksAbortRef.current?.abort();
+    };
   }, [section, loadTracks]);
 
   const handleRefreshAll = useCallback(async () => {
@@ -992,7 +1021,7 @@ export function LibraryPage({
           pageSize: 100,
         });
         if (expandedAlbumReqIdRef.current !== reqId) return;
-        expandedAlbumCacheRef.current.set(cacheKey, res.items);
+        setBoundedExpandedCache(expandedAlbumCacheRef.current, cacheKey, res.items);
         setExpandedAlbumTracks(res.items);
       } catch (err) {
         if (expandedAlbumReqIdRef.current !== reqId) return;
@@ -1067,7 +1096,7 @@ export function LibraryPage({
           pageSize: 100,
         });
         if (expandedArtistReqIdRef.current !== reqId) return;
-        expandedArtistCacheRef.current.set(cacheKey, res.items);
+        setBoundedExpandedCache(expandedArtistCacheRef.current, cacheKey, res.items);
         setExpandedArtistTracks(res.items);
       } catch (err) {
         if (expandedArtistReqIdRef.current !== reqId) return;
@@ -1703,14 +1732,12 @@ export function LibraryPage({
     [filtersMeta, t],
   );
 
-  lyricsOpenRef.current = Boolean(lyricsTrack);
 
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
-    let lastStateSyncTs = 0;
     let lastDisplayedSec = -1;
-    const tick = (now: number) => {
+    const tick = () => {
       if (!document.hidden) {
         const audio = audioRef.current;
         if (audio && scrubTimeRef.current === null) {
@@ -1719,12 +1746,12 @@ export function LibraryPage({
             Number.isFinite(audio.duration) && audio.duration > 0
               ? Math.round(audio.duration * 1000)
               : audioDurationMs;
-          const pct = durMs > 0 ? Math.min(100, Math.max(0, (ms / durMs) * 100)) : 0;
+          const ratio = durMs > 0 ? Math.min(1, Math.max(0, ms / durMs)) : 0;
           if (progressFillRef.current) {
-            progressFillRef.current.style.width = `${pct}%`;
+            progressFillRef.current.style.transform = `scaleX(${ratio})`;
           }
           if (progressThumbRef.current) {
-            progressThumbRef.current.style.left = `${pct}%`;
+            progressThumbRef.current.style.transform = `translate3d(${ratio * 100}%, 0, 0)`;
           }
           const sec = Math.floor(ms / 1000);
           if (sec !== lastDisplayedSec) {
@@ -1732,11 +1759,6 @@ export function LibraryPage({
             if (progressTimeTextRef.current) {
               progressTimeTextRef.current.textContent = formatLrcTime(ms);
             }
-          }
-          // Only trigger React state updates (at 5 Hz) when the synced lyrics modal is actually open
-          if (lyricsOpenRef.current && now - lastStateSyncTs >= 200) {
-            lastStateSyncTs = now;
-            setAudioTimeMs(ms);
           }
         }
       }
@@ -2647,7 +2669,7 @@ export function LibraryPage({
                                 className="pointer-events-auto"
                               />
                               {releaseYear && /^\d{4}$/.test(releaseYear) && (
-                                <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-[9.5px] font-mono text-white/95 leading-none">
+                                <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9.5px] font-mono text-white/95 leading-none">
                                   {releaseYear}
                                 </span>
                               )}
@@ -2666,7 +2688,7 @@ export function LibraryPage({
                               {track.versionType &&
                                 track.versionType !== 'UNKNOWN' &&
                                 track.versionType !== 'STUDIO' && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-black/60 text-white/95 backdrop-blur-xs leading-none">
+                                  <span className="px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-black/75 text-white/95 leading-none">
                                     {getVersionLabel(track.versionType)}
                                   </span>
                                 )}
@@ -2686,10 +2708,10 @@ export function LibraryPage({
                                 track.starred ? t('library.unstarAction') : t('library.starAction')
                               }
                               className={cn(
-                                'pointer-events-auto size-6 rounded-full flex items-center justify-center backdrop-blur-xs transition-all active:scale-90 cursor-pointer shrink-0',
+                                'pointer-events-auto size-6 rounded-full flex items-center justify-center transition-all active:scale-90 cursor-pointer shrink-0',
                                 track.starred
                                   ? 'bg-amber-500 text-stone-950 opacity-100 shadow-xs'
-                                  : 'bg-black/45 text-white/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-amber-500 hover:text-stone-950',
+                                  : 'bg-zinc-950/75 text-white/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-amber-500 hover:text-stone-950',
                               )}
                             >
                               <Star
@@ -2709,7 +2731,7 @@ export function LibraryPage({
                                   setVersionsModalTrack(track);
                                 }}
                                 title={t('library.viewOtherVersions')}
-                                className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-black/60 hover:bg-black/80 text-white/95 backdrop-blur-xs transition-colors cursor-pointer"
+                                className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-medium bg-black/75 hover:bg-black/90 text-white/95 transition-colors cursor-pointer"
                               >
                                 <Layers className="size-2.5 shrink-0" aria-hidden="true" />
                                 <span>
@@ -3520,12 +3542,15 @@ export function LibraryPage({
                     setScrubTimeMs(null);
                   }}
                   onKeyDown={(e) => {
+                    const liveMs = audioRef.current
+                      ? Math.round(audioRef.current.currentTime * 1000)
+                      : audioTimeMs;
                     if (e.key === 'ArrowRight') {
                       e.preventDefault();
-                      seekAudioMs(Math.min(audioDurationMs, audioTimeMs + 3_000));
+                      seekAudioMs(Math.min(audioDurationMs, liveMs + 3_000));
                     } else if (e.key === 'ArrowLeft') {
                       e.preventDefault();
-                      seekAudioMs(Math.max(0, audioTimeMs - 3_000));
+                      seekAudioMs(Math.max(0, liveMs - 3_000));
                     }
                   }}
                   className="relative py-2.5 flex-1 flex items-center cursor-pointer touch-none select-none group/bar focus-visible:outline-none"
@@ -3533,19 +3558,23 @@ export function LibraryPage({
                   <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-[#0f0e0d] border border-[#3a3633] shadow-[inset_0_1px_2px_rgba(0,0,0,0.8)] transition-[height] duration-150">
                     <div
                       ref={progressFillRef}
-                      className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400"
-                      style={{ width: `${progressPct}%` }}
+                      className="h-full w-full origin-left rounded-full bg-gradient-to-r from-amber-600 to-amber-400 will-change-transform"
+                      style={{ transform: `scaleX(${progressPct / 100})` }}
                     />
                     <span
                       ref={progressThumbRef}
-                      className={cn(
-                        'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-gradient-to-b from-white to-stone-400 shadow-[0_1px_4px_rgba(0,0,0,0.65)] transition-transform duration-100',
-                        scrubTimeMs !== null
-                          ? 'scale-120 opacity-100'
-                          : 'scale-90 opacity-90 group-hover/bar:scale-110',
-                      )}
-                      style={{ left: `${progressPct}%` }}
-                    />
+                      className="pointer-events-none absolute inset-0 will-change-transform"
+                      style={{ transform: `translate3d(${progressPct}%, 0, 0)` }}
+                    >
+                      <span
+                        className={cn(
+                          'absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-gradient-to-b from-white to-stone-400 shadow-[0_1px_4px_rgba(0,0,0,0.65)] transition-transform duration-100',
+                          scrubTimeMs !== null
+                            ? 'scale-120 opacity-100'
+                            : 'scale-90 opacity-90 group-hover/bar:scale-110',
+                        )}
+                      />
+                    </span>
                   </div>
                 </div>
 
@@ -3685,6 +3714,7 @@ export function LibraryPage({
         isPreviewLoading={Boolean(lyricsTrack && previewLoadingKey === lyricsTrack.cacheKey)}
         audioTimeMs={displayedAudioTimeMs}
         audioDurationMs={audioDurationMs}
+        audioRef={audioRef}
         showTranslation={showTranslation}
         onChangeShowTranslation={setShowTranslation}
         hasTranslations={hasTranslations}
@@ -3923,11 +3953,11 @@ export function LibraryPage({
           }
         }}
         onTimeUpdate={() => {
-          // Visual progress bar + seconds label are driven directly via DOM refs in the rAF loop;
-          // only sync React state when the lyrics sheet modal is open or playback is paused.
+          // Scrub bar + seconds label are driven via GPU-composited DOM refs in the rAF loop,
+          // and LyricsSheetModal polls audioRef locally; only sync React state when paused.
           if (primingAudioRef.current || scrubTimeRef.current !== null) return;
           const audio = audioRef.current;
-          if (audio && (!audio.paused ? lyricsOpenRef.current : true)) {
+          if (audio && audio.paused) {
             setAudioTimeMs(Math.round(audio.currentTime * 1000));
           }
         }}

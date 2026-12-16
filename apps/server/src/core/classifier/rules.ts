@@ -1,10 +1,32 @@
-import * as OpenCC from 'opencc-js';
+import * as OpenCC from 'opencc-js/t2cn';
 import type {
   CanonicalTrack,
   TrackVersionType,
   VersionClassification,
   VersionPolicy,
 } from '@tunesync/shared';
+import { BoundedMap } from '../bounded-map.js';
+
+const KANA_RE = /[\u3040-\u30ff]/;
+const HANGUL_RE = /[\uac00-\ud7af]/;
+const HAN_RE = /[\u3400-\u9fff]/;
+
+const VARIANT_CHAR_RE = /[妳隠廣桜駅剣悪黒竜涙]/g;
+const VARIANT_CHAR_MAP: Record<string, string> = {
+  妳: '你',
+  隠: '隐',
+  廣: '广',
+  桜: '樱',
+  駅: '站',
+  剣: '剑',
+  悪: '恶',
+  黒: '黑',
+  竜: '龙',
+  涙: '泪',
+};
+
+const simplifiedChineseCache = new BoundedMap<string, string>(4096);
+const normalizeComparableCache = new BoundedMap<string, string>(4096);
 
 let convertHkToCn: ((text: string) => string) | null = null;
 let convertTwToCn: ((text: string) => string) | null = null;
@@ -21,21 +43,21 @@ function ensureOpenCcConverters(): {
 }
 
 export function toSimplifiedChinese(text: string): string {
-  if (!/[\u3400-\u9fff]/.test(text)) return text;
+  if (!HAN_RE.test(text)) return text;
+  if (text.length <= 200) {
+    const cached = simplifiedChineseCache.get(text);
+    if (cached !== undefined) return cached;
+  }
   const { hkToCn, twToCn } = ensureOpenCcConverters();
   // Normalize HK & TW traditional variants + common lyric & Japanese Shinjitai kanji variants
-  return twToCn(hkToCn(text))
-    .replace(/妳/g, '你')
-    .replace(/隠/g, '隐')
-    .replace(/廣/g, '广')
-    .replace(/桜/g, '樱')
-    .replace(/駅/g, '站')
-    .replace(/剣/g, '剑')
-    .replace(/悪/g, '恶')
-    .replace(/黒/g, '黑')
-    .replace(/竜/g, '龙')
-    .replace(/涙/g, '泪')
-    .replace(/恋/g, '恋');
+  const result = twToCn(hkToCn(text)).replace(
+    VARIANT_CHAR_RE,
+    (ch) => VARIANT_CHAR_MAP[ch] ?? ch,
+  );
+  if (text.length <= 200) {
+    simplifiedChineseCache.set(text, result);
+  }
+  return result;
 }
 
 // Known songs whose actual title contains "Live" so we never misclassify them
@@ -89,10 +111,6 @@ const STUDIO_EXPLICIT_PATTERNS = [
   /\b(?:studio\s*version|original\s*version|remastered|album\s*version)\b/i,
   /(?:录音室版|原版|重制版)/,
 ];
-
-const KANA_RE = /[\u3040-\u30ff]/;
-const HANGUL_RE = /[\uac00-\ud7af]/;
-const HAN_RE = /[\u3400-\u9fff]/;
 
 function stripCrossScriptTranslationBrackets(text: string): string {
   let current = text.trim();
@@ -159,11 +177,19 @@ export function cleanTrackTitle(title: string): string {
 }
 
 export function normalizeComparable(text: string): string {
-  return toSimplifiedChinese(text.normalize('NFKC'))
+  if (text.length <= 200) {
+    const cached = normalizeComparableCache.get(text);
+    if (cached !== undefined) return cached;
+  }
+  const result = toSimplifiedChinese(text.normalize('NFKC'))
     .toLowerCase()
     .replace(/['’`"“”.,!?;:()\[\]{}（）【】《》\-–—_/\\·•~]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  if (text.length <= 200) {
+    normalizeComparableCache.set(text, result);
+  }
+  return result;
 }
 
 /**

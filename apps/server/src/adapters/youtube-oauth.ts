@@ -421,7 +421,7 @@ export async function getYouTubeOAuthPlaylistTracks(
   account: AccountContext<YouTubeOAuthAccountCreds>,
   playlistId: string,
   platform: 'youtube' | 'youtube_music',
-  options: { maxItems?: number } = {},
+  options: { maxItems?: number; skipVideoEnrichment?: boolean } = {},
 ): Promise<Array<{ track: CanonicalTrack; playlistItemId: string }>> {
   const normalizedPlId = playlistId.trim();
   if (/^(wl|vlwl|watch_later)$/i.test(normalizedPlId)) {
@@ -592,7 +592,7 @@ export async function getYouTubeOAuthPlaylistTracks(
       }
     }
 
-    if (pageVideoIds.length > 0) {
+    if (!options.skipVideoEnrichment && pageVideoIds.length > 0) {
       enrichQueue.push(pageVideoIds);
       pumpEnrichQueue();
     }
@@ -695,7 +695,9 @@ export async function removeYouTubeOAuthTracks(
   platform: 'youtube' | 'youtube_music',
 ): Promise<void> {
   if (videoIds.length === 0) return;
-  const items = await getYouTubeOAuthPlaylistTracks(account, playlistId, platform);
+  const items = await getYouTubeOAuthPlaylistTracks(account, playlistId, platform, {
+    skipVideoEnrichment: true,
+  });
   const toRemoveSet = new Set(videoIds);
   for (const item of items) {
     if (toRemoveSet.has(item.track.trackId)) {

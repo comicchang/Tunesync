@@ -28,12 +28,11 @@ import type {
   DeadTrackMonitorStatusDto,
   Platform,
   PlatformAccountDto,
-  ReviewItemDto,
-  SyncProgressEvent,
   SyncRuleDto,
   SyncRunDto,
 } from '@tunesync/shared';
 import { api } from '../api';
+import { useLatestSseEvent } from '../sse-store';
 import { getPlatformLabel } from '../components/Badges';
 import { DailyIntroQuizCard } from '../components/DailyIntroQuizCard';
 import { DailyLyricCard } from '../components/DailyLyricCard';
@@ -59,10 +58,8 @@ interface Props {
   accounts: PlatformAccountDto[];
   rules: SyncRuleDto[];
   runs: SyncRunDto[];
-  reviews: ReviewItemDto[];
-  events: SyncProgressEvent[];
+  actionableReviewCount: number;
   deadTrackStatus?: DeadTrackMonitorStatusDto | null;
-  onClearEvents: () => void;
   onSyncRule: (ruleId: string) => void;
   onCancelSyncRule: (ruleId: string) => void;
   onSyncAllRules: () => void;
@@ -429,13 +426,42 @@ function getCapsuleTagLabel(
   }
 }
 
+function ActiveSyncBanner({
+  busyRuleCount,
+  onOpenRules,
+}: {
+  busyRuleCount: number;
+  onOpenRules: () => void;
+}) {
+  const { isEn, t } = useI18n();
+  const latestEvent = useLatestSseEvent();
+  return (
+    <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
+      <div className="flex items-center gap-2.5 min-w-0 text-xs">
+        <Loader2 className="size-3.5 animate-spin text-stone-700 dark:text-zinc-300 shrink-0" />
+        <span className="font-medium text-stone-800 dark:text-zinc-200 shrink-0">
+          {t('home.syncingNow', { count: Math.max(1, busyRuleCount) })}
+        </span>
+        {latestEvent && (
+          <span className="text-stone-500 dark:text-zinc-400 truncate font-mono">
+            {localizeEventMessage(latestEvent.message, isEn)}
+          </span>
+        )}
+      </div>
+      <Button variant="ghost" size="xs" onClick={onOpenRules}>
+        {t('dashboard.allRules')}
+        <ArrowRight className="size-3" />
+      </Button>
+    </div>
+  );
+}
+
 export function DashboardPage({
   currentUserId,
   accounts,
   rules,
   runs,
-  reviews,
-  events,
+  actionableReviewCount,
   onSyncAllRules,
   syncingAll,
   onNavigate,
@@ -446,6 +472,12 @@ export function DashboardPage({
   const langParam: 'zh' | 'en' = isEn ? 'en' : 'zh';
   const cacheKey = `${currentUserId}:${langParam}`;
   const runsSignature = `${runs.length}:${runs[0]?.id ?? ''}:${runs[0]?.status ?? ''}:${accounts.length}`;
+  const isHydratedRunsSignature = runs.length > 0 || accounts.length > 0;
+  const runsSignatureRef = useRef<string>(runsSignature);
+  runsSignatureRef.current = runsSignature;
+  const prevHydratedRunsSigRef = useRef<string | null>(
+    isHydratedRunsSignature ? runsSignature : null,
+  );
   const initialCached = dashboardHomeCache.get(cacheKey);
   const initialPersisted = initialCached ? null : readPersistedDailyView(currentUserId);
 
@@ -529,7 +561,7 @@ export function DashboardPage({
         lensOffset: nextLens,
         ...(nextLensExclude ? { lensExclude: nextLensExclude } : {}),
         fetchedAt: Date.now(),
-        runsSignature,
+        runsSignature: runsSignatureRef.current,
       });
       writePersistedDailyView(currentUserId, {
         dateKey: getLocalTodayKey(),
@@ -538,7 +570,7 @@ export function DashboardPage({
         shuffleSeed: nextShuffle,
       });
     },
-    [cacheKey, currentUserId, runsSignature],
+    [cacheKey, currentUserId],
   );
 
   const loadHome = useCallback(
@@ -553,6 +585,17 @@ export function DashboardPage({
       const reqUserId = currentUserId;
       if (!silent) setLoading(true);
       try {
+        // Kick off lyric bookmark fetch concurrently with dashboard home on first load of the day
+        const localDayKey = `${reqUserId}:${getLocalTodayKey()}`;
+        const shouldPrefetchLyric = lyricLoadedForRef.current !== localDayKey;
+        let prefetchedLyricPromise: Promise<{ lyricQuote: DashboardLyricQuoteDto | null } | null> | null =
+          null;
+        if (shouldPrefetchLyric) {
+          lyricLoadedForRef.current = localDayKey;
+          setLoadingLyric(true);
+          prefetchedLyricPromise = api.getDashboardLyricQuote({ seed: 0 }).catch(() => null);
+        }
+
         const data = await api.getDashboardHome({
           shuffle: nextShuffle,
           lens: nextLens,
@@ -569,9 +612,33 @@ export function DashboardPage({
         }
         saveToCache(data, data.linerNote, nextShuffle, nextLens, nextLensExclude);
 
-        // Kick off non-blocking background lyric bookmark load once per user/day
+        // Settle the parallel lyric bookmark promise (or fetch if dateKey differed from local day)
         const lyricLoadKey = `${reqUserId}:${data.dateKey}`;
-        if (data.passport.totalTracks > 0 && lyricLoadedForRef.current !== lyricLoadKey) {
+        if (prefetchedLyricPromise) {
+          if (data.passport.totalTracks > 0) {
+            lyricLoadedForRef.current = lyricLoadKey;
+            prefetchedLyricPromise
+              .then((res) => {
+                if (activeUserRef.current !== reqUserId) return;
+                const quote = res?.lyricQuote ?? null;
+                setLyricQuote(quote);
+                const latest = dashboardHomeCache.get(activeCacheKeyRef.current);
+                if (latest) {
+                  dashboardHomeCache.set(activeCacheKeyRef.current, {
+                    ...latest,
+                    lyricQuote: quote,
+                    lyricSeed: 0,
+                  });
+                }
+              })
+              .finally(() => {
+                if (activeUserRef.current === reqUserId) setLoadingLyric(false);
+              });
+          } else {
+            lyricLoadedForRef.current = null;
+            setLoadingLyric(false);
+          }
+        } else if (data.passport.totalTracks > 0 && lyricLoadedForRef.current !== lyricLoadKey) {
           lyricLoadedForRef.current = lyricLoadKey;
           setLoadingLyric(true);
           api
@@ -653,7 +720,10 @@ export function DashboardPage({
       setLensExclude(cached.lensExclude);
       setLoading(false);
       const isStale = Date.now() - cached.fetchedAt > DASHBOARD_CACHE_TTL_MS;
-      const runsChanged = cached.runsSignature !== runsSignature;
+      const runsChanged =
+        isHydratedRunsSignature &&
+        cached.runsSignature !== '0:::0' &&
+        cached.runsSignature !== runsSignature;
       const linerTrackOutdated = Boolean(
         activeTrackForUser &&
           cached.linerNote &&
@@ -683,7 +753,27 @@ export function DashboardPage({
       setLoading(false);
     }
     void loadHome(seedShuffle, seedLens, seedExclude, canSilentSwitch);
-  }, [cacheKey, currentUserId, langParam, loadHome, runsSignature]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey, currentUserId, langParam, loadHome]);
+
+  // Silently revalidate ONLY when an already-hydrated runsSignature changes (never on initial 0:::0 -> hydrated transition)
+  useEffect(() => {
+    if (!isHydratedRunsSignature) return;
+    if (prevHydratedRunsSigRef.current === null) {
+      prevHydratedRunsSigRef.current = runsSignature;
+      const cached = dashboardHomeCache.get(cacheKey);
+      if (cached && cached.runsSignature === '0:::0') {
+        dashboardHomeCache.set(cacheKey, { ...cached, runsSignature });
+      }
+      return;
+    }
+    if (prevHydratedRunsSigRef.current === runsSignature) return;
+    prevHydratedRunsSigRef.current = runsSignature;
+    const cached = dashboardHomeCache.get(cacheKey);
+    if (cached) {
+      void loadHome(cached.shuffleSeed, cached.lensOffset, cached.lensExclude, true);
+    }
+  }, [cacheKey, isHydratedRunsSignature, loadHome, runsSignature]);
 
   const handleShuffleCapsule = async () => {
     const next = shuffleSeed + 1;
@@ -945,7 +1035,6 @@ export function DashboardPage({
   const activeAccountsCount = accounts.filter((a) => a.healthStatus === 'ACTIVE').length;
   const expiredAccounts = accounts.filter((a) => a.healthStatus !== 'ACTIVE');
   const isActivelySyncing = syncingAll || busyRuleIds.size > 0;
-  const latestEvent = events.length > 0 ? events[events.length - 1] : null;
 
   const formattedToday = useMemo(() => {
     return new Date().toLocaleDateString(locale, {
@@ -1021,7 +1110,7 @@ export function DashboardPage({
             </span>
           </div>
 
-          {(accounts.length > 0 || expiredAccounts.length > 0 || reviews.length > 0) && (
+          {(accounts.length > 0 || expiredAccounts.length > 0 || actionableReviewCount > 0) && (
             <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-xs text-stone-500 dark:text-zinc-400">
               {accounts.length > 0 && (
                 <button
@@ -1049,7 +1138,7 @@ export function DashboardPage({
                 </>
               )}
 
-              {reviews.length > 0 && (
+              {actionableReviewCount > 0 && (
                 <>
                   {(accounts.length > 0 || expiredAccounts.length > 0) && (
                     <span className="text-stone-300 dark:text-zinc-700 select-none">/</span>
@@ -1059,7 +1148,7 @@ export function DashboardPage({
                     onClick={() => onNavigate('reviews')}
                     className="inline-flex items-center gap-1 text-stone-700 dark:text-zinc-200 hover:text-stone-950 dark:hover:text-white font-medium hover:underline underline-offset-4 decoration-stone-400 transition-colors cursor-pointer"
                   >
-                    <span>{t('home.pendingReviewsChip', { count: reviews.length })}</span>
+                    <span>{t('home.pendingReviewsChip', { count: actionableReviewCount })}</span>
                     <ArrowRight className="size-3 text-stone-400 dark:text-zinc-500" />
                   </button>
                 </>
@@ -1083,29 +1172,12 @@ export function DashboardPage({
         </div>
       </header>
 
-      {/* Conditional Active Sync Bar (only visible while actively syncing) */}
+      {/* Conditional Active Sync Bar (only visible while actively syncing; isolated SSE subscriber) */}
       {isActivelySyncing && (
-        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5 flex items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-2.5 min-w-0 text-xs">
-            <Loader2 className="size-3.5 animate-spin text-stone-700 dark:text-zinc-300 shrink-0" />
-            <span className="font-medium text-stone-800 dark:text-zinc-200 shrink-0">
-              {t('home.syncingNow', { count: Math.max(1, busyRuleIds.size) })}
-            </span>
-            {latestEvent && (
-              <span className="text-stone-500 dark:text-zinc-400 truncate font-mono">
-                {localizeEventMessage(latestEvent.message, isEn)}
-              </span>
-            )}
-          </div>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => onNavigate('rules', { rulesSubTab: 'standard' })}
-          >
-            {t('dashboard.allRules')}
-            <ArrowRight className="size-3" />
-          </Button>
-        </div>
+        <ActiveSyncBanner
+          busyRuleCount={busyRuleIds.size}
+          onOpenRules={() => onNavigate('rules', { rulesSubTab: 'standard' })}
+        />
       )}
 
       {/* Main Content */}

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type {
   BrowseLocalDirectoryDto,
   CanonicalTrack,
@@ -28,8 +28,13 @@ import {
 } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
 import { readAudioFileTagsAsync, SUPPORTED_AUDIO_EXTENSIONS } from './audio-tags.js';
-import { classifyTrackByRules } from './classifier/rules.js';
-import { artistSimilarity, titleSimilarity } from './matcher.js';
+import {
+  classifyTrackByRules,
+  cleanTrackTitle,
+  normalizeComparable,
+  toSimplifiedChinese,
+} from './classifier/rules.js';
+import { artistSimilarity, getArtistAliases, titleSimilarity } from './matcher.js';
 import type { SyncService } from './sync-engine.js';
 import { getCurrentUserId } from './user-context.js';
 
@@ -82,7 +87,15 @@ function isNativeDirectoryPickerSupported(): boolean {
 
 function isExistingDirectory(dirPath: string): boolean {
   try {
-    return fs.existsSync(dirPath) && fs.statSync(dirPath).isDirectory();
+    return fs.statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function isExistingDirectoryAsync(dirPath: string): Promise<boolean> {
+  try {
+    return (await fs.promises.stat(dirPath)).isDirectory();
   } catch {
     return false;
   }
@@ -182,7 +195,8 @@ function sanitizeM3u8Text(val: string): string {
 }
 
 function extractTitleIndexKeys(title: string): string[] {
-  const norm = title
+  const norm = toSimplifiedChinese(cleanTrackTitle(title))
+    .normalize('NFKC')
     .toLowerCase()
     .replace(/[\s\-_()（）【】[\].,!?'"`~·•/\\]+/g, ' ')
     .trim();
@@ -198,6 +212,26 @@ function extractTitleIndexKeys(title: string): string[] {
   }
   if (keys.size === 0 && compact.length > 0) {
     keys.add(`c:${compact}`);
+  }
+  return Array.from(keys);
+}
+
+function extractArtistIndexKeys(artists: string[]): string[] {
+  const keys = new Set<string>();
+  for (const artist of artists) {
+    for (const alias of getArtistAliases(artist)) {
+      const norm = normalizeComparable(alias);
+      if (!norm) continue;
+      keys.add(`a:${norm.slice(0, 24)}`);
+      const words = norm.split(' ').filter((w) => w.length >= 2);
+      for (const w of words) {
+        keys.add(`aw:${w.slice(0, 12)}`);
+      }
+      const compact = norm.replace(/\s+/g, '');
+      if (compact.length >= 2 && compact.length <= 6) {
+        keys.add(`ac:${compact}`);
+      }
+    }
   }
   return Array.from(keys);
 }
@@ -276,10 +310,12 @@ export class LocalMusicFolderService {
   ): Promise<{ folder: LocalMusicFolderDto; scanResult?: LocalMusicScanResultDto }> {
     const userId = getCurrentUserId();
     const resolvedPath = path.resolve(input.folderPath.trim());
-    if (!fs.existsSync(resolvedPath)) {
+    let stat: fs.Stats;
+    try {
+      stat = await fs.promises.stat(resolvedPath);
+    } catch {
       throw new LocalFolderError(`目录不存在：${resolvedPath}`, 400);
     }
-    const stat = fs.statSync(resolvedPath);
     if (!stat.isDirectory()) {
       throw new LocalFolderError(`路径不是文件夹：${resolvedPath}`, 400);
     }
@@ -354,7 +390,13 @@ export class LocalMusicFolderService {
     if (!folderRow) {
       throw new LocalFolderError('本地音乐目录不存在', 404);
     }
-    if (!fs.existsSync(folderRow.folderPath) || !fs.statSync(folderRow.folderPath).isDirectory()) {
+    try {
+      const folderStat = await fs.promises.stat(folderRow.folderPath);
+      if (!folderStat.isDirectory()) {
+        throw new LocalFolderError(`目录不可访问或已被移除：${folderRow.folderPath}`, 400);
+      }
+    } catch (err) {
+      if (err instanceof LocalFolderError) throw err;
       throw new LocalFolderError(`目录不可访问或已被移除：${folderRow.folderPath}`, 400);
     }
 
@@ -587,29 +629,55 @@ export class LocalMusicFolderService {
       throw new LocalFolderError('本地音乐目录不存在', 404);
     }
 
-    const allRows = this.ctx.db
-      .select()
-      .from(localMusicTracks)
-      .where(eq(localMusicTracks.folderId, folderId))
-      .all();
-
     const qLower = query.q?.trim().toLowerCase() || '';
-    const filtered = allRows
-      .map((row) => this.toTrackDto(row, folderRow.folderPath))
-      .filter((tr) => {
-        if (query.losslessOnly && !tr.lossless) return false;
-        if (qLower) {
-          const hay = `${tr.title} ${tr.artists.join(' ')} ${tr.album ?? ''} ${tr.format} ${tr.relativePath}`.toLowerCase();
-          if (!hay.includes(qLower)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => a.relativePath.localeCompare(b.relativePath));
-
-    const total = filtered.length;
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.max(1, Math.min(200, query.pageSize ?? 50));
     const start = (page - 1) * pageSize;
+
+    const whereClause = query.losslessOnly
+      ? and(eq(localMusicTracks.folderId, folderId), eq(localMusicTracks.lossless, true))
+      : eq(localMusicTracks.folderId, folderId);
+
+    if (!qLower) {
+      const totalRow = this.ctx.db
+        .select({ count: sql<number>`count(*)` })
+        .from(localMusicTracks)
+        .where(whereClause)
+        .get();
+      const total = Number(totalRow?.count ?? 0);
+      const pageRows = this.ctx.db
+        .select()
+        .from(localMusicTracks)
+        .where(whereClause)
+        .orderBy(asc(localMusicTracks.relativePath))
+        .limit(pageSize)
+        .offset(start)
+        .all();
+
+      return {
+        folder: this.toFolderDto(folderRow),
+        total,
+        page,
+        pageSize,
+        tracks: pageRows.map((row) => this.toTrackDto(row, folderRow.folderPath)),
+      };
+    }
+
+    const allRows = this.ctx.db
+      .select()
+      .from(localMusicTracks)
+      .where(whereClause)
+      .orderBy(asc(localMusicTracks.relativePath))
+      .all();
+
+    const filtered = allRows
+      .map((row) => this.toTrackDto(row, folderRow.folderPath))
+      .filter((tr) => {
+        const hay = `${tr.title} ${tr.artists.join(' ')} ${tr.album ?? ''} ${tr.format} ${tr.relativePath}`.toLowerCase();
+        return hay.includes(qLower);
+      });
+
+    const total = filtered.length;
 
     return {
       folder: this.toFolderDto(folderRow),
@@ -720,14 +788,25 @@ export class LocalMusicFolderService {
     }));
     const useInvertedIndex = localDtos.length > 80;
     const titleInvertedIndex = new Map<string, number[]>();
+    const artistInvertedIndex = new Map<string, number[]>();
     if (useInvertedIndex) {
       for (let j = 0; j < localDtos.length; j += 1) {
-        const keys = extractTitleIndexKeys(localDtos[j]!.title);
-        for (const k of keys) {
+        const loc = localDtos[j]!;
+        const titleKeys = extractTitleIndexKeys(loc.title);
+        for (const k of titleKeys) {
           let bucket = titleInvertedIndex.get(k);
           if (!bucket) {
             bucket = [];
             titleInvertedIndex.set(k, bucket);
+          }
+          bucket.push(j);
+        }
+        const artistKeys = extractArtistIndexKeys(loc.artists);
+        for (const k of artistKeys) {
+          let bucket = artistInvertedIndex.get(k);
+          if (!bucket) {
+            bucket = [];
+            artistInvertedIndex.set(k, bucket);
           }
           bucket.push(j);
         }
@@ -767,10 +846,18 @@ export class LocalMusicFolderService {
       // 2. Fuzzy title + artist + version + duration match (shortlisted via inverted index on large libraries)
       let candidateIndices: number[] | null = null;
       if (useInvertedIndex) {
-        const srcKeys = extractTitleIndexKeys(src.title);
         const hitCounts = new Map<number, number>();
-        for (const k of srcKeys) {
+        const srcTitleKeys = extractTitleIndexKeys(src.title);
+        for (const k of srcTitleKeys) {
           const posting = titleInvertedIndex.get(k);
+          if (!posting || posting.length > 600) continue;
+          for (const idx of posting) {
+            hitCounts.set(idx, (hitCounts.get(idx) ?? 0) + 2);
+          }
+        }
+        const srcArtistKeys = extractArtistIndexKeys(src.artists);
+        for (const k of srcArtistKeys) {
+          const posting = artistInvertedIndex.get(k);
           if (!posting || posting.length > 600) continue;
           for (const idx of posting) {
             hitCounts.set(idx, (hitCounts.get(idx) ?? 0) + 1);
@@ -779,8 +866,10 @@ export class LocalMusicFolderService {
         if (hitCounts.size > 0) {
           candidateIndices = Array.from(hitCounts.entries())
             .sort((a, b) => b[1] - a[1])
-            .slice(0, 120)
+            .slice(0, 150)
             .map(([idx]) => idx);
+        } else {
+          candidateIndices = [];
         }
       }
 
@@ -924,21 +1013,30 @@ export class LocalMusicFolderService {
     const raw = requestedPath?.trim() ?? '';
     let targetPath = raw ? path.resolve(raw) : resolveDefaultBrowseDirectory(roots);
 
-    if (!fs.existsSync(targetPath)) {
-      if (raw) {
-        throw new LocalFolderError(`目录不存在：${targetPath}`, 400);
-      }
-      targetPath = resolveDefaultBrowseDirectory(roots);
-    }
-
     let stat: fs.Stats;
     try {
       stat = fs.statSync(targetPath);
     } catch (err) {
-      throw new LocalFolderError(
-        `无法访问目录：${targetPath} (${err instanceof Error ? err.message : String(err)})`,
-        403,
-      );
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code === 'ENOENT') {
+        if (raw) {
+          throw new LocalFolderError(`目录不存在：${targetPath}`, 400);
+        }
+        targetPath = resolveDefaultBrowseDirectory(roots);
+        try {
+          stat = fs.statSync(targetPath);
+        } catch (fallbackErr) {
+          throw new LocalFolderError(
+            `无法访问目录：${targetPath} (${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)})`,
+            403,
+          );
+        }
+      } else {
+        throw new LocalFolderError(
+          `无法访问目录：${targetPath} (${err instanceof Error ? err.message : String(err)})`,
+          403,
+        );
+      }
     }
 
     if (!stat.isDirectory()) {
@@ -1019,10 +1117,10 @@ export class LocalMusicFolderService {
 
   private async runNativeDirectoryPicker(initialPath?: string): Promise<PickLocalDirectoryResultDto> {
 
+    const trimmedInit = initialPath?.trim();
+    const resolvedInit = trimmedInit ? path.resolve(trimmedInit) : '';
     const validInitialDir =
-      initialPath?.trim() && isExistingDirectory(path.resolve(initialPath.trim()))
-        ? path.resolve(initialPath.trim())
-        : '';
+      resolvedInit && (await isExistingDirectoryAsync(resolvedInit)) ? resolvedInit : '';
 
     const normalizePicked = (raw: string): string | null => {
       const trimmed = raw.trim();

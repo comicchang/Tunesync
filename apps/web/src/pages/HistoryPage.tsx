@@ -22,13 +22,19 @@ import {
 } from 'lucide-react';
 import type {
   MappingStatus,
-  SyncProgressEvent,
   SyncRuleDto,
   SyncRunDto,
   SyncRunStatus,
   TrackMappingDto,
 } from '@tunesync/shared';
 import { api } from '../api';
+import {
+  clearSseEvents,
+  getSseEventCountSnapshot,
+  useLatestSseEvent,
+  useSseEventCount,
+  useSseEvents,
+} from '../sse-store';
 import {
   localizeEventMessage,
   localizeMatchReason,
@@ -62,8 +68,6 @@ export interface HistoryPageHandle {
 interface Props {
   rules: SyncRuleDto[];
   runs: SyncRunDto[];
-  events: SyncProgressEvent[];
-  onClearEvents: () => void;
   onRefreshRuns: () => Promise<void>;
   embedded?: boolean;
   hideInlineActions?: boolean;
@@ -443,12 +447,104 @@ function PaginationBar({
   );
 }
 
+function LiveLogsToggleLabel({ showTerminal }: { showTerminal: boolean }) {
+  const { t } = useI18n();
+  const count = useSseEventCount();
+  return (
+    <>
+      {showTerminal
+        ? t('history.hideLiveLogs')
+        : t('history.liveLogs', { eventsLength: count > 0 ? ` (${count})` : '' })}
+    </>
+  );
+}
+
+function LiveSyncTerminalDrawer({ onClose }: { onClose: () => void }) {
+  const { t, isEn, locale } = useI18n();
+  const events = useSseEvents();
+  const logContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = logContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [events]);
+
+  return (
+    <div className="rounded-2xl bg-[#16181D] border border-zinc-800 text-stone-200 overflow-hidden flex flex-col shadow-sm animate-ts-panel">
+      <div className="bg-[#1C1F26] border-b border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="size-2 rounded-full bg-[#D8572A] shrink-0" />
+          <Terminal className="size-3.5 text-zinc-400 shrink-0" />
+          <span className="text-xs font-medium text-stone-100">
+            {t('history.realTimeSyncLogs')}
+          </span>
+          <span className="text-[11px] font-mono text-zinc-400">
+            {t('history.eventCount', { count: events.length })}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          {events.length > 0 && (
+            <button
+              type="button"
+              onClick={clearSseEvents}
+              className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-stone-100 cursor-pointer"
+            >
+              <Trash2 className="size-3" />
+              {t('common.clear')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="text-zinc-400 hover:text-stone-100 cursor-pointer"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </div>
+      <div
+        ref={logContainerRef}
+        className="max-h-52 overflow-y-auto px-4 py-3 space-y-1.5 text-xs font-mono"
+      >
+        {events.length === 0 ? (
+          <div className="text-zinc-500">{t('common.waitingForSyncEvents')}</div>
+        ) : (
+          events.map((ev, idx) => (
+            <div key={`${ev.timestamp}-${idx}`} className="leading-relaxed break-words">
+              <span className="text-zinc-500">
+                [{new Date(ev.timestamp).toLocaleTimeString(locale)}]
+              </span>{' '}
+              {ev.processed !== undefined && ev.total !== undefined && (
+                <span className="text-[#E66B3B]">
+                  ({ev.processed}/{ev.total}){' '}
+                </span>
+              )}
+              <span
+                className={
+                  ev.type === 'sync_error'
+                    ? 'text-rose-400'
+                    : ev.type === 'sync_finished'
+                      ? 'text-stone-100 font-semibold'
+                      : 'text-stone-300'
+                }
+              >
+                {localizeEventMessage(ev.message, isEn)}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function HistoryPage(
   {
     rules,
     runs,
-    events,
-    onClearEvents,
     onRefreshRuns,
     embedded = false,
     hideInlineActions = false,
@@ -458,6 +554,7 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
   ref,
 ) {
   const { t, isEn, locale } = useI18n();
+  const latestEvent = useLatestSseEvent();
   const [subTab, setSubTab] = useState<HistorySubTab>('tracks');
   const [ruleFilter, setRuleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -472,9 +569,9 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
   const [runsPageSize, setRunsPageSize] = useState(20);
   const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showTerminal, setShowTerminal] = useState(events.length > 0);
-  const logContainerRef = useRef<HTMLDivElement | null>(null);
+  const [showTerminal, setShowTerminal] = useState(() => getSseEventCountSnapshot() > 0);
   const lastLiveReloadRef = useRef<number>(0);
+  const mappingsAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     onTerminalOpenChange?.(showTerminal);
@@ -503,24 +600,31 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
   const mappingsSeqRef = useRef(0);
 
   const loadMappings = useCallback(async () => {
+    mappingsAbortRef.current?.abort();
+    const controller = new AbortController();
+    mappingsAbortRef.current = controller;
     const seq = ++mappingsSeqRef.current;
     setLoading(true);
     try {
-      const res = await api.getMappingsPage({
-        ruleId: ruleFilter || undefined,
-        status: statusFilter || undefined,
-        q: debouncedSearch || undefined,
-        page: trackPage,
-        pageSize: trackPageSize,
-      });
-      if (seq !== mappingsSeqRef.current) return;
+      const res = await api.getMappingsPage(
+        {
+          ruleId: ruleFilter || undefined,
+          status: statusFilter || undefined,
+          q: debouncedSearch || undefined,
+          page: trackPage,
+          pageSize: trackPageSize,
+        },
+        { signal: controller.signal },
+      );
+      if (seq !== mappingsSeqRef.current || controller.signal.aborted) return;
       setMappings(res.items);
       setTotalMappings(res.total);
       setTotalMappingPages(res.totalPages);
       if (res.page !== trackPage) {
         setTrackPage(res.page);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       // ignore transient error
     } finally {
       if (seq === mappingsSeqRef.current) {
@@ -531,6 +635,9 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
 
   useEffect(() => {
     void loadMappings();
+    return () => {
+      mappingsAbortRef.current?.abort();
+    };
   }, [loadMappings]);
 
   const handleRefreshAll = useCallback(() => {
@@ -549,25 +656,16 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
 
   // Refresh track mappings live during sync (throttled 3s) and immediately when sync finishes
   useEffect(() => {
-    const last = events[events.length - 1];
-    if (!last) return;
+    if (!latestEvent) return;
     const now = Date.now();
-    if (last.type === 'sync_finished' || last.type === 'sync_error') {
+    if (latestEvent.type === 'sync_finished' || latestEvent.type === 'sync_error') {
       lastLiveReloadRef.current = now;
       void loadMappings();
-    } else if (last.type === 'track_processed' && now - lastLiveReloadRef.current >= 3000) {
+    } else if (latestEvent.type === 'track_processed' && now - lastLiveReloadRef.current >= 3000) {
       lastLiveReloadRef.current = now;
       void loadMappings();
     }
-  }, [events, loadMappings]);
-
-  // Keep live terminal scrolled to bottom on new events
-  useEffect(() => {
-    const el = logContainerRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [events, showTerminal]);
+  }, [latestEvent, loadMappings]);
 
   const filteredRuns = useMemo(
     () => (ruleFilter ? runs.filter((r) => r.ruleId === ruleFilter) : runs),
@@ -698,9 +796,7 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
         onClick={() => setShowTerminal((v) => !v)}
       >
         <Terminal className="size-3.5" />
-        {showTerminal
-          ? t('history.hideLiveLogs')
-          : t('history.liveLogs', { eventsLength: events.length > 0 ? ` (${events.length})` : '' })}
+        <LiveLogsToggleLabel showTerminal={showTerminal} />
       </Button>
       <Button
         variant="secondary"
@@ -728,75 +824,8 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
         <div className="flex items-center justify-end gap-2">{actionButtons}</div>
       )}
 
-      {/* Collapsible Real-Time SSE Log Terminal */}
-      {showTerminal && (
-        <div className="rounded-2xl bg-[#16181D] border border-zinc-800 text-stone-200 overflow-hidden flex flex-col shadow-sm animate-ts-panel">
-          <div className="bg-[#1C1F26] border-b border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="size-2 rounded-full bg-[#D8572A] shrink-0" />
-              <Terminal className="size-3.5 text-zinc-400 shrink-0" />
-              <span className="text-xs font-medium text-stone-100">
-                {t('history.realTimeSyncLogs')}
-              </span>
-              <span className="text-[11px] font-mono text-zinc-400">
-                {t('history.eventCount', { count: events.length })}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              {events.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearEvents}
-                  className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-stone-100 cursor-pointer"
-                >
-                  <Trash2 className="size-3" />
-                  {t('common.clear')}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowTerminal(false)}
-                aria-label={t('common.close')}
-                className="text-zinc-400 hover:text-stone-100 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          </div>
-          <div
-            ref={logContainerRef}
-            className="max-h-52 overflow-y-auto px-4 py-3 space-y-1.5 text-xs font-mono"
-          >
-            {events.length === 0 ? (
-              <div className="text-zinc-500">{t('common.waitingForSyncEvents')}</div>
-            ) : (
-              events.map((ev, idx) => (
-                <div key={`${ev.timestamp}-${idx}`} className="leading-relaxed break-words">
-                  <span className="text-zinc-500">
-                    [{new Date(ev.timestamp).toLocaleTimeString(locale)}]
-                  </span>{' '}
-                  {ev.processed !== undefined && ev.total !== undefined && (
-                    <span className="text-[#E66B3B]">
-                      ({ev.processed}/{ev.total}){' '}
-                    </span>
-                  )}
-                  <span
-                    className={
-                      ev.type === 'sync_error'
-                        ? 'text-rose-400'
-                        : ev.type === 'sync_finished'
-                          ? 'text-stone-100 font-semibold'
-                          : 'text-stone-300'
-                    }
-                  >
-                    {localizeEventMessage(ev.message, isEn)}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+      {/* Collapsible Real-Time SSE Log Terminal (isolated SSE subscriber) */}
+      {showTerminal && <LiveSyncTerminalDrawer onClose={() => setShowTerminal(false)} />}
 
       {/* =====================================================================
           SECTION 01 · Record-Store Thermal Checkout Receipt Strip

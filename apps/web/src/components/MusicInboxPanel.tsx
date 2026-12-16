@@ -462,11 +462,26 @@ export function MusicInboxPanel({
 
   useEffect(() => {
     if (!hasParsingItems) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void loadInbox(true);
-    }, 2000);
-    return () => window.clearInterval(timer);
+    let cancelled = false;
+    let timerId: number | null = null;
+    const schedule = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        try {
+          if (!document.hidden) {
+            await loadInbox(true);
+          }
+        } finally {
+          schedule();
+        }
+      }, 2000);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
   }, [hasParsingItems, loadInbox]);
 
   useEffect(() => {
@@ -1665,7 +1680,7 @@ export function MusicInboxPanel({
                                           />
                                         )}
                                         {!isViewingSingles && (
-                                          <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs text-[9.5px] font-mono text-white/95 leading-none">
+                                          <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9.5px] font-mono text-white/95 leading-none">
                                             #{tr.sourceIndex + 1}
                                           </span>
                                         )}
@@ -1679,7 +1694,7 @@ export function MusicInboxPanel({
                                             openCommitModal([tr.id]);
                                           }}
                                           title={t('inbox.addToPlaylistBtn')}
-                                          className="pointer-events-auto size-6 rounded-full flex items-center justify-center bg-black/50 hover:bg-zinc-900 text-white/95 backdrop-blur-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all active:scale-90 cursor-pointer shrink-0"
+                                          className="pointer-events-auto size-6 rounded-full flex items-center justify-center bg-zinc-950/80 hover:bg-zinc-900 text-white/95 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all active:scale-90 cursor-pointer shrink-0"
                                         >
                                           <ListPlus className="size-3" aria-hidden="true" />
                                         </button>
@@ -1691,7 +1706,7 @@ export function MusicInboxPanel({
                                               void handleDeleteItem(item.id);
                                             }}
                                             title={t('common.delete')}
-                                            className="pointer-events-auto size-6 rounded-full flex items-center justify-center bg-black/50 hover:bg-rose-600 text-white/95 backdrop-blur-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all active:scale-90 cursor-pointer shrink-0"
+                                            className="pointer-events-auto size-6 rounded-full flex items-center justify-center bg-zinc-950/80 hover:bg-rose-600 text-white/95 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all active:scale-90 cursor-pointer shrink-0"
                                           >
                                             <Trash2 className="size-3" aria-hidden="true" />
                                           </button>

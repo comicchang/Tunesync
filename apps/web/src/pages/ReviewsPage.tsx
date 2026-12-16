@@ -35,7 +35,7 @@ import { VinylCheckButton, getVinylLabelBackground } from '../components/Tactile
 import { Button, EmptyState, Input, Select, cn } from '../components/ui';
 
 interface Props {
-  reviews: ReviewItemDto[];
+  syncTickNonce: number;
   rules: SyncRuleDto[];
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -413,7 +413,7 @@ function HandwrittenCheck({ className }: { className?: string }) {
   );
 }
 
-export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNotify }: Props) {
+export function ReviewsPage({ syncTickNonce, rules, onRefresh, onNotify }: Props) {
   const { t, isEn } = useI18n();
 
   // Bucket, filter, sort, pagination state
@@ -437,6 +437,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
   const [listData, setListData] = useState<ReviewListResponseDto | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const fetchSeqRef = useRef(0);
+  const listAbortRef = useRef<AbortController | null>(null);
   // Maps in-flight review ID -> the source bucket it is leaving so switching tabs never hides
   // a newly reverted item from its destination bucket or resurrects it in its origin bucket.
   const inFlightResolvedIdsRef = useRef<Map<string, ReviewBucket>>(new Map());
@@ -559,19 +560,25 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   const loadList = useCallback(
     async (opts?: { silent?: boolean }): Promise<ReviewListResponseDto | null> => {
+      listAbortRef.current?.abort();
+      const controller = new AbortController();
+      listAbortRef.current = controller;
       const seq = ++fetchSeqRef.current;
       if (!opts?.silent) setLoadingList(true);
       try {
-        const res = await api.getReviewsList({
-          bucket: activeBucket,
-          ruleId: ruleFilter || undefined,
-          reason: reasonFilter || undefined,
-          search: debouncedSearch || undefined,
-          sort,
-          page,
-          pageSize,
-        });
-        if (seq !== fetchSeqRef.current) return null;
+        const res = await api.getReviewsList(
+          {
+            bucket: activeBucket,
+            ruleId: ruleFilter || undefined,
+            reason: reasonFilter || undefined,
+            search: debouncedSearch || undefined,
+            sort,
+            page,
+            pageSize,
+          },
+          { signal: controller.signal },
+        );
+        if (seq !== fetchSeqRef.current || controller.signal.aborted) return null;
         const hiddenMap = inFlightResolvedIdsRef.current;
         const hiddenForBucket = new Set<string>();
         for (const [id, srcBucket] of hiddenMap.entries()) {
@@ -601,6 +608,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
         }
         return filteredRes;
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return null;
         if (seq !== fetchSeqRef.current) return null;
         onNotify(err instanceof Error ? err.message : String(err), true);
         return null;
@@ -616,6 +624,9 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   useEffect(() => {
     void loadList();
+    return () => {
+      listAbortRef.current?.abort();
+    };
   }, [loadList]);
 
   const initialSignalRef = useRef(true);
@@ -626,8 +637,8 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     }
     // Skip reactive background reload while user has optimistic mutations in flight so rapid flipping never stutters
     if (inFlightCountRef.current > 0) return;
-    void loadList({ silent: true });
-  }, [liveReviewsSignal, loadList]);
+    void loadListRef.current({ silent: true });
+  }, [syncTickNonce]);
 
   const refreshBoth = useCallback(async () => {
     await Promise.all([loadList({ silent: true }), onRefresh()]);

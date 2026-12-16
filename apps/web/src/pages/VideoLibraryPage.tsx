@@ -1248,23 +1248,23 @@ export function VideoLibraryPage({
                                 <span />
                               )}
                               {activeVideo.videoPartsCount && activeVideo.videoPartsCount > 1 && (
-                                <span className="font-mono tabular-nums bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-md">
+                                <span className="font-mono tabular-nums bg-black/75 px-2 py-0.5 rounded-md">
                                   {activeVideo.videoPartsCount}P
                                 </span>
                               )}
                             </div>
                           )}
 
-                          {/* Centered Clean Frosted Play Trigger */}
+                          {/* Centered Clean Play Trigger */}
                           <div className="absolute inset-0 grid place-items-center pointer-events-none">
-                            <span className="size-[60px] sm:size-[64px] rounded-full bg-black/55 border border-white/25 backdrop-blur-md flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.35)] group-hover/crt:scale-105 group-hover/crt:bg-[#c94a22] group-hover/crt:border-[#c94a22] transition-all duration-200">
+                            <span className="size-[60px] sm:size-[64px] rounded-full bg-black/75 border border-white/25 flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.35)] group-hover/crt:scale-105 group-hover/crt:bg-[#c94a22] group-hover/crt:border-[#c94a22] transition-all duration-200">
                               <Play className="size-6 fill-white text-white ml-0.5" />
                             </span>
                           </div>
 
                           {/* Minimal Bottom-Right Duration Pill */}
                           {activeVideo.durationMs ? (
-                            <span className="absolute bottom-3 right-3.5 font-mono text-[11px] tabular-nums text-white/95 bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-md">
+                            <span className="absolute bottom-3 right-3.5 font-mono text-[11px] tabular-nums text-white/95 bg-black/75 px-2 py-0.5 rounded-md">
                               {formatDuration(activeVideo.durationMs)}
                             </span>
                           ) : null}
@@ -1625,12 +1625,12 @@ export function VideoLibraryPage({
                             {/* Minimal Top-Left Tag */}
                             <span
                               className={cn(
-                                'absolute top-2.5 left-2.5 text-[10px] font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5 backdrop-blur-md',
+                                'absolute top-2.5 left-2.5 text-[10px] font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5',
                                 isDead
                                   ? 'bg-[#c94a22]/90 text-white'
                                   : isActive
-                                    ? 'bg-[#141413]/85 text-white ring-1 ring-white/15'
-                                    : 'bg-black/55 text-white/95 font-mono tabular-nums',
+                                    ? 'bg-[#141413]/90 text-white ring-1 ring-white/15'
+                                    : 'bg-black/75 text-white/95 font-mono tabular-nums',
                               )}
                             >
                               {isDead ? (
@@ -1655,14 +1655,14 @@ export function VideoLibraryPage({
 
                             {/* Top-Right Multi-part Badge */}
                             {video.videoPartsCount && video.videoPartsCount > 1 && (
-                              <span className="absolute top-2.5 right-2.5 bg-black/60 backdrop-blur-xs text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
+                              <span className="absolute top-2.5 right-2.5 bg-black/75 text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
                                 {video.videoPartsCount}P
                               </span>
                             )}
 
                             {/* Bottom-Right Duration Badge */}
                             {video.durationMs ? (
-                              <span className="absolute bottom-2.5 right-2.5 bg-black/65 backdrop-blur-xs text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
+                              <span className="absolute bottom-2.5 right-2.5 bg-black/80 text-white font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md">
                                 {formatDuration(video.durationMs)}
                               </span>
                             ) : null}

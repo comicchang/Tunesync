@@ -824,34 +824,42 @@ export const api = {
     const qs = params.toString();
     return request<TrackMappingDto[]>(`/api/mappings${qs ? `?${qs}` : ''}`);
   },
-  getMappingsPage: (filters: {
-    ruleId?: string;
-    status?: string;
-    q?: string;
-    page: number;
-    pageSize: number;
-  }) => {
+  getMappingsPage: (
+    filters: {
+      ruleId?: string;
+      status?: string;
+      q?: string;
+      page: number;
+      pageSize: number;
+    },
+    options?: { signal?: AbortSignal },
+  ) => {
     const params = new URLSearchParams();
     if (filters.ruleId) params.set('ruleId', filters.ruleId);
     if (filters.status) params.set('status', filters.status);
     if (filters.q) params.set('q', filters.q);
     params.set('page', String(filters.page));
     params.set('pageSize', String(filters.pageSize));
-    return request<PaginatedMappingsDto>(`/api/mappings?${params.toString()}`);
+    return request<PaginatedMappingsDto>(`/api/mappings?${params.toString()}`, {
+      signal: options?.signal,
+    });
   },
 
   // Reviews
   getReviews: (resolved = false) =>
     request<ReviewItemDto[]>(`/api/reviews?resolved=${resolved}`),
-  getReviewsList: (params: {
-    bucket?: ReviewBucket;
-    ruleId?: string;
-    reason?: string;
-    search?: string;
-    sort?: 'score_desc' | 'score_asc' | 'newest' | 'oldest';
-    page?: number;
-    pageSize?: number;
-  } = {}) => {
+  getReviewsList: (
+    params: {
+      bucket?: ReviewBucket;
+      ruleId?: string;
+      reason?: string;
+      search?: string;
+      sort?: 'score_desc' | 'score_asc' | 'newest' | 'oldest';
+      page?: number;
+      pageSize?: number;
+    } = {},
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = new URLSearchParams();
     if (params.bucket) qs.set('bucket', params.bucket);
     if (params.ruleId) qs.set('ruleId', params.ruleId);
@@ -860,7 +868,9 @@ export const api = {
     if (params.sort) qs.set('sort', params.sort);
     if (params.page) qs.set('page', String(params.page));
     if (params.pageSize) qs.set('pageSize', String(params.pageSize));
-    return request<ReviewListResponseDto>(`/api/reviews/list?${qs.toString()}`);
+    return request<ReviewListResponseDto>(`/api/reviews/list?${qs.toString()}`, {
+      signal: options?.signal,
+    });
   },
   aiTriageReviews: (body: Partial<ReviewAiTriageRequest> = {}) =>
     requestAsync<ReviewAiTriageResultDto>('/api/reviews/ai-triage', {
@@ -1137,27 +1147,30 @@ export const api = {
     }),
 
   // My Library & Multi-Source Lyrics
-  getLibraryTracks: (params?: {
-    platform?: Platform;
-    accountId?: string;
-    ruleId?: string;
-    versionType?: TrackVersionType;
-    tag?: string;
-    language?: TrackLanguage;
-    decade?: TrackDecade;
-    durationBucket?: DurationBucket;
-    coverage?: LibraryCoverageFilter;
-    artist?: string;
-    album?: string;
-    onlyDead?: boolean;
-    onlyStarred?: boolean;
-    showArchived?: boolean;
-    searchLyrics?: boolean;
-    q?: string;
-    sort?: 'recent' | 'title' | 'artist' | 'duration' | 'starred' | 'platforms';
-    page?: number;
-    pageSize?: number;
-  }) => {
+  getLibraryTracks: (
+    params?: {
+      platform?: Platform;
+      accountId?: string;
+      ruleId?: string;
+      versionType?: TrackVersionType;
+      tag?: string;
+      language?: TrackLanguage;
+      decade?: TrackDecade;
+      durationBucket?: DurationBucket;
+      coverage?: LibraryCoverageFilter;
+      artist?: string;
+      album?: string;
+      onlyDead?: boolean;
+      onlyStarred?: boolean;
+      showArchived?: boolean;
+      searchLyrics?: boolean;
+      q?: string;
+      sort?: 'recent' | 'title' | 'artist' | 'duration' | 'starred' | 'platforms';
+      page?: number;
+      pageSize?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = new URLSearchParams();
     if (params?.platform) qs.set('platform', params.platform);
     if (params?.accountId) qs.set('accountId', params.accountId);
@@ -1179,23 +1192,28 @@ export const api = {
     if (params?.page) qs.set('page', String(params.page));
     if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<LibraryListResponseDto>(`/api/library/tracks${suffix}`);
+    return request<LibraryListResponseDto>(`/api/library/tracks${suffix}`, {
+      signal: options?.signal,
+    });
   },
   getLibraryFilters: () => request<LibraryFiltersDto>('/api/library/filters'),
-  getLibraryArtists: (params?: {
-    platform?: Platform;
-    accountId?: string;
-    ruleId?: string;
-    tag?: string;
-    language?: TrackLanguage;
-    decade?: TrackDecade;
-    onlyStarred?: boolean;
-    showArchived?: boolean;
-    q?: string;
-    sort?: 'tracks' | 'name' | 'platforms' | 'recent';
-    page?: number;
-    pageSize?: number;
-  }) => {
+  getLibraryArtists: (
+    params?: {
+      platform?: Platform;
+      accountId?: string;
+      ruleId?: string;
+      tag?: string;
+      language?: TrackLanguage;
+      decade?: TrackDecade;
+      onlyStarred?: boolean;
+      showArchived?: boolean;
+      q?: string;
+      sort?: 'tracks' | 'name' | 'platforms' | 'recent';
+      page?: number;
+      pageSize?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = new URLSearchParams();
     if (params?.platform) qs.set('platform', params.platform);
     if (params?.accountId) qs.set('accountId', params.accountId);
@@ -1210,23 +1228,28 @@ export const api = {
     if (params?.page) qs.set('page', String(params.page));
     if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<LibraryArtistsResponseDto>(`/api/library/artists${suffix}`);
+    return request<LibraryArtistsResponseDto>(`/api/library/artists${suffix}`, {
+      signal: options?.signal,
+    });
   },
-  getLibraryAlbums: (params?: {
-    platform?: Platform;
-    accountId?: string;
-    ruleId?: string;
-    tag?: string;
-    language?: TrackLanguage;
-    decade?: TrackDecade;
-    artist?: string;
-    onlyStarred?: boolean;
-    showArchived?: boolean;
-    q?: string;
-    sort?: 'tracks' | 'name' | 'platforms' | 'recent';
-    page?: number;
-    pageSize?: number;
-  }) => {
+  getLibraryAlbums: (
+    params?: {
+      platform?: Platform;
+      accountId?: string;
+      ruleId?: string;
+      tag?: string;
+      language?: TrackLanguage;
+      decade?: TrackDecade;
+      artist?: string;
+      onlyStarred?: boolean;
+      showArchived?: boolean;
+      q?: string;
+      sort?: 'tracks' | 'name' | 'platforms' | 'recent';
+      page?: number;
+      pageSize?: number;
+    },
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = new URLSearchParams();
     if (params?.platform) qs.set('platform', params.platform);
     if (params?.accountId) qs.set('accountId', params.accountId);
@@ -1242,7 +1265,9 @@ export const api = {
     if (params?.page) qs.set('page', String(params.page));
     if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<LibraryAlbumsResponseDto>(`/api/library/albums${suffix}`);
+    return request<LibraryAlbumsResponseDto>(`/api/library/albums${suffix}`, {
+      signal: options?.signal,
+    });
   },
   organizeLibraryTracks: (body: LibraryBatchOrganizeInput) =>
     request<LibraryBatchOrganizeResultDto>('/api/library/tracks/organize', {
@@ -1649,12 +1674,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body ?? {}),
     }),
-  getDailyDiscoveryHistory: (params?: { search?: string; limit?: number }) => {
+  getDailyDiscoveryHistory: (
+    params?: { search?: string; limit?: number },
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = new URLSearchParams();
     if (params?.search?.trim()) qs.set('search', params.search.trim());
     if (params?.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return request<DailyDiscoveryHistoryResponseDto>(`/api/daily-discovery/history${suffix}`);
+    return request<DailyDiscoveryHistoryResponseDto>(`/api/daily-discovery/history${suffix}`, {
+      signal: options?.signal,
+    });
   },
   getDailyDiscoveryRun: (runId: string) =>
     request<DailyDiscoveryRunDto>(`/api/daily-discovery/runs/${encodeURIComponent(runId)}`),
@@ -2011,3 +2041,28 @@ export const api = {
     return () => es.close();
   },
 };
+
+let prefetchedAuthStatusPromise: Promise<AuthStatusDto> | null = null;
+
+/**
+ * Starts the initial `/api/auth/status` check early (e.g. alongside locale loading)
+ * so cold start does not serialize auth behind the locale bundle.
+ */
+export function prefetchAuthStatus(): void {
+  if (!prefetchedAuthStatusPromise) {
+    const p = api.getAuthStatus();
+    p.catch(() => {
+      // Handled when consumed by App; prevent unhandledrejection before mount
+    });
+    prefetchedAuthStatusPromise = p;
+  }
+}
+
+export function consumePrefetchedAuthStatus(): Promise<AuthStatusDto> {
+  if (prefetchedAuthStatusPromise) {
+    const pending = prefetchedAuthStatusPromise;
+    prefetchedAuthStatusPromise = null;
+    return pending;
+  }
+  return api.getAuthStatus();
+}

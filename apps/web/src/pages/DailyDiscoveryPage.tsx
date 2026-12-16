@@ -514,20 +514,40 @@ export function DailyDiscoveryPage({
     }
   };
 
+  const historySearchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      historySearchAbortRef.current?.abort();
+    };
+  }, []);
+
   const handleSearchHistory = async (q: string) => {
     const trimmed = q.trim();
+    historySearchAbortRef.current?.abort();
     if (!trimmed) {
+      historySearchAbortRef.current = null;
       setMatchedTracks(null);
+      setSearchingHistory(false);
       return;
     }
+    const controller = new AbortController();
+    historySearchAbortRef.current = controller;
     setSearchingHistory(true);
     try {
-      const res = await api.getDailyDiscoveryHistory({ search: trimmed, limit: 45 });
+      const res = await api.getDailyDiscoveryHistory(
+        { search: trimmed, limit: 45 },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
       setMatchedTracks(res.matchedTracks ?? []);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (controller.signal.aborted) return;
       onNotify(err instanceof Error ? err.message : String(err), true);
     } finally {
-      setSearchingHistory(false);
+      if (historySearchAbortRef.current === controller) {
+        setSearchingHistory(false);
+      }
     }
   };
 

@@ -206,10 +206,31 @@ function isPublicOnlyAccount(platform: Platform, authMode: string | null | undef
   );
 }
 
+interface SavedPlatformsLookup {
+  byIsrc: Map<string, Set<Platform>>;
+  byTitleArtist: Map<string, Set<Platform>>;
+  coverByIsrc: Map<string, string>;
+  coverByTitleArtist: Map<string, string>;
+}
+
+interface InboxItemSummaryRow {
+  id: string;
+  title: string;
+  source_url: string | null;
+  parse_status: InboxParseStatus;
+  total_tracks: number;
+  pending_tracks: number;
+  selected_tracks: number;
+}
+
 export class MusicInboxService {
   private readonly inFlightParses = new Set<string>();
   private readonly deletedItemIds = new Set<string>();
   private readonly commitCache = new BoundedMap<string, { result: InboxCommitResultDto; expiresAt: number }>(256);
+  private readonly savedPlatformsCache = new Map<
+    string,
+    { fingerprint: string; expiresAt: number; value: SavedPlatformsLookup }
+  >();
 
   constructor(
     private readonly ctx: DbContext,
@@ -247,12 +268,7 @@ export class MusicInboxService {
     }
   }
 
-  private buildSavedPlatformsLookup(userId: string): {
-    byIsrc: Map<string, Set<Platform>>;
-    byTitleArtist: Map<string, Set<Platform>>;
-    coverByIsrc: Map<string, string>;
-    coverByTitleArtist: Map<string, string>;
-  } {
+  private buildSavedPlatformsLookup(userId: string): SavedPlatformsLookup {
     const byIsrc = new Map<string, Set<Platform>>();
     const byTitleArtist = new Map<string, Set<Platform>>();
     const coverByIsrc = new Map<string, string>();
@@ -267,21 +283,40 @@ export class MusicInboxService {
       .map((r) => r.id);
 
     if (userRuleIds.length === 0) {
+      this.savedPlatformsCache.delete(userId);
       return { byIsrc, byTitleArtist, coverByIsrc, coverByTitleArtist };
     }
 
     const placeholders = userRuleIds.map(() => '?').join(',');
+    const fpRow = this.ctx.sqlite
+      .prepare(
+        `SELECT COUNT(*) || ':' || COALESCE(MAX(last_synced_at), 0) AS fp
+         FROM sync_track_mappings
+         WHERE rule_id IN (${placeholders})`,
+      )
+      .get(...userRuleIds) as { fp: string } | undefined;
+    const fingerprint = `${userRuleIds.join(',')}|${fpRow?.fp ?? '0:0'}`;
+    const now = Date.now();
+    const cached = this.savedPlatformsCache.get(userId);
+    if (cached && cached.expiresAt > now && cached.fingerprint === fingerprint) {
+      return cached.value;
+    }
+
     const rows = this.ctx.sqlite
       .prepare(
         `SELECT DISTINCT t.platform, t.title, t.artists_json, t.isrc, t.cover_url
-         FROM track_catalog_cache t
-         WHERE EXISTS (
-           SELECT 1 FROM sync_track_mappings m
-           WHERE m.rule_id IN (${placeholders})
-             AND (m.source_track_key = t.cache_key OR m.target_track_key = t.cache_key)
-         )`,
+         FROM (
+           SELECT source_track_key AS track_key
+           FROM sync_track_mappings
+           WHERE rule_id IN (${placeholders})
+           UNION
+           SELECT target_track_key AS track_key
+           FROM sync_track_mappings
+           WHERE rule_id IN (${placeholders}) AND target_track_key IS NOT NULL
+         ) k
+         JOIN track_catalog_cache t ON t.cache_key = k.track_key`,
       )
-      .all(...userRuleIds) as Array<{
+      .all(...userRuleIds, ...userRuleIds) as Array<{
       platform: Platform;
       title: string;
       artists_json: string;
@@ -325,7 +360,16 @@ export class MusicInboxService {
       }
     }
 
-    return { byIsrc, byTitleArtist, coverByIsrc, coverByTitleArtist };
+    const result: SavedPlatformsLookup = { byIsrc, byTitleArtist, coverByIsrc, coverByTitleArtist };
+    if (this.savedPlatformsCache.size > 64) {
+      this.savedPlatformsCache.clear();
+    }
+    this.savedPlatformsCache.set(userId, {
+      fingerprint,
+      expiresAt: now + 15_000,
+      value: result,
+    });
+    return result;
   }
 
   private resolveSavedPlatforms(
@@ -448,7 +492,11 @@ export class MusicInboxService {
     });
   }
 
-  private classifyItemBucket(item: InboxItemDto): 'pending' | 'needs_info' | 'processed' {
+  private classifyItemBucket(item: {
+    parseStatus: InboxParseStatus;
+    totalTracks: number;
+    pendingTracks: number;
+  }): 'pending' | 'needs_info' | 'processed' {
     if (item.parseStatus === 'NEEDS_INFO') return 'needs_info';
     if (item.parseStatus === 'PARSING') return 'pending';
     if (item.totalTracks === 0) return 'needs_info';
@@ -456,13 +504,28 @@ export class MusicInboxService {
     return 'processed';
   }
 
+  private summarizeUserItems(userId: string): InboxItemSummaryRow[] {
+    return this.ctx.sqlite
+      .prepare(
+        `SELECT
+           i.id,
+           i.title,
+           i.source_url,
+           i.parse_status,
+           COUNT(t.id) AS total_tracks,
+           COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND t.status NOT IN ('ADDED', 'ALREADY_EXISTS', 'ARCHIVED') THEN 1 ELSE 0 END), 0) AS pending_tracks,
+           COALESCE(SUM(CASE WHEN t.id IS NOT NULL AND t.selected = 1 AND t.status NOT IN ('ADDED', 'ALREADY_EXISTS', 'ARCHIVED') THEN 1 ELSE 0 END), 0) AS selected_tracks
+         FROM inbox_items i
+         LEFT JOIN inbox_tracks t ON t.item_id = i.id AND t.user_id = i.user_id
+         WHERE i.user_id = ?
+         GROUP BY i.id
+         ORDER BY i.created_at DESC`,
+      )
+      .all(userId) as InboxItemSummaryRow[];
+  }
+
   getCounts(userId = getCurrentUserId()): InboxSummaryCountsDto {
-    const rows = this.ctx.db
-      .select()
-      .from(inboxItems)
-      .where(eq(inboxItems.userId, userId))
-      .all();
-    const items = this.hydrateItems(userId, rows, false);
+    const summaries = this.summarizeUserItems(userId);
 
     let pendingItems = 0;
     let needsInfoItems = 0;
@@ -470,14 +533,18 @@ export class MusicInboxService {
     let selectedTracks = 0;
     let selectedItems = 0;
 
-    for (const item of items) {
-      const bucket = this.classifyItemBucket(item);
+    for (const row of summaries) {
+      const bucket = this.classifyItemBucket({
+        parseStatus: row.parse_status,
+        totalTracks: row.total_tracks,
+        pendingTracks: row.pending_tracks,
+      });
       if (bucket === 'pending') pendingItems++;
       else if (bucket === 'needs_info') needsInfoItems++;
       else processedItems++;
 
-      if (item.selectedTracks > 0) {
-        selectedTracks += item.selectedTracks;
+      if (row.selected_tracks > 0) {
+        selectedTracks += row.selected_tracks;
         selectedItems++;
       }
     }
@@ -503,14 +570,7 @@ export class MusicInboxService {
     const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20));
     const q = (params.q ?? '').trim().toLowerCase();
 
-    const allRows = this.ctx.db
-      .select()
-      .from(inboxItems)
-      .where(eq(inboxItems.userId, userId))
-      .orderBy(desc(inboxItems.createdAt))
-      .all();
-
-    const hydratedAll = this.hydrateItems(userId, allRows, true);
+    const summaries = this.summarizeUserItems(userId);
 
     let pendingItems = 0;
     let needsInfoItems = 0;
@@ -518,41 +578,95 @@ export class MusicInboxService {
     let selectedTracks = 0;
     let selectedItems = 0;
 
-    const filtered: InboxItemDto[] = [];
+    const bucketMatched: InboxItemSummaryRow[] = [];
 
-    for (const item of hydratedAll) {
-      const itemBucket = this.classifyItemBucket(item);
+    for (const row of summaries) {
+      const itemBucket = this.classifyItemBucket({
+        parseStatus: row.parse_status,
+        totalTracks: row.total_tracks,
+        pendingTracks: row.pending_tracks,
+      });
       if (itemBucket === 'pending') pendingItems++;
       else if (itemBucket === 'needs_info') needsInfoItems++;
       else processedItems++;
 
-      if (item.selectedTracks > 0) {
-        selectedTracks += item.selectedTracks;
+      if (row.selected_tracks > 0) {
+        selectedTracks += row.selected_tracks;
         selectedItems++;
       }
 
-      if (bucket !== 'all' && itemBucket !== bucket) {
-        continue;
+      if (bucket === 'all' || itemBucket === bucket) {
+        bucketMatched.push(row);
       }
-
-      if (q) {
-        const titleMatch = item.title.toLowerCase().includes(q);
-        const urlMatch = (item.sourceUrl ?? '').toLowerCase().includes(q);
-        const trackMatch = item.tracks.some(
-          (tr) =>
-            tr.track.title.toLowerCase().includes(q) ||
-            tr.track.artists.some((a) => a.toLowerCase().includes(q)) ||
-            (tr.track.album ?? '').toLowerCase().includes(q),
-        );
-        if (!titleMatch && !urlMatch && !trackMatch) continue;
-      }
-
-      filtered.push(item);
     }
 
-    const total = filtered.length;
+    let matchingIds: string[];
+    if (!q) {
+      matchingIds = bucketMatched.map((r) => r.id);
+    } else {
+      const directMatchedIds = new Set<string>();
+      const needTrackCheckIds: string[] = [];
+      for (const row of bucketMatched) {
+        const titleMatch = row.title.toLowerCase().includes(q);
+        const urlMatch = (row.source_url ?? '').toLowerCase().includes(q);
+        if (titleMatch || urlMatch) {
+          directMatchedIds.add(row.id);
+        } else if (row.total_tracks > 0) {
+          needTrackCheckIds.push(row.id);
+        }
+      }
+
+      const trackMatchedIds = new Set<string>();
+      for (let i = 0; i < needTrackCheckIds.length; i += 400) {
+        const chunk = needTrackCheckIds.slice(i, i + 400);
+        const placeholders = chunk.map(() => '?').join(',');
+        const trackRows = this.ctx.sqlite
+          .prepare(
+            `SELECT item_id, track_json
+             FROM inbox_tracks
+             WHERE user_id = ? AND item_id IN (${placeholders})`,
+          )
+          .all(userId, ...chunk) as Array<{ item_id: string; track_json: string }>;
+
+        for (const tr of trackRows) {
+          if (trackMatchedIds.has(tr.item_id)) continue;
+          try {
+            const parsed = JSON.parse(tr.track_json) as ParsedTransferTrack;
+            const matched =
+              (parsed.title ?? '').toLowerCase().includes(q) ||
+              (parsed.artists ?? []).some((a) => a.toLowerCase().includes(q)) ||
+              (parsed.album ?? '').toLowerCase().includes(q);
+            if (matched) {
+              trackMatchedIds.add(tr.item_id);
+            }
+          } catch {
+            // ignore malformed track JSON
+          }
+        }
+      }
+
+      matchingIds = bucketMatched
+        .filter((r) => directMatchedIds.has(r.id) || trackMatchedIds.has(r.id))
+        .map((r) => r.id);
+    }
+
+    const total = matchingIds.length;
     const offset = (page - 1) * pageSize;
-    const paged = filtered.slice(offset, offset + pageSize);
+    const pageIds = matchingIds.slice(offset, offset + pageSize);
+
+    let paged: InboxItemDto[] = [];
+    if (pageIds.length > 0) {
+      const pageRows = this.ctx.db
+        .select()
+        .from(inboxItems)
+        .where(and(eq(inboxItems.userId, userId), inArray(inboxItems.id, pageIds)))
+        .all();
+      const rowById = new Map(pageRows.map((r) => [r.id, r]));
+      const orderedPageRows = pageIds
+        .map((id) => rowById.get(id))
+        .filter((r): r is typeof inboxItems.$inferSelect => Boolean(r));
+      paged = this.hydrateItems(userId, orderedPageRows, true);
+    }
 
     return {
       bucket,
@@ -1219,19 +1333,24 @@ export class MusicInboxService {
 
   clearProcessed(): { deletedItems: number } {
     const userId = getCurrentUserId();
-    const rows = this.ctx.db
-      .select()
-      .from(inboxItems)
-      .where(eq(inboxItems.userId, userId))
-      .all();
-    const items = this.hydrateItems(userId, rows, false);
-    const toDelete = items
-      .filter((item) => this.classifyItemBucket(item) === 'processed')
-      .map((item) => item.id);
+    const summaries = this.summarizeUserItems(userId);
+    const toDelete = summaries
+      .filter(
+        (row) =>
+          this.classifyItemBucket({
+            parseStatus: row.parse_status,
+            totalTracks: row.total_tracks,
+            pendingTracks: row.pending_tracks,
+          }) === 'processed',
+      )
+      .map((row) => row.id);
     if (toDelete.length === 0) return { deletedItems: 0 };
 
     for (const id of toDelete) {
-      this.deletedItemIds.add(id);
+      if (this.inFlightParses.has(id)) {
+        this.deletedItemIds.add(id);
+        setTimeout(() => this.deletedItemIds.delete(id), PARSE_LEASE_MS).unref?.();
+      }
     }
     this.ctx.db
       .delete(inboxItems)

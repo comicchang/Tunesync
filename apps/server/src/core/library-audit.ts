@@ -944,8 +944,6 @@ export async function runLibraryAudit(
   syncService: SyncService,
   query: LibraryAuditQuery,
 ): Promise<LibraryAuditResponseDto> {
-  const allTrackRows = ctx.db.select().from(trackCatalogCache).all();
-  const customAliasLookup = buildAuditAliasLookup(syncService, allTrackRows);
   const dismissedIds = loadDismissedAuditGroupIds(ctx);
 
   // Mode A: Live deep scan of a specific playlist directly from the platform API
@@ -1017,27 +1015,38 @@ export async function runLibraryAudit(
         versionType: TrackVersionType;
       }
     >();
+    const liveAliasSourceRows: Array<{ isrc: string | null; artistsJson: string }> = [];
     if (sourceKeys.length > 0) {
-      const srcRows = ctx.db
-        .select()
-        .from(trackCatalogCache)
-        .where(inArray(trackCatalogCache.cacheKey, sourceKeys))
-        .all();
-      for (const row of srcRows) {
-        const p = parsePlatformSafe(row.platform);
-        if (!p) continue;
-        sourceCacheMap.set(row.cacheKey, {
-          platform: p,
-          trackId: row.trackId,
-          title: row.title,
-          artists: safeParseArtists(row.artistsJson),
-          album: row.album ?? undefined,
-          isrc: row.isrc ?? undefined,
-          durationMs: row.durationMs ?? undefined,
-          versionType: parseVersionTypeSafe(row.versionType),
-        });
+      for (let i = 0; i < sourceKeys.length; i += 500) {
+        const chunk = sourceKeys.slice(i, i + 500);
+        const srcRows = ctx.db
+          .select()
+          .from(trackCatalogCache)
+          .where(inArray(trackCatalogCache.cacheKey, chunk))
+          .all();
+        for (const row of srcRows) {
+          liveAliasSourceRows.push({ isrc: row.isrc, artistsJson: row.artistsJson });
+          const p = parsePlatformSafe(row.platform);
+          if (!p) continue;
+          sourceCacheMap.set(row.cacheKey, {
+            platform: p,
+            trackId: row.trackId,
+            title: row.title,
+            artists: safeParseArtists(row.artistsJson),
+            album: row.album ?? undefined,
+            isrc: row.isrc ?? undefined,
+            durationMs: row.durationMs ?? undefined,
+            versionType: parseVersionTypeSafe(row.versionType),
+          });
+        }
       }
     }
+    for (const t of liveTracks) {
+      if (t.isrc) {
+        liveAliasSourceRows.push({ isrc: t.isrc, artistsJson: JSON.stringify(t.artists) });
+      }
+    }
+    const customAliasLookup = buildAuditAliasLookup(syncService, liveAliasSourceRows);
 
     const bucket: AuditCandidateInput[] = liveTracks.map((t, index) => {
       const cacheKey = `${accountCtx.platform}:${t.trackId}`;
@@ -1075,6 +1084,8 @@ export async function runLibraryAudit(
   }
 
   // Mode B: Instant library & mapping cache audit across synced rules / playlists (strictly user-scoped)
+  const allTrackRows = ctx.db.select().from(trackCatalogCache).all();
+  const customAliasLookup = buildAuditAliasLookup(syncService, allTrackRows);
   const currentUserId = getCurrentUserId();
   const accountRows = ctx.db
     .select()
@@ -1100,7 +1111,10 @@ export async function runLibraryAudit(
   const deadRows =
     userAccountIds.length > 0
       ? ctx.db
-          .select()
+          .select({
+            platform: deadTrackFindings.platform,
+            trackId: deadTrackFindings.trackId,
+          })
           .from(deadTrackFindings)
           .where(
             and(
@@ -1121,6 +1135,15 @@ export async function runLibraryAudit(
   );
   const trackMap = new Map(trackRows.map((t) => [t.cacheKey, t]));
   const deadSet = new Set(deadRows.map((d) => `${d.platform}:${d.trackId}`));
+  const mappingsByRuleId = new Map<string, Array<typeof syncTrackMappings.$inferSelect>>();
+  for (const m of mappingRows) {
+    let list = mappingsByRuleId.get(m.ruleId);
+    if (!list) {
+      list = [];
+      mappingsByRuleId.set(m.ruleId, list);
+    }
+    list.push(m);
+  }
 
   const buckets = new Map<string, AuditCandidateInput[]>();
   const seenInBucket = new Set<string>();
@@ -1142,8 +1165,9 @@ export async function runLibraryAudit(
     const tgtAcc = accountMap.get(rule.targetAccountId);
     if (!srcAcc || !tgtAcc) continue;
 
-    const ruleMappings = mappingRows.filter(
-      (m) => m.ruleId === rule.id && (m.status === 'SYNCED' || m.status === 'DEGRADED'),
+    const mappingsForRule = mappingsByRuleId.get(rule.id) ?? [];
+    const ruleMappings = mappingsForRule.filter(
+      (m) => m.status === 'SYNCED' || m.status === 'DEGRADED',
     );
 
     // 1) Inspect target playlist tracks synced by this rule (paired with source track for mismatch detection!)
@@ -1206,8 +1230,8 @@ export async function runLibraryAudit(
         typeof srcAdapter.removeTracks === 'function' && srcAcc.authMode !== 'public_only';
       const srcBucketKey = `${srcAcc.id}:${rule.sourcePlaylistId}`;
 
-      const allRuleMappings = mappingRows.filter(
-        (m) => m.ruleId === rule.id && m.status !== 'NEEDS_REVIEW' && m.status !== 'IGNORED',
+      const allRuleMappings = mappingsForRule.filter(
+        (m) => m.status !== 'NEEDS_REVIEW' && m.status !== 'IGNORED',
       );
       for (const m of allRuleMappings) {
         const srcRow = trackMap.get(m.sourceTrackKey);

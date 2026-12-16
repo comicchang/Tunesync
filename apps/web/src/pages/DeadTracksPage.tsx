@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -349,7 +349,7 @@ function CassetteScrew({ className }: { className?: string }) {
 }
 
 /** Dark smoked polycarbonate compact cassette (exact 100.4 x 63.8 mm = 1.57:1 proportions) */
-function CassetteTapeCard({
+const CassetteTapeCard = memo(function CassetteTapeCard({
   finding,
   indexNumber,
   reasonLabel,
@@ -374,8 +374,8 @@ function CassetteTapeCard({
   isSelected: boolean;
   batchActive: boolean;
   batchBusy: boolean;
-  onSelectCard: () => void;
-  onToggleBatch: () => void;
+  onSelectCard: (id: string) => void;
+  onToggleBatch: (id: string) => void;
   selectAriaLabel: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -419,11 +419,11 @@ function CassetteTapeCard({
     <div
       role="button"
       tabIndex={0}
-      onClick={onSelectCard}
+      onClick={() => onSelectCard(finding.id)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelectCard();
+          onSelectCard(finding.id);
         }
       }}
       className={cn(
@@ -472,7 +472,7 @@ function CassetteTapeCard({
       <span
         onClick={(e) => {
           e.stopPropagation();
-          onToggleBatch();
+          onToggleBatch(finding.id);
         }}
         className={cn(
           'absolute top-2 left-2 z-20 transition-opacity',
@@ -527,7 +527,7 @@ function CassetteTapeCard({
         <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 z-20 w-[4px]', accentBarClass)} />
 
         {/* Micro Index Strip Over Cover Top Edge */}
-        <div className="relative z-10 pl-3 pr-2.5 pt-1.5 pb-1 border-b border-white/[0.12] bg-black/25 backdrop-blur-[2px] flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-[0.06em] uppercase">
+        <div className="relative z-10 pl-3 pr-2.5 pt-1.5 pb-1 border-b border-white/[0.12] bg-black/75 flex items-center justify-between gap-2 text-[9.5px] font-mono tracking-[0.06em] uppercase">
           <span className="text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
             SIDE A · {String(indexNumber).padStart(2, '0')}
           </span>
@@ -711,7 +711,7 @@ function CassetteTapeCard({
       </div>
     </div>
   );
-}
+});
 
 function FindingsSkeleton() {
   return (
@@ -903,10 +903,12 @@ export function DeadTracksPage({
   );
 
   const loadAll = useCallback(
-    async (opts: { syncForm?: boolean; propagateBadge?: boolean } = {}) => {
+    async (opts: { syncForm?: boolean; propagateBadge?: boolean; skipStatus?: boolean } = {}) => {
       try {
         const [nextStatus, nextFindings] = await Promise.all([
-          api.getDeadTrackStatus(),
+          opts.skipStatus && initialStatus
+            ? Promise.resolve(initialStatus)
+            : api.getDeadTrackStatus(),
           api.listDeadTracks(),
         ]);
         setStatus(nextStatus);
@@ -928,11 +930,15 @@ export function DeadTracksPage({
         setLoading(false);
       }
     },
-    [onRefreshBadge, settingsDirty],
+    [initialStatus, onRefreshBadge, settingsDirty],
   );
 
   useEffect(() => {
-    void loadAll({ syncForm: true, propagateBadge: false }).catch(() => {});
+    void loadAll({
+      syncForm: true,
+      propagateBadge: false,
+      skipStatus: Boolean(initialStatus),
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1034,11 +1040,41 @@ export function DeadTracksPage({
     }
   };
 
-  const toggleSelectOne = (id: string) => {
+  const [cassetteRenderLimit, setCassetteRenderLimit] = useState(48);
+  const cassetteRackScrollRef = useRef<HTMLDivElement | null>(null);
+  const cassetteLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCassetteRenderLimit(48);
+  }, [statusFilter, platformFilter, queryLower]);
+
+  const hasMoreCassettes = filteredFindings.length > cassetteRenderLimit;
+
+  useEffect(() => {
+    if (!hasMoreCassettes) return;
+    const sentinel = cassetteLoadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setCassetteRenderLimit((n) => n + 48);
+        }
+      },
+      { root: cassetteRackScrollRef.current, rootMargin: '240px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreCassettes, cassetteRenderLimit]);
+
+  const toggleSelectOne = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
-  };
+  }, []);
+
+  const handleSelectFindingCard = useCallback((id: string) => {
+    setActiveFindingId(id);
+  }, []);
 
   const openScheduleModal = (tab: ScheduleModalTab = 'settings') => {
     setScheduleModalTab(tab);
@@ -2288,8 +2324,11 @@ export function DeadTracksPage({
                     </span>
                   </div>
 
-                  <div className="p-4 space-y-4 overflow-y-auto max-h-[680px]">
-                    {filteredFindings.map((finding, fIdx) => {
+                  <div
+                    ref={cassetteRackScrollRef}
+                    className="p-4 space-y-4 overflow-y-auto max-h-[680px]"
+                  >
+                    {filteredFindings.slice(0, cassetteRenderLimit).map((finding, fIdx) => {
                       const reasonEntry = REASON_META[finding.reason];
                       const reasonLabel = reasonEntry ? t(reasonEntry.key) : finding.reason;
                       const isActiveCard = activeFinding.id === finding.id;
@@ -2314,8 +2353,8 @@ export function DeadTracksPage({
                             isSelected={isCardSelected}
                             batchActive={selectedInFiltered.length > 0}
                             batchBusy={batchBusy}
-                            onSelectCard={() => setActiveFindingId(finding.id)}
-                            onToggleBatch={() => toggleSelectOne(finding.id)}
+                            onSelectCard={handleSelectFindingCard}
+                            onToggleBatch={toggleSelectOne}
                             selectAriaLabel={t('common.select', {
                               trackTitle: finding.track.title,
                             })}
@@ -2323,6 +2362,17 @@ export function DeadTracksPage({
                         </div>
                       );
                     })}
+                    {hasMoreCassettes && (
+                      <div ref={cassetteLoadMoreRef} className="pt-1 flex justify-center">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => setCassetteRenderLimit((n) => n + 48)}
+                        >
+                          {t('common.loadMoreTracks', { count: filteredFindings.length - cassetteRenderLimit })}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </section>
 
