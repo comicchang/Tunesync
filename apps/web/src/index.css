@@ -550,6 +550,144 @@ html.dark .ts-metal-knob::after {
   background: #f59e0b;
 }
 
+/* Braun / Dieter Rams Anodized Micro-Amp Sidebar Status Module */
+.ts-braun-module {
+  position: relative;
+  background: linear-gradient(180deg, #f8f8f9 0%, #eff0f2 58%, #e8e9ec 100%);
+  border: 1px solid #d2d4da;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(24, 24, 27, 0.06),
+    0 3px 10px -3px rgba(24, 24, 27, 0.09),
+    0 1px 2px rgba(24, 24, 27, 0.05);
+}
+html.dark .ts-braun-module {
+  background: linear-gradient(180deg, #212226 0%, #18191d 58%, #131417 100%);
+  border: 1px solid #2e3038;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 6px 16px -4px rgba(0, 0, 0, 0.55);
+}
+
+.ts-braun-screw {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 32%, #ffffff 0%, #d4d6dc 55%, #9ca0aa 100%);
+  box-shadow:
+    inset 0 0.5px 0.5px rgba(255, 255, 255, 0.9),
+    0 0.5px 1px rgba(24, 24, 27, 0.18);
+  position: relative;
+  pointer-events: none;
+}
+.ts-braun-screw::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  right: 1px;
+  height: 0.75px;
+  background: rgba(24, 24, 27, 0.28);
+  transform: translateY(-50%) rotate(-32deg);
+}
+html.dark .ts-braun-screw {
+  background: radial-gradient(circle at 32% 32%, #52545e 0%, #353740 60%, #1f2026 100%);
+  box-shadow:
+    inset 0 0.5px 0.5px rgba(255, 255, 255, 0.14),
+    0 0.5px 1px rgba(0, 0, 0, 0.55);
+}
+html.dark .ts-braun-screw::after {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.ts-braun-bay {
+  background: linear-gradient(180deg, #e5e7eb 0%, #eceef1 100%);
+  border: 1px solid #d1d4db;
+  box-shadow:
+    inset 0 1.5px 3px rgba(24, 24, 27, 0.075),
+    0 1px 0 rgba(255, 255, 255, 0.78);
+}
+html.dark .ts-braun-bay {
+  background: linear-gradient(180deg, #101115 0%, #14151a 100%);
+  border: 1px solid #262830;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.ts-braun-keycap {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f6f7 68%, #ebedf0 100%);
+  border: 1px solid #d4d7de;
+  box-shadow:
+    0 1.5px 2px rgba(24, 24, 27, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1.5px rgba(24, 24, 27, 0.05);
+}
+.ts-braun-keycap:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #fafafb 70%, #f0f2f4 100%);
+  border-color: #c2c6cf;
+}
+html.dark .ts-braun-keycap {
+  background: linear-gradient(180deg, #272931 0%, #1f2128 70%, #1a1b21 100%);
+  border: 1px solid #353842;
+  box-shadow:
+    0 1.5px 3px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 1.5px rgba(0, 0, 0, 0.35);
+}
+html.dark .ts-braun-keycap:hover {
+  border-color: #464a57;
+}
+
+.ts-braun-jewel-bezel {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  padding: 2px;
+  background: linear-gradient(180deg, #cfd3da 0%, #f8f9fa 100%);
+  box-shadow:
+    inset 0 1px 1.5px rgba(24, 24, 27, 0.22),
+    0 1px 0 rgba(255, 255, 255, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+html.dark .ts-braun-jewel-bezel {
+  background: linear-gradient(180deg, #0c0d10 0%, #2c2f38 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ts-braun-jewel {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+}
+.ts-braun-jewel-ready {
+  background: radial-gradient(circle at 34% 30%, #d9ede7 0%, #6ea698 48%, #427569 100%);
+  box-shadow:
+    inset 0 -1px 1.5px rgba(20, 50, 44, 0.35),
+    0 0 4px rgba(110, 166, 152, 0.35);
+}
+.ts-braun-jewel-sync {
+  background: radial-gradient(circle at 34% 30%, #ffedd5 0%, #e07b42 48%, #9a3412 100%);
+  box-shadow:
+    inset 0 -1px 1.5px rgba(67, 20, 7, 0.35),
+    0 0 5px rgba(224, 123, 66, 0.45);
+}
+.ts-braun-jewel-warn {
+  background: radial-gradient(circle at 34% 30%, #fef3c7 0%, #d97706 52%, #92400e 100%);
+  box-shadow:
+    inset 0 -1px 1.5px rgba(69, 26, 3, 0.35),
+    0 0 4px rgba(217, 119, 6, 0.4);
+}
+.ts-braun-jewel-idle {
+  background: radial-gradient(circle at 34% 30%, #e4e4e7 0%, #a1a1aa 55%, #71717a 100%);
+  box-shadow: inset 0 -1px 1.5px rgba(24, 24, 27, 0.25);
+}
+
 .ts-kraft-tag {
   background: linear-gradient(180deg, #f4e9d5 0%, #eadac0 100%);
   border: 1px solid #dbc7a6;

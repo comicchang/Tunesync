@@ -868,25 +868,27 @@ export function App() {
                   ? t('app.engineReady')
                   : t('app.checkCredentials');
 
+          const jewelToneClass =
+            statusTone === 'info'
+              ? 'ts-braun-jewel-sync animate-pulse'
+              : statusTone === 'success'
+                ? 'ts-braun-jewel-ready'
+                : statusTone === 'warning'
+                  ? 'ts-braun-jewel-warn'
+                  : 'ts-braun-jewel-idle';
+
           if (collapsed) {
             return (
-              <div
-                className="size-9 rounded-xl bg-white/90 dark:bg-zinc-800/80 border border-neutral-200/80 dark:border-zinc-700/70 grid place-items-center"
+              <button
+                type="button"
+                onClick={() => handleNavigate('accounts')}
+                className="ts-braun-module size-10 rounded-xl grid place-items-center cursor-pointer transition-transform active:scale-95"
                 title={t('app.accountsActiveRulesEnabled', { statusTitle, activeAccountsCount, accountsLength: accounts.length, enabledRulesCount, rulesLength: rules.length })}
               >
-                <span
-                  className={cn(
-                    'size-2 rounded-full',
-                    statusTone === 'info'
-                      ? 'bg-neutral-900 dark:bg-zinc-100 animate-pulse'
-                      : statusTone === 'success'
-                        ? 'bg-emerald-600 dark:bg-emerald-400'
-                        : statusTone === 'warning'
-                          ? 'bg-amber-500'
-                          : 'bg-neutral-400 dark:bg-zinc-500',
-                  )}
-                />
-              </div>
+                <span className="ts-braun-jewel-bezel" aria-hidden="true">
+                  <span className={cn('ts-braun-jewel', jewelToneClass)} />
+                </span>
+              </button>
             );
           }
 
@@ -911,143 +913,169 @@ export function App() {
           );
 
           return (
-            <div className="rounded-xl bg-white/90 dark:bg-zinc-900 border border-neutral-200/80 dark:border-zinc-800 shadow-2xs overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setStatusCardExpanded((prev) => !prev)}
-                aria-expanded={statusCardExpanded}
-                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-neutral-50/80 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={cn(
-                      'size-2 rounded-full shrink-0',
-                      statusTone === 'info'
-                        ? 'bg-neutral-900 dark:bg-zinc-100 animate-pulse'
-                        : statusTone === 'success'
-                          ? 'bg-emerald-600 dark:bg-emerald-400'
-                          : statusTone === 'warning'
-                            ? 'bg-amber-500'
-                            : 'bg-neutral-400 dark:bg-zinc-500',
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs font-medium text-neutral-900 dark:text-zinc-100 truncate">
-                    {statusTitle}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    className={cn(
-                      'text-[10.5px] font-mono px-1.5 py-0.5 rounded-md leading-none',
-                      runningCount > 0
-                        ? 'bg-neutral-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'bg-neutral-100 text-neutral-500 dark:bg-zinc-800 dark:text-zinc-400',
-                    )}
-                  >
-                    {runningCount > 0
-                      ? t('app.running', { runningCount })
-                      : t('app.rules', { enabledRulesCount, rulesLength: rules.length })}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      'size-3.5 text-neutral-400 dark:text-zinc-500 transition-transform duration-200',
-                      statusCardExpanded && 'rotate-180',
-                    )}
-                    aria-hidden="true"
-                  />
-                </div>
-              </button>
+            <div className="space-y-2">
+              <div className="ts-braun-module rounded-2xl overflow-hidden">
+                {/* Corner micro-screws */}
+                <span className="ts-braun-screw absolute top-1.5 left-1.5 z-10" aria-hidden="true" />
+                <span className="ts-braun-screw absolute top-1.5 right-1.5 z-10" aria-hidden="true" />
+                {statusCardExpanded && (
+                  <>
+                    <span className="ts-braun-screw absolute bottom-1.5 left-1.5 z-10" aria-hidden="true" />
+                    <span className="ts-braun-screw absolute bottom-1.5 right-1.5 z-10" aria-hidden="true" />
+                  </>
+                )}
 
-              {statusCardExpanded && (
-                <div className="px-3 pb-2.5 space-y-2.5">
-                  <a
-                    href={TAB_PATHS.accounts}
-                    onClick={(e) => handleLinkClick(e, 'accounts')}
-                    className="block w-full text-left pt-2 border-t border-neutral-100 dark:border-zinc-800/80 space-y-2 group cursor-pointer"
-                    title={t('app.clickToManageConnected')}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-neutral-500 dark:text-zinc-400 group-hover:text-neutral-700 dark:group-hover:text-zinc-300 transition-colors">
-                        {t('app.connected')}
-                      </span>
-                      <span
-                        className={cn(
-                          'text-[11px] font-mono shrink-0',
-                          allHealthy
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : accounts.length > 0
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-neutral-400 dark:text-zinc-500',
-                        )}
-                      >
-                        {accounts.length > 0
-                          ? t('app.active', { activeAccountsCount, accountsLength: accounts.length })
-                          : t('app.connect')}
-                      </span>
-                    </div>
+                {/* Subtle Braun micro-grille dots (top-right margin) */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[5px] right-4 grid grid-cols-6 gap-[2px] opacity-35 dark:opacity-25"
+                >
+                  {Array.from({ length: 12 }).map((_, idx) => (
+                    <span key={idx} className="size-[1.5px] rounded-full bg-neutral-600 dark:bg-zinc-400" />
+                  ))}
+                </span>
 
-                    {connectedPlatforms.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {connectedPlatforms.map((platform) => {
-                          const matched = accounts.filter((a) => a.platform === platform);
-                          const healthy = matched.every((a) => a.healthStatus === 'ACTIVE');
-                          const platformLabel = getPlatformLabel(platform, isEn);
-                          const tip = healthy
-                            ? t('app.active2', { platformLabel, matchedLength: matched.length })
-                            : t('app.credentialIssue', { platformLabel, matchedLength: matched.length });
-                          return (
-                            <div
-                              key={platform}
-                              title={tip}
-                              className="relative size-6 rounded-md grid place-items-center border bg-neutral-50 dark:bg-zinc-800/70 border-neutral-200/80 dark:border-zinc-700/80"
-                            >
-                              <PlatformLogo platform={platform} className="size-3.5" />
-                              <span
-                                className={cn(
-                                  'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-white dark:ring-zinc-900',
-                                  healthy ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-amber-500',
-                                )}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </a>
-
-                  <div className="pt-2 border-t border-neutral-100 dark:border-zinc-800/80 space-y-1">
-                    <div className="flex items-center justify-between gap-2 min-w-0 text-[10.5px]">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          try {
-                            window.sessionStorage.setItem('tunesync_settings_tab', 'about');
-                          } catch {
-                            // ignore
-                          }
-                          handleNavigate('settings');
-                        }}
-                        className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-zinc-400 hover:text-neutral-900 dark:hover:text-zinc-100 transition-colors cursor-pointer min-w-0 max-w-full"
-                        title={t('version.aboutTitle')}
-                      >
-                        <span className="font-mono truncate">
-                          v{versionStatus?.currentVersion ?? '1.0.0-beta.8'}
-                        </span>
-                        {versionStatus?.hasUpdate && versionStatus.latestVersion && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-neutral-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium leading-none shrink-0">
-                            <ArrowUpCircle className="size-2.5" aria-hidden="true" />
-                            {versionStatus.latestVersion}
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                    <div className="text-[10px] leading-tight text-neutral-400 dark:text-zinc-500 truncate">
-                      {t('version.sidebarCopyright')}
-                    </div>
+                <button
+                  type="button"
+                  onClick={() => setStatusCardExpanded((prev) => !prev)}
+                  aria-expanded={statusCardExpanded}
+                  className={cn(
+                    'w-full px-3 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-white/35 dark:hover:bg-white/[0.03]',
+                    statusCardExpanded ? 'pt-3.5 pb-2.5' : 'py-3',
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="ts-braun-jewel-bezel shrink-0" aria-hidden="true">
+                      <span className={cn('ts-braun-jewel', jewelToneClass)} />
+                    </span>
+                    <span className="text-[12.5px] font-semibold tracking-tight text-neutral-900 dark:text-zinc-100 truncate">
+                      {statusTitle}
+                    </span>
                   </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={cn(
+                        'text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-md leading-none border',
+                        runningCount > 0
+                          ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                          : 'bg-[#e7e8ec]/90 dark:bg-zinc-900/90 text-neutral-600 dark:text-zinc-400 border-neutral-300/80 dark:border-zinc-700/80 shadow-[inset_0_1px_1.5px_rgba(24,24,27,0.06)] dark:shadow-none',
+                      )}
+                    >
+                      {runningCount > 0
+                        ? t('app.running', { runningCount })
+                        : t('app.rules', { enabledRulesCount, rulesLength: rules.length })}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        'size-3.5 text-neutral-500 dark:text-zinc-400 transition-transform duration-200',
+                        statusCardExpanded && 'rotate-180',
+                      )}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </button>
+
+                {statusCardExpanded && (
+                  <div className="px-2.5 pb-3.5">
+                    <a
+                      href={TAB_PATHS.accounts}
+                      onClick={(e) => handleLinkClick(e, 'accounts')}
+                      className="ts-braun-bay block w-full text-left rounded-xl p-2.5 space-y-2.5 group cursor-pointer transition-colors"
+                      title={t('app.clickToManageConnected')}
+                    >
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <span className="text-[11px] font-medium text-neutral-500 dark:text-zinc-400 group-hover:text-neutral-800 dark:group-hover:text-zinc-200 transition-colors">
+                          {t('app.connected')}
+                        </span>
+                        <span
+                          className={cn(
+                            'text-[11px] font-mono font-medium tabular-nums shrink-0',
+                            allHealthy
+                              ? 'text-neutral-700 dark:text-zinc-200'
+                              : accounts.length > 0
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-neutral-400 dark:text-zinc-500',
+                          )}
+                        >
+                          {accounts.length > 0
+                            ? t('app.active', { activeAccountsCount, accountsLength: accounts.length })
+                            : t('app.connect')}
+                        </span>
+                      </div>
+
+                      {connectedPlatforms.length > 0 && (
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {connectedPlatforms.map((platform) => {
+                            const matched = accounts.filter((a) => a.platform === platform);
+                            const healthy = matched.every((a) => a.healthStatus === 'ACTIVE');
+                            const platformLabel = getPlatformLabel(platform, isEn);
+                            const tip = healthy
+                              ? t('app.active2', { platformLabel, matchedLength: matched.length })
+                              : t('app.credentialIssue', { platformLabel, matchedLength: matched.length });
+                            return (
+                              <div
+                                key={platform}
+                                title={tip}
+                                className="ts-braun-keycap relative aspect-square rounded-lg grid place-items-center transition-transform duration-150 group-hover:translate-y-[-0.5px]"
+                              >
+                                <PlatformLogo platform={platform} className="size-[17px]" />
+                                {!healthy && (
+                                  <span
+                                    className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-zinc-900"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </a>
+
+                    {/* Subtle Braun micro-grille dots (bottom-left margin) */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-[5px] left-4 grid grid-cols-6 gap-[2px] opacity-35 dark:opacity-25"
+                    >
+                      {Array.from({ length: 12 }).map((_, idx) => (
+                        <span key={idx} className="size-[1.5px] rounded-full bg-neutral-600 dark:bg-zinc-400" />
+                      ))}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Quiet engraved version & license footer anchored below module */}
+              <div className="px-1.5 space-y-0.5">
+                <div className="flex items-center justify-between gap-2 min-w-0 text-[10.5px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem('tunesync_settings_tab', 'about');
+                      } catch {
+                        // ignore
+                      }
+                      handleNavigate('settings');
+                    }}
+                    className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-zinc-400 hover:text-neutral-900 dark:hover:text-zinc-100 transition-colors cursor-pointer min-w-0 max-w-full"
+                    title={t('version.aboutTitle')}
+                  >
+                    <span className="font-mono truncate">
+                      v{versionStatus?.currentVersion ?? '1.0.0-beta.8'}
+                    </span>
+                    {versionStatus?.hasUpdate && versionStatus.latestVersion && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-neutral-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium leading-none shrink-0">
+                        <ArrowUpCircle className="size-2.5" aria-hidden="true" />
+                        {versionStatus.latestVersion}
+                      </span>
+                    )}
+                  </button>
                 </div>
-              )}
+                <div className="text-[10px] leading-tight text-neutral-400 dark:text-zinc-500 truncate">
+                  {t('version.sidebarCopyright')}
+                </div>
+              </div>
             </div>
           );
         })()}
