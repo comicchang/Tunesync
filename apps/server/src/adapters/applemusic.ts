@@ -745,11 +745,18 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
     const storefront = (account.credentials.storefront || account.storefront || 'cn').toLowerCase();
 
     if (isAppleMusicFavoriteSongsId(playlistId) || isAppleMusicLibrarySongsId(playlistId)) {
-      const endpointBase = isAppleMusicFavoriteSongsId(playlistId) ? '/me/favorites' : '/me/library';
-      for (const batch of chunkArray(trackIds, 25)) {
+      const isFavorites = isAppleMusicFavoriteSongsId(playlistId);
+      const endpointBase = isFavorites ? '/me/favorites' : '/me/library';
+      // Apple Music's /v1/me/favorites strictly rejects multi-ID requests (HTTP 400 / 40005: "Please provide a single (1) id"),
+      // whereas /v1/me/library supports batching up to 25 IDs per request.
+      const batchSize = isFavorites ? 1 : 25;
+      const targetLabel = isFavorites ? '「喜爱的歌曲」' : '「资料库」';
+
+      for (const batch of chunkArray(trackIds, batchSize)) {
         const postBatch = async (ids: string[]) => {
-          const catalogIds = ids.filter((id) => !id.startsWith('i.'));
-          const libIds = ids.filter((id) => id.startsWith('i.'));
+          const effectiveIds = isFavorites ? ids.slice(0, 1) : ids;
+          const catalogIds = effectiveIds.filter((id) => !id.startsWith('i.'));
+          const libIds = effectiveIds.filter((id) => id.startsWith('i.'));
           const params = new URLSearchParams();
           if (catalogIds.length > 0) params.set('ids[songs]', catalogIds.join(','));
           if (libIds.length > 0) params.set('ids[library-songs]', libIds.join(','));
@@ -763,11 +770,34 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (!/HTTP (400|404|500)/.test(msg)) throw err;
-          const resolvedIds = await this.resolveStorefrontEquivalentIds(account, storefront, batch);
-          if (!resolvedIds || resolvedIds.length === 0) {
+          const catalogIds = batch.filter((id) => !id.startsWith('i.'));
+          const libIds = batch.filter((id) => id.startsWith('i.'));
+          if (catalogIds.length === 0) {
+            throw err;
+          }
+          const resolvedCatalogIds = await this.resolveStorefrontEquivalentIds(
+            account,
+            storefront,
+            catalogIds,
+          );
+          if (resolvedCatalogIds === null) {
+            throw err;
+          }
+          const resolvedIds = isFavorites
+            ? resolvedCatalogIds.slice(0, 1)
+            : [...resolvedCatalogIds, ...libIds];
+          if (resolvedIds.length === 0) {
             throw new Error(
-              `待写入的曲目在当前 Apple Music 账号区域（${storefront}）无版权或已下架，无法添加到${isAppleMusicFavoriteSongsId(playlistId) ? '「喜爱的歌曲」' : '「资料库」'}`,
+              batch.length === 1
+                ? `该曲目在当前 Apple Music 账号区域（${storefront}）无版权或已下架，无法添加到${targetLabel}`
+                : `待写入的 ${batch.length} 首曲目在当前 Apple Music 账号区域（${storefront}）均无版权或已下架，无法添加到${targetLabel}`,
             );
+          }
+          const sameSet =
+            resolvedIds.length === batch.length &&
+            resolvedIds.every((id, idx) => id === batch[idx]);
+          if (sameSet) {
+            throw err;
           }
           await postBatch(resolvedIds);
         }
@@ -836,13 +866,16 @@ export class AppleMusicAdapter implements MusicPlatformAdapter<AppleMusicCredent
     }
 
     if (isAppleMusicFavoriteSongsId(playlistId)) {
-      for (const batch of chunkArray(trackIds, 25)) {
-        const catalogIds = batch.filter((id) => !id.startsWith('i.'));
-        const libIds = batch.filter((id) => id.startsWith('i.'));
+      // Apple Music's DELETE /v1/me/favorites also enforces a single ID per request.
+      for (const id of trackIds) {
+        const trimmed = id.trim();
+        if (!trimmed) continue;
         const params = new URLSearchParams();
-        if (catalogIds.length > 0) params.set('ids[songs]', catalogIds.join(','));
-        if (libIds.length > 0) params.set('ids[library-songs]', libIds.join(','));
-        if (!params.toString()) continue;
+        if (trimmed.startsWith('i.')) {
+          params.set('ids[library-songs]', trimmed);
+        } else {
+          params.set('ids[songs]', trimmed);
+        }
         await this.request(account, `/me/favorites?${params.toString()}`, {
           method: 'DELETE',
         });

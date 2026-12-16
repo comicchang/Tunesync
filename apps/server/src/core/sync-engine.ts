@@ -48,6 +48,7 @@ import {
   AdapterRegistry,
   chunkArray,
   computeTrackListFingerprint,
+  isAppleMusicFavoriteSongsId,
   RateLimitError,
   type AccountContext,
   type MusicPlatformAdapter,
@@ -2967,14 +2968,17 @@ export class SyncService {
         }
 
         // Periodically flush writes to target playlist so large playlists commit incrementally.
-        // For Bilibili, each fav-add is 1 HTTP POST anyway: flushing 1-by-1 interleaves
-        // search -> write naturally (eliminating burst write spikes) and commits every track atomically.
-        const flushBatchSize =
-          targetAccount.platform === 'bilibili'
-            ? 1
-            : isVideoTarget
-              ? 3
-              : WRITE_FLUSH_BATCH_SIZE;
+        // For single-ID endpoints (Bilibili fav-add, Apple Music /v1/me/favorites), each track is 1 HTTP POST anyway:
+        // flushing 1-by-1 interleaves search -> write naturally and commits every track atomically.
+        const isSingleIdWriteTarget =
+          targetAccount.platform === 'bilibili' ||
+          (targetAccount.platform === 'apple_music' &&
+            isAppleMusicFavoriteSongsId(rule.targetPlaylistId));
+        const flushBatchSize = isSingleIdWriteTarget
+          ? 1
+          : isVideoTarget
+            ? 3
+            : WRITE_FLUSH_BATCH_SIZE;
         if (toWriteTargetIds.length >= flushBatchSize) {
           let flushDone = false;
           while (!flushDone) {
@@ -3490,7 +3494,13 @@ export class SyncService {
                 else if (outcome.status === 'NOT_FOUND') notFoundCount++;
               }
 
-              if (toWriteSourceIds.length >= WRITE_FLUSH_BATCH_SIZE) {
+              const reverseFlushBatchSize =
+                sourceAccount.platform === 'bilibili' ||
+                (sourceAccount.platform === 'apple_music' &&
+                  isAppleMusicFavoriteSongsId(rule.sourcePlaylistId))
+                  ? 1
+                  : WRITE_FLUSH_BATCH_SIZE;
+              if (toWriteSourceIds.length >= reverseFlushBatchSize) {
                 try {
                   await flushReverseWrites();
                 } catch (err) {

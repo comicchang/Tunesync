@@ -121,7 +121,21 @@ describe('Platform Favorite / Liked Songs Virtual Playlists', () => {
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
-      if (url.includes('/me/favorites') || url.includes('/me/library?')) {
+      if (url.includes('/me/favorites')) {
+        const parsedUrl = new URL(url);
+        const songIds = (parsedUrl.searchParams.get('ids[songs]') ?? '').split(',').filter(Boolean);
+        const libIds = (parsedUrl.searchParams.get('ids[library-songs]') ?? '').split(',').filter(Boolean);
+        if (songIds.length + libIds.length !== 1) {
+          return new Response(
+            JSON.stringify({
+              errors: [{ id: 'ERR', code: '40005', status: '400', detail: 'Please provide a single (1) id' }],
+            }),
+            { status: 400, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('', { status: 202 });
+      }
+      if (url.includes('/me/library?')) {
         return new Response('', { status: 202 });
       }
       return new Response('{}', { status: 404 });
@@ -142,24 +156,115 @@ describe('Platform Favorite / Liked Songs Virtual Playlists', () => {
     const libTracks = await adapter.getPlaylistTracks(account, APPLE_MUSIC_LIBRARY_SONGS_PLAYLIST_ID);
     expect(libTracks.map((t) => `${t.trackId}:${t.title}`)).toEqual(['999001:贝加尔湖畔']);
 
-    await adapter.addTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['123456']);
-    expect(
-      calls.some((c) => c.method === 'POST' && c.url.includes('/me/favorites?') && decodeURIComponent(c.url).includes('ids[songs]=123456')),
-    ).toBe(true);
+    // Multi-track favorites add must split into 1 ID per POST /me/favorites request
+    await adapter.addTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['123456', '654321', 'i.lib99']);
+    const favPostCalls = calls.filter((c) => c.method === 'POST' && c.url.includes('/me/favorites?'));
+    expect(favPostCalls).toHaveLength(3);
+    expect(decodeURIComponent(favPostCalls[0]!.url)).toContain('ids[songs]=123456');
+    expect(decodeURIComponent(favPostCalls[1]!.url)).toContain('ids[songs]=654321');
+    expect(decodeURIComponent(favPostCalls[2]!.url)).toContain('ids[library-songs]=i.lib99');
 
-    await adapter.removeTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['123456']);
-    expect(
-      calls.some((c) => c.method === 'DELETE' && c.url.includes('/me/favorites?') && decodeURIComponent(c.url).includes('ids[songs]=123456')),
-    ).toBe(true);
+    // Multi-track favorites remove must split into 1 ID per DELETE /me/favorites request
+    await adapter.removeTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['123456', 'i.lib99']);
+    const favDeleteCalls = calls.filter((c) => c.method === 'DELETE' && c.url.includes('/me/favorites?'));
+    expect(favDeleteCalls).toHaveLength(2);
+    expect(decodeURIComponent(favDeleteCalls[0]!.url)).toContain('ids[songs]=123456');
+    expect(decodeURIComponent(favDeleteCalls[1]!.url)).toContain('ids[library-songs]=i.lib99');
 
-    await adapter.addTracks(account, APPLE_MUSIC_LIBRARY_SONGS_PLAYLIST_ID, ['789012']);
-    expect(
-      calls.some((c) => c.method === 'POST' && c.url.includes('/me/library?') && decodeURIComponent(c.url).includes('ids[songs]=789012')),
-    ).toBe(true);
+    // /me/library still batches multiple IDs into a single POST request
+    await adapter.addTracks(account, APPLE_MUSIC_LIBRARY_SONGS_PLAYLIST_ID, ['789012', '789013']);
+    const libPostCalls = calls.filter((c) => c.method === 'POST' && c.url.includes('/me/library?'));
+    expect(libPostCalls).toHaveLength(1);
+    expect(decodeURIComponent(libPostCalls[0]!.url)).toContain('ids[songs]=789012,789013');
 
     await expect(
       adapter.removeTracks(account, APPLE_MUSIC_LIBRARY_SONGS_PLAYLIST_ID, ['789012']),
     ).rejects.toThrow(/APPEND_ONLY/);
+  });
+
+  it('handles Apple Music /me/favorites storefront equivalent remapping, null fallback, and same-ID guard', async () => {
+    const adapter = new AppleMusicAdapter();
+    const account: AccountContext<AppleMusicCredentials> = {
+      id: 'acc_am_eq',
+      platform: 'apple_music',
+      displayName: 'Apple Music CN',
+      storefront: 'cn',
+      authMode: 'cookie',
+      credentials: {
+        authMode: 'web_token',
+        developerToken: 'dev-token',
+        mediaUserToken: 'mut-token',
+        storefront: 'cn',
+        preferredLocale: 'zh-Hans-CN',
+      },
+    };
+
+    // Case 1: Cross-region SG ID remaps to CN equivalent and succeeds with a single ID
+    const remapCalls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      remapCalls.push(url);
+      if (url.includes('/me/favorites?') && decodeURIComponent(url).includes('ids[songs]=sg_111')) {
+        return new Response(JSON.stringify({ errors: [{ code: '40001', detail: 'Not available' }] }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/catalog/cn/songs?filter[equivalents]=')) {
+        return new Response(JSON.stringify({ data: [{ id: 'cn_222' }, { id: 'cn_333' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/me/favorites?') && decodeURIComponent(url).includes('ids[songs]=cn_222')) {
+        return new Response('', { status: 202 });
+      }
+      return new Response('{}', { status: 400 });
+    });
+
+    await adapter.addTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['sg_111']);
+    expect(remapCalls.some((u) => decodeURIComponent(u).includes('ids[songs]=cn_222'))).toBe(true);
+    expect(remapCalls.some((u) => decodeURIComponent(u).includes('cn_333'))).toBe(false);
+
+    // Case 2: resolveStorefrontEquivalentIds fails (returns null) -> rethrows original HTTP 400, NOT fake copyright error
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/me/favorites?')) {
+        return new Response('Upstream bad request', { status: 400 });
+      }
+      if (url.includes('/catalog/cn/songs?filter[equivalents]=')) {
+        throw new Error('ECONNRESET');
+      }
+      return new Response('{}', { status: 500 });
+    });
+
+    await expect(
+      adapter.addTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['sg_999']),
+    ).rejects.toThrow(/HTTP 400/);
+
+    // Case 3: resolveStorefrontEquivalentIds returns identical ID (sameSet) -> does NOT retry duplicate POST
+    vi.restoreAllMocks();
+    let favPostCount = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/me/favorites?')) {
+        favPostCount += 1;
+        return new Response('Bad request', { status: 400 });
+      }
+      if (url.includes('/catalog/cn/songs?filter[equivalents]=')) {
+        return new Response(JSON.stringify({ data: [{ id: 'cn_777' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 500 });
+    });
+
+    await expect(
+      adapter.addTracks(account, APPLE_MUSIC_FAVORITE_SONGS_PLAYLIST_ID, ['cn_777']),
+    ).rejects.toThrow(/HTTP 400/);
+    expect(favPostCount).toBe(1);
   });
 
   it('supports Tidal Favorite Tracks (scopes, list, read, add, remove)', async () => {
