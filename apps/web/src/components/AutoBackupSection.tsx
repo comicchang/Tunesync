@@ -173,9 +173,9 @@ function ToggleSwitch({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
-        <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">{label}</div>
+        <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">{label}</div>
         {description && (
-          <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">{description}</p>
+          <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">{description}</p>
         )}
       </div>
       <Switch
@@ -533,13 +533,13 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
             <span className="inline-flex items-center gap-2.5 flex-wrap">
               <span>{t('autoBackup.scheduledAutoBackupRemote')}</span>
               {!loading && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-stone-500 dark:text-zinc-400">
                   <span
                     className={cn(
                       'size-1.5 rounded-full shrink-0',
                       status?.settings.enabled
                         ? 'bg-emerald-500'
-                        : 'bg-slate-300 dark:bg-zinc-600',
+                        : 'bg-neutral-300 dark:bg-zinc-600',
                     )}
                     aria-hidden="true"
                   />
@@ -597,12 +597,12 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
 
             {/* Section A: Scheduled Plan */}
             <section className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
                 <CalendarClock className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                 {t('autoBackup.schedule')}
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
                 <ToggleSwitch
                   checked={form.enabled}
                   onChange={(enabled) => updateForm({ enabled })}
@@ -611,7 +611,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 />
 
                 {/* Frequency Selector Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-stone-200/80 dark:border-zinc-800">
                   {(
                     [
                       {
@@ -640,17 +640,17 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                           'p-3.5 rounded-xl border text-left flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                           active
                             ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/25'
-                            : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
+                            : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-300 dark:hover:border-zinc-700',
                         )}
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
-                          <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 dark:text-zinc-100">
+                          <span className="inline-flex items-center gap-2 text-xs font-medium text-stone-900 dark:text-zinc-100">
                             <span
                               className={cn(
                                 'size-7 rounded-lg inline-grid place-items-center shrink-0',
                                 active
                                   ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#ee8358]'
-                                  : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
+                                  : 'bg-neutral-100 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
                               )}
                             >
                               <Icon className="size-3.5" />
@@ -662,14 +662,14 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                               'size-4 rounded-full border inline-grid place-items-center shrink-0',
                               active
                                 ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
-                                : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                                : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                             )}
                             aria-hidden="true"
                           >
                             {active && <Check className="size-2.5" />}
                           </span>
                         </div>
-                        <p className="text-[11.5px] leading-relaxed text-slate-500 dark:text-zinc-400">
+                        <p className="text-[11.5px] leading-relaxed text-stone-500 dark:text-zinc-400">
                           {opt.desc}
                         </p>
                       </button>
@@ -721,17 +721,17 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 </div>
 
                 {/* Content & Notification Checkboxes */}
-                <div className="pt-2 border-t border-slate-200/80 dark:border-zinc-800 space-y-2">
-                  <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                <div className="pt-2 border-t border-stone-200/80 dark:border-zinc-800 space-y-2">
+                  <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                     {t('autoBackup.backupContentsNotifications')}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-600 dark:text-zinc-300">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-stone-600 dark:text-zinc-300">
                     <label className="flex items-center gap-2 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={form.includeCredentials}
                         onChange={(e) => updateForm({ includeCredentials: e.target.checked })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                        className="rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                       />
                       {t('common.includeAccountCredentialsApi')}
                     </label>
@@ -740,7 +740,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                         type="checkbox"
                         checked={form.includeHistory}
                         onChange={(e) => updateForm({ includeHistory: e.target.checked })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                        className="rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                       />
                       {t('common.includeSyncRunHistory')}
                     </label>
@@ -749,7 +749,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                         type="checkbox"
                         checked={form.notifyOnFailure}
                         onChange={(e) => updateForm({ notifyOnFailure: e.target.checked })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                        className="rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                       />
                       {t('autoBackup.notifyOnBackupFailure')}
                     </label>
@@ -758,7 +758,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                         type="checkbox"
                         checked={form.notifyOnSuccess}
                         onChange={(e) => updateForm({ notifyOnSuccess: e.target.checked })}
-                        className="rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                        className="rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                       />
                       {t('autoBackup.alsoNotifyOnBackup')}
                     </label>
@@ -776,13 +776,13 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
             </section>
 
             {/* Section B: Passphrase Encryption */}
-            <section className="space-y-4 pt-5 border-t border-slate-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
+            <section className="space-y-4 pt-5 border-t border-stone-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
                 <KeyRound className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                 {t('autoBackup.passphraseEncryptionScryptAes')}
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
                 <ToggleSwitch
                   checked={form.encryptionEnabled}
                   onChange={(encryptionEnabled) => updateForm({ encryptionEnabled })}
@@ -791,7 +791,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 />
 
                 {form.encryptionEnabled && (
-                  <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
+                  <div className="space-y-3 pt-2 border-t border-stone-200/80 dark:border-zinc-800">
                     <FormField
                       label={t('autoBackup.encryptionPassphrase')}
                       htmlFor="autobackup-enc-passphrase"
@@ -858,7 +858,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                               ? t('common.hidePassphrase')
                               : t('common.showPassphrase')
                           }
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                         >
                           {showEncPassphrase ? (
                             <EyeOff className="size-4" />
@@ -881,13 +881,13 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
             </section>
 
             {/* Section C: Local Rolling Archive */}
-            <section className="space-y-4 pt-5 border-t border-slate-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
+            <section className="space-y-4 pt-5 border-t border-stone-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
                 <HardDrive className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                 {t('autoBackup.localRollingArchive')}
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
                 <ToggleSwitch
                   checked={form.localEnabled}
                   onChange={(localEnabled) => updateForm({ localEnabled })}
@@ -896,7 +896,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 />
 
                 {form.localEnabled && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-stone-200/80 dark:border-zinc-800">
                     <FormField
                       label={t('autoBackup.localBackupDirectory')}
                       htmlFor="autobackup-local-dir"
@@ -948,13 +948,13 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
             </section>
 
             {/* Section D: WebDAV Remote Sync */}
-            <section className="space-y-4 pt-5 border-t border-slate-200 dark:border-zinc-800">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 dark:text-zinc-300">
+            <section className="space-y-4 pt-5 border-t border-stone-200 dark:border-zinc-800">
+              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
                 <Cloud className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
                 {t('autoBackup.webdavRemoteSync')}
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-950/50 p-4 space-y-4">
                 <ToggleSwitch
                   checked={form.webdavEnabled}
                   onChange={(webdavEnabled) => updateForm({ webdavEnabled })}
@@ -963,11 +963,11 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 />
 
                 {form.webdavEnabled && (
-                  <div className="space-y-4 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
+                  <div className="space-y-4 pt-2 border-t border-stone-200/80 dark:border-zinc-800">
                     {/* Quick Preset Chips */}
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
+                        <span className="text-xs font-medium text-stone-600 dark:text-zinc-400">
                           {t('autoBackup.serverPresets')}
                         </span>
                         {WEBDAV_PRESETS.map((preset) => {
@@ -981,7 +981,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                                 'px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer',
                                 selected
                                   ? 'border-[#c84d20] bg-stone-100 text-[#b9481d] dark:border-zinc-600 dark:bg-zinc-800/50 dark:text-[#f09a75]'
-                                  : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-600',
+                                  : 'border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-600 dark:text-zinc-300 hover:border-stone-300 dark:hover:border-zinc-600',
                               )}
                             >
                               {t(preset.labelKey)}
@@ -990,7 +990,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                         })}
                       </div>
                       {activePreset && (
-                        <p className="text-[11.5px] leading-relaxed text-slate-500 dark:text-zinc-400">
+                        <p className="text-[11.5px] leading-relaxed text-stone-500 dark:text-zinc-400">
                           {t(activePreset.hintKey)}
                         </p>
                       )}
@@ -1110,7 +1110,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                                 ? t('common.hidePassword')
                                 : t('common.showPassword')
                             }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                           >
                             {showWebdavPassword ? (
                               <EyeOff className="size-4" />
@@ -1146,7 +1146,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                     </div>
 
                     <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-                      <span className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                      <span className="text-[11.5px] text-stone-500 dark:text-zinc-400">
                         {t('autoBackup.passwordsAreEncryptedOn')}
                       </span>
                       <Button
@@ -1181,7 +1181,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
           </CardBody>
 
           <CardFooter className="justify-between flex-wrap">
-            <span className="text-xs text-slate-500 dark:text-zinc-400">
+            <span className="text-xs text-stone-500 dark:text-zinc-400">
               {dirty
                 ? t('autoBackup.unsavedAutoBackupChanges')
                 : t('autoBackup.scheduleTakesEffectImmediately')}
@@ -1195,10 +1195,10 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
         </form>
 
         {/* Section E: Local Rolling Archive List */}
-        <div className="border-t border-slate-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3.5">
+        <div className="border-t border-stone-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3.5">
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="space-y-0.5 min-w-0">
-              <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
+              <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-2">
                 <FolderArchive className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                 {t('autoBackup.localBackupArchivesRolling')}
                 <Pill tone="neutral" mono>
@@ -1206,7 +1206,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                 </Pill>
               </div>
               {status?.resolvedLocalDir && (
-                <p className="text-[11.5px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                <p className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400 truncate">
                   {status.resolvedLocalDir}
                 </p>
               )}
@@ -1224,29 +1224,29 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
           </div>
 
           {localFiles.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40 px-4 py-6 text-center space-y-1">
-              <Archive className="size-5 mx-auto text-slate-400 dark:text-zinc-500" />
-              <div className="text-xs font-medium text-slate-600 dark:text-zinc-300">
+            <div className="rounded-xl border border-dashed border-stone-200 dark:border-zinc-800 bg-neutral-50/50 dark:bg-zinc-950/40 px-4 py-6 text-center space-y-1">
+              <Archive className="size-5 mx-auto text-stone-400 dark:text-zinc-500" />
+              <div className="text-xs font-medium text-stone-600 dark:text-zinc-300">
                 {t('autoBackup.noLocalBackupArchives')}
               </div>
-              <p className="text-[11.5px] text-slate-400 dark:text-zinc-500">
+              <p className="text-[11.5px] text-stone-400 dark:text-zinc-500">
                 {t('autoBackup.clickBackUpNow')}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200/80 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/40 overflow-hidden">
+            <div className="divide-y divide-stone-200/80 dark:divide-zinc-800 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/40 overflow-hidden">
               {localFiles.map((file) => (
                 <div
                   key={file.fileName}
-                  className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-zinc-900/60"
+                  className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-50/70 dark:hover:bg-zinc-900/60"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="text-xs font-medium font-mono text-slate-900 dark:text-zinc-100 break-all">
+                    <div className="text-xs font-medium font-mono text-stone-900 dark:text-zinc-100 break-all">
                       {file.fileName}
                     </div>
-                    <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-[11.5px] text-slate-500 dark:text-zinc-400">
+                    <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-[11.5px] text-stone-500 dark:text-zinc-400">
                       <span className="font-mono tabular-nums">{formatBytes(file.sizeBytes)}</span>
-                      <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">
+                      <span className="text-stone-300 dark:text-zinc-700" aria-hidden="true">
                         ·
                       </span>
                       <span className="font-mono tabular-nums">
@@ -1254,7 +1254,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                       </span>
                       {file.encrypted && (
                         <>
-                          <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">
+                          <span className="text-stone-300 dark:text-zinc-700" aria-hidden="true">
                             ·
                           </span>
                           <span className="inline-flex items-center gap-1 text-[#b9481d] dark:text-[#ee8358] font-medium">
@@ -1265,7 +1265,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                       )}
                       {file.includeCredentials && (
                         <>
-                          <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">
+                          <span className="text-stone-300 dark:text-zinc-700" aria-hidden="true">
                             ·
                           </span>
                           <span className="inline-flex items-center text-amber-600 dark:text-amber-400 font-medium">
@@ -1280,7 +1280,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                     <a
                       href={api.getLocalBackupDownloadUrl(file.fileName)}
                       download={file.fileName}
-                      className="inline-flex items-center justify-center h-7 px-2 text-[11.5px] gap-1 rounded-md font-medium whitespace-nowrap bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-600 shadow-xs"
+                      className="inline-flex items-center justify-center h-7 px-2 text-[11.5px] gap-1 rounded-md font-medium whitespace-nowrap bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-neutral-50 dark:hover:bg-zinc-800 hover:border-stone-300 dark:hover:border-zinc-600 shadow-xs"
                     >
                       <Download className="size-3" />
                       {t('autoBackup.download')}
@@ -1312,9 +1312,9 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
         </div>
 
         {/* Section F: Recent Backup Run History */}
-        <div className="border-t border-slate-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3.5">
+        <div className="border-t border-stone-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
+            <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-2">
               <History className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
               {t('autoBackup.recentBackupRuns')}
               {history.length > 0 && (
@@ -1346,16 +1346,16 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
           </div>
 
           {history.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40 px-4 py-5 text-center text-xs text-slate-400 dark:text-zinc-500">
+            <div className="rounded-xl border border-dashed border-stone-200 dark:border-zinc-800 bg-neutral-50/50 dark:bg-zinc-950/40 px-4 py-5 text-center text-xs text-stone-400 dark:text-zinc-500">
               {t('autoBackup.noScheduledOrManual')}
             </div>
           ) : (
-            <div className="divide-y divide-slate-200/80 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/40 overflow-hidden">
+            <div className="divide-y divide-stone-200/80 dark:divide-zinc-800 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/40 overflow-hidden">
               {visibleHistory.map((run) => (
                 <div key={run.id} className="px-3.5 py-2.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-mono text-slate-700 dark:text-zinc-200">
+                      <span className="text-xs font-mono text-stone-700 dark:text-zinc-200">
                         {formatFullDateTime(run.startedAt)}
                       </span>
                       <Pill tone="neutral">
@@ -1401,7 +1401,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                       ) : null}
 
                       {run.sizeBytes > 0 && (
-                        <span className="font-mono text-slate-500 dark:text-zinc-400 pl-1">
+                        <span className="font-mono text-stone-500 dark:text-zinc-400 pl-1">
                           {formatBytes(run.sizeBytes)}
                         </span>
                       )}
@@ -1409,7 +1409,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                   </div>
 
                   {run.fileName && (
-                    <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                    <div className="text-[11px] font-mono text-stone-500 dark:text-zinc-400 truncate">
                       {run.fileName}
                     </div>
                   )}
@@ -1472,9 +1472,9 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
       >
         {restoreTarget && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 p-3.5 space-y-1.5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50 dark:bg-zinc-950 p-3.5 space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-medium font-mono text-slate-900 dark:text-zinc-100 break-all">
+                <span className="text-xs font-medium font-mono text-stone-900 dark:text-zinc-100 break-all">
                   {restoreTarget.fileName}
                 </span>
                 {restoreTarget.encrypted && (
@@ -1487,7 +1487,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                   <Pill tone="warning">{t('common.includesCredentials')}</Pill>
                 )}
               </div>
-              <div className="text-[11.5px] font-mono text-slate-500 dark:text-zinc-400">
+              <div className="text-[11.5px] font-mono text-stone-500 dark:text-zinc-400">
                 {t('autoBackup.sizeCreated', { restoreTargetSizeBytes: formatBytes(restoreTarget.sizeBytes), restoreTargetModifiedAt: formatFullDateTime(restoreTarget.modifiedAt) })}
               </div>
             </div>
@@ -1500,16 +1500,16 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                   'rounded-xl border p-3 text-left transition-all cursor-pointer',
                   restoreMode === 'merge'
                     ? 'border-[#c84d20] bg-stone-100/40 dark:bg-zinc-800/20 ring-1 ring-[#d85a2b]/20'
-                    : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
+                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-300 dark:hover:border-zinc-700',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-900 dark:text-zinc-100">
+                  <span className="text-xs font-medium text-stone-900 dark:text-zinc-100">
                     {t('autoBackup.mergeRestoreRecommended')}
                   </span>
                   <Pill tone="success">{t('common.keepsExistingData')}</Pill>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1 leading-relaxed">
                   {t('autoBackup.mergesAccountsRulesMappings')}
                 </p>
               </button>
@@ -1521,17 +1521,17 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                   'rounded-xl border p-3 text-left transition-all cursor-pointer',
                   restoreMode === 'replace'
                     ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/20 ring-1 ring-rose-500/20'
-                    : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700',
+                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-stone-300 dark:hover:border-zinc-700',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-1">
+                  <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-1">
                     <ShieldAlert className="size-3.5 text-rose-500" />
                     {t('common.replaceRestore')}
                   </span>
                   <Pill tone="error">{t('common.clearsExistingData')}</Pill>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1 leading-relaxed">
                   {t('autoBackup.clearsAllLocalAccounts')}
                 </p>
               </button>
@@ -1568,7 +1568,7 @@ export function AutoBackupSection({ onRefreshAll, onNotify }: AutoBackupSectionP
                         ? t('common.hidePassphrase')
                         : t('common.showPassphrase')
                     }
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                   >
                     {showRestorePassphrase ? (
                       <EyeOff className="size-4" />

@@ -16,6 +16,7 @@ import {
   LogOut,
   Plug,
   RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
   Unlock,
   Upload,
   Webhook,
+  X,
 } from 'lucide-react';
 import type {
   AiProviderMode,
@@ -53,8 +55,6 @@ import {
   CardHeader,
   FormField,
   Input,
-  PageHeader,
-  PageTabs,
   Pill,
   Select,
   Switch,
@@ -203,6 +203,7 @@ export function SettingsPage({
     }
     return 'ai';
   });
+  const [settingsQuery, setSettingsQuery] = useState('');
 
   useEffect(() => {
     if (!isAdmin && activeTab !== 'security' && activeTab !== 'about') {
@@ -668,120 +669,294 @@ export function SettingsPage({
     }
   };
 
-  const allSettingsTabs: Array<{
+  interface SettingsNavItem {
     id: SettingsTab;
+    group: 'intelligence' | 'notifySecurity' | 'dataSystem';
     label: string;
+    description: string;
     icon: typeof Sparkles;
-    dotTone?: 'blue' | 'emerald';
+    keywords: string;
+    dotTone?: 'sage' | 'update';
     adminOnly?: boolean;
-  }> = [
+  }
+
+  const allSettingsTabs: SettingsNavItem[] = [
     {
       id: 'ai',
+      group: 'intelligence',
       label: t('settings.aiMetadata'),
+      description: t('settings.aiDualSubtitle'),
       icon: Sparkles,
+      keywords: t('settings.searchKeywords.ai'),
       adminOnly: true,
       dotTone:
         (loaded && settings.mode !== 'disabled') || (mbLoaded && mbSettings.enabled)
-          ? 'blue'
+          ? 'sage'
           : undefined,
     },
     {
-      id: 'notifications',
-      label: t('settings.notifications'),
-      icon: Bell,
+      id: 'mcp',
+      group: 'intelligence',
+      label: t('settings.tabMcp'),
+      description: t('settings.paneDescMcp'),
+      icon: Plug,
+      keywords: t('settings.searchKeywords.mcp'),
       adminOnly: true,
-      dotTone: notifLoaded && notif.enabled ? 'emerald' : undefined,
+    },
+    {
+      id: 'notifications',
+      group: 'notifySecurity',
+      label: t('settings.notifications'),
+      description: t('settings.receiveAlertsWhenBackground'),
+      icon: Bell,
+      keywords: t('settings.searchKeywords.notifications'),
+      adminOnly: true,
+      dotTone: notifLoaded && notif.enabled ? 'sage' : undefined,
     },
     {
       id: 'security',
+      group: 'notifySecurity',
       label: t('settings.accessSecurity'),
+      description: t('settings.paneDescSecurity'),
       icon: ShieldCheck,
-      dotTone: authStatus?.enabled ? 'emerald' : undefined,
+      keywords: t('settings.searchKeywords.security'),
+      dotTone: authStatus?.enabled ? 'sage' : undefined,
     },
     {
       id: 'backup',
+      group: 'dataSystem',
       label: t('settings.importExport'),
+      description: t('settings.paneDescBackup'),
       icon: DatabaseBackup,
+      keywords: t('settings.searchKeywords.backup'),
       adminOnly: true,
     },
     {
       id: 'auto-backup',
+      group: 'dataSystem',
       label: t('settings.scheduledBackup'),
+      description: t('settings.paneDescAutoBackup'),
       icon: Clock,
-      adminOnly: true,
-    },
-    {
-      id: 'mcp',
-      label: t('settings.tabMcp'),
-      icon: Plug,
+      keywords: t('settings.searchKeywords.autoBackup'),
       adminOnly: true,
     },
     {
       id: 'about',
+      group: 'dataSystem',
       label: t('settings.tabAbout'),
+      description: t('version.aboutDesc'),
       icon: Info,
-      dotTone: versionStatus?.hasUpdate ? ('blue' as const) : undefined,
+      keywords: t('settings.searchKeywords.about'),
+      dotTone: versionStatus?.hasUpdate ? 'update' : undefined,
     },
   ];
-  const settingsTabs = isAdmin
+
+  const availableSettingsTabs = isAdmin
     ? allSettingsTabs
     : allSettingsTabs.filter((tab) => !tab.adminOnly);
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('common.settings')}
-        description={t('settings.manageAiTrackMatching')}
-      />
+  const trimmedSettingsQuery = settingsQuery.trim().toLowerCase();
+  const filteredSettingsTabs = trimmedSettingsQuery
+    ? availableSettingsTabs.filter((tab) =>
+        `${tab.label} ${tab.description} ${tab.keywords}`
+          .toLowerCase()
+          .includes(trimmedSettingsQuery),
+      )
+    : availableSettingsTabs;
 
-      {/* Settings Navigation Tabs using shared PageTabs */}
-      <div className="max-w-3xl">
-        <PageTabs
-          ariaLabel={t('settings.settingsCategories')}
-          value={activeTab}
-          onChange={handleSelectTab}
-          options={settingsTabs.map((tab) => ({
-            value: tab.id,
-            label: tab.label,
-            icon: tab.icon,
-            badge: tab.dotTone ? (
-              <span
-                className={cn(
-                  'size-1.5 rounded-full shrink-0',
-                  tab.dotTone === 'emerald'
-                    ? 'bg-emerald-500 dark:bg-emerald-400'
-                    : 'bg-zinc-900 dark:bg-[#e26d3f]',
-                )}
+  const settingsNavGroups: Array<{
+    id: SettingsNavItem['group'];
+    label: string;
+    items: SettingsNavItem[];
+  }> = (
+    [
+      {
+        id: 'intelligence',
+        label: t('settings.groupIntelligence'),
+        items: filteredSettingsTabs.filter((tab) => tab.group === 'intelligence'),
+      },
+      {
+        id: 'notifySecurity',
+        label: t('settings.groupNotifySecurity'),
+        items: filteredSettingsTabs.filter((tab) => tab.group === 'notifySecurity'),
+      },
+      {
+        id: 'dataSystem',
+        label: t('settings.groupDataSystem'),
+        items: filteredSettingsTabs.filter((tab) => tab.group === 'dataSystem'),
+      },
+    ] as const
+  ).filter((group) => group.items.length > 0);
+
+  const activeTabMeta =
+    availableSettingsTabs.find((tab) => tab.id === activeTab) ?? availableSettingsTabs[0]!;
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900/95 shadow-[0_1px_3px_rgba(24,24,27,0.03)] overflow-hidden flex flex-col lg:flex-row min-h-[680px]">
+        {/* Left: macOS Grouped Preference Sidebar */}
+        <aside className="w-full lg:w-[252px] xl:w-[264px] shrink-0 bg-[#FAFAFA]/85 dark:bg-zinc-950/60 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-zinc-800 flex flex-col">
+          {/* Quick Search Input */}
+          <div className="p-3.5 pb-2.5">
+            <div className="relative">
+              <Search
+                className="size-3.5 text-stone-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
-            ) : undefined,
-          }))}
-        />
-      </div>
+              <input
+                type="text"
+                value={settingsQuery}
+                onChange={(e) => setSettingsQuery(e.target.value)}
+                placeholder={t('settings.searchPlaceholder')}
+                aria-label={t('settings.searchPlaceholder')}
+                className="w-full h-8 pl-8 pr-7 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/90 dark:border-zinc-800 text-xs text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-stone-400 dark:focus:border-zinc-600 transition-colors"
+              />
+              {settingsQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsQuery('')}
+                  aria-label={t('common.clear')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
 
-      <div key={activeTab} className="max-w-3xl space-y-6 animate-ts-page">
+          {/* Mobile Horizontal Preference Strip (< lg) */}
+          <nav
+            aria-label={t('settings.settingsCategories')}
+            className="flex lg:hidden items-center gap-1.5 overflow-x-auto px-3.5 pb-3"
+          >
+            {filteredSettingsTabs.map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer',
+                    selected
+                      ? 'bg-neutral-200/80 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                      : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100 dark:hover:bg-zinc-800/50 font-medium',
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" />
+                  <span>{tab.label}</span>
+                  {tab.dotTone && (
+                    <span
+                      className={cn(
+                        'size-1.5 rounded-full shrink-0',
+                        tab.dotTone === 'sage'
+                          ? 'bg-[#6ea698] dark:bg-[#7fb8aa]'
+                          : 'bg-[#d85a2b] dark:bg-[#e26d3f]',
+                      )}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Desktop Grouped Preference Index (lg+) */}
+          <nav
+            aria-label={t('settings.settingsCategories')}
+            className="hidden lg:flex lg:flex-col flex-1 min-h-0 overflow-y-auto px-2.5 pb-4 pt-1 space-y-4"
+          >
+            {settingsNavGroups.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-stone-400 dark:text-zinc-500">
+                {t('settings.searchEmpty')}
+              </div>
+            ) : (
+              settingsNavGroups.map((group) => (
+                <div key={group.id} className="space-y-1">
+                  <div className="px-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-stone-400 dark:text-zinc-500">
+                    {group.label}
+                  </div>
+                  <div className="space-y-0.5">
+                    {group.items.map((tab) => {
+                      const Icon = tab.icon;
+                      const selected = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleSelectTab(tab.id)}
+                          className={cn(
+                            'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer',
+                            selected
+                              ? 'bg-neutral-200/75 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                              : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100/90 dark:hover:bg-zinc-800/50 hover:text-stone-900 dark:hover:text-zinc-100 font-medium',
+                          )}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={cn(
+                                'size-4 shrink-0',
+                                selected
+                                  ? 'text-stone-900 dark:text-zinc-100'
+                                  : 'text-stone-400 dark:text-zinc-500',
+                              )}
+                            />
+                            <span className="truncate">{tab.label}</span>
+                          </span>
+
+                          {tab.dotTone && (
+                            <span
+                              className={cn(
+                                'size-1.5 rounded-full shrink-0',
+                                tab.dotTone === 'sage'
+                                  ? 'bg-[#6ea698] dark:bg-[#7fb8aa]'
+                                  : 'bg-[#d85a2b] dark:bg-[#e26d3f]',
+                              )}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
+          </nav>
+        </aside>
+
+        {/* Right: Wide Preference Configuration Workspace */}
+        <section className="flex-1 min-w-0 p-5 sm:p-6 lg:p-7 space-y-6">
+          <div className="pb-5 border-b border-stone-200/75 dark:border-zinc-800">
+            <h2 className="text-lg font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+              {activeTabMeta.label}
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1">
+              {activeTabMeta.description}
+            </p>
+          </div>
+
+          <div key={activeTab} className="space-y-6 animate-ts-page">
         {/* Tab 1: Coexisting Dual-Model AI & Scope Routing */}
         {isAdmin && activeTab === 'ai' && (
-          <div className="space-y-6">
-          <form onSubmit={handleSave}>
-          <Card>
-            <CardHeader
-              title={t('settings.aiDualTitle')}
-              description={t('settings.aiDualSubtitle')}
-            />
-
-            <CardBody className="space-y-6">
-              {loaded && (
-                <>
-                  {/* Coexisting Model Rows (Full-Width Stacked, Zero Lopsided Whitespace) */}
+          <div className="space-y-7">
+          <form onSubmit={handleSave} className="space-y-6">
+            {loaded && (
+              <>
+                {/* Coexisting Model Rows (Full-Width Clean macOS Engine Cards) */}
+                <div className="space-y-3">
+                  <h3 className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100">
+                    {t('settings.aiDualTitle')}
+                  </h3>
                   <div className="space-y-3.5">
                     {/* Profile 1: Local Ollama */}
                     <div
                       className={cn(
                         'rounded-xl border transition-colors',
                         settings.ollama?.enabled
-                          ? 'border-stone-400 dark:border-[#e26d3f]/60 bg-white dark:bg-zinc-900'
-                          : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40',
+                          ? 'border-stone-300/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.03)]'
+                          : 'border-stone-200/80 dark:border-zinc-800 bg-neutral-50/75 dark:bg-zinc-950/40',
                       )}
                     >
                       <div className="px-4 py-3.5 flex items-center justify-between gap-4">
@@ -790,24 +965,24 @@ export function SettingsPage({
                             className={cn(
                               'size-9 rounded-lg inline-grid place-items-center shrink-0',
                               settings.ollama?.enabled
-                                ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#ee8358]'
-                                : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
+                                ? 'bg-neutral-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-100 border border-stone-200/80 dark:border-zinc-700'
+                                : 'bg-neutral-200/60 dark:bg-zinc-800/70 text-stone-500 dark:text-zinc-400',
                             )}
                           >
                             <Bot className="size-4" />
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                                 {t('settings.localOllama')}
                               </span>
                               {settings.ollama?.enabled && settings.ollama.model && (
-                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-zinc-800 border border-stone-200/70 dark:border-zinc-700 text-stone-600 dark:text-zinc-300">
                                   {settings.ollama.model}
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
                               {t('settings.aiOllamaRoleHint')}
                             </p>
                           </div>
@@ -822,7 +997,7 @@ export function SettingsPage({
                       </div>
 
                       {settings.ollama?.enabled && (
-                        <div className="px-4 pb-4 pt-3.5 border-t border-slate-100 dark:border-zinc-800 space-y-3.5">
+                        <div className="px-4 pb-4 pt-3.5 border-t border-stone-100 dark:border-zinc-800 space-y-3.5">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <FormField
                               label="API Base URL"
@@ -854,7 +1029,7 @@ export function SettingsPage({
                                   size="xs"
                                   loading={discovering}
                                   onClick={handleDiscoverOllama}
-                                  className="text-[#b9481d] dark:text-[#ee8358] hover:text-[#b9481d] dark:hover:text-[#f09a75]"
+                                  className="text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-zinc-100"
                                 >
                                   {!discovering && <RefreshCw className="size-3" />}
                                   {t('settings.fetchLocalModels')}
@@ -930,8 +1105,8 @@ export function SettingsPage({
                       className={cn(
                         'rounded-xl border transition-colors',
                         settings.cloud?.enabled
-                          ? 'border-stone-400 dark:border-[#e26d3f]/60 bg-white dark:bg-zinc-900'
-                          : 'border-slate-200 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-950/40',
+                          ? 'border-stone-300/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-[0_1px_2px_rgba(24,24,27,0.03)]'
+                          : 'border-stone-200/80 dark:border-zinc-800 bg-neutral-50/75 dark:bg-zinc-950/40',
                       )}
                     >
                       <div className="px-4 py-3.5 flex items-center justify-between gap-4">
@@ -940,24 +1115,24 @@ export function SettingsPage({
                             className={cn(
                               'size-9 rounded-lg inline-grid place-items-center shrink-0',
                               settings.cloud?.enabled
-                                ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#ee8358]'
-                                : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400',
+                                ? 'bg-neutral-100 dark:bg-zinc-800 text-stone-800 dark:text-zinc-100 border border-stone-200/80 dark:border-zinc-700'
+                                : 'bg-neutral-200/60 dark:bg-zinc-800/70 text-stone-500 dark:text-zinc-400',
                             )}
                           >
                             <Sparkles className="size-4" />
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                              <span className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                                 {t('settings.aiCloudTitle')}
                               </span>
                               {settings.cloud?.enabled && settings.cloud.model && (
-                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-zinc-800 border border-stone-200/70 dark:border-zinc-700 text-stone-600 dark:text-zinc-300">
                                   {settings.cloud.model}
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
                               {t('settings.aiCloudRoleHint')}
                             </p>
                           </div>
@@ -972,29 +1147,29 @@ export function SettingsPage({
                       </div>
 
                       {settings.cloud?.enabled && (
-                        <div className="px-4 pb-4 pt-3.5 border-t border-slate-100 dark:border-zinc-800 space-y-3.5">
-                          <FormField
-                            label="API Base URL"
-                            htmlFor="ai-cloud-base-url"
-                            help={t('settings.enterABaseUrl')}
-                          >
-                            <Input
-                              id="ai-cloud-base-url"
-                              mono
-                              value={settings.cloud.baseUrl}
-                              onChange={(e) => {
-                                setDirty(true);
-                                setSettings({
-                                  ...settings,
-                                  cloud: { ...settings.cloud!, baseUrl: e.target.value },
-                                });
-                              }}
-                              required
-                              placeholder="https://api.openai.com/v1"
-                            />
-                          </FormField>
+                        <div className="px-4 pb-4 pt-3.5 border-t border-stone-100 dark:border-zinc-800 space-y-3.5">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <FormField
+                              label="API Base URL"
+                              htmlFor="ai-cloud-base-url"
+                              help={t('settings.enterABaseUrl')}
+                            >
+                              <Input
+                                id="ai-cloud-base-url"
+                                mono
+                                value={settings.cloud.baseUrl}
+                                onChange={(e) => {
+                                  setDirty(true);
+                                  setSettings({
+                                    ...settings,
+                                    cloud: { ...settings.cloud!, baseUrl: e.target.value },
+                                  });
+                                }}
+                                required
+                                placeholder="https://api.openai.com/v1"
+                              />
+                            </FormField>
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <FormField label={t('settings.modelName')} htmlFor="ai-cloud-model">
                               <Input
                                 id="ai-cloud-model"
@@ -1064,126 +1239,130 @@ export function SettingsPage({
                       )}
                     </div>
                   </div>
+                </div>
 
-                  {/* Scope Routing Section (Clean Flat Rows, No Extra Nested Boxes) */}
-                  <div className="pt-5 border-t border-slate-200 dark:border-zinc-800 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Cpu className="size-4 text-slate-500 dark:text-zinc-400 shrink-0" />
-                      <div className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                        {t('settings.aiScopeTitle')}
+                {/* Scope Routing Section (Clean Flat Rows, No Extra Nested Boxes) */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Cpu className="size-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+                    <h3 className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100">
+                      {t('settings.aiScopeTitle')}
+                    </h3>
+                  </div>
+
+                  <div className="divide-y divide-stone-100 dark:divide-zinc-800 rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                    <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
+                          {t('settings.aiScopeSyncLabel')}
+                        </div>
+                        <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                          {t('settings.aiScopeSyncDesc')}
+                        </p>
+                      </div>
+                      <div className="w-full sm:w-64 shrink-0">
+                        <Select
+                          value={settings.routing?.syncMatching ?? 'disabled'}
+                          onChange={(e) => {
+                            const val = e.target.value as AiProviderMode;
+                            setDirty(true);
+                            setSettings({
+                              ...settings,
+                              mode: val,
+                              routing: {
+                                syncMatching: val,
+                                discovery: settings.routing?.discovery ?? 'disabled',
+                              },
+                            });
+                          }}
+                        >
+                          <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
+                          <option value="ollama" disabled={!settings.ollama?.enabled}>
+                            {t('settings.aiScopeOptionOllamaRec')}
+                            {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                          </option>
+                          <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
+                            {t('settings.aiScopeOptionCloud')}
+                            {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                          </option>
+                        </Select>
                       </div>
                     </div>
 
-                    <div className="divide-y divide-slate-100 dark:divide-zinc-800 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
-                            {t('settings.aiScopeSyncLabel')}
-                          </div>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            {t('settings.aiScopeSyncDesc')}
-                          </p>
+                    <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
+                          {t('settings.aiScopeDiscoveryLabel')}
                         </div>
-                        <div className="w-full sm:w-64 shrink-0">
-                          <Select
-                            value={settings.routing?.syncMatching ?? 'disabled'}
-                            onChange={(e) => {
-                              const val = e.target.value as AiProviderMode;
-                              setDirty(true);
-                              setSettings({
-                                ...settings,
-                                mode: val,
-                                routing: {
-                                  syncMatching: val,
-                                  discovery: settings.routing?.discovery ?? 'disabled',
-                                },
-                              });
-                            }}
-                          >
-                            <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
-                            <option value="ollama" disabled={!settings.ollama?.enabled}>
-                              {t('settings.aiScopeOptionOllamaRec')}
-                              {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                            </option>
-                            <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
-                              {t('settings.aiScopeOptionCloud')}
-                              {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                            </option>
-                          </Select>
-                        </div>
+                        <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                          {t('settings.aiScopeDiscoveryDesc')}
+                        </p>
                       </div>
-
-                      <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
-                            {t('settings.aiScopeDiscoveryLabel')}
-                          </div>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            {t('settings.aiScopeDiscoveryDesc')}
-                          </p>
-                        </div>
-                        <div className="w-full sm:w-64 shrink-0">
-                          <Select
-                            value={settings.routing?.discovery ?? 'disabled'}
-                            onChange={(e) => {
-                              const val = e.target.value as AiProviderMode;
-                              setDirty(true);
-                              setSettings({
-                                ...settings,
-                                routing: {
-                                  syncMatching: settings.routing?.syncMatching ?? 'disabled',
-                                  discovery: val,
-                                },
-                              });
-                            }}
-                          >
-                            <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
-                            <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
-                              {t('settings.aiScopeOptionCloudRec')}
-                              {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                            </option>
-                            <option value="ollama" disabled={!settings.ollama?.enabled}>
-                              {t('settings.aiScopeOptionOllamaWarn')}
-                              {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
-                            </option>
-                          </Select>
-                        </div>
+                      <div className="w-full sm:w-64 shrink-0">
+                        <Select
+                          value={settings.routing?.discovery ?? 'disabled'}
+                          onChange={(e) => {
+                            const val = e.target.value as AiProviderMode;
+                            setDirty(true);
+                            setSettings({
+                              ...settings,
+                              routing: {
+                                syncMatching: settings.routing?.syncMatching ?? 'disabled',
+                                discovery: val,
+                              },
+                            });
+                          }}
+                        >
+                          <option value="disabled">{t('settings.aiScopeOptionDisabled')}</option>
+                          <option value="openai_compatible" disabled={!settings.cloud?.enabled}>
+                            {t('settings.aiScopeOptionCloudRec')}
+                            {!settings.cloud?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                          </option>
+                          <option value="ollama" disabled={!settings.ollama?.enabled}>
+                            {t('settings.aiScopeOptionOllamaWarn')}
+                            {!settings.ollama?.enabled ? t('settings.aiScopeNeedEnable') : ''}
+                          </option>
+                        </Select>
                       </div>
                     </div>
                   </div>
-                </>
-              )}
-            </CardBody>
+                </div>
 
-            <CardFooter>
-              <Button type="submit" variant="primary" loading={saving}>
-                {saving ? t('common.saving') : t('settings.saveAiSettings')}
-              </Button>
-            </CardFooter>
-          </Card>
-        </form>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button type="submit" variant="primary" loading={saving}>
+                    {saving ? t('common.saving') : t('settings.saveAiSettings')}
+                  </Button>
+                </div>
+              </>
+            )}
+          </form>
 
-          <form onSubmit={handleSaveMusicBrainz}>
-            <Card>
-              <CardHeader
-                icon={
+          <form
+            onSubmit={handleSaveMusicBrainz}
+            className="pt-6 border-t border-stone-200/75 dark:border-zinc-800 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="size-9 rounded-lg bg-neutral-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 inline-grid place-items-center shrink-0 mt-0.5">
                   <img
                     src={musicBrainzSvg}
                     alt="MusicBrainz"
                     draggable={false}
                     className="size-5 object-contain select-none"
                   />
-                }
-                title={
-                  <span className="inline-flex items-center gap-2.5 flex-wrap">
-                    <span>{t('settings.musicbrainzOpenMetadataEnrichment')}</span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h3 className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100">
+                      {t('settings.musicbrainzOpenMetadataEnrichment')}
+                    </h3>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-normal text-stone-500 dark:text-zinc-400">
                       <span
                         className={cn(
                           'size-1.5 rounded-full shrink-0',
                           mbLoaded && mbSettings.enabled
-                            ? 'bg-emerald-500'
-                            : 'bg-slate-300 dark:bg-zinc-600',
+                            ? 'bg-[#6ea698] dark:bg-[#7fb8aa]'
+                            : 'bg-stone-300 dark:bg-zinc-600',
                         )}
                         aria-hidden="true"
                       />
@@ -1193,122 +1372,122 @@ export function SettingsPage({
                           : t('settings.disabled')}
                       </span>
                     </span>
-                  </span>
-                }
-                description={t('settings.connectsToTheFree')}
-              />
-
-              <CardBody className="space-y-4">
-                <div className="divide-y divide-slate-200 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/40 dark:bg-zinc-950/30">
-                  <div className="p-3.5 sm:px-4 flex items-center justify-between gap-4">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
-                        {t('settings.enableMusicbrainzMetadataEnrichment')}
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {t('settings.automaticallyQueriesOpenRecording')}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={mbLoaded && mbSettings.enabled}
-                      disabled={!mbLoaded}
-                      ariaLabel={t('settings.enableMusicbrainzMetadataEnrichment')}
-                      onChange={(nextEnabled) =>
-                        setMbSettings((prev) => ({ ...prev, enabled: nextEnabled }))
-                      }
-                    />
                   </div>
-
-                  <div
-                    className={cn(
-                      'p-3.5 sm:px-4 flex items-center justify-between gap-4 transition-opacity',
-                      (!mbLoaded || !mbSettings.enabled) && 'opacity-55',
-                    )}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
-                        {t('settings.autoFillMissingIsrc')}
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {t('settings.looksUpMissingIsrc')}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={mbLoaded && mbSettings.enrichMissingIsrc}
-                      disabled={!mbLoaded || !mbSettings.enabled}
-                      ariaLabel={t('settings.autoFillMissingIsrc')}
-                      onChange={(next) =>
-                        setMbSettings((prev) => ({ ...prev, enrichMissingIsrc: next }))
-                      }
-                    />
-                  </div>
-
-                  <div
-                    className={cn(
-                      'p-3.5 sm:px-4 flex items-center justify-between gap-4 transition-opacity',
-                      (!mbLoaded || !mbSettings.enabled) && 'opacity-55',
-                    )}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
-                        {t('settings.assistStudioLiveVersion')}
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">
-                        {t('settings.usesMusicbrainzRecordingTags')}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={mbLoaded && mbSettings.assistVersionClassification}
-                      disabled={!mbLoaded || !mbSettings.enabled}
-                      ariaLabel={t('settings.assistStudioLiveVersion')}
-                      onChange={(next) =>
-                        setMbSettings((prev) => ({ ...prev, assistVersionClassification: next }))
-                      }
-                    />
-                  </div>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                    {t('settings.connectsToTheFree')}
+                  </p>
                 </div>
+              </div>
+            </div>
 
-                {mbTestResult && (
-                  <AlertBanner
-                    tone={mbTestResult.ok ? 'success' : 'error'}
-                    title={
-                      mbTestResult.ok
-                        ? t('settings.musicbrainzConnectionSucceeded')
-                        : t('settings.musicbrainzConnectionFailed')
-                    }
-                    description={localizeAlertMessage(mbTestResult.message, isEn)}
-                  >
-                    {(mbTestResult.latencyMs > 0 || mbTestResult.sampleMbid) && (
-                      <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11.5px] text-slate-600 dark:text-zinc-300">
-                        {mbTestResult.latencyMs > 0 && (
-                          <Pill tone="neutral" mono>
-                            {t('settings.latencyMs', { mbTestResultLatencyMs: mbTestResult.latencyMs })}
-                          </Pill>
-                        )}
-                        {mbTestResult.sampleMbid && (
-                          <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200">
-                            {t('settings.sampleMbid', { mbTestResultSampleMbid: mbTestResult.sampleMbid })}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </AlertBanner>
+            <div className="divide-y divide-stone-100 dark:divide-zinc-800 rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div className="p-3.5 sm:px-4 flex items-center justify-between gap-4">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
+                    {t('settings.enableMusicbrainzMetadataEnrichment')}
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
+                    {t('settings.automaticallyQueriesOpenRecording')}
+                  </p>
+                </div>
+                <Switch
+                  checked={mbLoaded && mbSettings.enabled}
+                  disabled={!mbLoaded}
+                  ariaLabel={t('settings.enableMusicbrainzMetadataEnrichment')}
+                  onChange={(nextEnabled) =>
+                    setMbSettings((prev) => ({ ...prev, enabled: nextEnabled }))
+                  }
+                />
+              </div>
+
+              <div
+                className={cn(
+                  'p-3.5 sm:px-4 flex items-center justify-between gap-4 transition-opacity',
+                  (!mbLoaded || !mbSettings.enabled) && 'opacity-55',
                 )}
-              </CardBody>
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
+                    {t('settings.autoFillMissingIsrc')}
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
+                    {t('settings.looksUpMissingIsrc')}
+                  </p>
+                </div>
+                <Switch
+                  checked={mbLoaded && mbSettings.enrichMissingIsrc}
+                  disabled={!mbLoaded || !mbSettings.enabled}
+                  ariaLabel={t('settings.autoFillMissingIsrc')}
+                  onChange={(next) =>
+                    setMbSettings((prev) => ({ ...prev, enrichMissingIsrc: next }))
+                  }
+                />
+              </div>
 
-              <CardFooter>
-                <Button
-                  variant="secondary"
-                  loading={testingMb}
-                  onClick={() => void handleTestMusicBrainz()}
-                >
-                  {testingMb ? t('settings.testing') : t('settings.testConnection')}
-                </Button>
-                <Button type="submit" variant="primary" loading={savingMb} disabled={!mbLoaded}>
-                  {savingMb ? t('common.saving') : t('settings.saveSettings')}
-                </Button>
-              </CardFooter>
-            </Card>
+              <div
+                className={cn(
+                  'p-3.5 sm:px-4 flex items-center justify-between gap-4 transition-opacity',
+                  (!mbLoaded || !mbSettings.enabled) && 'opacity-55',
+                )}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
+                    {t('settings.assistStudioLiveVersion')}
+                  </div>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
+                    {t('settings.usesMusicbrainzRecordingTags')}
+                  </p>
+                </div>
+                <Switch
+                  checked={mbLoaded && mbSettings.assistVersionClassification}
+                  disabled={!mbLoaded || !mbSettings.enabled}
+                  ariaLabel={t('settings.assistStudioLiveVersion')}
+                  onChange={(next) =>
+                    setMbSettings((prev) => ({ ...prev, assistVersionClassification: next }))
+                  }
+                />
+              </div>
+            </div>
+
+            {mbTestResult && (
+              <AlertBanner
+                tone={mbTestResult.ok ? 'success' : 'error'}
+                title={
+                  mbTestResult.ok
+                    ? t('settings.musicbrainzConnectionSucceeded')
+                    : t('settings.musicbrainzConnectionFailed')
+                }
+                description={localizeAlertMessage(mbTestResult.message, isEn)}
+              >
+                {(mbTestResult.latencyMs > 0 || mbTestResult.sampleMbid) && (
+                  <div className="mt-1.5 flex items-center gap-2 flex-wrap text-[11.5px] text-stone-600 dark:text-zinc-300">
+                    {mbTestResult.latencyMs > 0 && (
+                      <Pill tone="neutral" mono>
+                        {t('settings.latencyMs', { mbTestResultLatencyMs: mbTestResult.latencyMs })}
+                      </Pill>
+                    )}
+                    {mbTestResult.sampleMbid && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-200">
+                        {t('settings.sampleMbid', { mbTestResultSampleMbid: mbTestResult.sampleMbid })}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </AlertBanner>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                variant="secondary"
+                loading={testingMb}
+                onClick={() => void handleTestMusicBrainz()}
+              >
+                {testingMb ? t('settings.testing') : t('settings.testConnection')}
+              </Button>
+              <Button type="submit" variant="primary" loading={savingMb} disabled={!mbLoaded}>
+                {savingMb ? t('common.saving') : t('settings.saveSettings')}
+              </Button>
+            </div>
           </form>
           </div>
         )}
@@ -1355,7 +1534,7 @@ export function SettingsPage({
                         'p-4 rounded-xl border text-left flex flex-col gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
                         active
                           ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/30 ring-1 ring-[#d85a2b]/30'
-                          : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950/50 hover:bg-slate-50 dark:hover:bg-zinc-800/50 hover:border-slate-300 dark:hover:border-zinc-700',
+                          : 'border-stone-200 dark:border-zinc-800 bg-neutral-50/60 dark:bg-zinc-950/50 hover:bg-neutral-50 dark:hover:bg-zinc-800/50 hover:border-stone-300 dark:hover:border-zinc-700',
                       )}
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
@@ -1364,7 +1543,7 @@ export function SettingsPage({
                             'size-8 rounded-lg inline-grid place-items-center shrink-0',
                             active
                               ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#ee8358]'
-                              : 'bg-slate-200/70 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400',
+                              : 'bg-neutral-200/70 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400',
                           )}
                         >
                           <Icon className="size-4" />
@@ -1374,17 +1553,17 @@ export function SettingsPage({
                             'size-4 rounded-full border inline-grid place-items-center shrink-0',
                             active
                               ? 'border-stone-900 dark:border-[#e26d3f] bg-stone-900 dark:bg-[#d85a2b] text-white'
-                              : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                              : 'border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
                           )}
                         >
                           {active && <Check className="size-2.5" />}
                         </span>
                       </div>
                       <div className="space-y-1">
-                        <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">
+                        <div className="text-sm font-medium text-stone-900 dark:text-zinc-100">
                           {opt.title}
                         </div>
-                        <div className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                        <div className="text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
                           {opt.description}
                         </div>
                       </div>
@@ -1474,11 +1653,11 @@ export function SettingsPage({
               )}
 
               {/* Trigger Events */}
-              <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-2.5">
-                <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+              <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5">
+                <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                   {t('settings.triggerEvents')}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-600 dark:text-zinc-300">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-stone-600 dark:text-zinc-300">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1487,7 +1666,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onSyncFinished: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                      className="rounded border-stone-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.sendSummaryWhenSync')}
                   </label>
@@ -1499,7 +1678,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onlyNotifyWhenChanged: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                      className="rounded border-stone-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.notifyOnlyWhenTracks')}
                   </label>
@@ -1511,7 +1690,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onAuthExpired: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                      className="rounded border-stone-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.alertWhenAccountCookie')}
                   </label>
@@ -1523,7 +1702,7 @@ export function SettingsPage({
                         setNotifDirty(true);
                         setNotif({ ...notif, onSyncError: e.target.checked });
                       }}
-                      className="rounded border-slate-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                      className="rounded border-stone-300 text-[#b9481d] focus:ring-[#d85a2b]/30"
                     />
                     {t('settings.alertWhenASync')}
                   </label>
@@ -1531,13 +1710,13 @@ export function SettingsPage({
               </div>
 
               {/* Missing Tracks Automation Webhook (Lossless Local Library Loop) */}
-              <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-3.5">
+              <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs font-medium text-slate-800 dark:text-zinc-200">
+                    <div className="text-xs font-medium text-stone-800 dark:text-zinc-200">
                       {t('settings.missingTracksAutomationWebhook')}
                     </div>
-                    <div className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                    <div className="text-[11.5px] text-stone-500 dark:text-zinc-400">
                       {t('settings.notifyOrTriggerA')}
                     </div>
                   </div>
@@ -1597,24 +1776,24 @@ export function SettingsPage({
                   />
                 )}
 
-                <div className="rounded-xl border border-stone-200/70 dark:border-zinc-700/60 bg-stone-100/50 dark:bg-zinc-800/25 px-3.5 py-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300 space-y-1.5">
-                  <div className="font-medium text-slate-800 dark:text-zinc-100">
+                <div className="rounded-xl border border-stone-200/70 dark:border-zinc-700/60 bg-stone-100/50 dark:bg-zinc-800/25 px-3.5 py-3 text-xs leading-relaxed text-stone-600 dark:text-zinc-300 space-y-1.5">
+                  <div className="font-medium text-stone-800 dark:text-zinc-100">
                     {t('settings.losslessLibraryAutomationLoop')}
                   </div>
                   <p>
                     {t('settings.missingWebhookStep1Prefix')}
-                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
+                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
                       NOT_FOUND
                     </code>
                     {t('settings.missingWebhookStep1Mid')}{' '}
-                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
+                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 text-[#b9481d] dark:text-[#f09a75]">
                       tunesync.tracks_missing
                     </code>{' '}
                     {t('settings.missingWebhookStep1Suffix')}
                   </p>
                   <p>
                     {t('settings.missingWebhookStep2Prefix')}{' '}
-                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-200">
+                    <code className="font-mono text-[11px] px-1 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700 text-stone-800 dark:text-zinc-200">
                       {t('settings.missingWebhookStep2Endpoint')}
                     </code>{' '}
                     {t('settings.missingWebhookStep2Suffix')}
@@ -1660,7 +1839,7 @@ export function SettingsPage({
             title={
               <span className="inline-flex items-center gap-2.5 flex-wrap">
                 <span>{t('settings.accessPasswordPublicCloud')}</span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-stone-500 dark:text-zinc-400">
                   <span
                     className={cn(
                       'size-1.5 rounded-full shrink-0',
@@ -1783,7 +1962,7 @@ export function SettingsPage({
                   </FormField>
                 </div>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <span className="text-[11.5px] text-slate-500 dark:text-zinc-400">
+                  <span className="text-[11.5px] text-stone-500 dark:text-zinc-400">
                     {t('settings.yourCurrentBrowserStays')}
                   </span>
                   <Button
@@ -1803,15 +1982,15 @@ export function SettingsPage({
             ) : (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="inline-flex rounded-lg border border-slate-200 dark:border-zinc-800 p-0.5 bg-slate-50 dark:bg-zinc-950">
+                  <div className="inline-flex rounded-lg border border-stone-200 dark:border-zinc-800 p-0.5 bg-neutral-50 dark:bg-zinc-950">
                     <button
                       type="button"
                       onClick={() => setSecAction('change')}
                       className={cn(
                         'px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
                         secAction === 'change'
-                          ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-2xs'
-                          : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200',
+                          ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xs'
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
                       )}
                     >
                       {t('settings.changePassword')}
@@ -1823,7 +2002,7 @@ export function SettingsPage({
                         'px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
                         secAction === 'disable'
                           ? 'bg-white dark:bg-zinc-800 text-rose-600 dark:text-rose-400 shadow-2xs'
-                          : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200',
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200',
                       )}
                     >
                       {t('settings.disableProtection')}
@@ -2015,21 +2194,21 @@ export function SettingsPage({
             )}
 
             {/* Public Cloud Deployment Tips */}
-            <div className="rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 px-3.5 py-3 text-[11.5px] text-slate-600 dark:text-zinc-400 space-y-1.5 leading-relaxed">
-              <div className="font-medium text-slate-700 dark:text-zinc-300">
+            <div className="rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-3 text-[11.5px] text-stone-600 dark:text-zinc-400 space-y-1.5 leading-relaxed">
+              <div className="font-medium text-stone-700 dark:text-zinc-300">
                 {t('settings.publicCloudVpsDocker')}
               </div>
               <ul className="list-disc pl-4 space-y-1">
                 <li>
                   {t('settings.securityTipEnvPrefix')}{' '}
-                  <code className="font-mono text-slate-800 dark:text-zinc-200">
+                  <code className="font-mono text-stone-800 dark:text-zinc-200">
                     {t('settings.securityTipEnvExample')}
                   </code>{' '}
                   {t('settings.securityTipEnvSuffix')}
                 </li>
                 <li>
                   {t('settings.securityTipHttpsPrefix')}{' '}
-                  <code className="font-mono text-slate-800 dark:text-zinc-200">
+                  <code className="font-mono text-stone-800 dark:text-zinc-200">
                     X-Forwarded-Proto: https
                   </code>{' '}
                   {t('settings.securityTipHttpsMid')} <code className="font-mono">Secure</code>{' '}
@@ -2065,14 +2244,14 @@ export function SettingsPage({
           />
           <CardBody className="space-y-6">
             {/* Export Section */}
-            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60 p-4 space-y-4">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-950/60 p-4 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
+                  <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-2">
                     <Download className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                     {t('settings.oneClickBackupExport')}
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
                     {t('settings.exportAStandardJson')}
                   </p>
                 </div>
@@ -2148,19 +2327,19 @@ export function SettingsPage({
                 </Button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/80 dark:border-zinc-800 text-xs text-slate-600 dark:text-zinc-300">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-stone-200/80 dark:border-zinc-800 text-xs text-stone-600 dark:text-zinc-300">
                 <label className="flex items-start gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={exportIncludeCreds}
                     onChange={(e) => setExportIncludeCreds(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                    className="mt-0.5 rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200">
+                    <span className="font-medium text-stone-800 dark:text-zinc-200">
                       {t('common.includeAccountCredentialsApi')}
                     </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                    <span className="block text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
                       {t('settings.offByDefaultSanitized')}
                     </span>
                   </span>
@@ -2170,13 +2349,13 @@ export function SettingsPage({
                     type="checkbox"
                     checked={exportIncludeHistory}
                     onChange={(e) => setExportIncludeHistory(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                    className="mt-0.5 rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200">
+                    <span className="font-medium text-stone-800 dark:text-zinc-200">
                       {t('common.includeSyncRunHistory')}
                     </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                    <span className="block text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
                       {t('settings.includesPastSyncRun')}
                     </span>
                   </span>
@@ -2192,13 +2371,13 @@ export function SettingsPage({
                         setShowExportPassphrase(false);
                       }
                     }}
-                    className="mt-0.5 rounded border-slate-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
+                    className="mt-0.5 rounded border-stone-300 dark:border-zinc-600 text-[#b9481d] focus:ring-[#d85a2b]/30"
                   />
                   <span>
-                    <span className="font-medium text-slate-800 dark:text-zinc-200">
+                    <span className="font-medium text-stone-800 dark:text-zinc-200">
                       {t('settings.encryptBackupWithCustom')}
                     </span>
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                    <span className="block text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
                       {t('settings.encryptsOutputAsEnc')}
                     </span>
                   </span>
@@ -2230,7 +2409,7 @@ export function SettingsPage({
                           ? t('common.hidePassphrase')
                           : t('common.showPassphrase')
                       }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                     >
                       {showExportPassphrase ? (
                         <EyeOff className="size-4" />
@@ -2263,11 +2442,11 @@ export function SettingsPage({
             {/* Import Section */}
             <div className="space-y-4">
               <div className="space-y-1">
-                <div className="text-[13.5px] font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-2">
+                <div className="text-[13.5px] font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-2">
                   <Upload className="size-4 text-[#b9481d] dark:text-[#ee8358]" />
                   {t('settings.importFromBackupFile')}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                <p className="text-xs text-stone-500 dark:text-zinc-400">
                   {t('settings.importDescPrefix')}{' '}
                   <span className="font-mono">.json</span> {t('settings.importDescMid')}{' '}
                   <span className="font-mono">.enc.json</span> {t('settings.importDescSuffix')}
@@ -2313,16 +2492,16 @@ export function SettingsPage({
                   'rounded-xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer',
                   draggingFile
                     ? 'border-[#c84d20] bg-stone-100/60 dark:bg-zinc-800/30'
-                    : 'border-slate-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-[#d85a2b] bg-slate-50/40 dark:bg-zinc-950/40',
+                    : 'border-stone-200 dark:border-zinc-800 hover:border-stone-400 dark:hover:border-[#d85a2b] bg-neutral-50/40 dark:bg-zinc-950/40',
                 )}
               >
-                <FileJson className="size-6 mx-auto text-slate-400 dark:text-zinc-500 mb-2" />
-                <div className="text-xs font-medium text-slate-700 dark:text-zinc-200">
+                <FileJson className="size-6 mx-auto text-stone-400 dark:text-zinc-500 mb-2" />
+                <div className="text-xs font-medium text-stone-700 dark:text-zinc-200">
                   {t('settings.dropzonePrefix')}{' '}
                   <span className="font-mono">.json</span> /{' '}
                   <span className="font-mono">.enc.json</span> {t('settings.dropzoneSuffix')}
                 </div>
-                <div className="text-[11px] text-slate-400 dark:text-zinc-500 mt-1">
+                <div className="text-[11px] text-stone-400 dark:text-zinc-500 mt-1">
                   {t('settings.supportsPlaintextOrAes')}
                 </div>
               </div>
@@ -2340,7 +2519,7 @@ export function SettingsPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       <KeyRound className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
-                      <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 truncate font-mono">
+                      <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate font-mono">
                         {pendingEncryptedBackup.fileName}
                       </span>
                       <Pill tone="info">
@@ -2358,7 +2537,7 @@ export function SettingsPage({
                       </Pill>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                      <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
                         {t('settings.exported')}
                         {new Date(pendingEncryptedBackup.envelope.exportedAt).toLocaleString(locale)}
                       </span>
@@ -2369,7 +2548,7 @@ export function SettingsPage({
                           setDecryptPassphrase('');
                           setDecryptError(null);
                         }}
-                        className="text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 cursor-pointer"
+                        className="text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
                       >
                         {t('settings.remove')}
                       </button>
@@ -2406,12 +2585,12 @@ export function SettingsPage({
                       ].map((stat) => (
                         <div
                           key={stat.label}
-                          className="rounded-lg bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 px-2.5 py-2 text-center"
+                          className="rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-2.5 py-2 text-center"
                         >
-                          <div className="text-sm font-semibold font-mono text-slate-900 dark:text-zinc-100">
+                          <div className="text-sm font-semibold font-mono text-stone-900 dark:text-zinc-100">
                             {stat.value}
                           </div>
-                          <div className="text-[10.5px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                          <div className="text-[10.5px] text-stone-500 dark:text-zinc-400 mt-0.5">
                             {stat.label}
                           </div>
                         </div>
@@ -2453,7 +2632,7 @@ export function SettingsPage({
                               ? t('common.hidePassphrase')
                               : t('common.showPassphrase')
                           }
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:text-zinc-500 dark:hover:text-zinc-200 cursor-pointer"
                         >
                           {showDecryptPassphrase ? (
                             <EyeOff className="size-4" />
@@ -2486,7 +2665,7 @@ export function SettingsPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <FileJson className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
-                      <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 truncate font-mono">
+                      <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 truncate font-mono">
                         {pendingBackup.fileName}
                       </span>
                       <Pill tone={pendingBackup.payload.includeCredentials ? 'warning' : 'info'}>
@@ -2496,14 +2675,14 @@ export function SettingsPage({
                       </Pill>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                      <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
                         {t('settings.exported')}
                         {new Date(pendingBackup.payload.exportedAt).toLocaleString(locale)}
                       </span>
                       <button
                         type="button"
                         onClick={() => setPendingBackup(null)}
-                        className="text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 cursor-pointer"
+                        className="text-[11px] text-stone-400 hover:text-stone-700 dark:hover:text-zinc-200 cursor-pointer"
                       >
                         {t('settings.remove')}
                       </button>
@@ -2540,12 +2719,12 @@ export function SettingsPage({
                     ].map((stat) => (
                       <div
                         key={stat.label}
-                        className="rounded-lg bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 px-2.5 py-2 text-center"
+                        className="rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-2.5 py-2 text-center"
                       >
-                        <div className="text-sm font-semibold font-mono text-slate-900 dark:text-zinc-100">
+                        <div className="text-sm font-semibold font-mono text-stone-900 dark:text-zinc-100">
                           {stat.value}
                         </div>
-                        <div className="text-[10.5px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                        <div className="text-[10.5px] text-stone-500 dark:text-zinc-400 mt-0.5">
                           {stat.label}
                         </div>
                       </div>
@@ -2561,16 +2740,16 @@ export function SettingsPage({
                         'rounded-xl border p-3 text-left transition-all cursor-pointer',
                         importMode === 'merge'
                           ? 'border-[#c84d20] bg-white dark:bg-zinc-900 ring-1 ring-[#d85a2b]/20'
-                          : 'border-slate-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/50 hover:border-slate-300 dark:hover:border-zinc-700',
+                          : 'border-stone-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/50 hover:border-stone-300 dark:hover:border-zinc-700',
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-900 dark:text-zinc-100">
+                        <span className="text-xs font-medium text-stone-900 dark:text-zinc-100">
                           {t('settings.mergeImportRecommended')}
                         </span>
                         <Pill tone="success">{t('common.keepsExistingData')}</Pill>
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1 leading-relaxed">
                         {t('settings.mergesRulesMappingsAnd')}
                       </p>
                     </button>
@@ -2582,17 +2761,17 @@ export function SettingsPage({
                         'rounded-xl border p-3 text-left transition-all cursor-pointer',
                         importMode === 'replace'
                           ? 'border-rose-500 bg-white dark:bg-zinc-900 ring-1 ring-rose-500/20'
-                          : 'border-slate-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/50 hover:border-slate-300 dark:hover:border-zinc-700',
+                          : 'border-stone-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-900/50 hover:border-stone-300 dark:hover:border-zinc-700',
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-900 dark:text-zinc-100 flex items-center gap-1">
+                        <span className="text-xs font-medium text-stone-900 dark:text-zinc-100 flex items-center gap-1">
                           <ShieldAlert className="size-3.5 text-rose-500" />
                           {t('common.replaceRestore')}
                         </span>
                         <Pill tone="error">{t('common.clearsExistingData')}</Pill>
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1 leading-relaxed">
                         {t('settings.clearsAllLocalAccounts')}
                       </p>
                     </button>
@@ -2679,6 +2858,8 @@ export function SettingsPage({
             onNotify={onNotify}
           />
         )}
+          </div>
+        </section>
       </div>
     </div>
   );

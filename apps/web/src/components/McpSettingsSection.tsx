@@ -232,11 +232,11 @@ export function McpSettingsSection({
               <Plug className="size-4 text-[#b9481d] dark:text-[#ee8358]" aria-hidden="true" />
               <span>{t('mcp.title')}</span>
               {settings && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-slate-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 text-xs font-normal text-stone-500 dark:text-zinc-400">
                   <span
                     className={cn(
                       'size-1.5 rounded-full shrink-0',
-                      settings.enabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-zinc-600',
+                      settings.enabled ? 'bg-emerald-500' : 'bg-neutral-300 dark:bg-zinc-600',
                     )}
                     aria-hidden="true"
                   />
@@ -252,7 +252,7 @@ export function McpSettingsSection({
           description={t('mcp.subtitle')}
           action={
             settings ? (
-              <span className="text-[11.5px] font-mono text-slate-400 dark:text-zinc-500 shrink-0">
+              <span className="text-[11.5px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
                 {t('mcp.toolsSummary', { count: settings.toolCount })}
               </span>
             ) : undefined
@@ -261,7 +261,7 @@ export function McpSettingsSection({
 
         <CardBody className="space-y-5">
           {loading || !settings ? (
-            <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-zinc-400">
+            <div className="py-8 flex items-center justify-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
               <RefreshCw className="size-4 animate-spin" />
               <span>{t('common.loading')}</span>
             </div>
@@ -273,12 +273,12 @@ export function McpSettingsSection({
 
               {/* Enable & Read-Only Switches */}
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800">
+                <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-neutral-50 dark:bg-zinc-950/60 border border-stone-200/80 dark:border-zinc-800">
                   <div className="space-y-0.5 min-w-0">
-                    <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
+                    <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
                       {t('mcp.enableLabel')}
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
                       {t('mcp.enableDesc', { endpoint: settings.endpointPath })}
                     </p>
                   </div>
@@ -289,12 +289,12 @@ export function McpSettingsSection({
                   />
                 </div>
 
-                <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800">
+                <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-neutral-50 dark:bg-zinc-950/60 border border-stone-200/80 dark:border-zinc-800">
                   <div className="space-y-0.5 min-w-0">
-                    <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100">
+                    <div className="text-[13px] font-medium text-stone-900 dark:text-zinc-100">
                       {t('mcp.readOnlyLabel')}
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
                       {t('mcp.readOnlyDesc')}
                     </p>
                   </div>
@@ -308,12 +308,12 @@ export function McpSettingsSection({
 
               {/* Endpoint & Token */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
-                  <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                <div className="p-3.5 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
+                  <div className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                     {t('mcp.endpointUrl')}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <code className="text-xs font-mono text-slate-900 dark:text-zinc-100 truncate">
+                    <code className="text-xs font-mono text-stone-900 dark:text-zinc-100 truncate">
                       {endpointUrl}
                     </code>
                     <Button
@@ -331,12 +331,12 @@ export function McpSettingsSection({
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
-                  <div className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                <div className="p-3.5 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2">
+                  <div className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                     {t('mcp.bearerToken')}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <code className="text-xs font-mono text-slate-900 dark:text-zinc-100 truncate">
+                    <code className="text-xs font-mono text-stone-900 dark:text-zinc-100 truncate">
                       {freshToken ?? settings.tokenPreview ?? t('mcp.tokenNotGenerated')}
                     </code>
                     <div className="flex items-center gap-1 shrink-0">
@@ -385,7 +385,7 @@ export function McpSettingsSection({
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2">
-              <Terminal className="size-4 text-slate-600 dark:text-zinc-400" aria-hidden="true" />
+              <Terminal className="size-4 text-stone-600 dark:text-zinc-400" aria-hidden="true" />
               <span>{t('mcp.clientConfigTitle')}</span>
             </span>
           }
@@ -403,9 +403,9 @@ export function McpSettingsSection({
         />
         <CardBody className="space-y-3">
           {configMode === 'stdio' && (
-            <p className="text-xs text-slate-500 dark:text-zinc-400">{t('mcp.stdioHint')}</p>
+            <p className="text-xs text-stone-500 dark:text-zinc-400">{t('mcp.stdioHint')}</p>
           )}
-          <div className="relative rounded-xl bg-slate-950 text-slate-100 border border-slate-800 overflow-hidden">
+          <div className="relative rounded-xl bg-zinc-950 text-zinc-100 border border-zinc-800 overflow-hidden">
             <div className="absolute top-2.5 right-2.5">
               <Button
                 variant="secondary"
@@ -440,18 +440,18 @@ export function McpSettingsSection({
               return (
                 <div
                   key={group.id}
-                  className="p-3.5 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950/50 space-y-2.5"
+                  className="p-3.5 rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-neutral-50/60 dark:bg-zinc-950/50 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-2 min-w-0">
-                      <span className="size-6 rounded-md bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 grid place-items-center text-slate-600 dark:text-zinc-300 shrink-0">
+                      <span className="size-6 rounded-md bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80 grid place-items-center text-stone-600 dark:text-zinc-300 shrink-0">
                         <Icon className="size-3.5" aria-hidden="true" />
                       </span>
-                      <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                      <span className="text-xs font-semibold text-stone-900 dark:text-zinc-100 truncate">
                         {t(group.labelKey)}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 shrink-0">
+                    <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 shrink-0">
                       {t('mcp.toolCountBadge', { count: group.tools.length })}
                     </span>
                   </div>
@@ -466,8 +466,8 @@ export function McpSettingsSection({
                           className={cn(
                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono border leading-snug',
                             locked
-                              ? 'bg-slate-100/70 dark:bg-zinc-900/50 border-slate-200/60 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 line-through'
-                              : 'bg-white dark:bg-zinc-900 border-slate-200/90 dark:border-zinc-700/80 text-slate-700 dark:text-zinc-300',
+                              ? 'bg-neutral-100/70 dark:bg-zinc-900/50 border-stone-200/60 dark:border-zinc-800 text-stone-400 dark:text-zinc-600 line-through'
+                              : 'bg-white dark:bg-zinc-900 border-stone-200/90 dark:border-zinc-700/80 text-stone-700 dark:text-zinc-300',
                           )}
                         >
                           {locked && <Lock className="size-2.5 shrink-0" aria-hidden="true" />}
@@ -481,8 +481,8 @@ export function McpSettingsSection({
             })}
           </div>
         </CardBody>
-        <CardFooter className="justify-start gap-2 text-xs text-slate-500 dark:text-zinc-400">
-          <Lock className="size-3.5 shrink-0 text-slate-400 dark:text-zinc-500" aria-hidden="true" />
+        <CardFooter className="justify-start gap-2 text-xs text-stone-500 dark:text-zinc-400">
+          <Lock className="size-3.5 shrink-0 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
           <span>{t('mcp.securityNote')}</span>
         </CardFooter>
       </Card>

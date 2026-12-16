@@ -64,7 +64,7 @@ export function AboutVersionSection({
         />
 
         <CardBody className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-neutral-50 dark:bg-zinc-950/60 border border-stone-200/80 dark:border-zinc-800">
             <div className="flex items-center gap-3.5 min-w-0">
               <img
                 src={tunesyncLogoSvg}
@@ -73,10 +73,10 @@ export function AboutVersionSection({
               />
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-zinc-100">
+                  <span className="text-base font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
                     Tunesync
                   </span>
-                  <span className="text-xs font-mono text-slate-600 dark:text-zinc-300 px-1.5 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80">
+                  <span className="text-xs font-mono text-stone-600 dark:text-zinc-300 px-1.5 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80">
                     v{currentVersion}
                   </span>
                   {versionStatus?.isPrerelease && (
@@ -86,7 +86,7 @@ export function AboutVersionSection({
                   )}
                 </div>
                 {lastCheckedText && (
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
                     {t('version.lastChecked', { time: lastCheckedText })}
                   </p>
                 )}
@@ -106,7 +106,7 @@ export function AboutVersionSection({
                   <ExternalLink className="size-3 opacity-80" aria-hidden="true" />
                 </a>
               ) : versionStatus && !versionStatus.checkError ? (
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-zinc-400">
                   <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
                   <span>{t('version.upToDate')}</span>
                 </span>
@@ -116,7 +116,7 @@ export function AboutVersionSection({
                 href={releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-zinc-200 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-neutral-50 dark:hover:bg-zinc-800 text-xs font-medium text-stone-700 dark:text-zinc-200 transition-colors"
               >
                 <span>{t('version.viewRelease')}</span>
                 <ExternalLink className="size-3" aria-hidden="true" />
@@ -137,13 +137,13 @@ export function AboutVersionSection({
         <CardHeader
           title={
             <span className="inline-flex items-center gap-2">
-              <Scale className="size-4 text-slate-600 dark:text-zinc-400" aria-hidden="true" />
+              <Scale className="size-4 text-stone-600 dark:text-zinc-400" aria-hidden="true" />
               <span>{t('version.copyrightTitle')}</span>
             </span>
           }
         />
         <CardBody className="space-y-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-medium text-slate-800 dark:text-zinc-200">
+          <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-medium text-stone-800 dark:text-zinc-200">
             <span>{t('version.copyrightLine')}</span>
             <a
               href={`${repoUrl}/blob/main/LICENSE`}
@@ -155,7 +155,7 @@ export function AboutVersionSection({
               <ExternalLink className="size-3" aria-hidden="true" />
             </a>
           </div>
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+          <p className="text-xs leading-relaxed text-stone-500 dark:text-zinc-400">
             {t('version.disclaimerText')}
           </p>
         </CardBody>

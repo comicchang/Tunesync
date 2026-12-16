@@ -176,7 +176,7 @@ export function HouseholdUsersCard({
         <CardBody>
           <form onSubmit={handleChangeOwnPassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
-              <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+              <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                 {t('household.currentPassword')}
               </div>
               <Input
@@ -187,7 +187,7 @@ export function HouseholdUsersCard({
               />
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-zinc-400 mb-1">
+              <div className="text-xs text-stone-500 dark:text-zinc-400 mb-1">
                 {t('household.newPassword')}
               </div>
               <Input
@@ -240,12 +240,12 @@ export function HouseholdUsersCard({
 
         {/* Member list */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50">
+          <div className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-stone-200 dark:border-zinc-800 bg-neutral-50/70 dark:bg-zinc-900/50">
             <div className="flex items-center gap-2.5 min-w-0">
               <Shield className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
               <div className="min-w-0">
-                <div className="text-sm font-medium text-slate-900 dark:text-zinc-100">Admin</div>
-                <div className="text-xs text-slate-500 dark:text-zinc-400 font-mono">@admin</div>
+                <div className="text-sm font-medium text-stone-900 dark:text-zinc-100">Admin</div>
+                <div className="text-xs text-stone-500 dark:text-zinc-400 font-mono">@admin</div>
               </div>
               <Pill tone="info">{t('household.roleAdmin')}</Pill>
             </div>
@@ -253,7 +253,7 @@ export function HouseholdUsersCard({
           </div>
 
           {loading ? (
-            <div className="py-4 text-xs text-slate-400 flex items-center justify-center gap-1.5">
+            <div className="py-4 text-xs text-stone-400 flex items-center justify-center gap-1.5">
               <Loader2 className="size-3.5 animate-spin" />
               {t('common.loading')}
             </div>
@@ -261,19 +261,19 @@ export function HouseholdUsersCard({
             users.map((u) => (
               <div
                 key={u.id}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800"
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-stone-200 dark:border-zinc-800"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {u.role === 'admin' ? (
                     <Shield className="size-4 text-[#b9481d] dark:text-[#ee8358] shrink-0" />
                   ) : (
-                    <User className="size-4 text-slate-400 dark:text-zinc-500 shrink-0" />
+                    <User className="size-4 text-stone-400 dark:text-zinc-500 shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
+                    <div className="text-sm font-medium text-stone-900 dark:text-zinc-100 truncate">
                       {u.displayName}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-zinc-400 font-mono truncate">
+                    <div className="text-xs text-stone-500 dark:text-zinc-400 font-mono truncate">
                       @{u.username}
                     </div>
                   </div>
@@ -324,9 +324,9 @@ export function HouseholdUsersCard({
         {/* Add member form */}
         <form
           onSubmit={handleCreateUser}
-          className="border-t border-slate-200/70 dark:border-zinc-800 pt-4 space-y-3"
+          className="border-t border-stone-200/70 dark:border-zinc-800 pt-4 space-y-3"
         >
-          <div className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+          <div className="text-xs font-medium text-stone-700 dark:text-zinc-300">
             {t('household.addMemberTitle')}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
