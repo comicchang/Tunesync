@@ -1647,8 +1647,8 @@ export function PlaylistTransferPage({
             />
           ) : (
         <div className="space-y-6 animate-ts-panel">
-          {/* Scheme 2C: Ceramic-White Physical Media Intake Tray */}
-          <div className="rounded-2xl bg-[#F2F1EC] dark:bg-zinc-900/80 border border-[#E3E0D8] dark:border-zinc-800 p-3 sm:p-4 space-y-3.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]">
+          {/* Scheme 2C: Neutral Ceramic-White Physical Media Intake Tray */}
+          <div className="rounded-2xl bg-zinc-100/75 dark:bg-zinc-900/80 border border-zinc-200/90 dark:border-zinc-800 p-3 sm:p-4 space-y-3.5">
             {/* 3 Sculpted Physical Intake Bays */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {(
@@ -1661,25 +1661,25 @@ export function PlaylistTransferPage({
                       <svg viewBox="0 0 56 42" fill="none" className="w-12 h-9" aria-hidden="true">
                         <path
                           d="M17 6h15l7 7v11H17V6Z"
-                          className="fill-white dark:fill-zinc-900 stroke-stone-700 dark:stroke-zinc-300"
+                          className="fill-white dark:fill-zinc-900 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
                           strokeLinejoin="round"
                         />
                         <path
                           d="M32 6v7h7"
-                          className="stroke-stone-700 dark:stroke-zinc-300"
+                          className="stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
                           strokeLinejoin="round"
                         />
                         <path
                           d="M8 22l4-5h32l4 5v12a2.5 2.5 0 0 1-2.5 2.5h-35A2.5 2.5 0 0 1 8 34V22Z"
-                          className="fill-[#E7E4DC] dark:fill-zinc-800 stroke-stone-700 dark:stroke-zinc-300"
+                          className="fill-zinc-200/85 dark:fill-zinc-800 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
                           strokeLinejoin="round"
                         />
                         <path
                           d="M8 22h12l2.5 3.5h11L36 22h12"
-                          className="stroke-stone-700 dark:stroke-zinc-300"
+                          className="stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
                           strokeLinejoin="round"
                         />
@@ -1692,31 +1692,40 @@ export function PlaylistTransferPage({
                     sub: t('transfer.intakeBay.linkSub'),
                     glyph: (
                       <svg viewBox="0 0 56 42" fill="none" className="w-12 h-9" aria-hidden="true">
-                        <path
-                          d="M10 32c0-5 3.5-8 8-8h7"
-                          className="stroke-stone-600 dark:stroke-zinc-400"
+                        {/* Clean Browser/Share Link Card */}
+                        <rect
+                          x="9"
+                          y="8"
+                          width="38"
+                          height="26"
+                          rx="4"
+                          className="fill-white dark:fill-zinc-900 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
+                        />
+                        <path
+                          d="M9 15h38"
+                          className="stroke-zinc-300 dark:stroke-zinc-700"
+                          strokeWidth="1.2"
+                        />
+                        <circle cx="13.5" cy="11.5" r="1.1" className="fill-zinc-400 dark:fill-zinc-500" />
+                        <circle cx="17.5" cy="11.5" r="1.1" className="fill-zinc-400 dark:fill-zinc-500" />
+                        {/* Symmetrical Interlocking Chain Link */}
+                        <path
+                          d="M25.5 24.5h-4a3.5 3.5 0 0 1 0-7h4"
+                          className="stroke-zinc-800 dark:stroke-zinc-200"
+                          strokeWidth="1.7"
                           strokeLinecap="round"
                         />
-                        <rect
-                          x="14"
-                          y="16"
-                          width="12"
-                          height="6"
-                          rx="1.5"
-                          className="fill-white dark:fill-zinc-900 stroke-stone-700 dark:stroke-zinc-300"
-                          strokeWidth="1.6"
+                        <path
+                          d="M30.5 17.5h4a3.5 3.5 0 0 1 0 7h-4"
+                          className="stroke-zinc-800 dark:stroke-zinc-200"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
                         />
                         <path
-                          d="M26 17.5h7l2 1.5-2 1.5h-7"
-                          className="fill-stone-200 dark:fill-zinc-700 stroke-stone-700 dark:stroke-zinc-300"
-                          strokeWidth="1.5"
-                          strokeLinejoin="round"
-                        />
-                        <path
-                          d="M38.5 22.5l4-4a3.2 3.2 0 1 0-4.5-4.5l-2 2m1 7-2 2a3.2 3.2 0 1 1-4.5-4.5l4-4"
-                          className="stroke-stone-700 dark:stroke-zinc-300"
-                          strokeWidth="1.6"
+                          d="M23.5 21h9"
+                          className="stroke-[#D65427]"
+                          strokeWidth="1.7"
                           strokeLinecap="round"
                         />
                       </svg>
@@ -1732,33 +1741,33 @@ export function PlaylistTransferPage({
                           cx="28"
                           cy="21"
                           r="13.5"
-                          className="fill-[#222428] dark:fill-zinc-950 stroke-stone-700 dark:stroke-zinc-300"
+                          className="fill-[#222428] dark:fill-zinc-950 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.4"
                         />
                         <circle
                           cx="28"
                           cy="21"
                           r="9.2"
-                          className="stroke-stone-600/70"
+                          className="stroke-zinc-600/70"
                           strokeWidth="0.9"
                         />
                         <circle
                           cx="28"
                           cy="21"
                           r="4.2"
-                          className="fill-[#EFECE5] dark:fill-zinc-700 stroke-stone-700 dark:stroke-zinc-300"
+                          className="fill-zinc-200 dark:fill-zinc-700 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.2"
                         />
                         <circle cx="28" cy="21" r="1.2" className="fill-[#222428] dark:fill-zinc-200" />
                         <path
                           d="M11 26h34l2 8.5a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2l2-8.5Z"
-                          className="fill-white dark:fill-zinc-800 stroke-stone-700 dark:stroke-zinc-300"
+                          className="fill-white dark:fill-zinc-800 stroke-zinc-700 dark:stroke-zinc-300"
                           strokeWidth="1.6"
                           strokeLinejoin="round"
                         />
                         <path
                           d="M21 31h14"
-                          className="stroke-stone-400 dark:stroke-zinc-500"
+                          className="stroke-zinc-400 dark:stroke-zinc-500"
                           strokeWidth="1.5"
                           strokeLinecap="round"
                         />
@@ -1783,8 +1792,8 @@ export function PlaylistTransferPage({
                     className={cn(
                       'relative overflow-hidden rounded-xl border px-4 py-4 sm:py-5 text-center flex flex-col items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D65427]/35',
                       active
-                        ? 'bg-white dark:bg-zinc-950 border-[#DDD9D0] dark:border-zinc-700 shadow-[0_6px_18px_rgba(20,20,20,0.06)] -translate-y-px'
-                        : 'bg-[#E9E7E0]/80 dark:bg-zinc-900/60 border-[#DFDDD5] dark:border-zinc-800 hover:bg-[#EEECE6] dark:hover:bg-zinc-800/75 opacity-85 hover:opacity-100',
+                        ? 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-700 shadow-[0_6px_18px_rgba(0,0,0,0.06)] -translate-y-px'
+                        : 'bg-zinc-200/45 dark:bg-zinc-900/60 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/75 opacity-85 hover:opacity-100',
                     )}
                   >
                     {/* Burnt-terracotta active top strip */}
@@ -1799,10 +1808,10 @@ export function PlaylistTransferPage({
                       {opt.glyph}
                     </div>
                     <div className="space-y-0.5">
-                      <div className="text-[13.5px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+                      <div className="text-[13.5px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                         {opt.title}
                       </div>
-                      <div className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                      <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
                         {opt.sub}
                       </div>
                     </div>
@@ -1822,21 +1831,21 @@ export function PlaylistTransferPage({
             </div>
 
             {/* Active Intake Workspace Panel */}
-            <div className="rounded-xl bg-white dark:bg-zinc-950 border border-[#E4E1DA] dark:border-zinc-800 p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+            <div className="rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200/85 dark:border-zinc-800 p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-4">
               {/* File / Text Mode */}
               {importMode === 'file' && (
                 <div className="space-y-4">
                   {/* Top Bar: Upload File / Paste Text Segmented Switch + Format Controls */}
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="inline-flex items-center p-0.5 rounded-full bg-[#F1F0EB] dark:bg-zinc-900 border border-[#E2DFD7] dark:border-zinc-800 self-start">
+                    <div className="inline-flex items-center p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 self-start">
                       <button
                         type="button"
                         onClick={() => setFileInputSubMode('upload')}
                         className={cn(
                           'h-7 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer',
                           fileInputSubMode === 'upload'
-                            ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
-                            : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                            ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200',
                         )}
                       >
                         {t('transfer.intakeMode.uploadFile')}
@@ -1847,8 +1856,8 @@ export function PlaylistTransferPage({
                         className={cn(
                           'h-7 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer inline-flex items-center gap-1.5',
                           fileInputSubMode === 'paste'
-                            ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
-                            : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200',
+                            ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xs'
+                            : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200',
                         )}
                       >
                         <span>{t('transfer.intakeMode.pasteText')}</span>
@@ -1858,7 +1867,7 @@ export function PlaylistTransferPage({
                               'text-[10px] font-mono px-1.5 py-px rounded-full leading-none',
                               fileInputSubMode === 'paste'
                                 ? 'bg-white/20 text-white dark:bg-zinc-900/20 dark:text-zinc-900'
-                                : 'bg-stone-200/80 text-stone-700 dark:bg-zinc-800 dark:text-zinc-300',
+                                : 'bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
                             )}
                           >
                             {pastedLineCount}
@@ -1904,8 +1913,8 @@ export function PlaylistTransferPage({
                       className={cn(
                         'rounded-xl border border-dashed px-5 py-8 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D65427]/30',
                         draggingFile
-                          ? 'border-[#D65427] bg-[#FDF4F0] dark:bg-[#D65427]/10'
-                          : 'border-[#E1BEB2] dark:border-zinc-700 bg-[#FAF9F6] dark:bg-zinc-900/50 hover:border-[#D65427]/65 hover:bg-[#FBF6F3] dark:hover:bg-zinc-900',
+                          ? 'border-[#D65427] bg-orange-50/40 dark:bg-[#D65427]/10'
+                          : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-900/50 hover:border-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-900',
                       )}
                     >
                       <input
@@ -1918,14 +1927,14 @@ export function PlaylistTransferPage({
 
                       {fileName ? (
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                          <div className="size-10 rounded-xl bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-[#D65427] grid place-items-center shrink-0 shadow-2xs">
+                          <div className="size-10 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[#D65427] grid place-items-center shrink-0 shadow-2xs">
                             <FileText className="size-4" />
                           </div>
                           <div className="text-center sm:text-left min-w-0">
-                            <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                               {fileName}
                             </div>
-                            <div className="text-[11.5px] text-stone-500 dark:text-zinc-400 font-mono">
+                            <div className="text-[11.5px] text-zinc-500 dark:text-zinc-400 font-mono">
                               {fileSize !== null ? `${formatBytes(fileSize)} · ` : ''}
                               {t('transfer.nonEmptyLines', { pastedLineCount })}
                             </div>
@@ -1946,14 +1955,14 @@ export function PlaylistTransferPage({
                         </div>
                       ) : (
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                          <div className="size-9 rounded-lg bg-white dark:bg-zinc-900 border border-[#E5E1D9] dark:border-zinc-700 text-stone-600 dark:text-zinc-300 grid place-items-center shrink-0">
+                          <div className="size-9 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 grid place-items-center shrink-0">
                             <FileUp className="size-4" />
                           </div>
                           <div className="text-center sm:text-left space-y-0.5">
-                            <p className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                               {t('transfer.dragAndDropA')}
                             </p>
-                            <p className="text-[11.5px] text-stone-500 dark:text-zinc-400">
+                            <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
                               {t('transfer.supportsM3u8M3uCsv')}
                             </p>
                           </div>
@@ -2047,13 +2056,13 @@ export function PlaylistTransferPage({
                     {CORE_PLATFORMS.map((p) => (
                       <span
                         key={p}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-[#F7F6F2] dark:bg-zinc-900 border border-[#E6E3DC] dark:border-zinc-800 text-stone-700 dark:text-zinc-300"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/85 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                       >
                         <PlatformLogo platform={p} className="size-3.5" />
                         <span>{getPlatformLabel(p, isEn)}</span>
                       </span>
                     ))}
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-[#F7F6F2] dark:bg-zinc-900 border border-[#E6E3DC] dark:border-zinc-800 text-stone-700 dark:text-zinc-300">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/85 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300">
                       <PlatformLogo platform="qishui" className="size-3.5" />
                       <span>{t('transfer.qishuiMusic')}</span>
                     </span>
@@ -2109,7 +2118,7 @@ export function PlaylistTransferPage({
                     <div
                       role="tablist"
                       aria-label={t('transfer.discogsImportSource')}
-                      className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-[#F1F0EB] dark:bg-zinc-900 border border-[#E2DFD7] dark:border-zinc-800"
+                      className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800"
                     >
                       {(
                         [
@@ -3191,14 +3200,14 @@ export function PlaylistTransferPage({
         return (
         <div className="space-y-6 animate-ts-panel">
           {/* Upper Horizontal Source Selector Bar */}
-          <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-[#E5E3DE] dark:border-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/85 dark:border-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
               {/* Left: Segmented Source Mode + Inline Selectors */}
               <div className="flex flex-col lg:flex-row lg:items-center gap-3 flex-1 min-w-0">
                 <div
                   role="tablist"
                   aria-label={t('transfer.selectExportSource')}
-                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F3F2EE] dark:bg-zinc-950 border border-[#E6E3DC] dark:border-zinc-800 self-start shrink-0 flex-wrap"
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100/90 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 self-start shrink-0 flex-wrap"
                 >
                   {(
                     [
@@ -3484,7 +3493,7 @@ export function PlaylistTransferPage({
                       )}
 
                       {/* Recessed Live Syntax Preview Strip */}
-                      <div className="rounded-lg bg-[#F5F4F0] dark:bg-zinc-950 border border-[#EAE7DF] dark:border-zinc-800 px-2.5 py-2 font-mono text-[10.5px] text-stone-600 dark:text-zinc-400 truncate">
+                      <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 px-2.5 py-2 font-mono text-[10.5px] text-zinc-600 dark:text-zinc-400 truncate">
                         {card.sampleCode}
                       </div>
                     </div>
