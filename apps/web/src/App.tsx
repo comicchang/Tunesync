@@ -737,10 +737,10 @@ export function App() {
           />
           {!collapsed && (
             <span className="min-w-0">
-              <span className="block text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-100 leading-tight truncate">
+              <span className="block text-[15px] font-semibold tracking-tight text-neutral-900 dark:text-zinc-100 leading-tight truncate">
                 Tunesync
               </span>
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              <span className="block text-[11px] text-neutral-500 dark:text-zinc-400 truncate mt-0.5">
                 {t('app.localCrossPlatformSync')}
               </span>
             </span>
@@ -771,7 +771,7 @@ export function App() {
         {navGroups.map((group) => (
           <div key={group.id} className="space-y-1">
             {!collapsed && (
-              <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-slate-400 dark:text-slate-500">
+              <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-neutral-400 dark:text-zinc-500">
                 {group.label}
               </div>
             )}
@@ -787,13 +787,13 @@ export function App() {
                     aria-current={active ? 'page' : undefined}
                     title={collapsed ? item.label : undefined}
                     className={cn(
-                      'w-full flex items-center rounded-xl text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 dark:focus-visible:ring-slate-100/25',
+                      'w-full flex items-center rounded-xl text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 dark:focus-visible:ring-zinc-100/25',
                       collapsed
                         ? 'justify-center p-2 relative'
                         : 'justify-between gap-2.5 px-2.5 py-1.5',
                       active
-                        ? 'bg-white dark:bg-slate-800/85 text-slate-900 dark:text-slate-100 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/85 dark:ring-slate-700/70'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/55 dark:hover:bg-slate-800/50',
+                        ? 'bg-white dark:bg-zinc-800/90 text-neutral-900 dark:text-zinc-100 shadow-2xs ring-1 ring-neutral-200/80 dark:ring-zinc-700/70'
+                        : 'text-neutral-600 dark:text-zinc-400 hover:text-neutral-900 dark:hover:text-zinc-100 hover:bg-neutral-200/55 dark:hover:bg-zinc-800/50',
                     )}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -801,8 +801,8 @@ export function App() {
                         className={cn(
                           'size-4 shrink-0',
                           active
-                            ? 'text-slate-900 dark:text-slate-100'
-                            : 'text-slate-400 dark:text-slate-500',
+                            ? 'text-neutral-900 dark:text-zinc-100'
+                            : 'text-neutral-400 dark:text-zinc-500',
                         )}
                       />
                       {!collapsed && <span className="truncate">{item.label}</span>}
@@ -813,10 +813,10 @@ export function App() {
                         className={cn(
                           'text-[10.5px] px-1.5 py-0.5 rounded-full font-mono shrink-0 leading-none inline-flex items-center gap-1',
                           item.activeSync
-                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                            ? 'bg-neutral-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                             : item.attention
                               ? 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                              : 'bg-slate-200/70 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400',
+                              : 'bg-neutral-200/65 dark:bg-zinc-900/80 text-neutral-500 dark:text-zinc-400',
                         )}
                       >
                         {item.activeSync && (
@@ -833,7 +833,7 @@ export function App() {
                       <span
                         className={cn(
                           'absolute top-1.5 right-1.5 size-1.5 rounded-full',
-                          item.activeSync ? 'bg-slate-900 dark:bg-slate-100 animate-pulse' : 'bg-amber-500',
+                          item.activeSync ? 'bg-neutral-900 dark:bg-zinc-100 animate-pulse' : 'bg-amber-500',
                         )}
                         aria-hidden="true"
                       />
@@ -871,19 +871,19 @@ export function App() {
           if (collapsed) {
             return (
               <div
-                className="size-9 rounded-xl bg-white/95 dark:bg-slate-800/80 border border-slate-200/85 dark:border-slate-700/70 grid place-items-center"
+                className="size-9 rounded-xl bg-white/90 dark:bg-zinc-800/80 border border-neutral-200/80 dark:border-zinc-700/70 grid place-items-center"
                 title={t('app.accountsActiveRulesEnabled', { statusTitle, activeAccountsCount, accountsLength: accounts.length, enabledRulesCount, rulesLength: rules.length })}
               >
                 <span
                   className={cn(
                     'size-2 rounded-full',
                     statusTone === 'info'
-                      ? 'bg-slate-900 dark:bg-slate-100 animate-pulse'
+                      ? 'bg-neutral-900 dark:bg-zinc-100 animate-pulse'
                       : statusTone === 'success'
                         ? 'bg-emerald-600 dark:bg-emerald-400'
                         : statusTone === 'warning'
                           ? 'bg-amber-500'
-                          : 'bg-slate-400 dark:bg-slate-500',
+                          : 'bg-neutral-400 dark:bg-zinc-500',
                   )}
                 />
               </div>
@@ -911,28 +911,28 @@ export function App() {
           );
 
           return (
-            <div className="rounded-xl bg-white/95 dark:bg-slate-900/80 border border-slate-200/85 dark:border-slate-800/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+            <div className="rounded-xl bg-white/90 dark:bg-zinc-900 border border-neutral-200/80 dark:border-zinc-800 shadow-2xs overflow-hidden">
               <button
                 type="button"
                 onClick={() => setStatusCardExpanded((prev) => !prev)}
                 aria-expanded={statusCardExpanded}
-                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-neutral-50/80 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className={cn(
                       'size-2 rounded-full shrink-0',
                       statusTone === 'info'
-                        ? 'bg-slate-900 dark:bg-slate-100 animate-pulse'
+                        ? 'bg-neutral-900 dark:bg-zinc-100 animate-pulse'
                         : statusTone === 'success'
                           ? 'bg-emerald-600 dark:bg-emerald-400'
                           : statusTone === 'warning'
                             ? 'bg-amber-500'
-                            : 'bg-slate-400 dark:bg-slate-500',
+                            : 'bg-neutral-400 dark:bg-zinc-500',
                     )}
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                  <span className="text-xs font-medium text-neutral-900 dark:text-zinc-100 truncate">
                     {statusTitle}
                   </span>
                 </div>
@@ -941,8 +941,8 @@ export function App() {
                     className={cn(
                       'text-[10.5px] font-mono px-1.5 py-0.5 rounded-md leading-none',
                       runningCount > 0
-                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+                        ? 'bg-neutral-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'bg-neutral-100 text-neutral-500 dark:bg-zinc-800 dark:text-zinc-400',
                     )}
                   >
                     {runningCount > 0
@@ -951,7 +951,7 @@ export function App() {
                   </span>
                   <ChevronDown
                     className={cn(
-                      'size-3.5 text-slate-400 dark:text-slate-500 transition-transform duration-200',
+                      'size-3.5 text-neutral-400 dark:text-zinc-500 transition-transform duration-200',
                       statusCardExpanded && 'rotate-180',
                     )}
                     aria-hidden="true"
@@ -964,11 +964,11 @@ export function App() {
                   <a
                     href={TAB_PATHS.accounts}
                     onClick={(e) => handleLinkClick(e, 'accounts')}
-                    className="block w-full text-left pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2 group cursor-pointer"
+                    className="block w-full text-left pt-2 border-t border-neutral-100 dark:border-zinc-800/80 space-y-2 group cursor-pointer"
                     title={t('app.clickToManageConnected')}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">
+                      <span className="text-[11px] text-neutral-500 dark:text-zinc-400 group-hover:text-neutral-700 dark:group-hover:text-zinc-300 transition-colors">
                         {t('app.connected')}
                       </span>
                       <span
@@ -978,7 +978,7 @@ export function App() {
                             ? 'text-emerald-700 dark:text-emerald-400'
                             : accounts.length > 0
                               ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-slate-400 dark:text-slate-500',
+                              : 'text-neutral-400 dark:text-zinc-500',
                         )}
                       >
                         {accounts.length > 0
@@ -1000,12 +1000,12 @@ export function App() {
                             <div
                               key={platform}
                               title={tip}
-                              className="relative size-6 rounded-md grid place-items-center border bg-slate-50 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/80"
+                              className="relative size-6 rounded-md grid place-items-center border bg-neutral-50 dark:bg-zinc-800/70 border-neutral-200/80 dark:border-zinc-700/80"
                             >
                               <PlatformLogo platform={platform} className="size-3.5" />
                               <span
                                 className={cn(
-                                  'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-white dark:ring-slate-900',
+                                  'absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-white dark:ring-zinc-900',
                                   healthy ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-amber-500',
                                 )}
                               />
@@ -1016,7 +1016,7 @@ export function App() {
                     )}
                   </a>
 
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
+                  <div className="pt-2 border-t border-neutral-100 dark:border-zinc-800/80 space-y-1">
                     <div className="flex items-center justify-between gap-2 min-w-0 text-[10.5px]">
                       <button
                         type="button"
@@ -1028,21 +1028,21 @@ export function App() {
                           }
                           handleNavigate('settings');
                         }}
-                        className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer min-w-0 max-w-full"
+                        className="inline-flex items-center gap-1.5 text-neutral-500 dark:text-zinc-400 hover:text-neutral-900 dark:hover:text-zinc-100 transition-colors cursor-pointer min-w-0 max-w-full"
                         title={t('version.aboutTitle')}
                       >
                         <span className="font-mono truncate">
                           v{versionStatus?.currentVersion ?? '1.0.0-beta.8'}
                         </span>
                         {versionStatus?.hasUpdate && versionStatus.latestVersion && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-medium leading-none shrink-0">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-neutral-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-medium leading-none shrink-0">
                             <ArrowUpCircle className="size-2.5" aria-hidden="true" />
                             {versionStatus.latestVersion}
                           </span>
                         )}
                       </button>
                     </div>
-                    <div className="text-[10px] leading-tight text-slate-400 dark:text-slate-500 truncate">
+                    <div className="text-[10px] leading-tight text-neutral-400 dark:text-zinc-500 truncate">
                       {t('version.sidebarCopyright')}
                     </div>
                   </div>
@@ -1094,11 +1094,11 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F1F3F6] dark:bg-[#0B0D12] text-stone-700 dark:text-zinc-300">
+    <div className="min-h-screen flex bg-[#F3F3F4] dark:bg-[#0B0B0E] text-stone-700 dark:text-zinc-300">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex lg:flex-col shrink-0 bg-[#F1F3F6] dark:bg-[#0B0D12] sticky top-0 h-screen transition-[width] duration-200 ease-out overflow-x-hidden',
+          'hidden lg:flex lg:flex-col shrink-0 bg-[#F3F3F4] dark:bg-[#0B0B0E] sticky top-0 h-screen transition-[width] duration-200 ease-out overflow-x-hidden',
           sidebarCollapsed ? 'w-[68px]' : 'w-60 xl:w-64',
         )}
       >
@@ -1109,13 +1109,13 @@ export function App() {
       {mobileNavOpen && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] lg:hidden animate-ts-backdrop"
+            className="fixed inset-0 z-40 bg-neutral-950/40 backdrop-blur-[2px] lg:hidden animate-ts-backdrop"
             onClick={() => setMobileNavOpen(false)}
             aria-hidden="true"
           />
           <aside
             aria-label={t('app.mobileNavigation')}
-            className="fixed inset-y-0 left-0 z-40 w-[264px] max-w-[82%] bg-[#F1F3F6] dark:bg-[#0B0D12] shadow-2xl flex flex-col lg:hidden animate-ts-drawer"
+            className="fixed inset-y-0 left-0 z-40 w-[264px] max-w-[82%] bg-[#F3F3F4] dark:bg-[#0B0B0E] shadow-2xl flex flex-col lg:hidden animate-ts-drawer"
           >
             {renderNavContent(false)}
           </aside>
@@ -1123,7 +1123,7 @@ export function App() {
       )}
 
       {/* Inset Workspace Canvas */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#FAFAFA] dark:bg-[#111113] lg:my-2 lg:mr-2 lg:rounded-2xl lg:ring-1 lg:ring-slate-200/80 dark:lg:ring-slate-800/75">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#FAFAFA] dark:bg-[#111113] lg:my-2 lg:mr-2 lg:rounded-2xl lg:ring-1 lg:ring-neutral-200/80 dark:lg:ring-zinc-800/75">
         {/* Sticky Translucent Topbar */}
         <header className="sticky top-0 z-30 min-h-[52px] lg:min-h-14 bg-[#FAFAFA]/90 dark:bg-[#111113]/90 backdrop-blur-md flex items-center justify-between gap-2 px-4 py-2.5 lg:px-8 lg:rounded-t-2xl shrink-0 border-b border-stone-200/70 dark:border-zinc-800/70 lg:border-b-0">
           <div className="flex items-center gap-2 min-w-0">
