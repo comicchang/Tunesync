@@ -1514,7 +1514,7 @@ export function PlaylistTransferPage({
         <div
           role="tablist"
           aria-label={t('transfer.playlistImportAndExport')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#efefed] dark:bg-zinc-900 border border-[#e2dfda] dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] w-full sm:w-auto"
+          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 w-full sm:w-auto"
         >
           <button
             type="button"
