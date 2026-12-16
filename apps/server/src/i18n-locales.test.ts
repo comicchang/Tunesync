@@ -122,13 +122,16 @@ describe('Web UI i18n Locale Packs', () => {
       localizeRunError,
       localizeAuditMessage,
       localizeHealthMessage,
+      ensureLocaleReady,
     } = (await import(i18nModulePath)) as {
       localizeMatchReason: (raw: string | null | undefined, isEn: boolean) => string;
       localizeEventMessage: (raw: string | null | undefined, isEn: boolean) => string;
       localizeRunError: (raw: string | null | undefined, isEn: boolean) => string;
       localizeAuditMessage: (raw: string | null | undefined, isEn: boolean) => string;
       localizeHealthMessage: (raw: string | null | undefined, isEn: boolean) => string;
+      ensureLocaleReady: (locale: 'zh-CN' | 'en-US') => Promise<void>;
     };
+    await ensureLocaleReady('en-US');
 
     const matchNotes = [
       '标题 100% / 歌手 94% · 版本判定=STUDIO(无现场/混音/伴奏特征，默认归类为录音室版) · 偏好创作者 #1 命中: Sony Music · 官方版权方/认证频道 · 1920×1080',

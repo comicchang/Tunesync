@@ -2272,7 +2272,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   src={outgoingGhost.coverUrl}
                                   alt=""
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover block"
+                                  className="size-full object-cover block" loading="lazy" decoding="async"
                                 />
                               ) : (
                                 <ArchivalSleeveFallback
@@ -2434,7 +2434,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   src={item.sourceTrack.coverUrl}
                                   alt={item.sourceTrack.title}
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover block"
+                                  className="size-full object-cover block" loading="lazy" decoding="async"
                                 />
                               ) : (
                                 <ArchivalSleeveFallback
@@ -3305,7 +3305,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                     alt=""
                                     loading="lazy"
                                     referrerPolicy="no-referrer"
-                                    className="size-full object-cover block"
+                                    className="size-full object-cover block" decoding="async"
                                   />
                                 ) : (
                                   <ArchivalSleeveFallback
@@ -3465,7 +3465,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                               alt={g.sourceTrack.title}
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover block"
+                              className="size-full object-cover block" decoding="async"
                             />
                           ) : (
                             <ArchivalSleeveFallback
@@ -3644,7 +3644,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
                                   alt={g.sourceTrack.title}
                                   loading="lazy"
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover block"
+                                  className="size-full object-cover block" decoding="async"
                                 />
                               ) : (
                                 <ArchivalSleeveFallback

@@ -11,6 +11,7 @@ import {
   type MusicPlatformAdapter,
   type SearchQuery,
 } from './base.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import { syncEventBus } from '../core/events.js';
 
 const DEFAULT_DEEZER_API_BASE = 'https://api.deezer.com';
@@ -362,7 +363,7 @@ function hasGwError(errorField: unknown): boolean {
 export class DeezerAdapter implements MusicPlatformAdapter<DeezerCredentials> {
   readonly platform = 'deezer' as const;
   private readonly limiter = new MinIntervalLimiter(240, 80);
-  private readonly gwSessionCache = new Map<string, DeezerGwSession>();
+  private readonly gwSessionCache = new BoundedMap<string, DeezerGwSession>(64);
   private cooldownUntil = 0;
 
   private async throttle(): Promise<void> {

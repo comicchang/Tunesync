@@ -1320,7 +1320,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   };
 
   // ==================== BUILD STEPS PER PLATFORM ====================
-  const spotifySteps: WizardStep[] = [
+  const buildSpotifySteps = (): WizardStep[] => [
     {
       key: 'sp-mode',
       shortTitle: t('accounts.selectMode'),
@@ -1514,7 +1514,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
     },
   ];
 
-  const qqSteps: WizardStep[] = [
+  const buildQqSteps = (): WizardStep[] => [
     {
       key: 'qq-mode',
       shortTitle: t('accounts.selectMode'),
@@ -1665,7 +1665,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const neteaseSteps: WizardStep[] = [
+  const buildNeteaseSteps = (): WizardStep[] => [
     {
       key: 'ne-mode',
       shortTitle: t('accounts.selectMode'),
@@ -1820,7 +1820,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const appleSteps: WizardStep[] = [
+  const buildAppleSteps = (): WizardStep[] => [
     {
       key: 'am-mode',
       shortTitle: t('accounts.overview'),
@@ -1955,7 +1955,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
     },
   ];
 
-  const youtubeMusicSteps: WizardStep[] = [
+  const buildYoutubeMusicSteps = (): WizardStep[] => [
     {
       key: 'ytm-mode',
       shortTitle: t('accounts.selectMode'),
@@ -2284,7 +2284,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const bilibiliSteps: WizardStep[] = [
+  const buildBilibiliSteps = (): WizardStep[] => [
     {
       key: 'bili-mode',
       shortTitle: t('accounts.selectMode'),
@@ -2448,7 +2448,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const youtubeSteps: WizardStep[] = [
+  const buildYoutubeSteps = (): WizardStep[] => [
     {
       key: 'yt-mode',
       shortTitle: t('accounts.selectMode'),
@@ -2754,7 +2754,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const tidalSteps: WizardStep[] = [
+  const buildTidalSteps = (): WizardStep[] => [
     {
       key: 'td-mode',
       shortTitle: t('accounts.selectMode'),
@@ -3044,7 +3044,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         ]),
   ];
 
-  const deezerSteps: WizardStep[] = [
+  const buildDeezerSteps = (): WizardStep[] => [
     {
       key: 'dz-mode',
       shortTitle: t('accounts.selectMode'),
@@ -3250,7 +3250,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
           ]),
   ];
 
-  const qobuzSteps: WizardStep[] = [
+  const buildQobuzSteps = (): WizardStep[] => [
     {
       key: 'qb-mode',
       shortTitle: t('accounts.selectMode'),
@@ -3445,7 +3445,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   ];
 
   // Modal steps for existing Spotify account Web Search Pathfinder cURL
-  const modalSteps: WizardStep[] = [
+  const buildModalSteps = (): WizardStep[] => [
     {
       key: 'modal-guide',
       shortTitle: t('accounts.copyCurl'),
@@ -4120,7 +4120,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   <div>
             {activePlatform === 'spotify' && (
               <StepWizard
-                steps={spotifySteps}
+                steps={buildSpotifySteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4143,7 +4143,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'qqmusic' && (
               <StepWizard
-                steps={qqSteps}
+                steps={buildQqSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4165,7 +4165,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'netease' && (
               <StepWizard
-                steps={neteaseSteps}
+                steps={buildNeteaseSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4187,7 +4187,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'apple_music' && (
               <StepWizard
-                steps={appleSteps}
+                steps={buildAppleSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4209,7 +4209,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'youtube_music' && (
               <StepWizard
-                steps={youtubeMusicSteps}
+                steps={buildYoutubeMusicSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4239,7 +4239,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'tidal' && (
               <StepWizard
-                steps={tidalSteps}
+                steps={buildTidalSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4268,7 +4268,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'deezer' && (
               <StepWizard
-                steps={deezerSteps}
+                steps={buildDeezerSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4293,7 +4293,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'qobuz' && (
               <StepWizard
-                steps={qobuzSteps}
+                steps={buildQobuzSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4320,7 +4320,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'bilibili' && (
               <StepWizard
-                steps={bilibiliSteps}
+                steps={buildBilibiliSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -4342,7 +4342,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
 
             {activePlatform === 'youtube' && (
               <StepWizard
-                steps={youtubeSteps}
+                steps={buildYoutubeSteps()}
                 currentStep={stepIndex}
                 onStepChange={setStepIndex}
                 finalAction={
@@ -5659,9 +5659,10 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
         description={t('accounts.idealForInitialLarge')}
         size="lg"
       >
+        {webTokenModalAcc && (
         <div className="space-y-4">
           <StepWizard
-            steps={modalSteps}
+            steps={buildModalSteps()}
             currentStep={modalStep}
             onStepChange={setModalStep}
             finalAction={
@@ -5691,6 +5692,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
             }
           />
         </div>
+        )}
       </Modal>
       {/* Modal: Manual OAuth Callback Completion (LAN HTTP / cross-origin callbacks) */}
       <Modal

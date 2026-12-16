@@ -882,7 +882,7 @@ export function MusicPurifierPanel({
                                   'grayscale opacity-40 brightness-[0.75] group-hover/cell:opacity-60',
                                 isUncertain &&
                                   'saturate-[0.65] brightness-[0.8] group-hover/cell:brightness-95',
-                              )}
+                              )} decoding="async"
                             />
                           ) : (
                             <div className="size-full grid place-items-center bg-gradient-to-br from-[#1b1d24] to-[#111216] text-zinc-600">

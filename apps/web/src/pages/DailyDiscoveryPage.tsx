@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   BookmarkCheck,
@@ -39,10 +39,20 @@ import type {
   SyncRuleDto,
 } from '@tunesync/shared';
 import { api } from '../api';
-import { AiCuratorTab } from '../components/AiCuratorTab';
-import { DailyMixPanel } from '../components/DailyMixPanel';
-import { DiscoveryPreferencesTab } from '../components/DiscoveryPreferencesTab';
-import { ReleaseRadarTab } from '../components/ReleaseRadarTab';
+const AiCuratorTab = lazy(() =>
+  import('../components/AiCuratorTab').then((m) => ({ default: m.AiCuratorTab })),
+);
+const DailyMixPanel = lazy(() =>
+  import('../components/DailyMixPanel').then((m) => ({ default: m.DailyMixPanel })),
+);
+const DiscoveryPreferencesTab = lazy(() =>
+  import('../components/DiscoveryPreferencesTab').then((m) => ({
+    default: m.DiscoveryPreferencesTab,
+  })),
+);
+const ReleaseRadarTab = lazy(() =>
+  import('../components/ReleaseRadarTab').then((m) => ({ default: m.ReleaseRadarTab })),
+);
 import {
   DiscoveryCompassEmblem,
   SearchEmptyEmblem,
@@ -58,6 +68,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  PageSuspenseFallback,
   PageTabs,
   Pill,
   Select,
@@ -390,9 +401,18 @@ export function DailyDiscoveryPage({
     }
   }, [onNotify]);
 
+  const needsAiDiscoveryData = (subTab === 'today' && todayView === 'ai') || subTab === 'settings';
+  const hasLoadedAiDiscoveryRef = useRef(false);
+
   useEffect(() => {
+    if (!needsAiDiscoveryData) {
+      setLoading(false);
+      return;
+    }
+    if (hasLoadedAiDiscoveryRef.current) return;
+    hasLoadedAiDiscoveryRef.current = true;
     void loadAll();
-  }, [loadAll]);
+  }, [needsAiDiscoveryData, loadAll]);
 
   // Load playlists when selecting an account in Save Modal
   useEffect(() => {
@@ -1125,7 +1145,9 @@ export function DailyDiscoveryPage({
       ) : subTab === 'today' ? (
         <div className="space-y-5">
           {todayView === 'official' ? (
-            <DailyMixPanel accounts={accounts} onNotify={onNotify} />
+            <Suspense fallback={<PageSuspenseFallback compact />}>
+              <DailyMixPanel accounts={accounts} onNotify={onNotify} />
+            </Suspense>
           ) : (() => {
             const allRunTracks = selectedRun?.tracks ?? [];
             const savedCount = allRunTracks.filter((tr) => tr.savedToPlaylists.length > 0).length;
@@ -1864,23 +1886,28 @@ export function DailyDiscoveryPage({
           })()}
         </div>
       ) : subTab === 'radar' ? (
-        <ReleaseRadarTab accounts={accounts} onNotify={onNotify} />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <ReleaseRadarTab accounts={accounts} onNotify={onNotify} />
+        </Suspense>
       ) : subTab === 'curator' ? (
-        <AiCuratorTab
-          writableAccounts={writableAccounts}
-          onNotify={onNotify}
-          onBlockTrack={async (title, artist) => {
-            try {
-              const res = await api.blockDailyDiscoveryTrack(title, artist);
-              setConfig((prev) => (prev ? { ...res.config, nextRunAt: prev.nextRunAt } : null));
-              onNotify(t('dailyDiscovery.trackBlockedMsg', { title }));
-            } catch (err) {
-              onNotify(err instanceof Error ? err.message : String(err), true);
-            }
-          }}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <AiCuratorTab
+            writableAccounts={writableAccounts}
+            onNotify={onNotify}
+            onBlockTrack={async (title, artist) => {
+              try {
+                const res = await api.blockDailyDiscoveryTrack(title, artist);
+                setConfig((prev) => (prev ? { ...res.config, nextRunAt: prev.nextRunAt } : null));
+                onNotify(t('dailyDiscovery.trackBlockedMsg', { title }));
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : String(err), true);
+              }
+            }}
+          />
+        </Suspense>
       ) : (
-        <DiscoveryPreferencesTab
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <DiscoveryPreferencesTab
           prefsSubView={prefsSubView}
           onChangeSubView={setPrefsSubView}
           config={config}
@@ -1923,6 +1950,7 @@ export function DailyDiscoveryPage({
           manualBlockArtist={manualBlockArtist}
           onChangeManualBlockArtist={setManualBlockArtist}
         />
+        </Suspense>
       )}
 
       {/* Save Track to Permanent Playlist Modal */}

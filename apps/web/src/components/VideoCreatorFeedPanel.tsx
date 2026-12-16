@@ -174,7 +174,7 @@ function LightboxVideoCard({
             referrerPolicy="no-referrer"
             loading="lazy"
             onError={() => setImgFailed(true)}
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" decoding="async"
           />
         ) : (
           <div className="size-full p-3 flex flex-col justify-between bg-gradient-to-br from-[#262930] to-[#17191E] text-stone-300">
@@ -809,7 +809,7 @@ export function VideoCreatorFeedPanel({
                         src={resolvedCreator.avatarUrl}
                         alt={resolvedCreator.name}
                         referrerPolicy="no-referrer"
-                        className="size-full object-cover"
+                        className="size-full object-cover" loading="lazy" decoding="async"
                       />
                     ) : (
                       <PlatformLogo platform={resolvedCreator.platform} className="size-4.5" />

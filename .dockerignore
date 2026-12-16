@@ -1,9 +1,17 @@
 .git
+.github
 .gitignore
 node_modules
 **/node_modules
 dist
 **/dist
+docs
+README*.md
+CONTRIBUTING.md
+LICENSE
+docker-compose*.yml
+apps/server/src/**/*.test.ts
+apps/server/src/**/__tests__
 data
 *.db
 *.db-wal

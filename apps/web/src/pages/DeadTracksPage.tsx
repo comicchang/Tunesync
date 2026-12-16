@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -64,9 +64,15 @@ import {
   RadarScanEmblem,
   SearchEmptyEmblem,
 } from '../components/EmptyIllustrations';
-import { PlaylistPolishPanel } from '../components/PlaylistPolishPanel';
-import { LibraryAuditPanel } from '../components/LibraryAuditPanel';
-import { MusicPurifierPanel } from '../components/MusicPurifierPanel';
+const PlaylistPolishPanel = lazy(() =>
+  import('../components/PlaylistPolishPanel').then((m) => ({ default: m.PlaylistPolishPanel })),
+);
+const LibraryAuditPanel = lazy(() =>
+  import('../components/LibraryAuditPanel').then((m) => ({ default: m.LibraryAuditPanel })),
+);
+const MusicPurifierPanel = lazy(() =>
+  import('../components/MusicPurifierPanel').then((m) => ({ default: m.MusicPurifierPanel })),
+);
 import { TrackOpenLinks } from '../components/TrackOpenLinks';
 import {
   AlertBanner,
@@ -76,6 +82,7 @@ import {
   FormField,
   Input,
   Modal,
+  PageSuspenseFallback,
   PageTabs,
   Pill,
   SegmentedControl,
@@ -497,7 +504,7 @@ function CassetteTapeCard({
                 'pointer-events-none absolute inset-0 size-full object-cover object-center transition-all duration-500',
                 isActive ? 'scale-[1.03] brightness-95' : 'scale-100 brightness-75 grayscale-[35%]',
                 isIgnored && 'grayscale opacity-45',
-              )}
+              )} decoding="async"
             />
             {/* Editorial Dark Gradient Scrim for Crisp Typography Over Any Cover */}
             <span
@@ -1877,42 +1884,48 @@ export function DeadTracksPage({
 
       {/* Sub-tab: Dedupe & Sort (100% compatible child panel props) */}
       {activeTab === 'polish' && (
-        <div className="animate-ts-page">
-          {cleanupMode === 'library' ? (
-            <LibraryAuditPanel
-              accounts={accounts}
-              rules={rules}
-              filtersMeta={libraryFiltersMeta}
-              activePreviewKey={playingPreviewUrl ? auditPreviewKey : null}
-              previewLoadingKey={auditPreviewLoadingKey}
-              isPlaying={Boolean(playingPreviewUrl)}
-              onPlayPreview={(tr) => void handleAuditPreview(tr)}
-              onStopPreview={() => {
-                stopPreviewAudio();
-                setAuditPreviewKey(null);
-              }}
-              onNotify={onNotify}
-              onLibraryChanged={onRefreshGlobal}
-            />
-          ) : (
-            <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
-          )}
-        </div>
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <div className="animate-ts-page">
+            {cleanupMode === 'library' ? (
+              <LibraryAuditPanel
+                accounts={accounts}
+                rules={rules}
+                filtersMeta={libraryFiltersMeta}
+                activePreviewKey={playingPreviewUrl ? auditPreviewKey : null}
+                previewLoadingKey={auditPreviewLoadingKey}
+                isPlaying={Boolean(playingPreviewUrl)}
+                onPlayPreview={(tr) => void handleAuditPreview(tr)}
+                onStopPreview={() => {
+                  stopPreviewAudio();
+                  setAuditPreviewKey(null);
+                }}
+                onNotify={onNotify}
+                onLibraryChanged={onRefreshGlobal}
+              />
+            ) : (
+              <PlaylistPolishPanel mode="polish" accounts={accounts} onNotify={onNotify} />
+            )}
+          </div>
+        </Suspense>
       )}
 
       {/* Sub-tab: Version Upgrade (100% compatible child panel props) */}
       {activeTab === 'upgrade' && (
-        <PlaylistPolishPanel mode="upgrade" accounts={accounts} onNotify={onNotify} />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <PlaylistPolishPanel mode="upgrade" accounts={accounts} onNotify={onNotify} />
+        </Suspense>
       )}
 
       {/* Sub-tab: AI Music Purifier (100% compatible child panel props) */}
       {activeTab === 'purifier' && (
-        <MusicPurifierPanel
-          accounts={accounts}
-          onNotify={onNotify}
-          onRefreshGlobal={onRefreshGlobal}
-          onNavigateAccounts={onNavigateAccounts}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <MusicPurifierPanel
+            accounts={accounts}
+            onNotify={onNotify}
+            onRefreshGlobal={onRefreshGlobal}
+            onNavigateAccounts={onNavigateAccounts}
+          />
+        </Suspense>
       )}
 
       {/* Sub-tab 1: Scheme A — Frosted Translucent Cassette Rack + Brushed-Silver Rescue Bay */}
@@ -2723,7 +2736,7 @@ export function DeadTracksPage({
                                             alt={cand.track.title}
                                             loading="lazy"
                                             referrerPolicy="no-referrer"
-                                            className="size-full object-cover"
+                                            className="size-full object-cover" decoding="async"
                                           />
                                         ) : (
                                           <span

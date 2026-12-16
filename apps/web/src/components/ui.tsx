@@ -1573,3 +1573,18 @@ export function AudioEqualizer({
     </span>
   );
 }
+
+export function PageSuspenseFallback({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className={cn(
+        'w-full flex items-center justify-center',
+        compact ? 'py-14' : 'py-24',
+      )}
+    >
+      <div className="inline-flex items-center gap-2 text-xs text-stone-400 dark:text-zinc-500">
+        <span className="size-4 rounded-full border-2 border-stone-200 dark:border-zinc-700 border-t-stone-500 dark:border-t-zinc-300 animate-spin" />
+      </div>
+    </div>
+  );
+}

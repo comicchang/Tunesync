@@ -768,7 +768,7 @@ export function VideoMatchOptionsPanel({
                         src={up.avatarUrl}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="size-6 rounded-full object-cover shrink-0 bg-slate-100 dark:bg-zinc-800"
+                        className="size-6 rounded-full object-cover shrink-0 bg-slate-100 dark:bg-zinc-800" loading="lazy" decoding="async"
                       />
                     ) : (
                       <span className="size-6 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-600 dark:text-sky-300 grid place-items-center text-[10px] font-semibold shrink-0">
@@ -954,7 +954,7 @@ export function VideoMatchOptionsPanel({
                         src={up.avatarUrl}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="size-6 rounded-full object-cover shrink-0 bg-slate-100 dark:bg-zinc-800"
+                        className="size-6 rounded-full object-cover shrink-0 bg-slate-100 dark:bg-zinc-800" loading="lazy" decoding="async"
                       />
                     ) : (
                       <span className="size-6 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 grid place-items-center text-[10px] font-semibold shrink-0">

@@ -377,7 +377,7 @@ function TurntablePlatter({
                   alt={slot.title}
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="size-full object-cover"
+                  className="size-full object-cover" loading="lazy" decoding="async"
                 />
               ) : slot ? (
                 <div className="size-full flex flex-col items-center justify-center gap-1 bg-gradient-to-br from-zinc-100 to-zinc-300 text-zinc-800 px-2">
@@ -2254,7 +2254,7 @@ export function LibraryAuditPanel({
                               className={cn(
                                 'size-full object-cover',
                                 deckAQueued && 'grayscale brightness-75',
-                              )}
+                              )} decoding="async"
                             />
                           ) : deckA ? (
                             <PlatformLogo platform={deckA.platform} className="size-3.5" />
@@ -2288,7 +2288,7 @@ export function LibraryAuditPanel({
                               className={cn(
                                 'size-full object-cover',
                                 deckBQueued && 'grayscale brightness-75',
-                              )}
+                              )} decoding="async"
                             />
                           ) : deckB ? (
                             <PlatformLogo platform={deckB.platform} className="size-3.5" />
@@ -2446,7 +2446,7 @@ export function LibraryAuditPanel({
                                   src={track.coverUrl}
                                   alt={track.title}
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover"
+                                  className="size-full object-cover" loading="lazy" decoding="async"
                                 />
                               ) : (
                                 <PlatformLogo platform={track.platform} className="size-4" />
@@ -2546,7 +2546,7 @@ export function LibraryAuditPanel({
                               src={track.coverUrl}
                               alt=""
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className="size-full object-cover" loading="lazy" decoding="async"
                             />
                           ) : (
                             <PlatformLogo platform={track.platform} className="size-2.5" />
@@ -2678,7 +2678,7 @@ export function LibraryAuditPanel({
                     src={dragVinyl.slot.coverUrl}
                     alt={dragVinyl.slot.title}
                     referrerPolicy="no-referrer"
-                    className="size-full object-cover"
+                    className="size-full object-cover" loading="lazy" decoding="async"
                   />
                 ) : (
                   <PlatformLogo platform={dragVinyl.slot.platform} className="size-6" />

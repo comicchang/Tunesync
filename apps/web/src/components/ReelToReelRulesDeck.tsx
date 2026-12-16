@@ -199,12 +199,21 @@ function RevoxTapeTransport({
     ),
   );
 
+  const wakeLoopRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     // Subtle mechanical load settle when switching to a different rule tape
     velocityRef.current = 95;
+    wakeLoopRef.current();
   }, [ruleId]);
 
-  // 60fps butter-smooth inertial tape physics (zero React re-renders per frame!)
+  useEffect(() => {
+    if (isSyncing) {
+      wakeLoopRef.current();
+    }
+  }, [isSyncing]);
+
+  // 60fps butter-smooth inertial tape physics (zero React re-renders; parks idle rAF completely when stopped!)
   useEffect(() => {
     let rafId = 0;
     let prevTs = performance.now();
@@ -213,6 +222,8 @@ function RevoxTapeTransport({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const tick = (now: number) => {
+      rafId = 0;
+      if (document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
 
@@ -276,6 +287,13 @@ function RevoxTapeTransport({
       vuLRef.current += (targetVuL - vuLRef.current) * Math.min(1, dt * 11);
       vuRRef.current += (targetVuR - vuRRef.current) * Math.min(1, dt * 11);
 
+      const vuSettled =
+        Math.abs(vuLRef.current - -44) < 0.15 && Math.abs(vuRRef.current - -44) < 0.15;
+      if (vuSettled && speedNorm <= 0.04) {
+        vuLRef.current = -44;
+        vuRRef.current = -44;
+      }
+
       if (vuLeftNeedleRef.current) {
         vuLeftNeedleRef.current.setAttribute(
           'transform',
@@ -289,11 +307,40 @@ function RevoxTapeTransport({
         );
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      const needsNextFrame =
+        Boolean(draggingSideRef.current) ||
+        (!reducedMotion && isSyncingRef.current) ||
+        velocityRef.current !== 0 ||
+        !vuSettled;
+      if (needsNextFrame) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const startLoop = () => {
+      if (rafId !== 0 || document.hidden) return;
+      prevTs = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    wakeLoopRef.current = startLoop;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (isSyncingRef.current || velocityRef.current !== 0 || draggingSideRef.current) {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    startLoop();
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      wakeLoopRef.current = () => {};
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const getPointerAngle = useCallback((clientX: number, clientY: number, side: 'left' | 'right') => {
@@ -316,6 +363,7 @@ function RevoxTapeTransport({
     lastPointerDegRef.current = getPointerAngle(e.clientX, e.clientY, side);
     lastMoveTsRef.current = performance.now();
     velocityRef.current = 0;
+    wakeLoopRef.current();
   };
 
   const handleReelPointerMove = (

@@ -285,36 +285,62 @@ export function registerRuleRoutes(
       .all();
     const accMap = new Map(accounts.map((a) => [a.id, a]));
     const ruleIds = rules.map((r) => r.id);
-    const runs =
-      ruleIds.length > 0
-        ? ctx.db
-            .select()
-            .from(syncRuns)
-            .where(inArray(syncRuns.ruleId, ruleIds))
-            .orderBy(desc(syncRuns.startedAt))
-            .all()
-        : [];
-    const snapshots =
-      ruleIds.length > 0
-        ? ctx.db
-            .select()
-            .from(playlistSnapshots)
-            .where(inArray(playlistSnapshots.ruleId, ruleIds))
-            .all()
-        : [];
-    const mappings =
-      ruleIds.length > 0
-        ? ctx.db
-            .select()
-            .from(syncTrackMappings)
-            .where(inArray(syncTrackMappings.ruleId, ruleIds))
-            .all()
-        : [];
+    const lastRunByRule = new Map<string, { startedAt: number; status: string }>();
+    const snapRows: Array<{
+      ruleId: string;
+      side: string;
+      capturedAt: number;
+      trackCount: number;
+    }> = [];
+    const syncedCountByRule = new Map<string, number>();
 
-    const lastRunByRule = new Map<string, typeof syncRuns.$inferSelect>();
-    for (const run of runs) {
-      if (!lastRunByRule.has(run.ruleId)) {
-        lastRunByRule.set(run.ruleId, run);
+    if (ruleIds.length > 0) {
+      const placeholders = ruleIds.map(() => '?').join(',');
+      const latestRuns = ctx.sqlite
+        .prepare(
+          `SELECT rule_id AS ruleId, started_at AS startedAt, status
+           FROM (
+             SELECT rule_id, started_at, status,
+                    ROW_NUMBER() OVER (PARTITION BY rule_id ORDER BY started_at DESC) AS rn
+             FROM sync_runs
+             WHERE rule_id IN (${placeholders})
+           )
+           WHERE rn = 1`,
+        )
+        .all(...ruleIds) as Array<{ ruleId: string; startedAt: number; status: string }>;
+      for (const run of latestRuns) {
+        lastRunByRule.set(run.ruleId, { startedAt: run.startedAt, status: run.status });
+      }
+
+      const rawSnaps = ctx.sqlite
+        .prepare(
+          `SELECT rule_id AS ruleId, side, captured_at AS capturedAt,
+                  CASE
+                    WHEN json_valid(track_ids_json) AND json_type(track_ids_json) = 'array'
+                    THEN json_array_length(track_ids_json)
+                    ELSE 0
+                  END AS trackCount
+           FROM playlist_snapshots
+           WHERE rule_id IN (${placeholders})`,
+        )
+        .all(...ruleIds) as Array<{
+        ruleId: string;
+        side: string;
+        capturedAt: number;
+        trackCount: number;
+      }>;
+      snapRows.push(...rawSnaps);
+
+      const mappingCounts = ctx.sqlite
+        .prepare(
+          `SELECT rule_id AS ruleId, COUNT(*) AS cnt
+           FROM sync_track_mappings
+           WHERE rule_id IN (${placeholders}) AND status IN ('SYNCED', 'DEGRADED')
+           GROUP BY rule_id`,
+        )
+        .all(...ruleIds) as Array<{ ruleId: string; cnt: number }>;
+      for (const row of mappingCounts) {
+        syncedCountByRule.set(row.ruleId, row.cnt);
       }
     }
 
@@ -339,14 +365,8 @@ export function registerRuleRoutes(
       string,
       { source?: number; target?: number; updatedAt?: number }
     >();
-    for (const snap of snapshots) {
-      let count = 0;
-      try {
-        const arr = JSON.parse(snap.trackIdsJson) as unknown[];
-        count = Array.isArray(arr) ? arr.length : 0;
-      } catch {
-        count = 0;
-      }
+    for (const snap of snapRows) {
+      const count = Number(snap.trackCount) || 0;
       const entry = snapCountByRule.get(snap.ruleId) ?? {};
       if (snap.side === 'SOURCE') entry.source = count;
       else if (snap.side === 'TARGET') entry.target = count;
@@ -371,13 +391,6 @@ export function registerRuleRoutes(
           recordPlaylistCount(r.sourceAccountId, r.sourcePlaylistId, live.sourceCount, live.updatedAt);
         }
         recordPlaylistCount(r.targetAccountId, r.targetPlaylistId, live.targetCount, live.updatedAt);
-      }
-    }
-
-    const syncedCountByRule = new Map<string, number>();
-    for (const m of mappings) {
-      if (m.status === 'SYNCED' || m.status === 'DEGRADED') {
-        syncedCountByRule.set(m.ruleId, (syncedCountByRule.get(m.ruleId) ?? 0) + 1);
       }
     }
 

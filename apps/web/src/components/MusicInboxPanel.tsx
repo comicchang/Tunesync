@@ -221,7 +221,7 @@ function InboxCoverArt({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="size-full object-cover"
+          className="size-full object-cover" decoding="async"
         />
       ) : (
         <Music2 className={iconClassName} aria-hidden="true" />
@@ -462,6 +462,7 @@ export function MusicInboxPanel({
   useEffect(() => {
     if (!hasParsingItems) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void loadInbox(true);
     }, 2000);
     return () => window.clearInterval(timer);
@@ -2032,7 +2033,7 @@ export function MusicInboxPanel({
                         src={playerTrack.track.coverUrl}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover"
+                        className="absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async"
                       />
                     )}
                     <span className="relative z-10 w-[4px] h-[4px] rounded-full bg-stone-200 ring-1 ring-black/40" />

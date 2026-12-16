@@ -1,5 +1,4 @@
-import zhCN from './zh-CN.json';
-import enUS from './en-US.json';
+import type zhCN from './zh-CN.json';
 
 export type Locale = 'zh-CN' | 'en-US';
 
@@ -18,10 +17,28 @@ export const SUPPORTED_LOCALES: readonly LocaleMeta[] = [
   { code: 'en-US', label: 'English', shortLabel: 'EN' },
 ] as const;
 
-export const LOCALE_CATALOGS: Record<Locale, Record<TranslationKey, string>> = {
-  'zh-CN': zhCN,
-  'en-US': enUS,
-};
+const loadedCatalogs: Partial<Record<Locale, Record<TranslationKey, string>>> = {};
+const pendingLoads: Partial<Record<Locale, Promise<void>>> = {};
+
+export async function ensureLocaleCatalog(locale: Locale): Promise<void> {
+  if (loadedCatalogs[locale]) return;
+  if (pendingLoads[locale]) return pendingLoads[locale];
+
+  const task = (
+    locale === 'en-US'
+      ? import('./en-US.json').then((m) => m.default)
+      : import('./zh-CN.json').then((m) => m.default)
+  )
+    .then((catalog) => {
+      loadedCatalogs[locale] = catalog as Record<TranslationKey, string>;
+    })
+    .finally(() => {
+      delete pendingLoads[locale];
+    });
+
+  pendingLoads[locale] = task;
+  return task;
+}
 
 export function interpolateMessage(template: string, params?: TranslationParams): string {
   if (!params) return template;
@@ -36,7 +53,7 @@ export function translateKey(
   key: TranslationKey,
   params?: TranslationParams,
 ): string {
-  const catalog = LOCALE_CATALOGS[locale] ?? LOCALE_CATALOGS['zh-CN'];
-  const template = catalog[key] ?? LOCALE_CATALOGS['zh-CN'][key] ?? key;
+  const catalog = loadedCatalogs[locale] ?? loadedCatalogs['zh-CN'] ?? loadedCatalogs['en-US'];
+  const template = catalog?.[key] ?? loadedCatalogs['zh-CN']?.[key] ?? key;
   return interpolateMessage(template, params);
 }

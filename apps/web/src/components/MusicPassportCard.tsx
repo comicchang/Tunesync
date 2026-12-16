@@ -1443,7 +1443,7 @@ export function MusicPassportCard({
                               alt={artist.name}
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className="size-full object-cover" decoding="async"
                             />
                           ) : (
                             <div className="size-full grid place-items-center text-xs font-bold text-stone-300 select-none">

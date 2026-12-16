@@ -12,6 +12,7 @@ import {
   type SearchQuery,
   type TidalCredentials,
 } from './base.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import { syncEventBus } from '../core/events.js';
 
 const DEFAULT_TIDAL_API_BASE = 'https://openapi.tidal.com/v2';
@@ -376,7 +377,7 @@ function parseRetryAfterSec(header: string | null, fallback = 5): number {
 export class TidalAdapter implements MusicPlatformAdapter<TidalCredentials> {
   readonly platform = 'tidal' as const;
   private readonly limiter = new MinIntervalLimiter(550, 150);
-  private readonly itemIdCache = new Map<string, string[]>();
+  private readonly itemIdCache = new BoundedMap<string, string[]>(128);
   private cooldownUntil = 0;
 
   private async throttle(): Promise<void> {

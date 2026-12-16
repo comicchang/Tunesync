@@ -155,7 +155,8 @@ export class SyncScheduler {
       this.qqKeepaliveJob.stop();
       this.qqKeepaliveJob = null;
     }
-    // Proactively renew QQ Music (~72h) & Bilibili (ac_time_value) cookies every 12 hours
+    // Proactively renew QQ Music (~72h) & Bilibili (ac_time_value) cookies every 12 hours,
+    // and run lightweight SQLite retention pruning + PRAGMA optimize.
     this.qqKeepaliveJob = new Cron('0 */12 * * *', { protect: true }, async () => {
       try {
         await this.syncService.keepaliveQQMusicAccounts();
@@ -167,7 +168,36 @@ export class SyncScheduler {
       } catch (err) {
         console.error('[scheduler] Bilibili cookie keepalive failed:', err);
       }
+      this.runDbMaintenance();
     });
+  }
+
+  private runDbMaintenance(): void {
+    try {
+      const now = Date.now();
+      const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+      const ninetyDaysAgo = now - 90 * 24 * 60 * 60 * 1000;
+      this.ctx.sqlite
+        .prepare('DELETE FROM artist_discovery_cache WHERE fetched_at < ?')
+        .run(thirtyDaysAgo);
+      // Retain at least the latest 100 runs per rule; prune older completed/failed runs beyond 90 days
+      this.ctx.sqlite
+        .prepare(
+          `DELETE FROM sync_runs
+           WHERE status != 'RUNNING'
+             AND started_at < ?
+             AND id NOT IN (
+               SELECT id FROM (
+                 SELECT id, ROW_NUMBER() OVER (PARTITION BY rule_id ORDER BY started_at DESC) AS rn
+                 FROM sync_runs
+               ) WHERE rn <= 100
+             )`,
+        )
+        .run(ninetyDaysAgo);
+      this.ctx.sqlite.pragma('optimize');
+    } catch (err) {
+      console.error('[scheduler] DB maintenance failed:', err);
+    }
   }
 
   scheduleRule(
@@ -285,10 +315,6 @@ export class SyncScheduler {
     if (this.autoBackupJob) {
       this.autoBackupJob.stop();
       this.autoBackupJob = null;
-    }
-    if (this.qqKeepaliveJob) {
-      this.qqKeepaliveJob.stop();
-      this.qqKeepaliveJob = null;
     }
     if (!this.autoBackupService) {
       return;

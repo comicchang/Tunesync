@@ -1222,7 +1222,7 @@ export function VideoLibraryPage({
                               className={cn(
                                 'w-full h-full object-cover block transition-transform duration-500 ease-out group-hover/crt:scale-[1.02]',
                                 activeIsDead && 'grayscale opacity-45',
-                              )}
+                              )} loading="lazy" decoding="async"
                             />
                           ) : (
                             <div className="w-full h-full grid place-items-center text-stone-600">
@@ -1608,7 +1608,7 @@ export function VideoLibraryPage({
                                 className={cn(
                                   'w-full h-full object-cover block transition-transform duration-500 ease-out group-hover/disc:scale-[1.03]',
                                   isDead && 'grayscale opacity-45',
-                                )}
+                                )} decoding="async"
                               />
                             ) : (
                               <div className="w-full h-full grid place-items-center text-stone-600">
@@ -2096,7 +2096,7 @@ export function VideoLibraryPage({
                             src={cand.coverUrl}
                             alt={cand.title}
                             referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover" loading="lazy" decoding="async"
                           />
                         ) : (
                           <div className="w-full h-full grid place-items-center text-stone-500">

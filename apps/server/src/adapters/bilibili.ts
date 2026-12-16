@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from '../core/bounded-map.js';
 import {
   resolveVideoContentPriorities,
   sanitizePlatformCookie,
@@ -451,10 +452,10 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
 
   private wbiCache: { imgKey: string; subKey: string; fetchedAt: number } | null = null;
   private buvidCache: { b3?: string; b4?: string } | null = null;
-  private readonly biliTicketCache = new Map<string, { ticket: string; expiresAtMs: number }>();
-  private readonly bvidToAidCache = new Map<string, number>();
-  private readonly videoQualityCache = new Map<string, VideoQualityInspection>();
-  private readonly searchCache = new Map<string, { items: CanonicalTrack[]; fetchedAt: number }>();
+  private readonly biliTicketCache = new BoundedMap<string, { ticket: string; expiresAtMs: number }>(64);
+  private readonly bvidToAidCache = new BoundedMap<string, number>(5_000);
+  private readonly videoQualityCache = new BoundedMap<string, VideoQualityInspection>(2_000);
+  private readonly searchCache = new BoundedMap<string, { items: CanonicalTrack[]; fetchedAt: number }>(1_000);
   private readonly searchCooldownUntil = new Map<string, number>();
   private readonly writeCooldownUntil = new Map<string, number>();
   private readonly searchCooldownStrikes = new Map<string, { count: number; lastAt: number }>();
@@ -464,7 +465,7 @@ export class BilibiliAdapter implements MusicPlatformAdapter<BilibiliCredentials
   private readonly lastWriteAt = new Map<string, number>();
   private readonly writeBurstCount = new Map<string, number>();
   private readonly inflightPlaylistReads = new Map<string, Promise<CanonicalTrack[]>>();
-  private readonly toviewCache = new Map<string, { tracks: CanonicalTrack[]; fetchedAt: number }>();
+  private readonly toviewCache = new BoundedMap<string, { tracks: CanonicalTrack[]; fetchedAt: number }>(64);
   private readonly refreshInFlight = new Map<string, Promise<boolean>>();
 
   /**

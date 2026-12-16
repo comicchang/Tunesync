@@ -509,7 +509,7 @@ function RecordShopArrivalsBin({
                                   src={entry.coverUrl}
                                   alt={entry.album}
                                   loading="lazy"
-                                  className="w-full h-full object-cover"
+                                  className="w-full h-full object-cover" decoding="async"
                                 />
                               ) : (
                                 <div className="w-full h-full bg-gradient-to-br from-[#F4F2EC] to-[#E0DBD0] text-[#1B1A18] p-2 pl-2.5 flex flex-col justify-between text-left">
@@ -835,6 +835,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
   useEffect(() => {
     if (!hasRunningRadar) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void loadAll(true);
     }, 2500);
     return () => window.clearInterval(timer);

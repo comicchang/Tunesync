@@ -233,7 +233,7 @@ function ArtistAlbumFilterStrip({
                     alt=""
                     loading="lazy"
                     referrerPolicy="no-referrer"
-                    className="size-full object-cover"
+                    className="size-full object-cover" decoding="async"
                   />
                 ) : (
                   <Disc3 className="size-3 text-stone-400" />
@@ -601,7 +601,7 @@ export function LibraryArtistsGrid({
                             alt=""
                             aria-hidden="true"
                             referrerPolicy="no-referrer"
-                            className="pointer-events-none absolute inset-0 size-full object-cover opacity-30 blur-3xl scale-125 saturate-125"
+                            className="pointer-events-none absolute inset-0 size-full object-cover opacity-30 blur-3xl scale-125 saturate-125" loading="lazy" decoding="async"
                           />
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#171615]/85 via-[#171615]/70 to-[#171615]/90" />
@@ -749,7 +749,7 @@ export function LibraryArtistsGrid({
                                           alt=""
                                           loading="lazy"
                                           referrerPolicy="no-referrer"
-                                          className="size-full object-cover"
+                                          className="size-full object-cover" decoding="async"
                                         />
                                       ) : (
                                         <Disc3 className="size-3.5 text-stone-400" />

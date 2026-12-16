@@ -348,7 +348,9 @@ export const EphemeralArchivePanel = forwardRef<
 
   // Keep expiration countdown rings live every 60 seconds
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 60_000);
     return () => window.clearInterval(id);
   }, []);
 

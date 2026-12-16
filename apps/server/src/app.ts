@@ -25,6 +25,7 @@ import { SmartPlaylistService } from './core/smart-playlists.js';
 import { SyncService } from './core/sync-engine.js';
 import { SyncScheduler } from './core/scheduler.js';
 import { getAppVersion } from './core/version.js';
+import { registerHttpCompression } from './core/http-compress.js';
 import { registerAccountRoutes } from './routes/accounts.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDailyDiscoveryRoutes } from './routes/daily-discovery.js';
@@ -185,6 +186,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   app.server.headersTimeout = 66_000;
 
   await app.register(cors, { origin: true, credentials: true });
+  registerHttpCompression(app);
 
   // Global password protection + multi-user space context gate for all /api/* endpoints
   app.addHook('onRequest', (req, reply, done) => {
@@ -299,18 +301,28 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerJobRoutes(app);
   registerEventRoutes(app);
 
-  // Serve built local Web UI when present
+  // Serve built local Web UI when present (hashed /assets/* immutable 1y; index.html no-cache)
   const webDistDir = path.resolve(__dirname, '../../web/dist');
+  const assetsDirPrefix = path.join(webDistDir, 'assets') + path.sep;
   if (fs.existsSync(webDistDir)) {
     await app.register(fastifyStatic, {
       root: webDistDir,
       prefix: '/',
+      cacheControl: false,
+      setHeaders(res, filePath) {
+        if (filePath.startsWith(assetsDirPrefix)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
     });
 
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.url === '/mcp' || req.url.startsWith('/mcp?')) {
         return reply.code(404).send({ error: 'Not Found' });
       }
+      reply.header('Cache-Control', 'no-cache');
       return reply.sendFile('index.html');
     });
   }

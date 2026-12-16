@@ -644,7 +644,7 @@ export function DailyIntroQuizCard({
                 className={cn(
                   'size-full object-cover transition-all duration-500',
                   !revealed && 'blur-md scale-125 brightness-75',
-                )}
+                )} loading="lazy" decoding="async"
               />
             ) : (
               <div className="size-full grid place-items-center text-stone-400">

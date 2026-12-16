@@ -372,7 +372,7 @@ function parseVersionTypeSafe(value: string | null | undefined): TrackVersionTyp
   return parsed.success ? parsed.data : 'UNKNOWN';
 }
 
-export function buildLibraryIndex(ctx: DbContext): {
+type LibraryIndexResult = {
   entries: EnrichedLibraryEntry[];
   accounts: Array<{ id: string; platform: Platform; displayName: string }>;
   rules: Array<{
@@ -383,8 +383,38 @@ export function buildLibraryIndex(ctx: DbContext): {
     sourcePlaylistName: string | null;
     targetPlaylistName: string | null;
   }>;
-} {
+};
+
+interface CachedLibraryIndex {
+  dbChanges: number;
+  expiresAt: number;
+  value: LibraryIndexResult;
+}
+
+const LIBRARY_INDEX_CACHE_TTL_MS = 30_000;
+const libraryIndexCacheByDb = new WeakMap<
+  DbContext['sqlite'],
+  Map<string, CachedLibraryIndex>
+>();
+
+function readSqliteTotalChanges(sqlite: DbContext['sqlite']): number {
+  const row = sqlite.prepare('SELECT total_changes() AS c').get() as { c: number } | undefined;
+  return row?.c ?? 0;
+}
+
+export function buildLibraryIndex(ctx: DbContext): LibraryIndexResult {
   const uid = getCurrentUserId();
+  const dbChanges = readSqliteTotalChanges(ctx.sqlite);
+  const now = Date.now();
+  let perUserCache = libraryIndexCacheByDb.get(ctx.sqlite);
+  const hit = perUserCache?.get(uid);
+  if (hit && hit.dbChanges === dbChanges && hit.expiresAt > now) {
+    return {
+      entries: [...hit.value.entries],
+      accounts: hit.value.accounts,
+      rules: hit.value.rules,
+    };
+  }
   const accountRows = ctx.db
     .select()
     .from(platformAccounts)
@@ -1041,7 +1071,7 @@ export function buildLibraryIndex(ctx: DbContext): {
     });
   }
 
-  return {
+  const result: LibraryIndexResult = {
     entries,
     accounts: Array.from(accountMap.values()),
     rules: Array.from(ruleMap.values()).map((r) => ({
@@ -1052,6 +1082,22 @@ export function buildLibraryIndex(ctx: DbContext): {
       sourcePlaylistName: r.sourcePlaylistName,
       targetPlaylistName: r.targetPlaylistName,
     })),
+  };
+
+  if (!perUserCache) {
+    perUserCache = new Map();
+    libraryIndexCacheByDb.set(ctx.sqlite, perUserCache);
+  }
+  perUserCache.set(uid, {
+    dbChanges,
+    expiresAt: Date.now() + LIBRARY_INDEX_CACHE_TTL_MS,
+    value: result,
+  });
+
+  return {
+    entries: [...result.entries],
+    accounts: result.accounts,
+    rules: result.rules,
   };
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowLeftRight,
@@ -60,22 +60,31 @@ import {
   VersionPriorityPicker,
   type VersionPriorityValue,
 } from '../components/VersionPriorityPicker';
-import {
-  EphemeralArchivePanel,
-  type EphemeralArchivePanelHandle,
-} from '../components/EphemeralArchivePanel';
+import type { EphemeralArchivePanelHandle } from '../components/EphemeralArchivePanel';
 import { ReelToReelRulesDeck } from '../components/ReelToReelRulesDeck';
 import { SyncRulesEmblem } from '../components/EmptyIllustrations';
-import { VideoCreatorFeedPanel } from '../components/VideoCreatorFeedPanel';
-import { HistoryPage, type HistoryPageHandle } from './HistoryPage';
+import type { HistoryPageHandle } from './HistoryPage';
+
+const EphemeralArchivePanel = lazy(() =>
+  import('../components/EphemeralArchivePanel').then((m) => ({
+    default: m.EphemeralArchivePanel,
+  })),
+);
+const VideoCreatorFeedPanel = lazy(() =>
+  import('../components/VideoCreatorFeedPanel').then((m) => ({
+    default: m.VideoCreatorFeedPanel,
+  })),
+);
+const HistoryPage = lazy(() =>
+  import('./HistoryPage').then((m) => ({ default: m.HistoryPage })),
+);
 import {
   formatDuration,
   getPlatformLabel,
+  getSyncModeLabels,
   getVersionPolicyLabel,
   MappingStatusBadge,
   PlatformBadge,
-  SYNC_MODE_LABELS,
-  SYNC_MODE_LABELS_EN,
   SyncModeBadge,
   VersionBadge,
 } from '../components/Badges';
@@ -94,6 +103,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  PageSuspenseFallback,
   PageTabs,
   Pill,
   SegmentedControl,
@@ -260,7 +270,7 @@ export function RulesPage({
   initialTabNonce,
 }: Props) {
   const { t, isEn, locale } = useI18n();
-  const syncModeLabels = isEn ? SYNC_MODE_LABELS_EN : SYNC_MODE_LABELS;
+  const syncModeLabels = getSyncModeLabels(isEn);
 
   const [rulesTab, setRulesTab] = useState<RulesSubTab>(() => {
     if (initialTab) return initialTab;
@@ -507,6 +517,14 @@ export function RulesPage({
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedDupKeys, setSelectedDupKeys] = useState<string[]>([]);
+  const [diffRenderLimit, setDiffRenderLimit] = useState(150);
+  const selectedSourceSet = useMemo(() => new Set(selectedSourceIds), [selectedSourceIds]);
+  const selectedTargetSet = useMemo(() => new Set(selectedTargetIds), [selectedTargetIds]);
+  const selectedDupSet = useMemo(() => new Set(selectedDupKeys), [selectedDupKeys]);
+
+  useEffect(() => {
+    setDiffRenderLimit(150);
+  }, [diffTab, diffResult?.ruleId, diffSearch]);
   const [resyncingMissingMode, setResyncingMissingMode] = useState<
     'restore_mapped' | 'reset_and_resync' | null
   >(null);
@@ -1723,39 +1741,45 @@ export function RulesPage({
       </div>
 
       {rulesTab === 'ephemeral' && (
-        <EphemeralArchivePanel
-          ref={ephemeralPanelRef}
-          accounts={accounts}
-          onNotify={onNotify}
-          onSyncRule={onSyncRule}
-          onRefreshParent={onRefresh}
-          busyRuleIds={busyRuleIds}
-          hideInlineActions
-          onScanningChange={setEphemeralScanning}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <EphemeralArchivePanel
+            ref={ephemeralPanelRef}
+            accounts={accounts}
+            onNotify={onNotify}
+            onSyncRule={onSyncRule}
+            onRefreshParent={onRefresh}
+            busyRuleIds={busyRuleIds}
+            hideInlineActions
+            onScanningChange={setEphemeralScanning}
+          />
+        </Suspense>
       )}
 
       {rulesTab === 'creators' && (
-        <VideoCreatorFeedPanel
-          accounts={accounts}
-          onNotify={onNotify}
-          onRefreshGlobal={onRefresh}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <VideoCreatorFeedPanel
+            accounts={accounts}
+            onNotify={onNotify}
+            onRefreshGlobal={onRefresh}
+          />
+        </Suspense>
       )}
 
       {rulesTab === 'history' && (
-        <HistoryPage
-          ref={historyPageRef}
-          rules={rules}
-          runs={runs}
-          events={events}
-          onClearEvents={onClearEvents}
-          onRefreshRuns={onRefresh}
-          embedded
-          hideInlineActions
-          onTerminalOpenChange={setHistoryTerminalOpen}
-          onLoadingChange={setHistoryLoading}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <HistoryPage
+            ref={historyPageRef}
+            rules={rules}
+            runs={runs}
+            events={events}
+            onClearEvents={onClearEvents}
+            onRefreshRuns={onRefresh}
+            embedded
+            hideInlineActions
+            onTerminalOpenChange={setHistoryTerminalOpen}
+            onLoadingChange={setHistoryLoading}
+          />
+        </Suspense>
       )}
 
       {rulesTab === 'standard' && (
@@ -3583,14 +3607,14 @@ export function RulesPage({
             .map((x) => x.track.trackId);
           const allVisibleMissingSelected =
             visibleMissingIds.length > 0 &&
-            visibleMissingIds.every((id) => selectedSourceIds.includes(id));
+            visibleMissingIds.every((id) => selectedSourceSet.has(id));
 
           const visibleTargetIds = visibleTargetList.map((x) => x.track.trackId);
           const allVisibleTargetSelected =
             visibleTargetIds.length > 0 &&
-            visibleTargetIds.every((id) => selectedTargetIds.includes(id));
+            visibleTargetIds.every((id) => selectedTargetSet.has(id));
           const selectedTargetTracks = diffResult.onlyInTarget
-            .filter((x) => selectedTargetIds.includes(x.track.trackId))
+            .filter((x) => selectedTargetSet.has(x.track.trackId))
             .map((x) => x.track);
           const diffSourceAccount = accounts.find((a) => a.id === diffResult.sourceAccountId);
           const isDiffSourceReadOnly = isPublicOnlyAccount(diffSourceAccount);
@@ -3603,7 +3627,7 @@ export function RulesPage({
           });
           const allVisibleDupsSelected =
             visibleDupList.length > 0 &&
-            visibleDupList.every((item, idx) => selectedDupKeys.includes(makeDupKey(item, idx)));
+            visibleDupList.every((item, idx) => selectedDupSet.has(makeDupKey(item, idx)));
 
           const selectedDupItems = selectedDupKeys
             .map((k) => dupKeyMap.get(k))
@@ -4169,8 +4193,8 @@ export function RulesPage({
                             </td>
                           </tr>
                         ) : (
-                          visibleSourceList.map((item, idx) => {
-                            const checked = selectedSourceIds.includes(item.track.trackId);
+                          visibleSourceList.slice(0, diffRenderLimit).map((item, idx) => {
+                            const checked = selectedSourceSet.has(item.track.trackId);
                             return (
                               <tr
                                 key={`${item.track.trackId}-${idx}`}
@@ -4242,6 +4266,19 @@ export function RulesPage({
                             );
                           })
                         )}
+                        {visibleSourceList.length > diffRenderLimit && (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-3 text-center">
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                onClick={() => setDiffRenderLimit((n) => n + 200)}
+                              >
+                                {t('smartPlaylists.viewAllTracks', { count: visibleSourceList.length })}
+                              </Button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   )}
@@ -4298,9 +4335,9 @@ export function RulesPage({
                             </td>
                           </tr>
                         ) : (
-                          visibleTargetList.map((item, idx) => {
+                          visibleTargetList.slice(0, diffRenderLimit).map((item, idx) => {
                             const rowKey = `onlyT-${item.track.trackId}-${idx}`;
-                            const checked = selectedTargetIds.includes(item.track.trackId);
+                            const checked = selectedTargetSet.has(item.track.trackId);
                             return (
                               <tr
                                 key={rowKey}
@@ -4397,6 +4434,19 @@ export function RulesPage({
                             );
                           })
                         )}
+                        {visibleTargetList.length > diffRenderLimit && (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-3 text-center">
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                onClick={() => setDiffRenderLimit((n) => n + 200)}
+                              >
+                                {t('smartPlaylists.viewAllTracks', { count: visibleTargetList.length })}
+                              </Button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   )}
@@ -4453,9 +4503,9 @@ export function RulesPage({
                             </td>
                           </tr>
                         ) : (
-                          visibleDupList.map((item, idx) => {
+                          visibleDupList.slice(0, diffRenderLimit).map((item, idx) => {
                             const key = makeDupKey(item, idx);
-                            const checked = selectedDupKeys.includes(key);
+                            const checked = selectedDupSet.has(key);
                             return (
                               <tr
                                 key={key}

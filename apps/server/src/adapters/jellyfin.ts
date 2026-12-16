@@ -1,4 +1,5 @@
 import type { CanonicalTrack, PlaylistSummary } from '@tunesync/shared';
+import { BoundedMap } from '../core/bounded-map.js';
 import { toSimplifiedChinese } from '../core/classifier/rules.js';
 import {
   chunkArray,
@@ -123,7 +124,7 @@ export class JellyfinAdapter implements MusicPlatformAdapter<JellyfinCredentials
   readonly platform = 'jellyfin' as const;
 
   // Cache playlistItemId lookup per playlistId -> trackId -> PlaylistItemId[]
-  private readonly playlistEntryCache = new Map<string, Map<string, string[]>>();
+  private readonly playlistEntryCache = new BoundedMap<string, Map<string, string[]>>(128);
 
   private async ensureAuth(
     account: AccountContext<JellyfinCredentials>,

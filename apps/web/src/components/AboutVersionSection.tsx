@@ -69,7 +69,7 @@ export function AboutVersionSection({
               <img
                 src={tunesyncLogoSvg}
                 alt="Tunesync"
-                className="size-11 shrink-0 select-none"
+                className="size-11 shrink-0 select-none" decoding="async"
               />
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">

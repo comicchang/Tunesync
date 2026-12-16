@@ -6,13 +6,25 @@ import type {
   VersionPolicy,
 } from '@tunesync/shared';
 
-const convertHkToCn = OpenCC.Converter({ from: 'hk', to: 'cn' });
-const convertTwToCn = OpenCC.Converter({ from: 'tw', to: 'cn' });
+let convertHkToCn: ((text: string) => string) | null = null;
+let convertTwToCn: ((text: string) => string) | null = null;
+
+function ensureOpenCcConverters(): {
+  hkToCn: (text: string) => string;
+  twToCn: (text: string) => string;
+} {
+  if (!convertHkToCn || !convertTwToCn) {
+    convertHkToCn = OpenCC.Converter({ from: 'hk', to: 'cn' });
+    convertTwToCn = OpenCC.Converter({ from: 'tw', to: 'cn' });
+  }
+  return { hkToCn: convertHkToCn, twToCn: convertTwToCn };
+}
 
 export function toSimplifiedChinese(text: string): string {
   if (!/[\u3400-\u9fff]/.test(text)) return text;
+  const { hkToCn, twToCn } = ensureOpenCcConverters();
   // Normalize HK & TW traditional variants + common lyric & Japanese Shinjitai kanji variants
-  return convertTwToCn(convertHkToCn(text))
+  return twToCn(hkToCn(text))
     .replace(/妳/g, '你')
     .replace(/隠/g, '隐')
     .replace(/廣/g, '广')

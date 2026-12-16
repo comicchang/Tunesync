@@ -399,7 +399,7 @@ export function DailyLyricCard({
                   alt={track.title}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="size-full object-cover"
+                  className="size-full object-cover" decoding="async"
                 />
               ) : (
                 <div className="size-full grid place-items-center text-stone-400">

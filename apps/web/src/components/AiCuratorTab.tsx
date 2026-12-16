@@ -687,6 +687,7 @@ export function AiCuratorTab({
   useEffect(() => {
     if (!hasGenerating) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void api
         .getAiCuratorHistory(30)
         .then((hist) => {

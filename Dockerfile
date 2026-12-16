@@ -20,12 +20,21 @@ COPY packages/mcp/package.json ./packages/mcp/
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm install --frozen-lockfile --store-dir=/pnpm/store
 
-COPY packages/ ./packages/
+COPY packages/shared/ ./packages/shared/
 COPY apps/ ./apps/
 
-RUN pnpm build && pnpm install --prod --frozen-lockfile --offline
+# Build only runtime artifacts (shared + web static bundle + server JS without tests/sourcemaps)
+# Then deploy isolated production dependencies for @tunesync/server only (excludes 114MB+ web deps)
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm --filter @tunesync/shared build \
+  && pnpm --filter @tunesync/web build \
+  && pnpm --filter @tunesync/server build \
+  && pnpm --filter @tunesync/server deploy --prod --legacy --store-dir=/pnpm/store /prod/server \
+  && find /prod/server/node_modules -type d \( -name "deps" -o -name "src" \) -path "*better-sqlite3*" -prune -exec rm -rf {} + \
+  && find /prod/server/node_modules -type f \( -name "*.map" -o -name "*.md" \) -delete
 
 FROM node:22-bookworm-slim AS runner
 
@@ -43,14 +52,8 @@ ENV NODE_USE_ENV_PROXY=1
 
 WORKDIR /app
 
-COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY --from=builder /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=builder /app/apps/server/package.json ./apps/server/package.json
-COPY --from=builder /app/apps/server/dist ./apps/server/dist
-COPY --from=builder /app/apps/server/node_modules ./apps/server/node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /prod/server ./apps/server
 COPY --from=builder /app/apps/web/dist ./apps/web/dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 

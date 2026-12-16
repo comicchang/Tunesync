@@ -133,7 +133,15 @@ export function TurntablePlatter({
   const effectivePlayingRef = useRef(motorEngaged);
   effectivePlayingRef.current = motorEngaged;
 
-  // Smooth inertial 33⅓ RPM rotation loop (spin-up, coast-down, and seamless blend with manual drag)
+  const wakeDiscLoopRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (motorEngaged) {
+      wakeDiscLoopRef.current();
+    }
+  }, [motorEngaged]);
+
+  // Smooth inertial 33⅓ RPM rotation loop (parks idle rAF completely when stopped!)
   useEffect(() => {
     let rafId = 0;
     let prevTs = performance.now();
@@ -142,6 +150,8 @@ export function TurntablePlatter({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const tick = (now: number) => {
+      rafId = 0;
+      if (document.hidden) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
 
@@ -163,11 +173,41 @@ export function TurntablePlatter({
         }
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      const needsNextFrame =
+        draggingDiscRef.current ||
+        (!reducedMotion && effectivePlayingRef.current) ||
+        discVelocityRef.current !== 0;
+      if (needsNextFrame) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const startLoop = () => {
+      if (rafId !== 0 || document.hidden) return;
+      prevTs = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    wakeDiscLoopRef.current = startLoop;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (effectivePlayingRef.current || discVelocityRef.current !== 0) {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    if (effectivePlayingRef.current || discVelocityRef.current !== 0) {
+      startLoop();
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      wakeDiscLoopRef.current = () => {};
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const toSvgCoords = (clientX: number, clientY: number) => {
@@ -228,6 +268,7 @@ export function TurntablePlatter({
     draggingDiscRef.current = false;
     setIsDraggingDisc(false);
     vinylAudioFoley.stopScratch();
+    wakeDiscLoopRef.current();
 
     // Quick click on platter without drag acts as Play/Pause
     if (discDragMovedRef.current < 5) {
@@ -378,7 +419,7 @@ export function TurntablePlatter({
                 draggable={false}
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none" loading="lazy" decoding="async"
               />
             )}
             <span className="relative z-10 w-[7px] h-[7px] rounded-full bg-gradient-to-br from-stone-100 to-stone-500 shadow-[inset_0_1px_1px_rgba(0,0,0,0.5)] ring-1 ring-black/40" />
@@ -587,7 +628,7 @@ export function VinylSleeveThumb({
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover" decoding="async"
             />
           ) : (
             <Music2 className="size-4 opacity-75" aria-hidden="true" />
@@ -634,7 +675,7 @@ export function VinylSleeveThumb({
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover" decoding="async"
             />
           ) : (
             <Music2 className="size-6 opacity-70" aria-hidden="true" />
@@ -684,7 +725,7 @@ export function VinylSleeveThumb({
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover" decoding="async"
             />
           ) : (
             <Music2 className="size-7 opacity-70" aria-hidden="true" />
@@ -763,7 +804,7 @@ export function VinylSleeveThumb({
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover" decoding="async"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-white/60">

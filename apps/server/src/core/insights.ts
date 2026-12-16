@@ -158,13 +158,33 @@ interface DailyRunAccumulator {
   completedRuns: number;
 }
 
+interface CachedInsightsEntry {
+  dbChanges: number;
+  expiresAt: number;
+  value: InsightsOverviewDto;
+}
+
+const INSIGHTS_CACHE_TTL_MS = 30_000;
+const insightsCacheByDb = new WeakMap<
+  DbContext['sqlite'],
+  Map<string, CachedInsightsEntry>
+>();
+
 export function computeInsightsOverview(
   ctx: DbContext,
   range: InsightsRange = '30d',
 ): InsightsOverviewDto {
   const now = Date.now();
-
   const uid = getCurrentUserId();
+  const cacheKey = `${uid}:${range}`;
+  const dbChanges =
+    (ctx.sqlite.prepare('SELECT total_changes() AS c').get() as { c: number } | undefined)?.c ?? 0;
+  let perDb = insightsCacheByDb.get(ctx.sqlite);
+  const hit = perDb?.get(cacheKey);
+  if (hit && hit.dbChanges === dbChanges && hit.expiresAt > now) {
+    return hit.value;
+  }
+
   const accounts = ctx.db
     .select()
     .from(platformAccounts)
@@ -571,7 +591,7 @@ export function computeInsightsOverview(
       return a.platform.localeCompare(b.platform);
     });
 
-  return {
+  const result: InsightsOverviewDto = {
     range,
     generatedAt: now,
     summary: {
@@ -597,4 +617,16 @@ export function computeInsightsOverview(
     copyrightGaps,
     activityTrend,
   };
+
+  if (!perDb) {
+    perDb = new Map();
+    insightsCacheByDb.set(ctx.sqlite, perDb);
+  }
+  perDb.set(cacheKey, {
+    dbChanges,
+    expiresAt: Date.now() + INSIGHTS_CACHE_TTL_MS,
+    value: result,
+  });
+
+  return result;
 }

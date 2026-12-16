@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from './bounded-map.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type {
   InboxCaptureItemResultDto,
@@ -208,7 +209,7 @@ function isPublicOnlyAccount(platform: Platform, authMode: string | null | undef
 export class MusicInboxService {
   private readonly inFlightParses = new Set<string>();
   private readonly deletedItemIds = new Set<string>();
-  private readonly commitCache = new Map<string, { result: InboxCommitResultDto; expiresAt: number }>();
+  private readonly commitCache = new BoundedMap<string, { result: InboxCommitResultDto; expiresAt: number }>(256);
 
   constructor(
     private readonly ctx: DbContext,

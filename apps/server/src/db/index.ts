@@ -14,6 +14,9 @@ export interface DbContext {
 
 const INIT_SQL = `
 PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA temp_store = MEMORY;
+PRAGMA busy_timeout = 5000;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -682,13 +685,36 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
     'daily_mix_sources',
     'daily_liner_notes',
   ];
+  const tablesWithCompositeUserIdx = new Set([
+    'inbox_items',
+    'inbox_tracks',
+    'daily_mix_sources',
+    'daily_liner_notes',
+    'playlist_upgrade_runs',
+  ]);
   for (const table of userScopedTables) {
     const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
     if (cols.length > 0 && !cols.some((c) => c.name === 'user_id')) {
       sqlite.exec(`ALTER TABLE ${table} ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'`);
     }
-    sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_user_id ON ${table}(user_id)`);
+    if (tablesWithCompositeUserIdx.has(table)) {
+      sqlite.exec(`DROP INDEX IF EXISTS idx_${table}_user_id`);
+    } else {
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS idx_${table}_user_id ON ${table}(user_id)`);
+    }
   }
+
+  // Hot-path query indexes (avoid full-table scans & disk temp B-tree sorts)
+  sqlite.exec(`
+    CREATE INDEX IF NOT EXISTS idx_sync_runs_rule_started ON sync_runs(rule_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sync_runs_status ON sync_runs(status);
+    CREATE INDEX IF NOT EXISTS idx_review_queue_mapping ON review_queue(mapping_id);
+    CREATE INDEX IF NOT EXISTS idx_review_queue_resolved_created ON review_queue(resolved, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sync_mappings_target_key ON sync_track_mappings(target_track_key);
+    CREATE INDEX IF NOT EXISTS idx_sync_mappings_rule_status ON sync_track_mappings(rule_id, status);
+    CREATE INDEX IF NOT EXISTS idx_dead_tracks_status_account ON dead_track_findings(status, account_id);
+    CREATE INDEX IF NOT EXISTS idx_artist_discovery_fetched ON artist_discovery_cache(fetched_at);
+  `);
 
   const radarCols = sqlite
     .prepare('PRAGMA table_info(release_radar_runs)')

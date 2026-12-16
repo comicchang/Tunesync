@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -65,10 +65,18 @@ import {
   LibraryAutoTagModal,
   LibraryTagModal,
 } from '../components/LibraryOrganizeModals';
-import { SmartPlaylistsPanel } from '../components/SmartPlaylistsPanel';
-import { ScrobbleInsightsPanel } from '../components/ScrobbleInsightsPanel';
-import { VideoLibraryPage } from './VideoLibraryPage';
-import { InsightsPage } from './InsightsPage';
+const SmartPlaylistsPanel = lazy(() =>
+  import('../components/SmartPlaylistsPanel').then((m) => ({ default: m.SmartPlaylistsPanel })),
+);
+const ScrobbleInsightsPanel = lazy(() =>
+  import('../components/ScrobbleInsightsPanel').then((m) => ({ default: m.ScrobbleInsightsPanel })),
+);
+const VideoLibraryPage = lazy(() =>
+  import('./VideoLibraryPage').then((m) => ({ default: m.VideoLibraryPage })),
+);
+const InsightsPage = lazy(() =>
+  import('./InsightsPage').then((m) => ({ default: m.InsightsPage })),
+);
 import { PlatformLogo } from '../components/PlatformLogos';
 import {
   VinylCheckButton,
@@ -83,6 +91,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  PageSuspenseFallback,
   PageTabs,
   Pill,
   SegmentedControl,
@@ -484,6 +493,10 @@ export function LibraryPage({
   const [scrubTimeMs, setScrubTimeMs] = useState<number | null>(null);
   const scrubTimeRef = useRef<number | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressThumbRef = useRef<HTMLSpanElement | null>(null);
+  const progressTimeTextRef = useRef<HTMLSpanElement | null>(null);
+  const lyricsOpenRef = useRef(false);
   const volumeBarRef = useRef<HTMLDivElement | null>(null);
   const draggingVolumeRef = useRef(false);
   const [draggingVolume, setDraggingVolume] = useState(false);
@@ -750,12 +763,14 @@ export function LibraryPage({
   ]);
 
   useEffect(() => {
+    if (section !== 'browse') return;
     void loadFilters();
-  }, [loadFilters]);
+  }, [section, loadFilters]);
 
   useEffect(() => {
+    if (section !== 'browse') return;
     void loadTracks();
-  }, [loadTracks]);
+  }, [section, loadTracks]);
 
   const handleRefreshAll = useCallback(async () => {
     await Promise.all([loadFilters(), loadTracks()]);
@@ -1679,19 +1694,48 @@ export function LibraryPage({
     [filtersMeta, t],
   );
 
+  lyricsOpenRef.current = Boolean(lyricsTrack);
+
   useEffect(() => {
     if (!isPlaying) return;
     let rafId = 0;
-    const tick = () => {
-      const audio = audioRef.current;
-      if (audio && scrubTimeRef.current === null) {
-        setAudioTimeMs(Math.round(audio.currentTime * 1000));
+    let lastStateSyncTs = 0;
+    let lastDisplayedSec = -1;
+    const tick = (now: number) => {
+      if (!document.hidden) {
+        const audio = audioRef.current;
+        if (audio && scrubTimeRef.current === null) {
+          const ms = Math.round(audio.currentTime * 1000);
+          const durMs =
+            Number.isFinite(audio.duration) && audio.duration > 0
+              ? Math.round(audio.duration * 1000)
+              : audioDurationMs;
+          const pct = durMs > 0 ? Math.min(100, Math.max(0, (ms / durMs) * 100)) : 0;
+          if (progressFillRef.current) {
+            progressFillRef.current.style.width = `${pct}%`;
+          }
+          if (progressThumbRef.current) {
+            progressThumbRef.current.style.left = `${pct}%`;
+          }
+          const sec = Math.floor(ms / 1000);
+          if (sec !== lastDisplayedSec) {
+            lastDisplayedSec = sec;
+            if (progressTimeTextRef.current) {
+              progressTimeTextRef.current.textContent = formatLrcTime(ms);
+            }
+          }
+          // Only trigger React state updates (at 5 Hz) when the synced lyrics modal is actually open
+          if (lyricsOpenRef.current && now - lastStateSyncTs >= 200) {
+            lastStateSyncTs = now;
+            setAudioTimeMs(ms);
+          }
+        }
       }
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying]);
+  }, [isPlaying, audioDurationMs]);
 
   const computeScrubMsFromClientX = useCallback(
     (clientX: number): number => {
@@ -1839,29 +1883,37 @@ export function LibraryPage({
       />
 
       {section === 'videos' ? (
-        <div key="library-videos" className="animate-ts-page">
-          <VideoLibraryPage
-            accounts={accounts}
-            rules={rules}
-            onNotify={onNotify}
-            onRefresh={onRefresh ?? handleRefreshAll}
-            onNavigateAccounts={onNavigateAccounts ?? (() => {})}
-            onExtractChapters={onExtractChapters}
-            embedded
-          />
-        </div>
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <div key="library-videos" className="animate-ts-page">
+            <VideoLibraryPage
+              accounts={accounts}
+              rules={rules}
+              onNotify={onNotify}
+              onRefresh={onRefresh ?? handleRefreshAll}
+              onNavigateAccounts={onNavigateAccounts ?? (() => {})}
+              onExtractChapters={onExtractChapters}
+              embedded
+            />
+          </div>
+        </Suspense>
       ) : section === 'smart' ? (
-        <div key="library-smart" className="animate-ts-page">
-          <SmartPlaylistsPanel accounts={accounts} onNotify={onNotify} />
-        </div>
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <div key="library-smart" className="animate-ts-page">
+            <SmartPlaylistsPanel accounts={accounts} onNotify={onNotify} />
+          </div>
+        </Suspense>
       ) : section === 'stats' ? (
-        <div key="library-stats" className="animate-ts-page">
-          <InsightsPage accounts={accounts} onNotify={onNotify} embeddedSection="library" />
-        </div>
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <div key="library-stats" className="animate-ts-page">
+            <InsightsPage accounts={accounts} onNotify={onNotify} embeddedSection="library" />
+          </div>
+        </Suspense>
       ) : section === 'scrobble' ? (
-        <div key="library-scrobble" className="animate-ts-page">
-          <ScrobbleInsightsPanel accounts={accounts} onNotify={onNotify} />
-        </div>
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <div key="library-scrobble" className="animate-ts-page">
+            <ScrobbleInsightsPanel accounts={accounts} onNotify={onNotify} />
+          </div>
+        </Suspense>
       ) : (
         <div key="library-browse" className="space-y-5 animate-ts-page">
       {/* Filter Toolbar */}
@@ -3374,7 +3426,7 @@ export function LibraryPage({
                       src={playerTrack.coverUrl}
                       alt=""
                       referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover"
+                      className="absolute inset-0 w-full h-full object-cover" loading="lazy" decoding="async"
                     />
                   )}
                   <span className="relative z-10 w-[4px] h-[4px] rounded-full bg-stone-200 ring-1 ring-black/40" />
@@ -3413,7 +3465,10 @@ export function LibraryPage({
               </button>
 
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                <span className="text-[11px] font-mono text-stone-300 tabular-nums w-9 text-right shrink-0">
+                <span
+                  ref={progressTimeTextRef}
+                  className="text-[11px] font-mono text-stone-300 tabular-nums w-9 text-right shrink-0"
+                >
                   {formatLrcTime(displayedAudioTimeMs)}
                 </span>
 
@@ -3468,10 +3523,12 @@ export function LibraryPage({
                 >
                   <div className="relative h-1.5 group-hover/bar:h-2 w-full rounded-full bg-[#0f0e0d] border border-[#3a3633] shadow-[inset_0_1px_2px_rgba(0,0,0,0.8)] transition-[height] duration-150">
                     <div
+                      ref={progressFillRef}
                       className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400"
                       style={{ width: `${progressPct}%` }}
                     />
                     <span
+                      ref={progressThumbRef}
                       className={cn(
                         'pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 rounded-full bg-gradient-to-b from-white to-stone-400 shadow-[0_1px_4px_rgba(0,0,0,0.65)] transition-transform duration-100',
                         scrubTimeMs !== null

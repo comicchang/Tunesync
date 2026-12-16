@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -81,12 +83,21 @@ import {
   VideoMatchOptionsPanel,
 } from '../components/VideoMatchOptionsPanel';
 import { VideoEmbedPlayer, type VideoEmbedTarget } from '../components/VideoEmbedPlayer';
-import { VideoChaptersExtractorPanel } from '../components/VideoChaptersExtractorPanel';
-import {
-  LocalMusicFolderPanel,
-  type LocalMusicFolderPanelHandle,
-} from '../components/LocalMusicFolderPanel';
-import { MusicInboxPanel } from '../components/MusicInboxPanel';
+import type { LocalMusicFolderPanelHandle } from '../components/LocalMusicFolderPanel';
+
+const VideoChaptersExtractorPanel = lazy(() =>
+  import('../components/VideoChaptersExtractorPanel').then((m) => ({
+    default: m.VideoChaptersExtractorPanel,
+  })),
+);
+const LocalMusicFolderPanel = lazy(() =>
+  import('../components/LocalMusicFolderPanel').then((m) => ({
+    default: m.LocalMusicFolderPanel,
+  })),
+);
+const MusicInboxPanel = lazy(() =>
+  import('../components/MusicInboxPanel').then((m) => ({ default: m.MusicInboxPanel })),
+);
 import {
   AlertBanner,
   Button,
@@ -98,6 +109,7 @@ import {
   FormField,
   Input,
   Modal,
+  PageSuspenseFallback,
   PageTabs,
   Pill,
   SegmentedControl,
@@ -380,7 +392,7 @@ function ExportPlaylistThumb({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="size-full object-cover"
+          className="size-full object-cover" decoding="async"
         />
       ) : platform ? (
         <PlatformLogo platform={platform} className="size-4 opacity-85" />
@@ -474,6 +486,12 @@ export function PlaylistTransferPage({
   const [parseError, setParseError] = useState<string | null>(null);
   const [parseResult, setParseResult] = useState<TransferParseResultDto | null>(null);
   const [selectedParsedIndices, setSelectedParsedIndices] = useState<number[]>([]);
+  const [parsedRenderLimit, setParsedRenderLimit] = useState(120);
+  const [matchRenderLimit, setMatchRenderLimit] = useState(100);
+
+  useEffect(() => {
+    setParsedRenderLimit(120);
+  }, [parseResult]);
 
   // Target platform configuration
   const writableAccounts = useMemo(
@@ -499,6 +517,10 @@ export function PlaylistTransferPage({
   const [matchError, setMatchError] = useState<string | null>(null);
   const [matchResult, setMatchResult] = useState<TransferMatchResultDto | null>(null);
   const [matchFilter, setMatchFilter] = useState<MatchFilter>('ALL');
+
+  useEffect(() => {
+    setMatchRenderLimit(100);
+  }, [matchResult, matchFilter]);
   const [checkedMatchRows, setCheckedMatchRows] = useState<Record<number, boolean>>({});
   const [chosenCandidateIdx, setChosenCandidateIdx] = useState<Record<number, number>>({});
   const [committing, setCommitting] = useState(false);
@@ -559,9 +581,13 @@ export function PlaylistTransferPage({
     }
   }, []);
 
+  const discogsLoadedRef = useRef(false);
   useEffect(() => {
+    if (activeTab !== 'import' || importSubView !== 'batch' || importMode !== 'discogs') return;
+    if (discogsLoadedRef.current) return;
+    discogsLoadedRef.current = true;
     void loadDiscogsSettings();
-  }, [loadDiscogsSettings]);
+  }, [activeTab, importSubView, importMode, loadDiscogsSettings]);
 
   const togglePreviewAudio = useCallback(
     (previewUrl: string) => {
@@ -662,6 +688,7 @@ export function PlaylistTransferPage({
   );
 
   useEffect(() => {
+    if (activeTab !== 'import' || importSubView !== 'batch') return;
     if (!targetAccountId) {
       targetPlaylistsSeqRef.current += 1;
       setTargetPlaylists([]);
@@ -670,7 +697,7 @@ export function PlaylistTransferPage({
       return;
     }
     void loadTargetPlaylists(targetAccountId);
-  }, [targetAccountId, loadTargetPlaylists]);
+  }, [activeTab, importSubView, targetAccountId, loadTargetPlaylists]);
 
   // Load export playlists for Export tab
   const loadExportPlaylists = useCallback(
@@ -1560,14 +1587,16 @@ export function PlaylistTransferPage({
       />
 
       {activeTab === 'local_folders' && (
-        <LocalMusicFolderPanel
-          ref={localFoldersRef}
-          accounts={accounts}
-          onNotify={onNotify}
-          onImportFolderTracks={handleImportLocalFolderTracks}
-          hideInlineActions
-          onLoadingChange={setLocalFoldersLoading}
-        />
+        <Suspense fallback={<PageSuspenseFallback compact />}>
+          <LocalMusicFolderPanel
+            ref={localFoldersRef}
+            accounts={accounts}
+            onNotify={onNotify}
+            onImportFolderTracks={handleImportLocalFolderTracks}
+            hideInlineActions
+            onLoadingChange={setLocalFoldersLoading}
+          />
+        </Suspense>
       )}
 
       {/* ====================================================================
@@ -1576,13 +1605,15 @@ export function PlaylistTransferPage({
       {activeTab === 'import' && (
         <div className="space-y-5">
           {importSubView === 'inbox' ? (
-            <MusicInboxPanel
-              accounts={accounts}
-              onNotify={onNotify}
-              onImmediateImport={(raw) => void handleImmediateImportFromInbox(raw)}
-              onCountsChange={onInboxCountsChange}
-              refreshNonce={inboxRefreshNonce}
-            />
+            <Suspense fallback={<PageSuspenseFallback compact />}>
+              <MusicInboxPanel
+                accounts={accounts}
+                onNotify={onNotify}
+                onImmediateImport={(raw) => void handleImmediateImportFromInbox(raw)}
+                onCountsChange={onInboxCountsChange}
+                refreshNonce={inboxRefreshNonce}
+              />
+            </Suspense>
           ) : (
         <div className="space-y-6 animate-ts-panel">
           {/* Scheme 2C: Neutral Ceramic-White Physical Media Intake Tray */}
@@ -1977,12 +2008,14 @@ export function PlaylistTransferPage({
                         {t('transfer.backToLinkInput')}
                       </Button>
                     </div>
-                    <VideoChaptersExtractorPanel
-                      accounts={accounts}
-                      initialUrl={activeVideoChapterUrl}
-                      onClearInitialUrl={onClearInitialVideoUrl}
-                      onNotify={onNotify}
-                    />
+                    <Suspense fallback={<PageSuspenseFallback compact />}>
+                      <VideoChaptersExtractorPanel
+                        accounts={accounts}
+                        initialUrl={activeVideoChapterUrl}
+                        onClearInitialUrl={onClearInitialVideoUrl}
+                        onNotify={onNotify}
+                      />
+                    </Suspense>
                   </div>
                 ) : (
                 <div className="space-y-4">
@@ -2267,7 +2300,7 @@ export function PlaylistTransferPage({
                           alt=""
                           aria-hidden="true"
                           draggable={false}
-                          className="size-4 rounded-[20%] object-cover select-none"
+                          className="size-4 rounded-[20%] object-cover select-none" loading="lazy" decoding="async"
                         />
                       )}
                       {parsing
@@ -2329,7 +2362,7 @@ export function PlaylistTransferPage({
                             src={discogsPng}
                             alt="Discogs"
                             draggable={false}
-                            className="size-3.5 rounded-[20%] object-cover select-none"
+                            className="size-3.5 rounded-[20%] object-cover select-none" loading="lazy" decoding="async"
                           />
                           Discogs
                         </span>
@@ -2467,7 +2500,7 @@ export function PlaylistTransferPage({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200/80 dark:divide-zinc-800/80 bg-white dark:bg-zinc-900">
-                              {parseResult.tracks.map((track) => {
+                              {parseResult.tracks.slice(0, parsedRenderLimit).map((track) => {
                                 const checked = selectedParsedSet.has(track.index);
                                 return (
                                   <tr
@@ -2513,6 +2546,19 @@ export function PlaylistTransferPage({
                                   </tr>
                                 );
                               })}
+                              {parseResult.tracks.length > parsedRenderLimit && (
+                                <tr>
+                                  <td colSpan={7} className="py-2.5 text-center bg-slate-50/60 dark:bg-zinc-950/40">
+                                    <Button
+                                      variant="secondary"
+                                      size="xs"
+                                      onClick={() => setParsedRenderLimit((n) => n + 200)}
+                                    >
+                                      {t('smartPlaylists.viewAllTracks', { count: parseResult.tracks.length })}
+                                    </Button>
+                                  </td>
+                                </tr>
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -2758,7 +2804,7 @@ export function PlaylistTransferPage({
                             src={musicBrainzSvg}
                             alt="MusicBrainz"
                             draggable={false}
-                            className="size-3.5 object-contain select-none"
+                            className="size-3.5 object-contain select-none" loading="lazy" decoding="async"
                           />
                           {t('transfer.musicbrainzIsrcEnriched', { value: matchResult.musicBrainzEnrichedCount })}
                         </Pill>
@@ -2870,7 +2916,7 @@ export function PlaylistTransferPage({
                   />
                 ) : (
                   <div className="rounded-xl border border-slate-200 dark:border-zinc-800 divide-y divide-slate-200 dark:divide-zinc-800 overflow-hidden">
-                    {filteredMatchEntries.map(({ item, rowIdx }) => {
+                    {filteredMatchEntries.slice(0, matchRenderLimit).map(({ item, rowIdx }) => {
                       const activeCand = getActiveCandidate(item, chosenCandidateIdx[rowIdx]);
                       const isChecked = Boolean(checkedMatchRows[rowIdx]);
                       const statusEntry = MATCH_STATUS_META[item.status];
@@ -3083,6 +3129,17 @@ export function PlaylistTransferPage({
                         </div>
                       );
                     })}
+                    {filteredMatchEntries.length > matchRenderLimit && (
+                      <div className="px-4 py-3 text-center bg-slate-50/60 dark:bg-zinc-950/40">
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => setMatchRenderLimit((n) => n + 150)}
+                        >
+                          {t('smartPlaylists.viewAllTracks', { count: filteredMatchEntries.length })}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </CardBody>

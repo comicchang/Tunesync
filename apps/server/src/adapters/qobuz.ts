@@ -12,6 +12,7 @@ import {
   type QobuzCredentials,
   type SearchQuery,
 } from './base.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import { syncEventBus } from '../core/events.js';
 
 const DEFAULT_QOBUZ_API_BASE = 'https://www.qobuz.com/api.json/0.2';
@@ -242,7 +243,7 @@ export async function loginQobuzWithPassword(
 export class QobuzAdapter implements MusicPlatformAdapter<QobuzCredentials> {
   readonly platform = 'qobuz' as const;
   private readonly limiter = new MinIntervalLimiter(240, 80);
-  private readonly playlistTrackIdCache = new Map<string, string[]>();
+  private readonly playlistTrackIdCache = new BoundedMap<string, string[]>(128);
   private cooldownUntil = 0;
 
   private async throttle(): Promise<void> {

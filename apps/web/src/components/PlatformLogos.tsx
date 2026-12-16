@@ -58,7 +58,7 @@ export function PlatformLogo({ platform, className }: PlatformLogoProps) {
         'shrink-0 object-contain select-none',
         rounded && 'rounded-[22%] object-cover',
         className,
-      )}
+      )} decoding="async"
     />
   );
 }

@@ -1,4 +1,5 @@
 import type { CanonicalTrack, PlaylistSummary } from '@tunesync/shared';
+import { BoundedMap } from '../core/bounded-map.js';
 import { toSimplifiedChinese } from '../core/classifier/rules.js';
 import {
   chunkArray,
@@ -106,9 +107,9 @@ export function mapPlexTrack(item: PlexMetadataItem): CanonicalTrack | null {
 export class PlexAdapter implements MusicPlatformAdapter<PlexCredentials> {
   readonly platform = 'plex' as const;
 
-  private readonly machineIdCache = new Map<string, string>();
-  private readonly musicSectionCache = new Map<string, string>();
-  private readonly playlistItemCache = new Map<string, Map<string, string[]>>();
+  private readonly machineIdCache = new BoundedMap<string, string>(64);
+  private readonly musicSectionCache = new BoundedMap<string, string>(64);
+  private readonly playlistItemCache = new BoundedMap<string, Map<string, string[]>>(128);
 
   private getBaseAndToken(account: AccountContext<PlexCredentials>): {
     baseUrl: string;

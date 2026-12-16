@@ -286,7 +286,7 @@ function CdJewelCase({
                   'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.88) 26%, rgba(0,0,0,0.96) 62%, rgba(0,0,0,1) 100%)',
                 maskImage:
                   'radial-gradient(circle at 50% 50%, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.88) 26%, rgba(0,0,0,0.96) 62%, rgba(0,0,0,1) 100%)',
-              }}
+              }} decoding="async"
             />
           ) : null}
 
@@ -384,7 +384,7 @@ function TrackSleeveThumb({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className={cn('size-full object-cover', muted && 'grayscale-[30%] opacity-90')}
+          className={cn('size-full object-cover', muted && 'grayscale-[30%] opacity-90')} decoding="async"
         />
       ) : (
         <Disc3 className="size-4 text-stone-400 dark:text-zinc-500" aria-hidden="true" />
@@ -542,6 +542,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
   useEffect(() => {
     if (mode !== 'upgrade' || !hasRunningUpgrade) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void loadUpgradeRuns();
     }, 2500);
     return () => window.clearInterval(timer);

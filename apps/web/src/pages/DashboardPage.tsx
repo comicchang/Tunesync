@@ -44,7 +44,14 @@ import {
   getVinylLabelBackground,
 } from '../components/TactileRecordPrimitives';
 import { AudioEqualizer, Button, EmptyState, cn } from '../components/ui';
+import {
+  clearDashboardHomeCache,
+  dashboardHomeCache,
+  enrichedLinerKeys,
+} from '../lib/dashboard-cache';
 import { localizeEventMessage, useI18n } from '../lib/i18n';
+
+export { clearDashboardHomeCache };
 
 interface Props {
   currentUserId: string;
@@ -81,18 +88,6 @@ interface Props {
   busyRuleIds: ReadonlySet<string>;
 }
 
-interface CachedDashboardHomeEntry {
-  home: DashboardHomeDto;
-  linerNote: DashboardLinerNoteDto | null;
-  lyricQuote?: DashboardLyricQuoteDto | null;
-  lyricSeed?: number;
-  shuffleSeed: number;
-  lensOffset: number;
-  lensExclude?: string;
-  fetchedAt: number;
-  runsSignature: string;
-}
-
 interface PersistedDailyViewState {
   dateKey: string;
   lensOffset: number;
@@ -102,8 +97,6 @@ interface PersistedDailyViewState {
 
 const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
 const DAILY_VIEW_STATE_PREFIX = 'tunesync:dashboard-daily-view:';
-const dashboardHomeCache = new Map<string, CachedDashboardHomeEntry>();
-const enrichedLinerKeys = new Set<string>();
 const activeLinerTrackByUser = new Map<string, string>();
 
 function getLocalTodayKey(): string {
@@ -139,11 +132,6 @@ function writePersistedDailyView(userId: string, state: PersistedDailyViewState)
   } catch {
     // ignore storage errors
   }
-}
-
-export function clearDashboardHomeCache(): void {
-  dashboardHomeCache.clear();
-  enrichedLinerKeys.clear();
 }
 
 interface PlayableHomeTrack {

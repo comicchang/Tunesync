@@ -356,7 +356,7 @@ export function VideoChaptersExtractorPanel({
                       src={result.coverUrl}
                       alt={result.videoTitle}
                       referrerPolicy="no-referrer"
-                      className="w-20 aspect-video rounded-lg object-cover shrink-0 border border-slate-200 dark:border-zinc-700"
+                      className="w-20 aspect-video rounded-lg object-cover shrink-0 border border-slate-200 dark:border-zinc-700" loading="lazy" decoding="async"
                     />
                   )}
                   <div className="min-w-0 space-y-1">

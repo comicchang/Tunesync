@@ -12,40 +12,16 @@ import { translateKey, type TranslationKey } from '../locales';
 import { Pill, StatusDot, type SemanticTone } from './ui';
 import { PlatformLogo } from './PlatformLogos';
 
-const PLATFORMS: Platform[] = [
-  'qqmusic',
-  'netease',
-  'spotify',
-  'apple_music',
-  'youtube_music',
-  'tidal',
-  'deezer',
-  'qobuz',
-  'bilibili',
-  'youtube',
-  'navidrome',
-  'jellyfin',
-  'plex',
-];
-
-function buildPlatformLabels(locale: 'zh-CN' | 'en-US'): Record<Platform, string> {
-  return Object.fromEntries(
-    PLATFORMS.map((p) => [p, translateKey(locale, `badges.platform.${p}` as TranslationKey)]),
-  ) as Record<Platform, string>;
-}
-
-export const PLATFORM_LABELS: Record<Platform, string> = buildPlatformLabels('zh-CN');
-export const PLATFORM_LABELS_EN: Record<Platform, string> = buildPlatformLabels('en-US');
-
 export function getPlatformLabel(platform: Platform, isEn: boolean): string {
   return translateKey(isEn ? 'en-US' : 'zh-CN', `badges.platform.${platform}` as TranslationKey);
 }
 
 const SYNC_MODES: SyncMode[] = ['APPEND_ONLY', 'MIRROR', 'BIDIRECTIONAL'];
 
-function buildSyncModeLabels(
-  locale: 'zh-CN' | 'en-US',
+export function getSyncModeLabels(
+  isEn: boolean,
 ): Record<SyncMode, { label: string; desc: string }> {
+  const locale = isEn ? 'en-US' : 'zh-CN';
   return Object.fromEntries(
     SYNC_MODES.map((m) => [
       m,
@@ -57,49 +33,22 @@ function buildSyncModeLabels(
   ) as Record<SyncMode, { label: string; desc: string }>;
 }
 
-export const SYNC_MODE_LABELS: Record<SyncMode, { label: string; desc: string }> =
-  buildSyncModeLabels('zh-CN');
-export const SYNC_MODE_LABELS_EN: Record<SyncMode, { label: string; desc: string }> =
-  buildSyncModeLabels('en-US');
-
 export function SyncModeBadge({ mode }: { mode: SyncMode }) {
   const { isEn } = useI18n();
   const tone: SemanticTone =
     mode === 'BIDIRECTIONAL' ? 'info' : mode === 'MIRROR' ? 'warning' : 'neutral';
-  const labels = isEn ? SYNC_MODE_LABELS_EN : SYNC_MODE_LABELS;
-  return <Pill tone={tone}>{labels[mode]?.label ?? mode}</Pill>;
+  const label = translateKey(
+    isEn ? 'en-US' : 'zh-CN',
+    `badges.syncMode.${mode}.label` as TranslationKey,
+  );
+  return <Pill tone={tone}>{label || mode}</Pill>;
 }
-
-const VERSION_POLICIES: VersionPolicy[] = [
-  'PREFER_STUDIO',
-  'PREFER_LIVE',
-  'KEEP_ORIGINAL',
-  'STRICT_STUDIO',
-  'STRICT_LIVE',
-];
-
-function buildVersionPolicyLabels(
-  locale: 'zh-CN' | 'en-US',
-): Record<VersionPolicy, { label: string; desc: string }> {
-  return Object.fromEntries(
-    VERSION_POLICIES.map((p) => [
-      p,
-      {
-        label: translateKey(locale, `badges.versionPolicy.${p}.label` as TranslationKey),
-        desc: translateKey(locale, `badges.versionPolicy.${p}.desc` as TranslationKey),
-      },
-    ]),
-  ) as Record<VersionPolicy, { label: string; desc: string }>;
-}
-
-export const VERSION_POLICY_LABELS: Record<VersionPolicy, { label: string; desc: string }> =
-  buildVersionPolicyLabels('zh-CN');
-export const VERSION_POLICY_LABELS_EN: Record<VersionPolicy, { label: string; desc: string }> =
-  buildVersionPolicyLabels('en-US');
 
 export function getVersionPolicyLabel(policy: VersionPolicy, isEn: boolean): string {
-  const labels = isEn ? VERSION_POLICY_LABELS_EN : VERSION_POLICY_LABELS;
-  return labels[policy]?.label ?? policy;
+  return translateKey(
+    isEn ? 'en-US' : 'zh-CN',
+    `badges.versionPolicy.${policy}.label` as TranslationKey,
+  );
 }
 
 const PLATFORM_PILL_STYLES: Record<Platform, string> = {

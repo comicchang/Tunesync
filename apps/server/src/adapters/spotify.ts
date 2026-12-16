@@ -12,6 +12,7 @@ import {
   type SpotifyCredentials,
   type SpotifyPathfinderConfig,
 } from './base.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import { syncEventBus } from '../core/events.js';
 
 const SPOTIFY_API_BASE = 'https://api.spotify.com/v1';
@@ -500,12 +501,12 @@ export class SpotifyAdapter implements MusicPlatformAdapter<SpotifyCredentials> 
   // (which otherwise resets/extends Dev Mode bans).
   private readonly rateLimitedUntil = new Map<string, number>();
   // Snapshot-keyed playlist track cache: cuts unchanged 1000-track playlist reads from ~10 calls to 1 call.
-  private readonly playlistCache = new Map<
+  private readonly playlistCache = new BoundedMap<
     string,
     { snapshotId: string; tracks: CanonicalTrack[]; cachedAt: number }
-  >();
+  >(64);
   // Short-lived search result cache (10 min TTL) so retries / dry-runs / duplicate queries burn 0 extra quota.
-  private readonly searchCache = new Map<string, { tracks: CanonicalTrack[]; expiresAt: number }>();
+  private readonly searchCache = new BoundedMap<string, { tracks: CanonicalTrack[]; expiresAt: number }>(1_000);
 
   getRateLimitRemainingSec(accountId: string): number {
     const until = this.rateLimitedUntil.get(accountId);

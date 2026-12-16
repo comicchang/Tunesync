@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -43,20 +43,46 @@ import type {
 import { api } from './api';
 import { useTheme } from './lib/theme';
 import { localizeAlertMessage, useI18n } from './lib/i18n';
-import { Button, Modal, StatusDot, Textarea, cn } from './components/ui';
+import { Button, Modal, PageSuspenseFallback, StatusDot, Textarea, cn } from './components/ui';
 import { PlatformLogo } from './components/PlatformLogos';
 import { getPlatformLabel } from './components/Badges';
-import { LoginScreen } from './components/LoginScreen';
 import tunesyncLogoSvg from './assets/tunesync-logo.svg';
-import { DashboardPage, clearDashboardHomeCache } from './pages/DashboardPage';
-import { DailyDiscoveryPage, type DailyDiscoverySubTab } from './pages/DailyDiscoveryPage';
-import { LibraryPage, type LibrarySubTab } from './pages/LibraryPage';
-import { AccountsPage } from './pages/AccountsPage';
-import { RulesPage, type RulesSubTab } from './pages/RulesPage';
-import { ReviewsPage } from './pages/ReviewsPage';
-import { DeadTracksPage, type DeadTracksSubTab } from './pages/DeadTracksPage';
-import { PlaylistTransferPage } from './pages/PlaylistTransferPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { clearDashboardHomeCache } from './lib/dashboard-cache';
+import type { DailyDiscoverySubTab } from './pages/DailyDiscoveryPage';
+import type { LibrarySubTab } from './pages/LibraryPage';
+import type { RulesSubTab } from './pages/RulesPage';
+import type { DeadTracksSubTab } from './pages/DeadTracksPage';
+
+const LoginScreen = lazy(() =>
+  import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const DailyDiscoveryPage = lazy(() =>
+  import('./pages/DailyDiscoveryPage').then((m) => ({ default: m.DailyDiscoveryPage })),
+);
+const LibraryPage = lazy(() =>
+  import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+);
+const AccountsPage = lazy(() =>
+  import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })),
+);
+const RulesPage = lazy(() =>
+  import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })),
+);
+const ReviewsPage = lazy(() =>
+  import('./pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage })),
+);
+const DeadTracksPage = lazy(() =>
+  import('./pages/DeadTracksPage').then((m) => ({ default: m.DeadTracksPage })),
+);
+const PlaylistTransferPage = lazy(() =>
+  import('./pages/PlaylistTransferPage').then((m) => ({ default: m.PlaylistTransferPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 type Tab =
   | 'dashboard'
@@ -269,44 +295,69 @@ export function App() {
     if (status) setDeadTrackStatus(status);
   }, []);
 
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const lastFullRefreshAtRef = useRef<number>(0);
+
   const refreshAll = useCallback(
     async (options: { silent?: boolean } = {}) => {
-      if (!options.silent) setRefreshing(true);
-      try {
-        const [accs, rls, rns, revList, ai, notif, deadStatus, inboxCounts] = await Promise.all([
-          api.getAccounts(),
-          api.getRules(),
-          api.getRuns(),
-          api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 20 }),
-          api.getAiSettings().catch(() => null),
-          api.getNotificationSettings().catch(() => null),
-          api.getDeadTrackStatus().catch(() => null),
-          api.getInboxCounts().catch(() => null),
-        ]);
-        setAccounts(accs);
-        setRules(rls);
-        setRuns(rns);
-        setReviews(revList.items);
-        setActionableReviewCount(revList.counts.actionable);
-        setAiSettings(ai);
-        setNotificationSettings(notif);
-        setDeadTrackStatus(deadStatus);
-        setInboxPendingCount(inboxCounts?.pendingItems ?? 0);
-      } catch (err) {
-        if (!options.silent) {
-          notify(
-            err instanceof Error
-              ? err.message
-              : tRef.current('app.failedToLoadData'),
-            true,
-          );
-        }
-      } finally {
-        if (!options.silent) setRefreshing(false);
+      if (refreshInFlightRef.current) {
+        return refreshInFlightRef.current;
       }
+      if (!options.silent) setRefreshing(true);
+      const task = (async () => {
+        try {
+          const [accs, rls, rns, revList, deadStatus, inboxCounts] = await Promise.all([
+            api.getAccounts(),
+            api.getRules(),
+            api.getRuns(),
+            api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 20 }),
+            api.getDeadTrackStatus().catch(() => null),
+            api.getInboxCounts().catch(() => null),
+          ]);
+          setAccounts(accs);
+          setRules(rls);
+          setRuns(rns);
+          setReviews(revList.items);
+          setActionableReviewCount(revList.counts.actionable);
+          setDeadTrackStatus(deadStatus);
+          setInboxPendingCount(inboxCounts?.pendingItems ?? 0);
+          lastFullRefreshAtRef.current = Date.now();
+        } catch (err) {
+          if (!options.silent) {
+            notify(
+              err instanceof Error
+                ? err.message
+                : tRef.current('app.failedToLoadData'),
+              true,
+            );
+          }
+        } finally {
+          refreshInFlightRef.current = null;
+          if (!options.silent) setRefreshing(false);
+        }
+      })();
+      refreshInFlightRef.current = task;
+      return task;
     },
     [notify],
   );
+
+  // Lightweight incremental refresh during live sync ticks (skips accounts/settings/dead-tracks/inbox)
+  const refreshSyncLive = useCallback(async () => {
+    try {
+      const [rls, rns, revList] = await Promise.all([
+        api.getRules(),
+        api.getRuns(),
+        api.getReviewsList({ bucket: 'actionable', page: 1, pageSize: 20 }),
+      ]);
+      setRules(rls);
+      setRuns(rns);
+      setReviews(revList.items);
+      setActionableReviewCount(revList.counts.actionable);
+    } catch {
+      // ignore transient live-tick errors
+    }
+  }, []);
 
   const isUnlocked = authChecked && (!authStatus?.enabled || authStatus.authenticated);
   const currentUserId = authStatus?.currentUser?.id ?? 'default';
@@ -446,17 +497,15 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Auto-refresh silently when switching pages or returning to the browser tab
-  useEffect(() => {
-    if (!isUnlocked) return;
-    refreshAll({ silent: true });
-  }, [isUnlocked, tab, refreshAll]);
-
+  // Throttled silent refresh when returning to the browser tab (at most once per 20s)
   useEffect(() => {
     if (!isUnlocked) return;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        refreshAll({ silent: true });
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastFullRefreshAtRef.current > 20_000
+      ) {
+        void refreshAll({ silent: true });
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -471,8 +520,13 @@ export function App() {
       lastSseAtRef.current = now;
       setSseStatus('connected');
       if (event.type === 'heartbeat') {
-        if (event.message === 'connected') {
-          refreshAll({ silent: true });
+        // Only refresh on true SSE reconnects, not on the initial connect right after login
+        if (
+          event.message === 'connected' &&
+          lastFullRefreshAtRef.current > 0 &&
+          now - lastFullRefreshAtRef.current > 15_000
+        ) {
+          void refreshAll({ silent: true });
         }
         return;
       }
@@ -481,15 +535,16 @@ export function App() {
 
       if (event.type === 'sync_finished' || event.type === 'sync_error' || event.type === 'sync_started') {
         lastLiveRefreshRef.current = now;
-        refreshAll({ silent: true });
-      } else if (event.type === 'track_processed' && now - lastLiveRefreshRef.current >= 3000) {
-        // Throttled live refresh every 3s during long syncs so Review Queue & counts update in real time
+        void refreshAll({ silent: true });
+      } else if (event.type === 'track_processed' && now - lastLiveRefreshRef.current >= 4000) {
+        // Throttled lightweight refresh every 4s during long syncs
         lastLiveRefreshRef.current = now;
-        refreshAll({ silent: true });
+        void refreshSyncLive();
       }
     });
 
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       if (lastSseAtRef.current > 0 && Date.now() - lastSseAtRef.current > 45_000) {
         setSseStatus('stale');
       }
@@ -499,7 +554,7 @@ export function App() {
       unsubscribe();
       window.clearInterval(timer);
     };
-  }, [isUnlocked, currentUserId, refreshAll]);
+  }, [isUnlocked, currentUserId, refreshAll, refreshSyncLive]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;
@@ -524,14 +579,27 @@ export function App() {
     });
   };
 
-  useEffect(() => {
-    if (!isUnlocked) return;
-    if (tab !== 'accounts' && tab !== 'dashboard') return;
-    api
-      .getAccounts()
-      .then((accs) => setAccounts(accs))
-      .catch(() => {});
-  }, [isUnlocked, tab]);
+  const handleClearEvents = useCallback(() => setEvents([]), []);
+  const handleInboxCountsChange = useCallback(
+    (c: { pendingItems: number }) => setInboxPendingCount(c.pendingItems),
+    [],
+  );
+  const handleClearInitialVideoUrl = useCallback(
+    () => setTransferVideoTarget((prev) => ({ url: undefined, nonce: prev.nonce })),
+    [],
+  );
+  const handleVersionStatusChange = useCallback((next: SystemVersionStatusDto) => {
+    setVersionStatus(next);
+  }, []);
+  const handleAuthStatusChange = useCallback((next: AuthStatusDto) => {
+    setAuthStatus(next);
+  }, []);
+  const handleAiSettingsSaved = useCallback((saved: AiSettings) => {
+    setAiSettings(saved);
+  }, []);
+  const handleNotifSettingsSaved = useCallback((saved: NotificationSettings) => {
+    setNotificationSettings(saved);
+  }, []);
 
   const handleNavigate = useCallback((nextTab: Tab, options?: NavigateOptions) => {
     setTab(nextTab);
@@ -733,7 +801,7 @@ export function App() {
           <img
             src={tunesyncLogoSvg}
             alt="Tunesync"
-            className="size-8 shrink-0 select-none"
+            className="size-8 shrink-0 select-none" decoding="async"
           />
           {!collapsed && (
             <span className="min-w-0">
@@ -1109,15 +1177,17 @@ export function App() {
 
   if (authStatus?.enabled && !authStatus.authenticated) {
     return (
-      <LoginScreen
-        theme={theme}
-        authStatus={authStatus}
-        versionStatus={versionStatus}
-        onToggleTheme={toggleTheme}
-        onAuthenticated={(nextStatus) => {
-          setAuthStatus(nextStatus);
-        }}
-      />
+      <Suspense fallback={<PageSuspenseFallback />}>
+        <LoginScreen
+          theme={theme}
+          authStatus={authStatus}
+          versionStatus={versionStatus}
+          onToggleTheme={toggleTheme}
+          onAuthenticated={(nextStatus) => {
+            setAuthStatus(nextStatus);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1334,119 +1404,119 @@ export function App() {
             key={`${currentUserId}:${tab}`}
             className="w-full max-w-[90rem] mx-auto space-y-6 lg:space-y-8 animate-ts-page"
           >
-            {tab === 'dashboard' && (
-              <DashboardPage
-                currentUserId={currentUserId}
-                accounts={accounts}
-                rules={rules}
-                runs={runs}
-                reviews={reviews}
-                events={events}
-                deadTrackStatus={deadTrackStatus}
-                onClearEvents={() => setEvents([])}
-                onSyncRule={handleSyncRule}
-                onCancelSyncRule={handleCancelSyncRule}
-                onSyncAllRules={handleSyncAllRules}
-                syncingAll={syncingAll}
-                onNavigate={handleNavigate}
-                onNotify={notify}
-                busyRuleIds={busyRuleIds}
-              />
-            )}
-            {tab === 'daily-discovery' && (
-              <DailyDiscoveryPage
-                accounts={accounts}
-                rules={rules}
-                onNotify={notify}
-                initialTab={dailyDiscoveryTarget.tab}
-                initialTodayView={dailyDiscoveryTarget.todayView}
-                initialTabNonce={dailyDiscoveryTarget.nonce}
-              />
-            )}
-            {tab === 'library' && (
-              <LibraryPage
-                accounts={accounts}
-                rules={rules}
-                onNotify={notify}
-                onRefresh={refreshAll}
-                onNavigateAccounts={() => handleNavigate('accounts')}
-                onExtractChapters={(videoUrl) =>
-                  handleNavigate('transfer', { transferVideoUrl: videoUrl })
-                }
-                initialTab={librarySubTabTarget.tab}
-                initialTabNonce={librarySubTabTarget.nonce}
-              />
-            )}
-            {tab === 'accounts' && (
-              <AccountsPage accounts={accounts} onRefresh={refreshAll} onNotify={notify} />
-            )}
-            {tab === 'rules' && (
-              <RulesPage
-                accounts={accounts}
-                rules={rules}
-                runs={runs}
-                events={events}
-                onClearEvents={() => setEvents([])}
-                onRefresh={refreshAll}
-                onNotify={notify}
-                onSyncRule={handleSyncRule}
-                onCancelSyncRule={handleCancelSyncRule}
-                onSyncAllRules={handleSyncAllRules}
-                syncingAll={syncingAll}
-                busyRuleIds={busyRuleIds}
-                initialTab={rulesSubTabTarget.tab}
-                initialTabNonce={rulesSubTabTarget.nonce}
-              />
-            )}
-            {tab === 'reviews' && (
-              <ReviewsPage
-                reviews={reviews}
-                rules={rules}
-                onRefresh={refreshAll}
-                onNotify={notify}
-              />
-            )}
-            {tab === 'dead-tracks' && (
-              <DeadTracksPage
-                accounts={accounts}
-                rules={rules}
-                initialStatus={deadTrackStatus}
-                onNotify={notify}
-                onRefreshBadge={refreshDeadTrackBadge}
-                onRefreshGlobal={refreshAll}
-                onNavigateAccounts={() => handleNavigate('accounts')}
-                initialTab={deadTracksTarget.tab}
-                initialTabNonce={deadTracksTarget.nonce}
-                openScheduleNonce={deadTracksTarget.scheduleNonce}
-              />
-            )}
-            {tab === 'transfer' && (
-              <PlaylistTransferPage
-                accounts={accounts}
-                onNotify={notify}
-                initialVideoUrl={transferVideoTarget.url}
-                initialVideoNonce={transferVideoTarget.nonce}
-                onClearInitialVideoUrl={() =>
-                  setTransferVideoTarget((prev) => ({ url: undefined, nonce: prev.nonce }))
-                }
-                inboxRefreshNonce={inboxRefreshNonce}
-                onInboxCountsChange={(c) => setInboxPendingCount(c.pendingItems)}
-              />
-            )}
-            {tab === 'settings' && (
-              <SettingsPage
-                initialSettings={aiSettings}
-                initialNotificationSettings={notificationSettings}
-                authStatus={authStatus}
-                versionStatus={versionStatus}
-                onVersionStatusChange={(next) => setVersionStatus(next)}
-                onAuthStatusChange={(next) => setAuthStatus(next)}
-                onSaved={(saved) => setAiSettings(saved)}
-                onNotificationSaved={(saved) => setNotificationSettings(saved)}
-                onRefreshAll={refreshAll}
-                onNotify={notify}
-              />
-            )}
+            <Suspense fallback={<PageSuspenseFallback />}>
+              {tab === 'dashboard' && (
+                <DashboardPage
+                  currentUserId={currentUserId}
+                  accounts={accounts}
+                  rules={rules}
+                  runs={runs}
+                  reviews={reviews}
+                  events={events}
+                  deadTrackStatus={deadTrackStatus}
+                  onClearEvents={handleClearEvents}
+                  onSyncRule={handleSyncRule}
+                  onCancelSyncRule={handleCancelSyncRule}
+                  onSyncAllRules={handleSyncAllRules}
+                  syncingAll={syncingAll}
+                  onNavigate={handleNavigate}
+                  onNotify={notify}
+                  busyRuleIds={busyRuleIds}
+                />
+              )}
+              {tab === 'daily-discovery' && (
+                <DailyDiscoveryPage
+                  accounts={accounts}
+                  rules={rules}
+                  onNotify={notify}
+                  initialTab={dailyDiscoveryTarget.tab}
+                  initialTodayView={dailyDiscoveryTarget.todayView}
+                  initialTabNonce={dailyDiscoveryTarget.nonce}
+                />
+              )}
+              {tab === 'library' && (
+                <LibraryPage
+                  accounts={accounts}
+                  rules={rules}
+                  onNotify={notify}
+                  onRefresh={refreshAll}
+                  onNavigateAccounts={() => handleNavigate('accounts')}
+                  onExtractChapters={(videoUrl) =>
+                    handleNavigate('transfer', { transferVideoUrl: videoUrl })
+                  }
+                  initialTab={librarySubTabTarget.tab}
+                  initialTabNonce={librarySubTabTarget.nonce}
+                />
+              )}
+              {tab === 'accounts' && (
+                <AccountsPage accounts={accounts} onRefresh={refreshAll} onNotify={notify} />
+              )}
+              {tab === 'rules' && (
+                <RulesPage
+                  accounts={accounts}
+                  rules={rules}
+                  runs={runs}
+                  events={events}
+                  onClearEvents={handleClearEvents}
+                  onRefresh={refreshAll}
+                  onNotify={notify}
+                  onSyncRule={handleSyncRule}
+                  onCancelSyncRule={handleCancelSyncRule}
+                  onSyncAllRules={handleSyncAllRules}
+                  syncingAll={syncingAll}
+                  busyRuleIds={busyRuleIds}
+                  initialTab={rulesSubTabTarget.tab}
+                  initialTabNonce={rulesSubTabTarget.nonce}
+                />
+              )}
+              {tab === 'reviews' && (
+                <ReviewsPage
+                  reviews={reviews}
+                  rules={rules}
+                  onRefresh={refreshAll}
+                  onNotify={notify}
+                />
+              )}
+              {tab === 'dead-tracks' && (
+                <DeadTracksPage
+                  accounts={accounts}
+                  rules={rules}
+                  initialStatus={deadTrackStatus}
+                  onNotify={notify}
+                  onRefreshBadge={refreshDeadTrackBadge}
+                  onRefreshGlobal={refreshAll}
+                  onNavigateAccounts={() => handleNavigate('accounts')}
+                  initialTab={deadTracksTarget.tab}
+                  initialTabNonce={deadTracksTarget.nonce}
+                  openScheduleNonce={deadTracksTarget.scheduleNonce}
+                />
+              )}
+              {tab === 'transfer' && (
+                <PlaylistTransferPage
+                  accounts={accounts}
+                  onNotify={notify}
+                  initialVideoUrl={transferVideoTarget.url}
+                  initialVideoNonce={transferVideoTarget.nonce}
+                  onClearInitialVideoUrl={handleClearInitialVideoUrl}
+                  inboxRefreshNonce={inboxRefreshNonce}
+                  onInboxCountsChange={handleInboxCountsChange}
+                />
+              )}
+              {tab === 'settings' && (
+                <SettingsPage
+                  initialSettings={aiSettings}
+                  initialNotificationSettings={notificationSettings}
+                  authStatus={authStatus}
+                  versionStatus={versionStatus}
+                  onVersionStatusChange={handleVersionStatusChange}
+                  onAuthStatusChange={handleAuthStatusChange}
+                  onSaved={handleAiSettingsSaved}
+                  onNotificationSaved={handleNotifSettingsSaved}
+                  onRefreshAll={refreshAll}
+                  onNotify={notify}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
       </div>

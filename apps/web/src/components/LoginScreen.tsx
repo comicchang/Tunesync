@@ -46,8 +46,27 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
   const isMultiUser = Boolean(authStatus?.multiUserEnabled);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
+    let timeoutId = 0;
+    const scheduleNextMinute = () => {
+      const delay = Math.max(1000, 60_000 - (Date.now() % 60_000) + 50);
+      timeoutId = window.setTimeout(() => {
+        if (!document.hidden) {
+          setNow(new Date());
+        }
+        scheduleNextMinute();
+      }, delay);
+    };
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        setNow(new Date());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    scheduleNextMinute();
+    return () => {
+      window.clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   const { time, date } = formatClock(now, locale);
@@ -208,7 +227,7 @@ export function LoginScreen({ theme, authStatus, versionStatus, onToggleTheme, o
                 src={tunesyncLogo}
                 alt="Tunesync"
                 className="size-11 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(37,99,235,0.28)] select-none"
-                draggable={false}
+                draggable={false} decoding="async"
               />
               <div className="min-w-0">
                 <h1 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-zinc-100 leading-tight">

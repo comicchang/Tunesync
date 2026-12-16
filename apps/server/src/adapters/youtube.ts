@@ -1,3 +1,4 @@
+import { BoundedMap } from '../core/bounded-map.js';
 import {
   resolveVideoContentPriorities,
   type CanonicalTrack,
@@ -1318,7 +1319,7 @@ export interface YouTubeVideoMusicMetadata {
   tags?: string[];
 }
 
-const ytMusicMetaCache = new Map<string, { data: YouTubeVideoMusicMetadata | null; ts: number }>();
+const ytMusicMetaCache = new BoundedMap<string, { data: YouTubeVideoMusicMetadata | null; ts: number }>(2_000);
 const YT_MUSIC_META_CACHE_TTL_MS = 60 * 60 * 1000;
 
 function asObj(v: unknown): JsonObj | undefined {

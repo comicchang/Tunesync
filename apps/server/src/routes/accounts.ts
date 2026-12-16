@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from '../core/bounded-map.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import {
@@ -2209,10 +2210,10 @@ export function registerAccountRoutes(
     }
   });
 
-  const playlistsListCache = new Map<
+  const playlistsListCache = new BoundedMap<
     string,
     { data: Awaited<ReturnType<ReturnType<AdapterRegistry['get']>['listUserPlaylists']>>; fetchedAt: number }
-  >();
+  >(64);
   const PLAYLISTS_LIST_CACHE_TTL_MS = 60_000;
 
   app.get('/api/accounts/:id/playlists', async (req, reply) => {

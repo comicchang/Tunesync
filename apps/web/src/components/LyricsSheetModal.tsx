@@ -165,7 +165,7 @@ export function LyricsSheetModal({
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
-              className="pointer-events-none absolute inset-0 size-full object-cover opacity-35 blur-3xl scale-125 saturate-125"
+              className="pointer-events-none absolute inset-0 size-full object-cover opacity-35 blur-3xl scale-125 saturate-125" loading="lazy" decoding="async"
             />
           )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-[#171615]/70 to-[#111010]/95" />

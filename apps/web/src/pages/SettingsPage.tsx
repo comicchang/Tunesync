@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Bell,
   Bot,
@@ -41,10 +41,18 @@ import type {
 } from '@tunesync/shared';
 import musicBrainzSvg from '../assets/musicbrainz.svg';
 import { api } from '../api';
-import { AboutVersionSection } from '../components/AboutVersionSection';
-import { HouseholdUsersCard } from '../components/HouseholdUsersCard';
-import { AutoBackupSection } from '../components/AutoBackupSection';
-import { McpSettingsSection } from '../components/McpSettingsSection';
+const AboutVersionSection = lazy(() =>
+  import('../components/AboutVersionSection').then((m) => ({ default: m.AboutVersionSection })),
+);
+const HouseholdUsersCard = lazy(() =>
+  import('../components/HouseholdUsersCard').then((m) => ({ default: m.HouseholdUsersCard })),
+);
+const AutoBackupSection = lazy(() =>
+  import('../components/AutoBackupSection').then((m) => ({ default: m.AutoBackupSection })),
+);
+const McpSettingsSection = lazy(() =>
+  import('../components/McpSettingsSection').then((m) => ({ default: m.McpSettingsSection })),
+);
 import { localizeAlertMessage, useI18n } from '../lib/i18n';
 import {
   AlertBanner,
@@ -55,6 +63,7 @@ import {
   CardHeader,
   FormField,
   Input,
+  PageSuspenseFallback,
   Pill,
   Select,
   Switch,
@@ -938,6 +947,7 @@ export function SettingsPage({
           </div>
 
           <div key={activeTab} className="space-y-6 animate-ts-page">
+            <Suspense fallback={<PageSuspenseFallback compact />}>
         {/* Tab 1: Coexisting Dual-Model AI & Scope Routing */}
         {isAdmin && activeTab === 'ai' && (
           <div className="space-y-7">
@@ -1348,7 +1358,7 @@ export function SettingsPage({
                     src={musicBrainzSvg}
                     alt="MusicBrainz"
                     draggable={false}
-                    className="size-5 object-contain select-none"
+                    className="size-5 object-contain select-none" decoding="async"
                   />
                 </span>
                 <div className="min-w-0">
@@ -2858,6 +2868,7 @@ export function SettingsPage({
             onNotify={onNotify}
           />
         )}
+            </Suspense>
           </div>
         </section>
       </div>

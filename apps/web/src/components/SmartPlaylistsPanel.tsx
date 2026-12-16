@@ -170,7 +170,7 @@ function SmartCrateSleeve({
                 alt=""
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="size-full object-cover"
+                className="size-full object-cover" decoding="async"
               />
             ))}
           </div>
@@ -180,7 +180,7 @@ function SmartCrateSleeve({
             alt=""
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="size-full object-cover"
+            className="size-full object-cover" decoding="async"
           />
         ) : (
           <div className="size-full bg-gradient-to-br from-stone-800 via-stone-900 to-zinc-950 grid place-items-center">
@@ -1119,7 +1119,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                                     alt=""
                                     loading="lazy"
                                     referrerPolicy="no-referrer"
-                                    className="size-full object-cover"
+                                    className="size-full object-cover" decoding="async"
                                   />
                                 ) : (
                                   <Disc3 className="size-3.5 text-stone-400" />
@@ -1216,7 +1216,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                                   alt=""
                                   loading="lazy"
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover"
+                                  className="size-full object-cover" decoding="async"
                                 />
                               ) : (
                                 <Disc3 className="size-3 text-stone-400" />
@@ -1309,7 +1309,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                                       alt=""
                                       loading="lazy"
                                       referrerPolicy="no-referrer"
-                                      className="size-full object-cover"
+                                      className="size-full object-cover" decoding="async"
                                     />
                                   ) : (
                                     <Disc3 className="size-3.5 text-stone-400" />
@@ -1855,7 +1855,7 @@ export function SmartPlaylistsPanel({ accounts, onNotify }: SmartPlaylistsPanelP
                               alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover"
+                              className="size-full object-cover" decoding="async"
                             />
                           ) : (
                             <Disc3 className="size-3.5 text-stone-400" />

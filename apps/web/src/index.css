@@ -119,15 +119,6 @@
   }
 }
 
-@keyframes lockscreen-orbit {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes lockscreen-shake {
   0%, 100% {
     transform: translateX(0);
@@ -188,14 +179,6 @@
 
 .animate-water-mid {
   animation: lockscreen-water-right 22s linear infinite;
-}
-
-.animate-water-fast {
-  animation: lockscreen-water-left 34s linear infinite;
-}
-
-.animate-lockscreen-orbit {
-  animation: lockscreen-orbit 60s linear infinite;
 }
 
 .animate-lockscreen-shake {
@@ -377,105 +360,21 @@ html.theme-switching *::after {
   }
 }
 
-.animate-ts-vinyl-spin {
-  animation: ts-vinyl-spin 6.4s linear infinite;
-}
-
 .ts-vinyl-rotor {
   animation: ts-vinyl-spin 4.2s linear infinite;
   animation-play-state: paused;
-  will-change: transform;
 }
 
 .ts-vinyl-rotor.ts-vinyl-playing,
 .group:hover .ts-vinyl-rotor,
 .group\/vinyl:hover .ts-vinyl-rotor {
   animation-play-state: running;
-}
-
-@keyframes ts-scanline-sweep {
-  0% {
-    left: 2%;
-    opacity: 0;
-  }
-  10% {
-    opacity: 1;
-  }
-  90% {
-    opacity: 1;
-  }
-  100% {
-    left: 98%;
-    opacity: 0;
-  }
-}
-
-.animate-ts-scanline {
-  animation: ts-scanline-sweep 2.2s linear infinite;
+  will-change: transform;
 }
 
 /* ==========================================================================
    Tactile Record-Room & Hi-Fi Craft Surfaces (Light + Dark)
    ========================================================================== */
-
-.ts-wood-shelf {
-  height: 15px;
-  border-radius: 4px;
-  background: linear-gradient(
-    180deg,
-    #d9ba95 0%,
-    #c9a378 20%,
-    #b58a5b 56%,
-    #9a7045 86%,
-    #845d36 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 225, 0.55),
-    inset 0 -1px 0 rgba(70, 42, 16, 0.35),
-    0 10px 18px -4px rgba(58, 36, 16, 0.22),
-    0 3px 5px rgba(58, 36, 16, 0.14);
-  position: relative;
-}
-.ts-wood-shelf::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(92, 56, 22, 0) 0px,
-    rgba(92, 56, 22, 0.04) 24px,
-    rgba(255, 240, 210, 0.06) 52px,
-    rgba(92, 56, 22, 0.03) 96px
-  );
-}
-html.dark .ts-wood-shelf {
-  background: linear-gradient(
-    180deg,
-    #5c432d 0%,
-    #4c3623 22%,
-    #3d2a1b 60%,
-    #2d1f14 90%,
-    #23170e 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 228, 196, 0.14),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
-    0 12px 22px -4px rgba(0, 0, 0, 0.55),
-    0 3px 6px rgba(0, 0, 0, 0.35);
-}
-
-.ts-wood-wall {
-  background: linear-gradient(180deg, #f4f2ee 0%, #efece6 100%);
-  border: 1px solid #e5e0d8;
-  box-shadow: inset 0 6px 18px rgba(40, 30, 18, 0.04);
-}
-html.dark .ts-wood-wall {
-  background: linear-gradient(180deg, #171513 0%, #12100f 100%);
-  border: 1px solid #2b2622;
-  box-shadow: inset 0 6px 18px rgba(0, 0, 0, 0.35);
-}
 
 .ts-hifi-deck {
   background: linear-gradient(180deg, #fafafa 0%, #f4f4f4 58%, #ededee 100%);
@@ -502,21 +401,6 @@ html.dark .ts-hifi-deck {
     inset 0 1px 0 rgba(255, 255, 255, 0.13),
     0 12px 28px -6px rgba(0, 0, 0, 0.34),
     0 3px 8px rgba(0, 0, 0, 0.2);
-}
-
-.ts-record-crate {
-  background: linear-gradient(180deg, #eedcc3 0%, #dfc5a0 100%);
-  border: 1.5px solid #c8a77e;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 248, 235, 0.65),
-    0 8px 20px -6px rgba(90, 56, 22, 0.16);
-}
-html.dark .ts-record-crate {
-  background: linear-gradient(180deg, #2c2219 0%, #221912 100%);
-  border: 1.5px solid #483625;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 224, 184, 0.1),
-    0 10px 24px -6px rgba(0, 0, 0, 0.5);
 }
 
 .ts-metal-knob {
@@ -811,16 +695,12 @@ html.dark .ts-sleeve {
   }
   .animate-ts-gatefold-sleeve,
   .animate-ts-gatefold-body,
-  .animate-ts-vinyl-spin,
   .ts-vinyl-rotor,
-  .animate-ts-scanline,
   .animate-lockscreen-a,
   .animate-lockscreen-b,
   .animate-lockscreen-c,
   .animate-water-slow,
   .animate-water-mid,
-  .animate-water-fast,
-  .animate-lockscreen-orbit,
   .animate-ts-page,
   .animate-ts-panel,
   .animate-ts-backdrop,
@@ -886,156 +766,8 @@ html.dark .ts-emblem {
   }
 }
 
-@keyframes ts-page-tear-off {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-    box-shadow: 0 14px 28px -12px rgba(28, 25, 23, 0.22);
-  }
-  20% {
-    opacity: 1;
-    transform: translate3d(6px, 8px, 0) rotate(1.4deg) scale(1.005);
-    box-shadow: 0 22px 36px -10px rgba(28, 25, 23, 0.28);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(118px, -74px, 0) rotate(13deg) scale(0.94);
-    box-shadow: 0 30px 44px -12px rgba(28, 25, 23, 0.12);
-  }
-}
-
-@keyframes ts-sheet-reveal {
-  0% {
-    opacity: 0.72;
-    transform: translate3d(0, 8px, 0) scale(0.988);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes ts-book-turn-next {
-  0% {
-    transform: rotateY(0deg) skewY(0deg);
-  }
-  22% {
-    transform: rotateY(-34deg) skewY(-2.6deg);
-  }
-  50% {
-    transform: rotateY(-92deg) skewY(-4.2deg);
-  }
-  78% {
-    transform: rotateY(-148deg) skewY(-2.2deg);
-  }
-  100% {
-    transform: rotateY(-180deg) skewY(0deg);
-  }
-}
-
-@keyframes ts-book-turn-prev {
-  0% {
-    transform: rotateY(-180deg) skewY(0deg);
-  }
-  25% {
-    transform: rotateY(-142deg) skewY(2.8deg);
-  }
-  52% {
-    transform: rotateY(-86deg) skewY(4deg);
-  }
-  80% {
-    transform: rotateY(-24deg) skewY(1.8deg);
-  }
-  100% {
-    transform: rotateY(0deg) skewY(0deg);
-  }
-}
-
-@keyframes ts-book-fold-shadow {
-  0% {
-    opacity: 0;
-  }
-  35% {
-    opacity: 0.9;
-  }
-  65% {
-    opacity: 0.75;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes ts-book-tear-sideways {
-  0% {
-    opacity: 1;
-    transform: perspective(1800px) rotateY(0deg) translate3d(0, 0, 0) rotateZ(0deg);
-  }
-  26% {
-    opacity: 1;
-    transform: perspective(1800px) rotateY(-18deg) translate3d(18px, -8px, 0) rotateZ(3deg);
-  }
-  100% {
-    opacity: 0;
-    transform: perspective(1800px) rotateY(-46deg) translate3d(160px, -48px, 0) rotateZ(12deg) scale(0.94);
-  }
-}
-
-.ts-book-stage {
-  perspective: 2400px;
-}
-
 .animate-ts-stamp-slam {
   animation: ts-stamp-slam 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-ts-page-tear-off {
-  transform-origin: top left;
-  animation: ts-page-tear-off 480ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
-}
-
-.animate-ts-sheet-reveal {
-  animation: ts-sheet-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-ts-book-turn-next {
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  animation: ts-book-turn-next 620ms cubic-bezier(0.45, 0.05, 0.25, 1) forwards;
-}
-
-.animate-ts-book-turn-prev {
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  animation: ts-book-turn-prev 600ms cubic-bezier(0.35, 0.08, 0.22, 1) forwards;
-}
-
-.animate-ts-book-fold-shadow {
-  animation: ts-book-fold-shadow 620ms ease-in-out forwards;
-}
-
-.animate-ts-book-tear-sideways {
-  transform-origin: left top;
-  animation: ts-book-tear-sideways 480ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
-}
-
-.ts-thin-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(168, 162, 158, 0.45) transparent;
-}
-.ts-thin-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.ts-thin-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.ts-thin-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(168, 162, 158, 0.4);
-  border-radius: 9999px;
-}
-.ts-thin-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(120, 113, 108, 0.65);
 }
 
 /* ==========================================================================
@@ -1466,22 +1198,6 @@ html.dark .ts-gatefold-panel-right {
   }
 }
 
-@keyframes ts-film-splice-draw {
-  0% {
-    stroke-dashoffset: 140;
-    opacity: 0.4;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0.92;
-  }
-}
-
-.animate-ts-film-splice {
-  stroke-dasharray: 140;
-  animation: ts-film-splice-draw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
 .animate-ts-cd-rise-left {
   animation: ts-cd-rise-left 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -1497,20 +1213,6 @@ html.dark .ts-gatefold-panel-right {
   100% {
     transform: translate3d(-160px, 0, 0);
   }
-}
-
-@keyframes ts-reel-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-ts-reel-spin {
-  animation: ts-reel-spin 4.2s linear infinite;
-  will-change: transform;
 }
 
 .animate-ts-osc-scan {
@@ -1593,11 +1295,6 @@ html.dark .ts-gatefold-panel-right {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-ts-stamp-slam,
-  .animate-ts-page-tear-off,
-  .animate-ts-sheet-reveal,
-  .animate-ts-book-turn-next,
-  .animate-ts-book-turn-prev,
-  .animate-ts-book-tear-sideways,
   .animate-ts-gatefold-settle,
   .animate-ts-gatefold-out-next,
   .animate-ts-gatefold-out-prev,
@@ -1609,7 +1306,6 @@ html.dark .ts-gatefold-panel-right {
   .animate-ts-cd-rise-left,
   .animate-ts-cd-rise-right,
   .animate-ts-osc-scan,
-  .animate-ts-reel-spin,
   .animate-ts-cassette-jam-spool,
   .animate-ts-drawer-latch {
     animation: none !important;

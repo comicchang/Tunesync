@@ -135,7 +135,7 @@ function ArtistVinylDisc({
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="size-full object-cover"
+            className="size-full object-cover" decoding="async"
           />
         ) : (
           <span className="text-[11px] font-semibold text-stone-300">
@@ -174,7 +174,7 @@ function ArtistVinylDisc({
                 loading="lazy"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="size-full object-cover"
+                className="size-full object-cover" decoding="async"
               />
             ) : (
               <span className="text-lg font-bold text-stone-300 select-none">

@@ -267,7 +267,7 @@ function TrackMiniCover({
             referrerPolicy="no-referrer"
             loading="lazy"
             onError={() => setFailed(true)}
-            className="size-full object-cover"
+            className="size-full object-cover" decoding="async"
           />
         ) : (
           <Disc3 className="size-3.5 text-stone-400 dark:text-zinc-500" aria-hidden="true" />

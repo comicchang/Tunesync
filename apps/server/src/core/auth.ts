@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from './bounded-map.js';
 import { asc, eq } from 'drizzle-orm';
 import type { AuthStatusDto, AuthUserSummaryDto, UserDto, UserRole } from '@tunesync/shared';
 import {
@@ -119,7 +120,7 @@ export class AuthRateLimitError extends Error {
 
 export class AuthManager {
   private cachedConfig: StoredAuthConfig | null = null;
-  private readonly failedAttemptsByIp = new Map<string, number[]>();
+  private readonly failedAttemptsByIp = new BoundedMap<string, number[]>(2_000);
   private readonly envPassword: string | null;
 
   constructor(

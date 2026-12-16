@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from '../core/bounded-map.js';
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import {
@@ -132,7 +133,7 @@ export function registerVideoLibraryRoutes(
   scheduler?: SyncScheduler,
   playlistTransferService?: PlaylistTransferService,
 ): void {
-  const playlistVideosCache = new Map<string, CachedPlaylistVideos>();
+  const playlistVideosCache = new BoundedMap<string, CachedPlaylistVideos>(64);
   const inflightPlaylistFetches = new Map<string, Promise<CanonicalTrack[]>>();
 
   const readCachedPlaylist = (cacheKey: string): CachedPlaylistVideos | undefined => {
