@@ -3773,6 +3773,7 @@
   "inbox.savedParsedToInboxToast": "已将 {{count}} 首曲目存入音乐收件箱",
   "inbox.dropSlotBtn": "收入箱中",
   "inbox.matchAndImportBtn": "匹配并入库",
+  "inbox.singlesGroupTitle": "单曲随手存",
   "inbox.tabCaptureImport": "收歌与导入",
   "inbox.selectAllPending": "全选待处理",
   "inbox.openInbox": "打开收件箱",

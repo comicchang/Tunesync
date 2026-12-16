@@ -3773,6 +3773,7 @@
   "inbox.savedParsedToInboxToast": "Saved {{count}} track(s) to Music Inbox",
   "inbox.dropSlotBtn": "Add to Inbox",
   "inbox.matchAndImportBtn": "Match & Import",
+  "inbox.singlesGroupTitle": "Saved Singles",
   "inbox.tabCaptureImport": "Inbox & Import",
   "inbox.selectAllPending": "Select Pending",
   "inbox.openInbox": "Open Inbox",
