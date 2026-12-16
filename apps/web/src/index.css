@@ -525,51 +525,46 @@ html.dark .ts-braun-keycap:hover {
 }
 
 .ts-braun-jewel-bezel {
-  width: 14px;
-  height: 14px;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
-  padding: 2px;
-  background: linear-gradient(180deg, #dcdbd8 0%, #fafaf9 100%);
-  box-shadow:
-    inset 0 1px 1.5px rgba(28, 25, 23, 0.16),
-    0 1px 0 rgba(255, 255, 255, 0.95);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-html.dark .ts-braun-jewel-bezel {
-  background: linear-gradient(180deg, #0c0d10 0%, #2c2f38 100%);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.65),
-    0 1px 0 rgba(255, 255, 255, 0.08);
-}
 
 .ts-braun-jewel {
-  width: 100%;
-  height: 100%;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
 }
 .ts-braun-jewel-ready {
-  background: radial-gradient(circle at 34% 30%, #d9ede7 0%, #6ea698 48%, #427569 100%);
+  background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
   box-shadow:
-    inset 0 -1px 1.5px rgba(20, 50, 44, 0.35),
-    0 0 4px rgba(110, 166, 152, 0.35);
+    0 0 0 2.5px rgba(16, 185, 129, 0.16),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.45);
+}
+html.dark .ts-braun-jewel-ready {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+  box-shadow:
+    0 0 0 2.5px rgba(52, 211, 153, 0.2),
+    0 0 6px rgba(16, 185, 129, 0.35);
 }
 .ts-braun-jewel-sync {
-  background: radial-gradient(circle at 34% 30%, #ffedd5 0%, #e07b42 48%, #9a3412 100%);
+  background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
   box-shadow:
-    inset 0 -1px 1.5px rgba(67, 20, 7, 0.35),
-    0 0 5px rgba(224, 123, 66, 0.45);
+    0 0 0 2.5px rgba(234, 88, 12, 0.18),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.4);
 }
 .ts-braun-jewel-warn {
-  background: radial-gradient(circle at 34% 30%, #fef3c7 0%, #d97706 52%, #92400e 100%);
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
   box-shadow:
-    inset 0 -1px 1.5px rgba(69, 26, 3, 0.35),
-    0 0 4px rgba(217, 119, 6, 0.4);
+    0 0 0 2.5px rgba(245, 158, 11, 0.18),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.4);
 }
 .ts-braun-jewel-idle {
-  background: radial-gradient(circle at 34% 30%, #e4e4e7 0%, #a1a1aa 55%, #71717a 100%);
-  box-shadow: inset 0 -1px 1.5px rgba(24, 24, 27, 0.25);
+  background: #a1a1aa;
+  box-shadow: 0 0 0 2.5px rgba(161, 161, 170, 0.16);
 }
 
 .ts-kraft-tag {
