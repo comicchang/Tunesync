@@ -136,17 +136,17 @@ export function extractRawCookieFromInput(input: string): string {
   if (/^\s*curl\b/i.test(trimmed) || /(?:^|\s)(?:-H|--header|-b|--cookie)\s/i.test(trimmed)) {
     const normalized = trimmed.replace(/\\\r?\n/g, ' ');
     const bFlagMatch =
-      normalized.match(/(?:^|\s)(?:-b|--cookie)\s+\$'((?:\\.|[^'])*)'/) ??
+      normalized.match(/(?:^|\s)(?:-b|--cookie)\s+\$'((?:\\.|[^'\\])*)'/) ??
       normalized.match(/(?:^|\s)(?:-b|--cookie)\s+'([^']*)'/) ??
-      normalized.match(/(?:^|\s)(?:-b|--cookie)\s+"((?:\\.|[^"])*)"/);
+      normalized.match(/(?:^|\s)(?:-b|--cookie)\s+"((?:\\.|[^"\\])*)"/);
     if (bFlagMatch?.[1]) {
       return bFlagMatch[1].replace(/\\'/g, "'").replace(/\\"/g, '"').trim();
     }
 
     const hFlagMatch =
-      normalized.match(/(?:^|\s)(?:-H|--header)\s+\$'cookie\s*:\s*((?:\\.|[^'])*)'/i) ??
+      normalized.match(/(?:^|\s)(?:-H|--header)\s+\$'cookie\s*:\s*((?:\\.|[^'\\])*)'/i) ??
       normalized.match(/(?:^|\s)(?:-H|--header)\s+'cookie\s*:\s*([^']*)'/i) ??
-      normalized.match(/(?:^|\s)(?:-H|--header)\s+"cookie\s*:\s*((?:\\.|[^"])*)"/i);
+      normalized.match(/(?:^|\s)(?:-H|--header)\s+"cookie\s*:\s*((?:\\.|[^"\\])*)"/i);
     if (hFlagMatch?.[1]) {
       return hFlagMatch[1].replace(/\\'/g, "'").replace(/\\"/g, '"').trim();
     }

@@ -267,9 +267,16 @@ export function registerVideoLibraryRoutes(
         }>
       >();
       const otherTrackKeys = new Set<string>();
-      const ruleIds = new Set<string>();
+      const uid = getCurrentUserId();
+      const ownedRules = ctx.db
+        .select({ id: syncRules.id, name: syncRules.name })
+        .from(syncRules)
+        .where(eq(syncRules.userId, uid))
+        .all();
+      const ownedRuleIds = ownedRules.map((r) => r.id);
+      const ruleNameMap = new Map<string, string>(ownedRules.map((r) => [r.id, r.name]));
 
-      if (videoKeys.length > 0) {
+      if (videoKeys.length > 0 && ownedRuleIds.length > 0) {
         const videoKeySet = new Set(videoKeys);
         const seenMappingIds = new Set<string>();
         // Chunk inArray lookups to stay safely within SQLite variable limits on 1,000+ video playlists
@@ -278,9 +285,12 @@ export function registerVideoLibraryRoutes(
             .select()
             .from(syncTrackMappings)
             .where(
-              or(
-                inArray(syncTrackMappings.targetTrackKey, chunk),
-                inArray(syncTrackMappings.sourceTrackKey, chunk),
+              and(
+                inArray(syncTrackMappings.ruleId, ownedRuleIds),
+                or(
+                  inArray(syncTrackMappings.targetTrackKey, chunk),
+                  inArray(syncTrackMappings.sourceTrackKey, chunk),
+                ),
               ),
             )
             .all();
@@ -300,7 +310,6 @@ export function registerVideoLibraryRoutes(
               });
               mappingsByVideoKey.set(m.targetTrackKey, list);
               otherTrackKeys.add(m.sourceTrackKey);
-              ruleIds.add(m.ruleId);
             } else if (m.sourceTrackKey && videoKeySet.has(m.sourceTrackKey) && m.targetTrackKey) {
               const list = mappingsByVideoKey.get(m.sourceTrackKey) ?? [];
               list.push({
@@ -313,7 +322,6 @@ export function registerVideoLibraryRoutes(
               });
               mappingsByVideoKey.set(m.sourceTrackKey, list);
               otherTrackKeys.add(m.targetTrackKey);
-              ruleIds.add(m.ruleId);
             }
           }
         }
@@ -329,20 +337,6 @@ export function registerVideoLibraryRoutes(
             .all();
           for (const row of cacheRows) {
             cacheMap.set(row.cacheKey, row);
-          }
-        }
-      }
-
-      const ruleNameMap = new Map<string, string>();
-      if (ruleIds.size > 0) {
-        for (const chunk of chunkArray([...ruleIds], 400)) {
-          const ruleRows = ctx.db
-            .select({ id: syncRules.id, name: syncRules.name })
-            .from(syncRules)
-            .where(inArray(syncRules.id, chunk))
-            .all();
-          for (const r of ruleRows) {
-            ruleNameMap.set(r.id, r.name);
           }
         }
       }
@@ -594,55 +588,54 @@ export function registerVideoLibraryRoutes(
     const oldKey = makeTrackKey(platform, oldTrackId);
     const newKey = makeTrackKey(platform, normalizedNewTrack.trackId);
     const now = Date.now();
+    const uid = getCurrentUserId();
+    const ownedRuleIds = ctx.db
+      .select({ id: syncRules.id })
+      .from(syncRules)
+      .where(eq(syncRules.userId, uid))
+      .all()
+      .map((r) => r.id);
 
-    const targetMappingRows = ctx.db
-      .select({ id: syncTrackMappings.id })
-      .from(syncTrackMappings)
-      .where(eq(syncTrackMappings.targetTrackKey, oldKey))
-      .all();
-    for (const row of targetMappingRows) {
-      ctx.db
-        .update(syncTrackMappings)
-        .set({
-          targetTrackKey: newKey,
-          status: 'SYNCED',
-          matchScore: 1,
-          matchReason: '视频音乐库手动替换为更佳版本',
-          lastSyncedAt: now,
-        })
-        .where(eq(syncTrackMappings.id, row.id))
-        .run();
-    }
+    let updatedMappingsCount = 0;
+    let resolvedDeadTracksCount = 0;
 
-    const sourceMappingRows = ctx.db
-      .select({ id: syncTrackMappings.id })
-      .from(syncTrackMappings)
-      .where(eq(syncTrackMappings.sourceTrackKey, oldKey))
-      .all();
-    for (const row of sourceMappingRows) {
-      ctx.db
-        .update(syncTrackMappings)
-        .set({
-          sourceTrackKey: newKey,
-          lastSyncedAt: now,
-        })
-        .where(eq(syncTrackMappings.id, row.id))
-        .run();
-    }
+    ctx.sqlite.transaction(() => {
+      if (ownedRuleIds.length > 0) {
+        const targetRes = ctx.db
+          .update(syncTrackMappings)
+          .set({
+            targetTrackKey: newKey,
+            status: 'SYNCED',
+            matchScore: 1,
+            matchReason: '视频音乐库手动替换为更佳版本',
+            lastSyncedAt: now,
+          })
+          .where(
+            and(
+              inArray(syncTrackMappings.ruleId, ownedRuleIds),
+              eq(syncTrackMappings.targetTrackKey, oldKey),
+            ),
+          )
+          .run();
 
-    const deadRows = ctx.db
-      .select({ id: deadTrackFindings.id })
-      .from(deadTrackFindings)
-      .where(
-        and(
-          eq(deadTrackFindings.accountId, accountId),
-          eq(deadTrackFindings.trackId, oldTrackId),
-          eq(deadTrackFindings.status, 'OPEN'),
-        ),
-      )
-      .all();
-    for (const d of deadRows) {
-      ctx.db
+        const sourceRes = ctx.db
+          .update(syncTrackMappings)
+          .set({
+            sourceTrackKey: newKey,
+            lastSyncedAt: now,
+          })
+          .where(
+            and(
+              inArray(syncTrackMappings.ruleId, ownedRuleIds),
+              eq(syncTrackMappings.sourceTrackKey, oldKey),
+            ),
+          )
+          .run();
+
+        updatedMappingsCount = targetRes.changes + sourceRes.changes;
+      }
+
+      const deadRes = ctx.db
         .update(deadTrackFindings)
         .set({
           status: 'REPLACED',
@@ -651,18 +644,24 @@ export function registerVideoLibraryRoutes(
           replacementAccountId: accountId,
           replacementPlaylistId: playlistId,
         })
-        .where(eq(deadTrackFindings.id, d.id))
+        .where(
+          and(
+            eq(deadTrackFindings.accountId, accountId),
+            eq(deadTrackFindings.trackId, oldTrackId),
+            eq(deadTrackFindings.status, 'OPEN'),
+          ),
+        )
         .run();
-    }
+      resolvedDeadTracksCount = deadRes.changes;
+    })();
 
-    const updatedMappingsCount = targetMappingRows.length + sourceMappingRows.length;
     const result: VideoLibraryReplaceResultDto = {
       ok: true,
       oldTrackId,
       newTrack: normalizedNewTrack,
       removedOld,
       updatedMappingsCount,
-      resolvedDeadTracksCount: deadRows.length,
+      resolvedDeadTracksCount,
       message: removedOld
         ? `已替换为「${normalizedNewTrack.title}」并移除原视频`
         : `已添加新视频「${normalizedNewTrack.title}」到当前列表`,
@@ -763,26 +762,55 @@ export function registerVideoLibraryRoutes(
       .all();
     const accMap = new Map(accountRows.map((a) => [a.id, a]));
 
-    const result = [];
-    for (const r of allRules) {
-      const srcAcc = accMap.get(r.sourceAccountId);
-      const tgtAcc = accMap.get(r.targetAccountId);
-      if (!srcAcc || !tgtAcc) continue;
-      if (!parseCreatorFeedPlaylistId(r.sourcePlaylistId)) continue;
+    const creatorRules = allRules.filter(
+      (r) =>
+        accMap.has(r.sourceAccountId) &&
+        accMap.has(r.targetAccountId) &&
+        Boolean(parseCreatorFeedPlaylistId(r.sourcePlaylistId)),
+    );
+    const lastRunByRule = new Map<
+      string,
+      {
+        startedAt: number;
+        status: string;
+        addedCount: number;
+        reviewCount: number;
+        notFoundCount: number;
+      }
+    >();
+    if (creatorRules.length > 0) {
+      const cRuleIds = creatorRules.map((r) => r.id);
+      const ph = cRuleIds.map(() => '?').join(',');
+      const latestRuns = ctx.sqlite
+        .prepare(
+          `SELECT rule_id AS ruleId, started_at AS startedAt, status,
+                  added_count AS addedCount, review_count AS reviewCount, not_found_count AS notFoundCount
+           FROM (
+             SELECT rule_id, started_at, status, added_count, review_count, not_found_count,
+                    ROW_NUMBER() OVER (PARTITION BY rule_id ORDER BY started_at DESC) AS rn
+             FROM sync_runs
+             WHERE dry_run = 0 AND rule_id IN (${ph})
+           )
+           WHERE rn = 1`,
+        )
+        .all(...cRuleIds) as Array<{
+        ruleId: string;
+        startedAt: number;
+        status: string;
+        addedCount: number;
+        reviewCount: number;
+        notFoundCount: number;
+      }>;
+      for (const lr of latestRuns) {
+        lastRunByRule.set(lr.ruleId, lr);
+      }
+    }
 
-      const lastRun = ctx.db
-        .select({
-          startedAt: syncRuns.startedAt,
-          status: syncRuns.status,
-          addedCount: syncRuns.addedCount,
-          reviewCount: syncRuns.reviewCount,
-          notFoundCount: syncRuns.notFoundCount,
-        })
-        .from(syncRuns)
-        .where(and(eq(syncRuns.ruleId, r.id), eq(syncRuns.dryRun, false)))
-        .orderBy(desc(syncRuns.startedAt))
-        .limit(1)
-        .get();
+    const result = [];
+    for (const r of creatorRules) {
+      const srcAcc = accMap.get(r.sourceAccountId)!;
+      const tgtAcc = accMap.get(r.targetAccountId)!;
+      const lastRun = lastRunByRule.get(r.id);
 
       const dto = ruleToCreatorSubscriptionDto({
         id: r.id,

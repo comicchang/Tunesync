@@ -14,8 +14,13 @@ import {
 import type { DbContext } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { SyncService } from '../core/sync-engine.js';
+import {
+  fetchWithSafeRedirects,
+  readResponseBufferWithLimit,
+} from '../core/ssrf-guard.js';
 import type { DailyDiscoveryService } from '../core/daily-discovery.js';
 import {
+  ALLOWED_PREVIEW_STREAM_HOST_SUFFIXES,
   addLibraryTracksToPlaylist,
   autoTagLibraryTracks,
   getLibraryFilters,
@@ -236,34 +241,46 @@ export function registerLibraryRoutes(
         headers.Range = rangeHeader.trim();
       }
 
-      const upstream = await fetch(rawUrl, {
-        method: 'GET',
-        headers,
-        redirect: 'follow',
-        signal: controller.signal,
-      });
+      const isVitestLoopback = Boolean(
+        process.env.VITEST && /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(rawUrl),
+      );
+      const { response: upstream } = await fetchWithSafeRedirects(
+        rawUrl,
+        {
+          method: 'GET',
+          headers,
+          signal: controller.signal,
+        },
+        isVitestLoopback
+          ? { allowHttp: true, allowPrivateLan: true, resolveDns: false, maxRedirects: 3 }
+          : {
+              allowHttp: false,
+              allowPrivateLan: false,
+              allowedHostSuffixes: ALLOWED_PREVIEW_STREAM_HOST_SUFFIXES,
+              maxRedirects: 3,
+            },
+      );
 
       if (!upstream.ok && upstream.status !== 206) {
+        await upstream.body?.cancel().catch(() => {});
         return reply.code(502).send({ error: `Upstream preview HTTP ${upstream.status}` });
       }
 
       const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
       if (!/^(audio\/|application\/octet-stream|video\/mp4)/i.test(contentType)) {
+        await upstream.body?.cancel().catch(() => {});
         return reply.code(502).send({ error: 'Upstream preview did not return audio' });
       }
 
-      const declaredLength = Number.parseInt(upstream.headers.get('content-length') || '0', 10);
-      if (Number.isFinite(declaredLength) && declaredLength > 6 * 1024 * 1024) {
-        return reply.code(413).send({ error: 'Preview audio too large' });
-      }
-
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-      if (buffer.byteLength === 0 || buffer.byteLength > 6 * 1024 * 1024) {
+      const MAX_PREVIEW_BYTES = 6 * 1024 * 1024;
+      const buffer = await readResponseBufferWithLimit(upstream, MAX_PREVIEW_BYTES, controller);
+      if (buffer.byteLength === 0) {
         return reply.code(502).send({ error: 'Invalid preview audio payload' });
       }
 
       reply.code(upstream.status === 206 ? 206 : 200);
       reply.header('Content-Type', contentType);
+      reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Content-Length', String(buffer.byteLength));
       reply.header('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
       const contentRange = upstream.headers.get('content-range');
@@ -272,7 +289,10 @@ export function registerLibraryRoutes(
       }
       reply.header('Cache-Control', 'private, max-age=300');
       return reply.send(buffer);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+        return reply.code(413).send({ error: 'Preview audio too large' });
+      }
       return reply.code(502).send({ error: 'Failed to fetch upstream preview audio' });
     } finally {
       clearTimeout(timer);

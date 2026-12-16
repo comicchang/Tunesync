@@ -2,6 +2,7 @@ import { ExternalLink, X } from 'lucide-react';
 import { PlatformLogo } from './PlatformLogos';
 import { Button, cn } from './ui';
 import { useI18n } from '../lib/i18n';
+import { toSafeHttpUrl } from '../lib/safe-url';
 
 export interface VideoEmbedTarget {
   platform: 'bilibili' | 'youtube';
@@ -57,7 +58,8 @@ export function getOfficialVideoWatchUrl(target: {
   partNumber?: number;
   startSec?: number;
 }): string {
-  if (target.externalUrl) return target.externalUrl;
+  const safeExternal = toSafeHttpUrl(target.externalUrl);
+  if (safeExternal) return safeExternal;
   if (target.platform === 'bilibili') {
     const base = `https://www.bilibili.com/video/${encodeURIComponent(target.videoId.trim())}`;
     const qs = new URLSearchParams();
@@ -103,6 +105,7 @@ export function VideoEmbedPlayer({
           src={embedUrl}
           title={target.title}
           className="absolute inset-0 size-full border-0"
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
           referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
@@ -186,6 +189,7 @@ export function VideoEmbedPlayer({
           src={embedUrl}
           title={target.title}
           className="absolute inset-0 size-full border-0"
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
           referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen

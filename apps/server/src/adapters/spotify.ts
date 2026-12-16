@@ -99,6 +99,9 @@ export function consumeSpotifyPkceState(state: string): PkceState | null {
   const record = pkceStore.get(state);
   if (!record) return null;
   pkceStore.delete(state);
+  if (Date.now() - record.createdAt > 15 * 60 * 1000) {
+    return null;
+  }
   return record;
 }
 
@@ -120,6 +123,7 @@ export async function exchangeSpotifyPkceCode(params: {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
     const text = await res.text();

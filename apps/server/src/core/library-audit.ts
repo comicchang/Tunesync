@@ -29,7 +29,7 @@ import {
 } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
 import type { SyncService } from './sync-engine.js';
-import { DEFAULT_USER_ID, getCurrentUserId } from './user-context.js';
+import { DEFAULT_USER_ID, getCurrentUserId, isCurrentUserAdmin } from './user-context.js';
 import {
   classifyTrackByRules,
   normalizeComparable,
@@ -856,7 +856,7 @@ export function dismissLibraryAuditGroups(
   saveDismissedAuditGroupIds(ctx, dismissed);
 
   let learnedAlias = false;
-  if (input.learnArtistAlias) {
+  if (input.learnArtistAlias && isCurrentUserAdmin()) {
     const srcArtist = input.learnArtistAlias.sourceArtist.trim();
     const tgtArtist = input.learnArtistAlias.targetArtist.trim();
     if (
@@ -1317,64 +1317,82 @@ export async function removeLibraryAuditItems(
       await adapter.removeTracks(accountCtx, group.playlistId, uniqueTrackIds);
       removedCount += uniqueTrackIds.length;
 
-      // Clean up open dead track findings for removed tracks
-      for (const trackId of uniqueTrackIds) {
-        ctx.db
-          .delete(deadTrackFindings)
-          .where(
-            and(
-              eq(deadTrackFindings.accountId, group.accountId),
-              eq(deadTrackFindings.playlistId, group.playlistId),
-              eq(deadTrackFindings.trackId, trackId),
-            ),
-          )
-          .run();
-      }
-
-      // Optionally reset/remove sync_track_mappings pointing to the removed tracks
-      // so the next sync run can cleanly re-match the proper original version
-      if (input.resetMappings !== false) {
-        const targetKeys = uniqueTrackIds.map((id) => `${accountCtx.platform}:${id}`);
-        const relatedRules = ctx.db
-          .select({ id: syncRules.id })
-          .from(syncRules)
-          .where(
-            and(
-              eq(syncRules.userId, getCurrentUserId()),
-              eq(syncRules.targetAccountId, group.accountId),
-              eq(syncRules.targetPlaylistId, group.playlistId),
-            ),
-          )
-          .all();
-        const ruleIds = new Set(relatedRules.map((r) => r.id));
-        for (const item of group.items) {
-          if (item.ruleId) ruleIds.add(item.ruleId);
-        }
-
-        const explicitMappingIds = group.items
-          .map((i) => i.mappingId)
-          .filter((id): id is string => Boolean(id));
-        if (explicitMappingIds.length > 0) {
-          const delExplicit = ctx.db
-            .delete(syncTrackMappings)
-            .where(inArray(syncTrackMappings.id, explicitMappingIds))
-            .run();
-          resetMappingsCount += delExplicit.changes;
-        }
-
-        if (ruleIds.size > 0 && targetKeys.length > 0) {
-          const delByTarget = ctx.db
-            .delete(syncTrackMappings)
+      // Clean up open dead track findings and sync_track_mappings in a single transaction,
+      // strictly scoped to rules owned by the current user.
+      const uid = getCurrentUserId();
+      ctx.sqlite.transaction(() => {
+        if (uniqueTrackIds.length > 0) {
+          ctx.db
+            .delete(deadTrackFindings)
             .where(
               and(
-                inArray(syncTrackMappings.ruleId, Array.from(ruleIds)),
-                inArray(syncTrackMappings.targetTrackKey, targetKeys),
+                eq(deadTrackFindings.accountId, group.accountId),
+                eq(deadTrackFindings.playlistId, group.playlistId),
+                inArray(deadTrackFindings.trackId, uniqueTrackIds),
               ),
             )
             .run();
-          resetMappingsCount += delByTarget.changes;
         }
-      }
+
+        if (input.resetMappings !== false) {
+          const targetKeys = uniqueTrackIds.map((id) => `${accountCtx.platform}:${id}`);
+          const allOwnedRules = ctx.db
+            .select({
+              id: syncRules.id,
+              targetAccountId: syncRules.targetAccountId,
+              targetPlaylistId: syncRules.targetPlaylistId,
+            })
+            .from(syncRules)
+            .where(eq(syncRules.userId, uid))
+            .all();
+          const ownedRuleIdSet = new Set(allOwnedRules.map((r) => r.id));
+          const ownedRuleIds = Array.from(ownedRuleIdSet);
+
+          const ruleIds = new Set(
+            allOwnedRules
+              .filter(
+                (r) =>
+                  r.targetAccountId === group.accountId &&
+                  r.targetPlaylistId === group.playlistId,
+              )
+              .map((r) => r.id),
+          );
+          for (const item of group.items) {
+            if (item.ruleId && ownedRuleIdSet.has(item.ruleId)) {
+              ruleIds.add(item.ruleId);
+            }
+          }
+
+          const explicitMappingIds = group.items
+            .map((i) => i.mappingId)
+            .filter((id): id is string => Boolean(id));
+          if (explicitMappingIds.length > 0 && ownedRuleIds.length > 0) {
+            const delExplicit = ctx.db
+              .delete(syncTrackMappings)
+              .where(
+                and(
+                  inArray(syncTrackMappings.id, explicitMappingIds),
+                  inArray(syncTrackMappings.ruleId, ownedRuleIds),
+                ),
+              )
+              .run();
+            resetMappingsCount += delExplicit.changes;
+          }
+
+          if (ruleIds.size > 0 && targetKeys.length > 0) {
+            const delByTarget = ctx.db
+              .delete(syncTrackMappings)
+              .where(
+                and(
+                  inArray(syncTrackMappings.ruleId, Array.from(ruleIds)),
+                  inArray(syncTrackMappings.targetTrackKey, targetKeys),
+                ),
+              )
+              .run();
+            resetMappingsCount += delByTarget.changes;
+          }
+        }
+      })();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       for (const item of group.items) {

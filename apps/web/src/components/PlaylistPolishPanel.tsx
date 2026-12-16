@@ -464,8 +464,19 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
     };
   }, [stopUpgradePreview]);
 
+  const upgradePreviewSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      upgradePreviewSeqRef.current += 1;
+    };
+  }, []);
+
   const handleToggleTrackPreview = useCallback(
     async (trackKey: string, track: CanonicalTrack) => {
+      const seq = ++upgradePreviewSeqRef.current;
       if (playingTrackKey === trackKey) {
         stopUpgradePreview();
         return;
@@ -486,9 +497,13 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
         } catch {
           url = undefined;
         } finally {
-          setLoadingPreviewKey((cur) => (cur === trackKey ? null : cur));
+          if (mountedRef.current) {
+            setLoadingPreviewKey((cur) => (cur === trackKey ? null : cur));
+          }
         }
       }
+
+      if (!mountedRef.current || seq !== upgradePreviewSeqRef.current) return;
 
       if (!url) {
         onNotify(t('library.no30sAudioPreview'), true);
@@ -504,6 +519,7 @@ export function PlaylistPolishPanel({ mode, accounts, onNotify }: PlaylistPolish
         onNotify(t('common.audioPreviewIsCurrently'), true);
       };
       void audio.play().catch(() => {
+        if (!mountedRef.current || seq !== upgradePreviewSeqRef.current) return;
         setPlayingTrackKey((cur) => (cur === trackKey ? null : cur));
         onNotify(t('common.browserBlockedOrFailed'), true);
       });

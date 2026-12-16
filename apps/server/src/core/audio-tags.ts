@@ -460,66 +460,11 @@ function inferFromRelativePath(relativePath: string): {
   return { title, artists, album };
 }
 
-export function readAudioFileTags(absolutePath: string, relativePath: string): ParsedAudioTags {
-  const ext = path.extname(absolutePath).toLowerCase();
-  const stat = fs.statSync(absolutePath);
-  const fileSizeBytes = stat.size;
-
-  const acc: RawMetaAccumulator = { artists: [] };
-
-  let fd: number | null = null;
-  try {
-    fd = fs.openSync(absolutePath, 'r');
-    const readLen = Math.min(fileSizeBytes, HEADER_READ_BYTES);
-    const headBuf = Buffer.allocUnsafe(readLen);
-    fs.readSync(fd, headBuf, 0, readLen, 0);
-
-    if (ext === '.flac') {
-      parseFlac(headBuf, fileSizeBytes, acc);
-    } else if (ext === '.mp3') {
-      acc.codecFormat = 'MP3';
-      acc.codecLossless = false;
-      parseId3v2(headBuf, acc);
-      if ((!acc.title || acc.artists.length === 0) && fileSizeBytes >= 128) {
-        const tail = Buffer.allocUnsafe(128);
-        fs.readSync(fd, tail, 0, 128, fileSizeBytes - 128);
-        parseId3v1Tail(tail, acc);
-      }
-    } else if (ext === '.m4a' || ext === '.alac' || ext === '.aac') {
-      parseMp4Atoms(headBuf, 0, headBuf.length, acc);
-      // Some M4A files place moov at the end of the file (non-faststart)
-      if (!acc.title && fileSizeBytes > HEADER_READ_BYTES) {
-        const tailSize = Math.min(fileSizeBytes, HEADER_READ_BYTES);
-        const tailBuf = Buffer.allocUnsafe(tailSize);
-        fs.readSync(fd, tailBuf, 0, tailSize, fileSizeBytes - tailSize);
-        const moovIdx = tailBuf.indexOf(Buffer.from('moov', 'ascii'));
-        if (moovIdx >= 4) {
-          parseMp4Atoms(tailBuf, moovIdx - 4, tailBuf.length, acc);
-        }
-      }
-    } else if (ext === '.ogg' || ext === '.opus') {
-      parseOgg(headBuf, acc);
-    } else if (ext === '.wav') {
-      parseWav(headBuf, acc);
-    } else {
-      // Try ID3v2 fallback for AIFF / DSF / etc.
-      const id3Idx = headBuf.indexOf(Buffer.from('ID3', 'ascii'));
-      if (id3Idx >= 0) {
-        parseId3v2(headBuf.subarray(id3Idx), acc);
-      }
-    }
-  } catch {
-    // Graceful fallback to filename/folder heuristics
-  } finally {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // ignore
-      }
-    }
-  }
-
+function finalizeAudioTags(
+  ext: string,
+  relativePath: string,
+  acc: RawMetaAccumulator,
+): ParsedAudioTags {
   const fallback = inferFromRelativePath(relativePath);
   const dedupArtists: string[] = [];
   const seenArtists = new Set<string>();
@@ -553,4 +498,130 @@ export function readAudioFileTags(absolutePath: string, relativePath: string): P
     bitDepth: acc.bitDepth ?? null,
     bitrateKbps: acc.bitrateKbps ?? null,
   };
+}
+
+export function readAudioFileTags(absolutePath: string, relativePath: string): ParsedAudioTags {
+  const ext = path.extname(absolutePath).toLowerCase();
+  const stat = fs.statSync(absolutePath);
+  const fileSizeBytes = stat.size;
+
+  const acc: RawMetaAccumulator = { artists: [] };
+
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(absolutePath, 'r');
+    const readLen = Math.min(fileSizeBytes, HEADER_READ_BYTES);
+    const headBuf = Buffer.allocUnsafe(readLen);
+    fs.readSync(fd, headBuf, 0, readLen, 0);
+
+    if (ext === '.flac') {
+      parseFlac(headBuf, fileSizeBytes, acc);
+    } else if (ext === '.mp3') {
+      acc.codecFormat = 'MP3';
+      acc.codecLossless = false;
+      parseId3v2(headBuf, acc);
+      if ((!acc.title || acc.artists.length === 0) && fileSizeBytes >= 128) {
+        const tail = Buffer.allocUnsafe(128);
+        fs.readSync(fd, tail, 0, 128, fileSizeBytes - 128);
+        parseId3v1Tail(tail, acc);
+      }
+    } else if (ext === '.m4a' || ext === '.alac' || ext === '.aac') {
+      parseMp4Atoms(headBuf, 0, headBuf.length, acc);
+      if (!acc.title && fileSizeBytes > HEADER_READ_BYTES) {
+        const tailSize = Math.min(fileSizeBytes, HEADER_READ_BYTES);
+        const tailBuf = Buffer.allocUnsafe(tailSize);
+        fs.readSync(fd, tailBuf, 0, tailSize, fileSizeBytes - tailSize);
+        const moovIdx = tailBuf.indexOf(Buffer.from('moov', 'ascii'));
+        if (moovIdx >= 4) {
+          parseMp4Atoms(tailBuf, moovIdx - 4, tailBuf.length, acc);
+        }
+      }
+    } else if (ext === '.ogg' || ext === '.opus') {
+      parseOgg(headBuf, acc);
+    } else if (ext === '.wav') {
+      parseWav(headBuf, acc);
+    } else {
+      const id3Idx = headBuf.indexOf(Buffer.from('ID3', 'ascii'));
+      if (id3Idx >= 0) {
+        parseId3v2(headBuf.subarray(id3Idx), acc);
+      }
+    }
+  } catch {
+    // Graceful fallback to filename/folder heuristics
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return finalizeAudioTags(ext, relativePath, acc);
+}
+
+/**
+ * Non-blocking async version of readAudioFileTags that keeps Fastify's event loop responsive
+ * during large NAS / Docker bind-mount library scans.
+ */
+export async function readAudioFileTagsAsync(
+  absolutePath: string,
+  relativePath: string,
+  knownFileSizeBytes?: number,
+): Promise<ParsedAudioTags> {
+  const ext = path.extname(absolutePath).toLowerCase();
+  const fileSizeBytes =
+    knownFileSizeBytes ?? (await fs.promises.stat(absolutePath)).size;
+
+  const acc: RawMetaAccumulator = { artists: [] };
+
+  let fh: fs.promises.FileHandle | null = null;
+  try {
+    fh = await fs.promises.open(absolutePath, 'r');
+    const readLen = Math.min(fileSizeBytes, HEADER_READ_BYTES);
+    const headBuf = Buffer.allocUnsafe(readLen);
+    await fh.read(headBuf, 0, readLen, 0);
+
+    if (ext === '.flac') {
+      parseFlac(headBuf, fileSizeBytes, acc);
+    } else if (ext === '.mp3') {
+      acc.codecFormat = 'MP3';
+      acc.codecLossless = false;
+      parseId3v2(headBuf, acc);
+      if ((!acc.title || acc.artists.length === 0) && fileSizeBytes >= 128) {
+        const tail = Buffer.allocUnsafe(128);
+        await fh.read(tail, 0, 128, fileSizeBytes - 128);
+        parseId3v1Tail(tail, acc);
+      }
+    } else if (ext === '.m4a' || ext === '.alac' || ext === '.aac') {
+      parseMp4Atoms(headBuf, 0, headBuf.length, acc);
+      if (!acc.title && fileSizeBytes > HEADER_READ_BYTES) {
+        const tailSize = Math.min(fileSizeBytes, HEADER_READ_BYTES);
+        const tailBuf = Buffer.allocUnsafe(tailSize);
+        await fh.read(tailBuf, 0, tailSize, fileSizeBytes - tailSize);
+        const moovIdx = tailBuf.indexOf(Buffer.from('moov', 'ascii'));
+        if (moovIdx >= 4) {
+          parseMp4Atoms(tailBuf, moovIdx - 4, tailBuf.length, acc);
+        }
+      }
+    } else if (ext === '.ogg' || ext === '.opus') {
+      parseOgg(headBuf, acc);
+    } else if (ext === '.wav') {
+      parseWav(headBuf, acc);
+    } else {
+      const id3Idx = headBuf.indexOf(Buffer.from('ID3', 'ascii'));
+      if (id3Idx >= 0) {
+        parseId3v2(headBuf.subarray(id3Idx), acc);
+      }
+    }
+  } catch {
+    // Graceful fallback to filename/folder heuristics
+  } finally {
+    if (fh) {
+      await fh.close().catch(() => {});
+    }
+  }
+
+  return finalizeAudioTags(ext, relativePath, acc);
 }

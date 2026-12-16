@@ -533,8 +533,9 @@ export function parseCsv(content: string): ParsedPlaylistResult {
     const isrc = isrcRaw || undefined;
     const durationMs =
       durationIdx >= 0 ? parseDurationToMs(row[durationIdx], durationHeaderIsMs) : undefined;
-    const externalUrl = urlIdx >= 0 ? (row[urlIdx] ?? '').trim() || undefined : undefined;
-    const inferred = inferSourceFromUrl(externalUrl);
+    const rawUrl = urlIdx >= 0 ? (row[urlIdx] ?? '').trim() : '';
+    const externalUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+    const inferred = inferSourceFromUrl(rawUrl || undefined);
 
     tracks.push({
       index: tracks.length,
@@ -608,13 +609,17 @@ type PlistValue =
 
 function decodeXmlEntities(raw: string): string {
   return raw
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
+    .replace(/&#x([0-9a-fA-F]{1,8});/g, (_m, hex: string) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
     })
-    .replace(/&#(\d+);/g, (_m, dec: string) => {
+    .replace(/&#(\d{1,8});/g, (_m, dec: string) => {
       const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : '';
     })
     .replace(/&apos;/g, "'")
     .replace(/&quot;/g, '"')
@@ -678,7 +683,11 @@ function parseApplePlistXml(xml: string): PlistValue {
     return decodeXmlEntities(text);
   };
 
-  const parseValue = (): PlistValue => {
+  const MAX_PLIST_DEPTH = 32;
+  const parseValue = (depth = 0): PlistValue => {
+    if (depth > MAX_PLIST_DEPTH) {
+      throw new Error('XML 嵌套层级过深，已拒绝解析');
+    }
     const tag = readTag();
     if (!tag || tag.closing) return null;
     if (tag.name === 'true') return true;
@@ -693,8 +702,8 @@ function parseApplePlistXml(xml: string): PlistValue {
       return Number.isFinite(num) ? num : raw;
     }
     if (tag.name === 'dict') {
-      if (tag.selfClosing) return {};
-      const obj: Record<string, PlistValue> = {};
+      if (tag.selfClosing) return Object.create(null) as Record<string, PlistValue>;
+      const obj = Object.create(null) as Record<string, PlistValue>;
       while (pos < len) {
         skipWs();
         if (cleaned.startsWith('</dict>', pos)) {
@@ -705,7 +714,10 @@ function parseApplePlistXml(xml: string): PlistValue {
         if (!keyTag || keyTag.closing) break;
         if (keyTag.name !== 'key') continue;
         const key = keyTag.selfClosing ? '' : readTextUntilClosing('key');
-        obj[key] = parseValue();
+        const val = parseValue(depth + 1);
+        if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+          obj[key] = val;
+        }
       }
       return obj;
     }
@@ -719,7 +731,7 @@ function parseApplePlistXml(xml: string): PlistValue {
           break;
         }
         const before = pos;
-        const val = parseValue();
+        const val = parseValue(depth + 1);
         if (pos === before) break;
         arr.push(val);
       }
@@ -967,36 +979,45 @@ export function parsePlaylistContent(params: {
   };
 }
 
+function sanitizeM3u8Line(raw: string): string {
+  return raw.replace(/[\r\n]+/g, ' ').trim();
+}
+
 export function serializeToM3u8(
   tracks: ParsedTransferTrack[],
   playlistName = 'Tunesync Export',
 ): string {
   const lines: string[] = ['#EXTM3U'];
-  if (playlistName.trim()) {
-    lines.push(`#PLAYLIST:${playlistName.trim()}`);
+  const safePlaylistName = sanitizeM3u8Line(playlistName);
+  if (safePlaylistName) {
+    lines.push(`#PLAYLIST:${safePlaylistName}`);
   }
   for (const track of tracks) {
     const durationSec =
       typeof track.durationMs === 'number' && track.durationMs > 0
         ? Math.round(track.durationMs / 1000)
         : -1;
-    const artistPart = track.artists.join(', ');
-    const display = artistPart ? `${artistPart} - ${track.title}` : track.title;
+    const artistPart = sanitizeM3u8Line(track.artists.join(', '));
+    const safeTitle = sanitizeM3u8Line(track.title);
+    const display = artistPart ? `${artistPart} - ${safeTitle}` : safeTitle;
     lines.push(`#EXTINF:${durationSec},${display}`);
     if (track.album?.trim()) {
-      lines.push(`#EXTALB:${track.album.trim()}`);
+      lines.push(`#EXTALB:${sanitizeM3u8Line(track.album)}`);
     }
-    const location = track.externalUrl?.trim() || `${display}.mp3`;
+    const safeUrl = track.externalUrl?.trim() ? sanitizeM3u8Line(track.externalUrl) : '';
+    const location = /^https?:\/\//i.test(safeUrl) ? safeUrl : `${display}.mp3`;
     lines.push(location);
   }
   return `${lines.join('\n')}\n`;
 }
 
 function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection (=, +, -, @) while preserving numeric durations
+  const safe = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safe;
 }
 
 export function serializeToCsv(tracks: ParsedTransferTrack[]): string {

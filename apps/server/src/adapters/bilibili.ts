@@ -238,7 +238,7 @@ export function parseBilibiliCurlOrCookie(rawInput: string): {
   if (/^\s*curl\b/i.test(trimmed)) {
     const normalized = trimmed.replace(/\\\r?\n/g, ' ');
     const headerRegex =
-      /(?:-H|--header)\s+(\$'(?:\\.|[^'])*'|'(?:[^']*)'|"(?:\\.|[^"])*")/gi;
+      /(?:-H|--header)\s+(\$'(?:\\.|[^'\\])*'|'(?:[^']*)'|"(?:\\.|[^"\\])*")/gi;
     let m: RegExpExecArray | null;
     while ((m = headerRegex.exec(normalized)) !== null) {
       const headerLine = unquoteShellValue(m[1] ?? '');
@@ -254,7 +254,7 @@ export function parseBilibiliCurlOrCookie(rawInput: string): {
 
     if (!cookie) {
       const cookieFlagRegex =
-        /(?:-b|--cookie)\s+(\$'(?:\\.|[^'])*'|'(?:[^']*)'|"(?:\\.|[^"])*")/i;
+        /(?:-b|--cookie)\s+(\$'(?:\\.|[^'\\])*'|'(?:[^']*)'|"(?:\\.|[^"\\])*")/i;
       const cm = cookieFlagRegex.exec(normalized);
       if (cm?.[1]) {
         cookie = unquoteShellValue(cm[1]);

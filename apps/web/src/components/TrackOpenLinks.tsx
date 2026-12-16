@@ -1,6 +1,7 @@
 import { ExternalLink, Headphones } from 'lucide-react';
 import type { CanonicalTrack } from '@tunesync/shared';
 import { useI18n } from '../lib/i18n';
+import { toSafeAppDeepLink, toSafeHttpUrl } from '../lib/safe-url';
 import { getPlatformLabel } from './Badges';
 import { cn } from './ui';
 
@@ -14,7 +15,7 @@ export function getTrackLinks(
   storefront?: string | null,
 ): ResolvedTrackLinks {
   const id = track.trackId?.trim();
-  const explicitWeb = track.externalUrl?.trim() || null;
+  const explicitWeb = toSafeHttpUrl(track.externalUrl) ?? null;
   const searchQuery = [track.title, ...track.artists].filter(Boolean).join(' ').trim();
 
   if (track.platform === 'spotify') {
@@ -29,7 +30,9 @@ export function getTrackLinks(
     const webUrl =
       explicitWeb ||
       (!isLibraryOnly ? `https://music.apple.com/${sf}/song/${encodeURIComponent(id)}` : null);
-    const appUrl = webUrl ? webUrl.replace(/^https?:\/\//i, 'music://') : null;
+    const appUrl = webUrl
+      ? toSafeAppDeepLink(webUrl.replace(/^https?:\/\//i, 'music://')) ?? null
+      : null;
     return { webUrl, appUrl };
   }
 

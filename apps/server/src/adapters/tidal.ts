@@ -99,6 +99,9 @@ export function consumeTidalPkceState(state: string): TidalPkceState | null {
   const record = tidalPkceStore.get(state);
   if (!record) return null;
   tidalPkceStore.delete(state);
+  if (Date.now() - record.createdAt > 15 * 60 * 1000) {
+    return null;
+  }
   return record;
 }
 

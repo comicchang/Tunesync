@@ -27,7 +27,7 @@ import {
   type DbContext,
 } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
-import { readAudioFileTags, SUPPORTED_AUDIO_EXTENSIONS } from './audio-tags.js';
+import { readAudioFileTagsAsync, SUPPORTED_AUDIO_EXTENSIONS } from './audio-tags.js';
 import { classifyTrackByRules } from './classifier/rules.js';
 import { artistSimilarity, titleSimilarity } from './matcher.js';
 import type { SyncService } from './sync-engine.js';
@@ -172,8 +172,34 @@ function buildPurchaseLinks(title: string, artists: string[]): {
 }
 
 function escapeCsvCell(val: string): string {
-  if (/[",\r\n]/.test(val)) return `"${val.replace(/"/g, '""')}"`;
-  return val;
+  const safe = /^[\t\r ]*[=+\-@]/.test(val) ? `'${val}` : val;
+  if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
+}
+
+function sanitizeM3u8Text(val: string): string {
+  return val.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function extractTitleIndexKeys(title: string): string[] {
+  const norm = title
+    .toLowerCase()
+    .replace(/[\s\-_()（）【】[\].,!?'"`~·•/\\]+/g, ' ')
+    .trim();
+  if (!norm) return [];
+  const keys = new Set<string>();
+  const words = norm.split(' ').filter((w) => w.length >= 2);
+  for (const w of words) {
+    keys.add(`w:${w.slice(0, 12)}`);
+  }
+  const compact = norm.replace(/\s+/g, '');
+  for (let i = 0; i < compact.length - 1 && keys.size < 24; i += 1) {
+    keys.add(`b:${compact.slice(i, i + 2)}`);
+  }
+  if (keys.size === 0 && compact.length > 0) {
+    keys.add(`c:${compact}`);
+  }
+  return Array.from(keys);
 }
 
 function sanitizeFileName(name: string, ext: string): string {
@@ -186,6 +212,8 @@ function sanitizeFileName(name: string, ext: string): string {
 }
 
 export class LocalMusicFolderService {
+  private pickerInFlight: Promise<PickLocalDirectoryResultDto> | null = null;
+
   constructor(
     private readonly ctx: DbContext,
     private readonly adapters: AdapterRegistry,
@@ -353,11 +381,11 @@ export class LocalMusicFolderService {
     }> = [];
     const visitedRealDirs = new Set<string>();
 
-    const walk = (dir: string) => {
+    const walk = async (dir: string): Promise<void> => {
       if (discoveredFiles.length >= MAX_SCAN_FILES) return;
       let realDir: string;
       try {
-        realDir = fs.realpathSync(dir);
+        realDir = await fs.promises.realpath(dir);
       } catch {
         return;
       }
@@ -366,23 +394,24 @@ export class LocalMusicFolderService {
 
       let entries: fs.Dirent[];
       try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
       } catch (err) {
         warnings.push(`跳过无权限目录 ${dir}: ${err instanceof Error ? err.message : String(err)}`);
         return;
       }
 
+      const subDirs: string[] = [];
       for (const entry of entries) {
         if (discoveredFiles.length >= MAX_SCAN_FILES) break;
         if (entry.name.startsWith('.') || SKIP_DIR_NAMES.has(entry.name)) continue;
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          walk(fullPath);
+          subDirs.push(fullPath);
         } else if (entry.isFile()) {
           const ext = path.extname(entry.name).toLowerCase();
           if (!SUPPORTED_AUDIO_EXTENSIONS.has(ext)) continue;
           try {
-            const st = fs.statSync(fullPath);
+            const st = await fs.promises.stat(fullPath);
             discoveredFiles.push({
               absPath: fullPath,
               relPath: path.relative(folderRow.folderPath, fullPath),
@@ -395,16 +424,21 @@ export class LocalMusicFolderService {
           }
         }
       }
+
+      for (const sub of subDirs) {
+        if (discoveredFiles.length >= MAX_SCAN_FILES) break;
+        await walk(sub);
+      }
     };
 
-    walk(folderRow.folderPath);
+    await walk(folderRow.folderPath);
 
     const discoveredRelSet = new Set<string>();
     let addedOrUpdated = 0;
     let skippedUnchanged = 0;
     const now = Date.now();
 
-    const toUpsert: Array<typeof localMusicTracks.$inferInsert> = [];
+    const changedFiles: typeof discoveredFiles = [];
     for (const file of discoveredFiles) {
       discoveredRelSet.add(file.relPath);
       const prev = existingByRel.get(file.relPath);
@@ -412,29 +446,48 @@ export class LocalMusicFolderService {
         skippedUnchanged += 1;
         continue;
       }
-      const tags = readAudioFileTags(file.absPath, file.relPath);
-      toUpsert.push({
-        id: prev?.id ?? `ltrk_${crypto.randomBytes(7).toString('hex')}`,
-        folderId: id,
-        relativePath: file.relPath,
-        fileName: file.fileName,
-        format: tags.format,
-        lossless: tags.lossless,
-        fileSizeBytes: file.size,
-        modifiedAtMs: file.mtimeMs,
-        title: tags.title,
-        artistsJson: JSON.stringify(tags.artists),
-        album: tags.album,
-        year: tags.year,
-        durationMs: tags.durationMs,
-        isrc: tags.isrc,
-        sampleRateHz: tags.sampleRateHz,
-        bitDepth: tags.bitDepth,
-        bitrateKbps: tags.bitrateKbps,
-        updatedAt: now,
-      });
-      addedOrUpdated += 1;
+      changedFiles.push(file);
     }
+
+    const toUpsert: Array<typeof localMusicTracks.$inferInsert> = new Array(changedFiles.length);
+    const TAG_READ_CONCURRENCY = 8;
+    let cursor = 0;
+    const runWorker = async () => {
+      while (true) {
+        const idx = cursor;
+        cursor += 1;
+        if (idx >= changedFiles.length) break;
+        const file = changedFiles[idx]!;
+        const prev = existingByRel.get(file.relPath);
+        const tags = await readAudioFileTagsAsync(file.absPath, file.relPath, file.size);
+        toUpsert[idx] = {
+          id: prev?.id ?? `ltrk_${crypto.randomBytes(7).toString('hex')}`,
+          folderId: id,
+          relativePath: file.relPath,
+          fileName: file.fileName,
+          format: tags.format,
+          lossless: tags.lossless,
+          fileSizeBytes: file.size,
+          modifiedAtMs: file.mtimeMs,
+          title: tags.title,
+          artistsJson: JSON.stringify(tags.artists),
+          album: tags.album,
+          year: tags.year,
+          durationMs: tags.durationMs,
+          isrc: tags.isrc,
+          sampleRateHz: tags.sampleRateHz,
+          bitDepth: tags.bitDepth,
+          bitrateKbps: tags.bitrateKbps,
+          updatedAt: now,
+        };
+      }
+    };
+    const workers = Array.from(
+      { length: Math.min(TAG_READ_CONCURRENCY, changedFiles.length) },
+      () => runWorker(),
+    );
+    await Promise.all(workers);
+    addedOrUpdated = changedFiles.length;
 
     const toRemoveIds: string[] = [];
     for (const prev of existingRows) {
@@ -655,14 +708,43 @@ export class LocalMusicFolderService {
     ];
     const missingTracks: CanonicalTrack[] = [];
 
+    // Precompute CanonicalTrack wrappers and an inverted title-token index to avoid O(N*M) full scans
+    const localCanonicals: CanonicalTrack[] = localDtos.map((loc) => ({
+      platform: 'navidrome',
+      trackId: loc.id,
+      title: loc.title,
+      artists: loc.artists,
+      ...(loc.album ? { album: loc.album } : {}),
+      ...(loc.durationMs ? { durationMs: loc.durationMs } : {}),
+      ...(loc.isrc ? { isrc: loc.isrc } : {}),
+    }));
+    const useInvertedIndex = localDtos.length > 80;
+    const titleInvertedIndex = new Map<string, number[]>();
+    if (useInvertedIndex) {
+      for (let j = 0; j < localDtos.length; j += 1) {
+        const keys = extractTitleIndexKeys(localDtos[j]!.title);
+        for (const k of keys) {
+          let bucket = titleInvertedIndex.get(k);
+          if (!bucket) {
+            bucket = [];
+            titleInvertedIndex.set(k, bucket);
+          }
+          bucket.push(j);
+        }
+      }
+    }
+
     for (let i = 0; i < sourceTracks.length; i += 1) {
+      // Periodically yield to keep HTTP / SSE responsive on large playlists
+      if (i > 0 && i % 40 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       const src = sourceTracks[i]!;
       const srcCls = classifyTrackByRules(src);
 
       // 1. Exact ISRC hit
       const isrcHits = src.isrc ? localByIsrc.get(src.isrc.toUpperCase()) : undefined;
       if (isrcHits && isrcHits.length > 0) {
-        // Prefer lossless if multiple local copies share the ISRC
         const best = isrcHits.find((x) => x.lossless) ?? isrcHits[0]!;
         items.push({
           index: i,
@@ -673,35 +755,51 @@ export class LocalMusicFolderService {
           localTrack: best,
         });
         const sec = best.durationMs ? Math.round(best.durationMs / 1000) : -1;
-        m3u8Lines.push(`#EXTINF:${sec},${best.artists.join(', ')} - ${best.title}`);
-        m3u8Lines.push(input.pathMode === 'relative' ? best.relativePath : best.absolutePath);
+        m3u8Lines.push(
+          `#EXTINF:${sec},${sanitizeM3u8Text(`${best.artists.join(', ')} - ${best.title}`)}`,
+        );
+        m3u8Lines.push(
+          sanitizeM3u8Text(input.pathMode === 'relative' ? best.relativePath : best.absolutePath),
+        );
         continue;
       }
 
-      // 2. Fuzzy title + artist + version + duration match
+      // 2. Fuzzy title + artist + version + duration match (shortlisted via inverted index on large libraries)
+      let candidateIndices: number[] | null = null;
+      if (useInvertedIndex) {
+        const srcKeys = extractTitleIndexKeys(src.title);
+        const hitCounts = new Map<number, number>();
+        for (const k of srcKeys) {
+          const posting = titleInvertedIndex.get(k);
+          if (!posting || posting.length > 600) continue;
+          for (const idx of posting) {
+            hitCounts.set(idx, (hitCounts.get(idx) ?? 0) + 1);
+          }
+        }
+        if (hitCounts.size > 0) {
+          candidateIndices = Array.from(hitCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 120)
+            .map(([idx]) => idx);
+        }
+      }
+
       let bestTrack: LocalMusicTrackDto | null = null;
       let bestScore = 0;
 
-      for (const loc of localDtos) {
-        const locCanonical: CanonicalTrack = {
-          platform: 'navidrome',
-          trackId: loc.id,
-          title: loc.title,
-          artists: loc.artists,
-          ...(loc.album ? { album: loc.album } : {}),
-          ...(loc.durationMs ? { durationMs: loc.durationMs } : {}),
-          ...(loc.isrc ? { isrc: loc.isrc } : {}),
-        };
+      const evalCandidateAt = (j: number) => {
+        const loc = localDtos[j]!;
+        const locCanonical = localCanonicals[j]!;
         const tSim = titleSimilarity(src, locCanonical);
-        if (tSim < 0.72) continue;
+        if (tSim < 0.72) return;
         const aSim = artistSimilarity(src.artists, loc.artists);
-        if (src.artists.length > 0 && aSim < 0.45) continue;
+        if (src.artists.length > 0 && aSim < 0.45) return;
 
         const locVer = localClassifications.get(loc.id) ?? 'UNKNOWN';
         const liveConflict =
           (srcCls.versionType === 'LIVE' && locVer === 'STUDIO') ||
           (srcCls.versionType === 'STUDIO' && locVer === 'LIVE');
-        if (liveConflict) continue;
+        if (liveConflict) return;
 
         let durBonus = 0;
         if (src.durationMs && loc.durationMs) {
@@ -715,21 +813,36 @@ export class LocalMusicFolderService {
           bestScore = score;
           bestTrack = loc;
         }
+      };
+
+      if (candidateIndices) {
+        for (const j of candidateIndices) {
+          evalCandidateAt(j);
+        }
+      } else {
+        for (let j = 0; j < localDtos.length; j += 1) {
+          evalCandidateAt(j);
+        }
       }
 
       if (bestTrack && bestScore >= 0.78) {
+        const matchedTrack: LocalMusicTrackDto = bestTrack;
         items.push({
           index: i,
           sourceTrack: src,
           matched: true,
           matchScore: Math.round(bestScore * 100) / 100,
-          matchReason: `Metadata match ${Math.round(bestScore * 100)}% (${bestTrack.format})`,
-          localTrack: bestTrack,
+          matchReason: `Metadata match ${Math.round(bestScore * 100)}% (${matchedTrack.format})`,
+          localTrack: matchedTrack,
         });
-        const sec = bestTrack.durationMs ? Math.round(bestTrack.durationMs / 1000) : -1;
-        m3u8Lines.push(`#EXTINF:${sec},${bestTrack.artists.join(', ')} - ${bestTrack.title}`);
+        const sec = matchedTrack.durationMs ? Math.round(matchedTrack.durationMs / 1000) : -1;
         m3u8Lines.push(
-          input.pathMode === 'relative' ? bestTrack.relativePath : bestTrack.absolutePath,
+          `#EXTINF:${sec},${sanitizeM3u8Text(`${matchedTrack.artists.join(', ')} - ${matchedTrack.title}`)}`,
+        );
+        m3u8Lines.push(
+          sanitizeM3u8Text(
+            input.pathMode === 'relative' ? matchedTrack.relativePath : matchedTrack.absolutePath,
+          ),
         );
       } else {
         missingTracks.push(src);
@@ -895,6 +1008,16 @@ export class LocalMusicFolderService {
     if (!isNativeDirectoryPickerSupported()) {
       return { supported: false, cancelled: false, path: null };
     }
+    if (this.pickerInFlight) {
+      return this.pickerInFlight;
+    }
+    this.pickerInFlight = this.runNativeDirectoryPicker(initialPath).finally(() => {
+      this.pickerInFlight = null;
+    });
+    return this.pickerInFlight;
+  }
+
+  private async runNativeDirectoryPicker(initialPath?: string): Promise<PickLocalDirectoryResultDto> {
 
     const validInitialDir =
       initialPath?.trim() && isExistingDirectory(path.resolve(initialPath.trim()))

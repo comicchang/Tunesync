@@ -655,7 +655,10 @@ export function LibraryPage({
     }
   }, [onNotify, t]);
 
+  const loadTracksSeqRef = useRef(0);
+
   const loadTracks = useCallback(async () => {
+    const seq = ++loadTracksSeqRef.current;
     setLoading(true);
     try {
       if (dimension === 'artists') {
@@ -673,6 +676,7 @@ export function LibraryPage({
           page,
           pageSize: 24,
         });
+        if (seq !== loadTracksSeqRef.current) return;
         setArtistsList(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
@@ -693,6 +697,7 @@ export function LibraryPage({
           page,
           pageSize: 24,
         });
+        if (seq !== loadTracksSeqRef.current) return;
         setAlbumsList(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
@@ -719,6 +724,7 @@ export function LibraryPage({
           page,
           pageSize,
         });
+        if (seq !== loadTracksSeqRef.current) return;
         setTracks(res.items);
         setTotal(res.total);
         setTotalPages(res.totalPages);
@@ -727,6 +733,7 @@ export function LibraryPage({
         }
       }
     } catch (err) {
+      if (seq !== loadTracksSeqRef.current) return;
       onNotify(
         err instanceof Error
           ? err.message
@@ -734,7 +741,9 @@ export function LibraryPage({
         true,
       );
     } finally {
-      setLoading(false);
+      if (seq === loadTracksSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     dimension,
@@ -3914,9 +3923,11 @@ export function LibraryPage({
           }
         }}
         onTimeUpdate={() => {
+          // Visual progress bar + seconds label are driven directly via DOM refs in the rAF loop;
+          // only sync React state when the lyrics sheet modal is open or playback is paused.
           if (primingAudioRef.current || scrubTimeRef.current !== null) return;
           const audio = audioRef.current;
-          if (audio) {
+          if (audio && (!audio.paused ? lyricsOpenRef.current : true)) {
             setAudioTimeMs(Math.round(audio.currentTime * 1000));
           }
         }}

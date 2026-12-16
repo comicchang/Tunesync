@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { assertSafeOutboundUrl, stripQueryAndHash } from '../ssrf-guard.js';
 import {
   LlmRerankOutputSchema,
   type AiSettings,
@@ -206,8 +207,15 @@ export async function resolveArtistAliasesWithLlm(params: {
 }
 
 export async function listOllamaModels(baseUrl = 'http://127.0.0.1:11434/v1'): Promise<string[]> {
-  const root = baseUrl.replace(/\/v1\/?$/, '');
-  const res = await fetch(`${root}/api/tags`, { signal: AbortSignal.timeout(5000) });
+  const safeParsed = await assertSafeOutboundUrl(baseUrl, {
+    allowHttp: true,
+    allowPrivateLan: true,
+  });
+  const root = stripQueryAndHash(safeParsed.toString()).replace(/\/v1\/?$/, '');
+  const res = await fetch(`${root}/api/tags`, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(5000),
+  });
   if (!res.ok) {
     throw new Error(`无法连接 Ollama (${root}) HTTP ${res.status}`);
   }

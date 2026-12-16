@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toSafeHttpUrl } from '../lib/safe-url';
 import {
   AlertTriangle,
   ArrowRight,
@@ -806,6 +807,16 @@ export function DashboardPage({
     setAudioTimeMs(0);
   }, []);
 
+  const playPreviewSeqRef = useRef(0);
+  const dashboardMountedRef = useRef(true);
+  useEffect(() => {
+    dashboardMountedRef.current = true;
+    return () => {
+      dashboardMountedRef.current = false;
+      playPreviewSeqRef.current += 1;
+    };
+  }, []);
+
   const handlePlayTrack = useCallback(
     async (tr: PlayableHomeTrack) => {
       const audio = audioRef.current;
@@ -826,6 +837,7 @@ export function DashboardPage({
         return;
       }
 
+      const seq = ++playPreviewSeqRef.current;
       setLoadingPreviewKey(tr.key);
       try {
         let previewUrl = tr.previewUrl;
@@ -847,6 +859,8 @@ export function DashboardPage({
           }
         }
 
+        if (!dashboardMountedRef.current || seq !== playPreviewSeqRef.current) return;
+
         if (!previewUrl) {
           notify(t('library.no30sAudioPreview'), true);
           return;
@@ -862,12 +876,16 @@ export function DashboardPage({
         setAudioTimeMs(0);
         setAudioDurationMs(30_000);
         await audio.play();
+        if (!dashboardMountedRef.current || seq !== playPreviewSeqRef.current) return;
         setIsPlaying(true);
       } catch {
+        if (!dashboardMountedRef.current || seq !== playPreviewSeqRef.current) return;
         setIsPlaying(false);
         notify(t('common.browserBlockedOrFailed'), true);
       } finally {
-        setLoadingPreviewKey(null);
+        if (dashboardMountedRef.current && seq === playPreviewSeqRef.current) {
+          setLoadingPreviewKey(null);
+        }
       }
     },
     [isPlaying, muted, notify, playerTrack, t, volume],
@@ -1338,9 +1356,9 @@ export function DashboardPage({
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0">
-                      {linerNote.sourceUrl && linerNote.sourceName && (
+                      {toSafeHttpUrl(linerNote.sourceUrl) && linerNote.sourceName && (
                         <a
-                          href={linerNote.sourceUrl}
+                          href={toSafeHttpUrl(linerNote.sourceUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-[11px] text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-zinc-300 transition-colors"
@@ -1757,7 +1775,8 @@ export function DashboardPage({
         onTimeUpdate={() => {
           const audio = audioRef.current;
           if (audio && scrubTimeRef.current === null) {
-            setAudioTimeMs(Math.round(audio.currentTime * 1000));
+            const nextSecMs = Math.floor(audio.currentTime) * 1000;
+            setAudioTimeMs((prev) => (Math.floor(prev / 1000) * 1000 === nextSecMs ? prev : nextSecMs));
           }
         }}
         onEnded={() => {

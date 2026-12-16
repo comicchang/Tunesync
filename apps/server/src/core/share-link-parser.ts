@@ -26,6 +26,7 @@ import {
 import type { SyncService } from './sync-engine.js';
 import { getCurrentUserId } from './user-context.js';
 import { splitArtistNames } from './playlist-formats.js';
+import { assertSafeOutboundUrl, isPrivateOrReservedIp } from './ssrf-guard.js';
 import { cleanVideoTrackForMusicSync } from './video-matcher.js';
 import {
   extractBilibiliSpaceCollectionRef,
@@ -193,14 +194,14 @@ export function assertSafePublicHttpUrl(rawUrl: string): URL {
 
   const ipv4 = parseIpv4Host(host);
   if (ipv4) {
-    if (isPrivateOrReservedIpv4(ipv4)) {
+    if (isPrivateOrReservedIpv4(ipv4) || isPrivateOrReservedIp(host)) {
       throw new ShareLinkParseError('拒绝访问私有或回环 IP 地址', 400);
     }
     return parsed;
   }
 
   if (host.includes(':')) {
-    if (isPrivateOrReservedIpv6(host)) {
+    if (isPrivateOrReservedIpv6(host) || isPrivateOrReservedIp(host)) {
       throw new ShareLinkParseError('拒绝访问私有或回环 IPv6 地址', 400);
     }
     return parsed;
@@ -275,6 +276,14 @@ export async function resolveShortLink(url: string): Promise<string> {
   try {
     for (let hop = 0; hop < MAX_SHORT_LINK_REDIRECTS; hop++) {
       assertSafePublicHttpUrl(currentUrl);
+      await assertSafeOutboundUrl(currentUrl, { allowHttp: true, allowPrivateLan: false }).catch(
+        (err) => {
+          throw new ShareLinkParseError(
+            err instanceof Error ? err.message : '拒绝访问私有或受限地址',
+            400,
+          );
+        },
+      );
       const res = await fetchWithRetry(
         currentUrl,
         {

@@ -282,10 +282,12 @@ export function createTunesyncMcpServer(deps: McpRuntimeDeps): McpServer {
       },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async ({ accountId }) =>
-      toToolResponse(
+    async ({ accountId }) => {
+      if (deps.isReadOnly()) return readOnlyBlockedResult();
+      return toToolResponse(
         await callInternalApi(deps, 'POST', `/api/accounts/${encodeURIComponent(accountId)}/check`),
-      ),
+      );
+    },
   );
 
   server.registerTool(
@@ -300,14 +302,16 @@ export function createTunesyncMcpServer(deps: McpRuntimeDeps): McpServer {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ accountId, platform }) =>
-      toToolResponse(
+    async ({ accountId, platform }) => {
+      if (deps.isReadOnly()) return readOnlyBlockedResult();
+      return toToolResponse(
         await callInternalApi(
           deps,
           'GET',
           `/api/accounts/${encodeURIComponent(accountId)}/${platform}/auth-url`,
         ),
-      ),
+      );
+    },
   );
 
   server.registerTool(
@@ -1804,8 +1808,10 @@ export function createTunesyncMcpServer(deps: McpRuntimeDeps): McpServer {
       },
       annotations: { readOnlyHint: true, idempotentHint: true },
     },
-    async (args) =>
-      toToolResponse(await callInternalApi(deps, 'POST', '/api/music-purifier/scan', args)),
+    async (args) => {
+      if (deps.isReadOnly()) return readOnlyBlockedResult();
+      return toToolResponse(await callInternalApi(deps, 'POST', '/api/music-purifier/scan', args));
+    },
   );
 
   server.registerTool(

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'member',
   password_hash TEXT NOT NULL,
   disabled INTEGER NOT NULL DEFAULT 0,
+  token_version INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -589,6 +590,12 @@ export function createDb(dataDir: string, dbFileName = 'tunesync.db'): DbContext
         "ALTER TABLE daily_discovery_configs ADD COLUMN source_rule_ids_json TEXT NOT NULL DEFAULT '[]'",
       );
     }
+  }
+  const userCols = sqlite
+    .prepare('PRAGMA table_info(users)')
+    .all() as Array<{ name: string }>;
+  if (userCols.length > 0 && !userCols.some((c) => c.name === 'token_version')) {
+    sqlite.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
   }
   const ddRunCols = sqlite
     .prepare('PRAGMA table_info(daily_discovery_runs)')

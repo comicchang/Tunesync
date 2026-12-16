@@ -14,18 +14,10 @@ import {
 import { getCurrentUserId } from '../core/user-context.js';
 
 function isHttpsRequest(req: FastifyRequest): boolean {
-  const fwd = String(req.headers['x-forwarded-proto'] ?? '')
-    .split(',')[0]
-    ?.trim()
-    .toLowerCase();
-  return req.protocol === 'https' || fwd === 'https';
+  return req.protocol === 'https';
 }
 
 function getClientIp(req: FastifyRequest): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0]!.trim();
-  }
   return req.ip || '127.0.0.1';
 }
 
@@ -40,7 +32,7 @@ export function registerAuthRoutes(app: FastifyInstance, authManager: AuthManage
       return reply.code(400).send({ error: '请输入访问密码' });
     }
     try {
-      const { token, maxAgeSec } = authManager.login(
+      const { token, maxAgeSec } = await authManager.loginAsync(
         parsed.data.password,
         getClientIp(req),
         parsed.data.rememberMe,
@@ -113,11 +105,17 @@ export function registerAuthRoutes(app: FastifyInstance, authManager: AuthManage
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '密码参数无效' });
     }
     try {
-      authManager.changeOwnPassword(
+      const session = authManager.changeOwnPassword(
         getCurrentUserId(),
         parsed.data.currentPassword,
         parsed.data.newPassword,
       );
+      if (session.token && session.maxAgeSec) {
+        reply.header(
+          'Set-Cookie',
+          buildSessionCookie(session.token, session.maxAgeSec, isHttpsRequest(req)),
+        );
+      }
       return { ok: true };
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });

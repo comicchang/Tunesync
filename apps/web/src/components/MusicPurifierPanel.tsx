@@ -187,9 +187,13 @@ export function MusicPurifierPanel({
   const playlistsAbortRef = useRef<AbortController | null>(null);
 
   const stopPreviewAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
       audioRef.current = null;
     }
     setPlayingPreviewKey(null);
@@ -197,8 +201,13 @@ export function MusicPurifierPanel({
 
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
+      const audio = audioRef.current;
+      if (audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
         audioRef.current = null;
       }
     };

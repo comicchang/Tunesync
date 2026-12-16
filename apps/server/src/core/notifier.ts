@@ -1,4 +1,5 @@
 import type { MissingTrackWebhookPayload, NotificationSettings } from '@tunesync/shared';
+import { assertSafeOutboundUrl } from './ssrf-guard.js';
 
 export interface NotificationMessage {
   event: 'sync_finished' | 'sync_error' | 'auth_expired' | 'missing_tracks' | 'test';
@@ -46,8 +47,10 @@ export async function dispatchNotification(
       if (!baseUrl) {
         return { ok: false, message: '请先填写 Bark 推送地址（例如 https://api.day.app/YOUR_KEY）' };
       }
+      await assertSafeOutboundUrl(baseUrl, { allowHttp: true, allowPrivateLan: true });
       const res = await fetch(baseUrl, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({
           title: msg.title,
@@ -95,8 +98,10 @@ export async function dispatchNotification(
       };
     }
 
+    await assertSafeOutboundUrl(webhookUrl, { allowHttp: true, allowPrivateLan: true });
     const res = await fetch(webhookUrl, {
       method: 'POST',
+      redirect: 'manual',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(8000),
@@ -130,8 +135,10 @@ export async function dispatchMissingTracksWebhook(
 
   if (missingWebhookUrl) {
     try {
+      await assertSafeOutboundUrl(missingWebhookUrl, { allowHttp: true, allowPrivateLan: true });
       const res = await fetch(missingWebhookUrl, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(8000),

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { CanonicalTrack, DeadTrackReason, PlaylistSummary } from '@tunesync/shared';
 import { toSimplifiedChinese } from '../core/classifier/rules.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import {
   chunkArray,
   computeTrackListFingerprint,
@@ -212,7 +213,7 @@ export class NetEaseAdapter implements MusicPlatformAdapter<NetEaseCredentials> 
     process.env.VITEST ? 0 : 400,
   );
   private useWeapiSearchUntil = 0;
-  private readonly playlistTitleById = new Map<string, string>();
+  private readonly playlistTitleById = new BoundedMap<string, string>(2_000);
 
   getCachedPlaylistTitle(playlistId: string): string | null {
     const pid = extractNetEasePlaylistId(playlistId);

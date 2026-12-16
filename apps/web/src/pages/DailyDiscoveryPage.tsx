@@ -320,9 +320,14 @@ export function DailyDiscoveryPage({
           setPlayingTrackId(null);
           setPreviewProgress(0);
         };
+        let lastProgressSec = -1;
         audioRef.current.ontimeupdate = () => {
           const el = audioRef.current;
           if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+          // Throttle root React re-renders to ~1 Hz instead of 4-6 Hz during preview playback
+          const step = Math.floor(el.currentTime);
+          if (step === lastProgressSec) return;
+          lastProgressSec = step;
           setPreviewProgress(Math.max(0, Math.min(1, el.currentTime / el.duration)));
         };
       }

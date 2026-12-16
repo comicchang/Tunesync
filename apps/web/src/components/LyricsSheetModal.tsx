@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -134,12 +134,24 @@ export function LyricsSheetModal({
       : 0;
   const externalLinks = canonicalTrack ? getTrackLinks(canonicalTrack) : { webUrl: null, appUrl: null };
 
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
   const handleCopyLyrics = async () => {
     if (!copyableText) return;
     try {
       await navigator.clipboard.writeText(copyableText);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 1800);
     } catch {
       // Clipboard may be unavailable in restricted contexts
     }

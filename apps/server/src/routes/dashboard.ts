@@ -1,8 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  COVER_PROXY_HOST_SUFFIXES,
   isAllowedCoverProxyUrl,
   type DashboardHomeService,
 } from '../core/dashboard-home.js';
+import {
+  fetchWithSafeRedirects,
+  readResponseBufferWithLimit,
+} from '../core/ssrf-guard.js';
 import type { DailyDiscoveryService } from '../core/daily-discovery.js';
 
 export function registerDashboardRoutes(
@@ -89,38 +94,68 @@ export function registerDashboardRoutes(
     return { quiz };
   });
 
+  const ALLOWED_COVER_MIMES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/avif',
+    'image/gif',
+  ]);
+  const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
   app.get('/api/dashboard/cover-proxy', async (req, reply) => {
     const q = (req.query ?? {}) as { url?: string };
     const rawUrl = q.url?.trim() || '';
     if (!rawUrl || !isAllowedCoverProxyUrl(rawUrl)) {
       return reply.code(400).send({ error: 'Invalid cover URL' });
     }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 6000);
-      const upstream = await fetch(rawUrl, {
-        signal: ctrl.signal,
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
-          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      const { response: upstream } = await fetchWithSafeRedirects(
+        rawUrl,
+        {
+          signal: ctrl.signal,
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+            Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          },
         },
-      });
-      clearTimeout(timer);
+        {
+          allowHttp: true,
+          allowPrivateLan: false,
+          allowedHostSuffixes: COVER_PROXY_HOST_SUFFIXES,
+          maxRedirects: 3,
+        },
+      );
       if (!upstream.ok) {
+        await upstream.body?.cancel().catch(() => {});
         return reply.code(502).send({ error: `Upstream HTTP ${upstream.status}` });
       }
-      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-      if (!contentType.toLowerCase().startsWith('image/')) {
-        return reply.code(400).send({ error: 'Upstream did not return an image' });
+      const rawMime = (upstream.headers.get('content-type') || 'image/jpeg')
+        .split(';')[0]!
+        .trim()
+        .toLowerCase();
+      if (!ALLOWED_COVER_MIMES.has(rawMime)) {
+        await upstream.body?.cancel().catch(() => {});
+        return reply.code(400).send({ error: 'Upstream did not return a supported raster image' });
       }
-      const buf = Buffer.from(await upstream.arrayBuffer());
+      const buf = await readResponseBufferWithLimit(upstream, MAX_COVER_BYTES, ctrl);
       return reply
-        .header('Content-Type', contentType)
+        .header('Content-Type', rawMime)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', "default-src 'none'; sandbox")
         .header('Cache-Control', 'public, max-age=86400')
         .send(buf);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+        return reply.code(413).send({ error: 'Cover image too large' });
+      }
       return reply.code(502).send({ error: 'Failed to proxy cover image' });
+    } finally {
+      clearTimeout(timer);
     }
   });
 }

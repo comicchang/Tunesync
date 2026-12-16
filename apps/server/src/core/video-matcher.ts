@@ -132,8 +132,44 @@ const VIDEO_RERECORDING_SIGNALS =
 const RERECORDING_CREATOR_PATTERNS = /jlrs[-_\s]*leofm/i;
 const FAN_OR_REUPLOAD_CHANNEL_RE =
   /歌迷会|后援会|粉丝|翻唱|搬运|剪辑|饭拍|直拍|合集|电台|私藏|曲库|cover|fan\s*club|lyrics?|reaction|karaoke|tribute/i;
-const ARTIST_CHANNEL_OFFICIAL_SUFFIX_RE =
-  /(?:的?官方频道|官方号|官方账号|官方|工作室|音乐工作室|音乐频道|频道|音乐|official\s*artist\s*channel|official\s*channel|official\s*artist|official\s*music|official|music\s*official|music|vevo|studio|-\s*topic|topic)+$/gi;
+const ARTIST_CHANNEL_OFFICIAL_SUFFIXES: readonly RegExp[] = [
+  /official\s*artist\s*channel$/i,
+  /official\s*channel$/i,
+  /official\s*artist$/i,
+  /official\s*music$/i,
+  /music\s*official$/i,
+  /的?官方频道$/i,
+  /音乐工作室$/i,
+  /音乐频道$/i,
+  /官方账号$/i,
+  /官方号$/i,
+  /工作室$/i,
+  /-\s*topic$/i,
+  /official$/i,
+  /studio$/i,
+  /topic$/i,
+  /vevo$/i,
+  /music$/i,
+  /官方$/i,
+  /频道$/i,
+  /音乐$/i,
+];
+
+function stripArtistOfficialSuffixes(input: string): string {
+  let current = input.slice(0, 200).trim();
+  for (let iter = 0; iter < 8; iter += 1) {
+    let stripped = false;
+    for (const re of ARTIST_CHANNEL_OFFICIAL_SUFFIXES) {
+      if (re.test(current)) {
+        current = current.replace(re, '').trim();
+        stripped = true;
+        break;
+      }
+    }
+    if (!stripped) break;
+  }
+  return current;
+}
 
 /**
  * Returns true when a video channel/uploader appears to be the original singer's own account
@@ -150,9 +186,7 @@ export function isArtistOwnVideoChannel(
   if (FAN_OR_REUPLOAD_CHANNEL_RE.test(simpChannel)) return false;
 
   const fullNorm = normalizeCreatorName(simpChannel);
-  const strippedNorm = normalizeCreatorName(
-    simpChannel.replace(ARTIST_CHANNEL_OFFICIAL_SUFFIX_RE, '').trim(),
-  );
+  const strippedNorm = normalizeCreatorName(stripArtistOfficialSuffixes(simpChannel));
   if (!fullNorm && !strippedNorm) return false;
 
   const allArtistNames = [...sourceArtists, ...(extraAliases ?? [])];

@@ -534,8 +534,11 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
 
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
-      audioRef.current.src = '';
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
     setPlayingAudioKey(null);
   }, []);
@@ -630,7 +633,7 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     await Promise.all([loadList({ silent: true }), onRefresh()]);
   }, [loadList, onRefresh]);
 
-  const items = listData?.items ?? [];
+  const items = useMemo(() => listData?.items ?? [], [listData?.items]);
   const counts = listData?.counts ?? { actionable: 0, unmatched: 0, resolved: 0 };
   const total = listData?.total ?? 0;
   const totalPages = listData?.totalPages ?? 1;
@@ -651,20 +654,35 @@ export function ReviewsPage({ reviews: liveReviewsSignal, rules, onRefresh, onNo
     });
   }, [items, reviewGroups.length]);
 
-  const selectedSet = new Set(selectedIds);
-  const pageIds = items.map((r) => r.id);
-  const selectedInPage = items.filter((r) => selectedSet.has(r.id));
-  const selectedWithCandidateIds = selectedInPage
-    .filter((r) => r.candidates.length > 0)
-    .map((r) => r.id);
-  const withCandidatePageIds = items.filter((r) => r.candidates.length > 0).map((r) => r.id);
-  const highScorePageIds = items
-    .filter(
-      (r) =>
-        r.candidates.length > 0 && Math.round((r.candidates[0]?.score ?? 0) * 100) >= minApprovePct,
-    )
-    .map((r) => r.id);
-  const noCandidatePageIds = items.filter((r) => r.candidates.length === 0).map((r) => r.id);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const pageIds = useMemo(() => items.map((r) => r.id), [items]);
+  const selectedInPage = useMemo(
+    () => items.filter((r) => selectedSet.has(r.id)),
+    [items, selectedSet],
+  );
+  const selectedWithCandidateIds = useMemo(
+    () => selectedInPage.filter((r) => r.candidates.length > 0).map((r) => r.id),
+    [selectedInPage],
+  );
+  const withCandidatePageIds = useMemo(
+    () => items.filter((r) => r.candidates.length > 0).map((r) => r.id),
+    [items],
+  );
+  const highScorePageIds = useMemo(
+    () =>
+      items
+        .filter(
+          (r) =>
+            r.candidates.length > 0 &&
+            Math.round((r.candidates[0]?.score ?? 0) * 100) >= minApprovePct,
+        )
+        .map((r) => r.id),
+    [items, minApprovePct],
+  );
+  const noCandidatePageIds = useMemo(
+    () => items.filter((r) => r.candidates.length === 0).map((r) => r.id),
+    [items],
+  );
   const allPageSelected = pageIds.length > 0 && selectedInPage.length === pageIds.length;
   const somePageSelected = selectedInPage.length > 0 && selectedInPage.length < pageIds.length;
 

@@ -223,7 +223,7 @@ export function computeTrackListFingerprint(trackIds: string[]): string {
 }
 
 export class MinIntervalLimiter {
-  private lastRunAt = 0;
+  private nextSlotAt = 0;
 
   constructor(
     private readonly minIntervalMs: number,
@@ -231,13 +231,15 @@ export class MinIntervalLimiter {
   ) {}
 
   async wait(): Promise<void> {
+    if (this.minIntervalMs <= 0 && this.jitterMs <= 0) return;
     const now = Date.now();
     const jitter = this.jitterMs > 0 ? Math.floor(Math.random() * this.jitterMs) : 0;
-    const waitMs = Math.max(0, this.lastRunAt + this.minIntervalMs + jitter - now);
+    const scheduledAt = Math.max(now, this.nextSlotAt);
+    this.nextSlotAt = scheduledAt + this.minIntervalMs + jitter;
+    const waitMs = scheduledAt - now;
     if (waitMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
-    this.lastRunAt = Date.now();
   }
 }
 

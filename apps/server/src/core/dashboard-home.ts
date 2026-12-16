@@ -91,7 +91,7 @@ const VALID_LINER_CATEGORIES = new Set<DashboardLinerNoteCategory>([
   'library_memory',
 ]);
 
-const COVER_PROXY_HOST_SUFFIXES = [
+export const COVER_PROXY_HOST_SUFFIXES = [
   '.gtimg.cn',
   '.qq.com',
   '.music.126.net',

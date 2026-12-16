@@ -1979,7 +1979,8 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
         onTimeUpdate={() => {
           const audio = audioRef.current;
           if (audio && scrubTimeRef.current === null) {
-            setAudioTimeMs(Math.round(audio.currentTime * 1000));
+            const nextSecMs = Math.floor(audio.currentTime) * 1000;
+            setAudioTimeMs((prev) => (Math.floor(prev / 1000) * 1000 === nextSecMs ? prev : nextSecMs));
           }
         }}
         onEnded={() => {

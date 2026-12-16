@@ -593,6 +593,10 @@ export class MusicInboxService {
       const title = req.title?.trim() || `导入暂存 (${req.tracks.length} 首)`;
       const sourceType: InboxSourceType = req.sourceType ?? (req.tracks.length === 1 ? 'single' : 'playlist');
 
+      const safeSourceUrl =
+        req.sourceUrl?.trim() && /^https?:\/\//i.test(req.sourceUrl.trim())
+          ? req.sourceUrl.trim()
+          : null;
       this.ctx.db
         .insert(inboxItems)
         .values({
@@ -602,7 +606,7 @@ export class MusicInboxService {
           sourcePlatform: req.sourcePlatform ?? null,
           canonicalKey: null,
           rawInput: req.rawInput?.trim() || title,
-          sourceUrl: req.sourceUrl ?? null,
+          sourceUrl: safeSourceUrl,
           title,
           coverUrl: null,
           parseStatus: 'READY',
@@ -614,22 +618,32 @@ export class MusicInboxService {
         })
         .run();
 
-      const rowsToInsert = req.tracks.map((tr, idx) => ({
-        id: crypto.randomUUID(),
-        itemId: id,
-        userId,
-        sourceIndex: idx,
-        trackJson: JSON.stringify({ ...tr, index: idx }),
-        selected: false,
-        status: 'PENDING',
-        lastError: null,
-        committedAccountId: null,
-        committedPlaylistId: null,
-        committedPlaylistName: null,
-        committedTrackId: null,
-        committedAt: null,
-        updatedAt: now,
-      }));
+      const rowsToInsert = req.tracks.map((tr, idx) => {
+        const safeExtUrl =
+          tr.externalUrl?.trim() && /^https?:\/\//i.test(tr.externalUrl.trim())
+            ? tr.externalUrl.trim()
+            : undefined;
+        return {
+          id: crypto.randomUUID(),
+          itemId: id,
+          userId,
+          sourceIndex: idx,
+          trackJson: JSON.stringify({
+            ...tr,
+            index: idx,
+            externalUrl: safeExtUrl,
+          }),
+          selected: false,
+          status: 'PENDING',
+          lastError: null,
+          committedAccountId: null,
+          committedPlaylistId: null,
+          committedPlaylistName: null,
+          committedTrackId: null,
+          committedAt: null,
+          updatedAt: now,
+        };
+      });
       if (rowsToInsert.length > 0) {
         this.ctx.db.insert(inboxTracks).values(rowsToInsert).run();
       }
@@ -1452,23 +1466,25 @@ export class MusicInboxService {
 
           if (verifyingIds.size > 0) {
             const ts = Date.now();
-            for (const pair of validPairs) {
-              if (verifyingIds.has(pair.targetTrackId)) {
-                this.ctx.db
-                  .update(inboxTracks)
-                  .set({
-                    status: 'VERIFYING',
-                    lastError: `写入响应超时，正在等待核对: ${msg}`,
-                    committedAccountId: targetAccount.id,
-                    committedPlaylistId: targetPlaylistId,
-                    committedPlaylistName: targetPlaylistName,
-                    committedTrackId: pair.targetTrackId,
-                    updatedAt: ts,
-                  })
-                  .where(and(eq(inboxTracks.id, pair.inboxTrackId), eq(inboxTracks.userId, userId)))
-                  .run();
+            this.ctx.sqlite.transaction(() => {
+              for (const pair of validPairs) {
+                if (verifyingIds.has(pair.targetTrackId)) {
+                  this.ctx.db
+                    .update(inboxTracks)
+                    .set({
+                      status: 'VERIFYING',
+                      lastError: `写入响应超时，正在等待核对: ${msg}`,
+                      committedAccountId: targetAccount.id,
+                      committedPlaylistId: targetPlaylistId,
+                      committedPlaylistName: targetPlaylistName,
+                      committedTrackId: pair.targetTrackId,
+                      updatedAt: ts,
+                    })
+                    .where(and(eq(inboxTracks.id, pair.inboxTrackId), eq(inboxTracks.userId, userId)))
+                    .run();
+                }
               }
-            }
+            })();
           }
         } else {
           // Definitive failure (400/401/403/404): restore rows to PENDING with selection & clear error
@@ -1489,42 +1505,44 @@ export class MusicInboxService {
     let existingTrackRows = 0;
     const updatedTrackIds: string[] = [];
 
-    for (const pair of validPairs) {
-      if (verifyingIds.has(pair.targetTrackId)) {
+    this.ctx.sqlite.transaction(() => {
+      for (const pair of validPairs) {
+        if (verifyingIds.has(pair.targetTrackId)) {
+          updatedTrackIds.push(pair.inboxTrackId);
+          continue;
+        }
+
+        const wasAlreadyThere = existingIds.has(pair.targetTrackId);
+        const wasAdded = confirmedAddedIds.has(pair.targetTrackId);
+        if (!wasAlreadyThere && !wasAdded) continue;
+
+        const finalStatus: InboxTrackStatus = req.keepInInbox
+          ? 'PENDING'
+          : wasAlreadyThere
+            ? 'ALREADY_EXISTS'
+            : 'ADDED';
+
+        this.ctx.db
+          .update(inboxTracks)
+          .set({
+            status: finalStatus,
+            selected: req.keepInInbox ? true : false,
+            lastError: null,
+            committedAccountId: targetAccount.id,
+            committedPlaylistId: targetPlaylistId,
+            committedPlaylistName: targetPlaylistName,
+            committedTrackId: pair.targetTrackId,
+            committedAt: doneTs,
+            updatedAt: doneTs,
+          })
+          .where(and(eq(inboxTracks.id, pair.inboxTrackId), eq(inboxTracks.userId, userId)))
+          .run();
+
         updatedTrackIds.push(pair.inboxTrackId);
-        continue;
+        if (wasAlreadyThere) existingTrackRows++;
+        else addedTrackRows++;
       }
-
-      const wasAlreadyThere = existingIds.has(pair.targetTrackId);
-      const wasAdded = confirmedAddedIds.has(pair.targetTrackId);
-      if (!wasAlreadyThere && !wasAdded) continue;
-
-      const finalStatus: InboxTrackStatus = req.keepInInbox
-        ? 'PENDING'
-        : wasAlreadyThere
-          ? 'ALREADY_EXISTS'
-          : 'ADDED';
-
-      this.ctx.db
-        .update(inboxTracks)
-        .set({
-          status: finalStatus,
-          selected: req.keepInInbox ? true : false,
-          lastError: null,
-          committedAccountId: targetAccount.id,
-          committedPlaylistId: targetPlaylistId,
-          committedPlaylistName: targetPlaylistName,
-          committedTrackId: pair.targetTrackId,
-          committedAt: doneTs,
-          updatedAt: doneTs,
-        })
-        .where(and(eq(inboxTracks.id, pair.inboxTrackId), eq(inboxTracks.userId, userId)))
-        .run();
-
-      updatedTrackIds.push(pair.inboxTrackId);
-      if (wasAlreadyThere) existingTrackRows++;
-      else addedTrackRows++;
-    }
+    })();
 
     const verifyingCount = verifyingIds.size;
     let message: string;

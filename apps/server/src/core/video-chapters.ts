@@ -4,6 +4,7 @@ import type {
   VideoCollectionSummaryDto,
 } from '@tunesync/shared';
 import { fetchWithRetry, type AccountContext, type BilibiliCredentials } from '../adapters/base.js';
+import { fetchWithSafeRedirects } from './ssrf-guard.js';
 import { cleanVideoTrackForMusicSync } from './video-matcher.js';
 
 const BILIBILI_UA =
@@ -596,18 +597,26 @@ function normalizeBiliPic(pic?: string): string | undefined {
 }
 
 async function resolveShortBilibiliUrl(rawUrl: string): Promise<string> {
-  if (!/b23\.tv\//i.test(rawUrl)) return rawUrl;
+  let parsed: URL;
   try {
-    const res = await fetchWithRetry(
-      rawUrl.trim(),
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return rawUrl;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'b23.tv' && host !== 'bili2233.cn') return rawUrl;
+  try {
+    const { response, finalUrl } = await fetchWithSafeRedirects(
+      parsed.toString(),
       {
         method: 'GET',
-        redirect: 'follow',
         headers: { 'User-Agent': BILIBILI_UA },
+        signal: AbortSignal.timeout(8_000),
       },
-      { timeoutMs: 8_000, retries: 1 },
+      { allowHttp: true, allowPrivateLan: false, maxRedirects: 4 },
     );
-    return res.url || rawUrl;
+    await response.body?.cancel().catch(() => {});
+    return finalUrl || rawUrl;
   } catch {
     return rawUrl;
   }

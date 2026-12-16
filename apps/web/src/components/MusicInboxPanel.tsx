@@ -68,6 +68,7 @@ import {
   cn,
 } from './ui';
 import { useI18n } from '../lib/i18n';
+import { toSafeHttpUrl } from '../lib/safe-url';
 
 interface MusicInboxPanelProps {
   accounts: PlatformAccountDto[];
@@ -1378,9 +1379,9 @@ export function MusicInboxPanel({
                             : getPlatformLabel(activeItem.sourcePlatform, isEn)}
                         </span>
                       )}
-                      {activeItem?.sourceUrl && (
+                      {toSafeHttpUrl(activeItem?.sourceUrl) && (
                         <a
-                          href={activeItem.sourceUrl}
+                          href={toSafeHttpUrl(activeItem?.sourceUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="size-6 rounded-md inline-grid place-items-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -1877,9 +1878,9 @@ export function MusicInboxPanel({
                             >
                               <ListPlus className="size-3.5" />
                             </button>
-                            {tr.track.externalUrl && (
+                            {toSafeHttpUrl(tr.track.externalUrl) && (
                               <a
-                                href={tr.track.externalUrl}
+                                href={toSafeHttpUrl(tr.track.externalUrl)}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="size-7 rounded-lg inline-grid place-items-center text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-200 dark:hover:bg-zinc-800"
@@ -1992,7 +1993,8 @@ export function MusicInboxPanel({
         onTimeUpdate={() => {
           const audio = audioRef.current;
           if (audio && scrubTimeRef.current === null) {
-            setAudioTimeMs(Math.round(audio.currentTime * 1000));
+            const nextSecMs = Math.floor(audio.currentTime) * 1000;
+            setAudioTimeMs((prev) => (Math.floor(prev / 1000) * 1000 === nextSecMs ? prev : nextSecMs));
           }
         }}
         onEnded={() => {

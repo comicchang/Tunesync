@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
-import { getCurrentUserId, hasActiveRequestUserContext } from './user-context.js';
+import { getCurrentUserId, hasActiveRequestUserContext, isCurrentUserAdmin } from './user-context.js';
 import {
   isLocalMediaPlatform,
   isVideoPlatform,
@@ -3851,6 +3851,9 @@ export class SyncService {
       .where(eq(syncRules.id, mapping.ruleId))
       .get();
     if (!rule) throw new Error('关联同步规则不存在');
+    if (hasActiveRequestUserContext() && rule.userId !== getCurrentUserId()) {
+      throw new Error('审核项不存在');
+    }
 
     if (payload.action === 'ignore') {
       this.ctx.db
@@ -3877,8 +3880,11 @@ export class SyncService {
       if (!artistToBlock) {
         throw new Error('未指定要拉黑的山寨/翻唱歌手名');
       }
-      this.addBlockedCoverArtist(artistToBlock);
-      const blockedSet = this.getBlockedCoverArtistsSet();
+      if (isCurrentUserAdmin()) {
+        this.addBlockedCoverArtist(artistToBlock);
+      }
+      const blockedSet = new Set(this.getBlockedCoverArtistsSet());
+      blockedSet.add(artistToBlock.toLowerCase());
       const remaining = candidates.filter(
         (c) =>
           !findBlockedCoverArtist(
@@ -4066,6 +4072,9 @@ export class SyncService {
       .from(syncRules)
       .where(eq(syncRules.id, mapping.ruleId))
       .get();
+    if (hasActiveRequestUserContext() && (!rule || rule.userId !== getCurrentUserId())) {
+      throw new Error('审核项不存在');
+    }
 
     // Snapshot remote-removal info BEFORE updating SQLite so the local revert commits immediately (<1ms)
     // and switching tabs or refreshing can never read a stale `resolved = true` row while a slow
@@ -4183,14 +4192,45 @@ export class SyncService {
     ruleId?: string;
     mode: 'reset_for_resync' | 'ignore_all';
   }): { clearedReviews: number; resetMappings: number } {
+    const uid = getCurrentUserId();
+    const enforceTenant = hasActiveRequestUserContext();
+    const ownedRuleIds = enforceTenant
+      ? new Set(
+          this.ctx.db
+            .select({ id: syncRules.id })
+            .from(syncRules)
+            .where(eq(syncRules.userId, uid))
+            .all()
+            .map((r) => r.id),
+        )
+      : null;
+
+    if (options.ruleId && ownedRuleIds && !ownedRuleIds.has(options.ruleId)) {
+      return { clearedReviews: 0, resetMappings: 0 };
+    }
+
     const unresolved = this.ctx.db
       .select()
       .from(reviewQueue)
       .where(eq(reviewQueue.resolved, false))
       .all();
 
-    const mappings = this.ctx.db.select().from(syncTrackMappings).all();
-    const mappingMap = new Map(mappings.map((m) => [m.id, m]));
+    if (unresolved.length === 0) {
+      return { clearedReviews: 0, resetMappings: 0 };
+    }
+
+    const mappingIdsNeeded = Array.from(new Set(unresolved.map((u) => u.mappingId)));
+    const mappingMap = new Map<string, typeof syncTrackMappings.$inferSelect>();
+    for (const chunk of chunkArray(mappingIdsNeeded, 400)) {
+      const rows = this.ctx.db
+        .select()
+        .from(syncTrackMappings)
+        .where(inArray(syncTrackMappings.id, chunk))
+        .all();
+      for (const m of rows) {
+        mappingMap.set(m.id, m);
+      }
+    }
 
     const targetReviewIds: string[] = [];
     const targetMappingIds = new Set<string>();
@@ -4199,7 +4239,12 @@ export class SyncService {
     for (const item of unresolved) {
       const mapping = mappingMap.get(item.mappingId);
       if (!mapping) {
-        targetReviewIds.push(item.id);
+        if (!enforceTenant || isCurrentUserAdmin()) {
+          targetReviewIds.push(item.id);
+        }
+        continue;
+      }
+      if (ownedRuleIds && !ownedRuleIds.has(mapping.ruleId)) {
         continue;
       }
       if (options.ruleId && mapping.ruleId !== options.ruleId) {
@@ -4210,49 +4255,65 @@ export class SyncService {
       affectedRuleIds.add(mapping.ruleId);
     }
 
+    if (targetReviewIds.length === 0) {
+      return { clearedReviews: 0, resetMappings: 0 };
+    }
+
+    const nonSyncedMappingIds = Array.from(targetMappingIds).filter((id) => {
+      const m = mappingMap.get(id);
+      return Boolean(m && m.status !== 'SYNCED');
+    });
+
     let resetMappings = 0;
 
     if (options.mode === 'ignore_all') {
       const now = Date.now();
-      for (const reviewId of targetReviewIds) {
-        this.ctx.db
-          .update(reviewQueue)
-          .set({ resolved: true })
-          .where(eq(reviewQueue.id, reviewId))
-          .run();
-      }
-      for (const mappingId of targetMappingIds) {
-        const m = mappingMap.get(mappingId);
-        if (m && m.status !== 'SYNCED') {
+      this.ctx.sqlite.transaction(() => {
+        for (const chunk of chunkArray(targetReviewIds, 400)) {
           this.ctx.db
+            .update(reviewQueue)
+            .set({ resolved: true })
+            .where(inArray(reviewQueue.id, chunk))
+            .run();
+        }
+        for (const chunk of chunkArray(nonSyncedMappingIds, 400)) {
+          const res = this.ctx.db
             .update(syncTrackMappings)
             .set({ status: 'IGNORED', matchReason: '批量清空并忽略', lastSyncedAt: now })
-            .where(eq(syncTrackMappings.id, mappingId))
+            .where(inArray(syncTrackMappings.id, chunk))
             .run();
-          resetMappings++;
+          resetMappings += res.changes;
         }
-      }
+      })();
       return { clearedReviews: targetReviewIds.length, resetMappings };
     }
 
     // Default: reset_for_resync — delete pending reviews & reset non-SYNCED mappings so next sync re-evaluates with current LLM
-    for (const reviewId of targetReviewIds) {
-      this.ctx.db.delete(reviewQueue).where(eq(reviewQueue.id, reviewId)).run();
-    }
-    for (const mappingId of targetMappingIds) {
-      const m = mappingMap.get(mappingId);
-      if (m && m.status !== 'SYNCED') {
-        this.ctx.db.delete(syncTrackMappings).where(eq(syncTrackMappings.id, mappingId)).run();
-        resetMappings++;
+    this.ctx.sqlite.transaction(() => {
+      for (const chunk of chunkArray(targetReviewIds, 400)) {
+        this.ctx.db.delete(reviewQueue).where(inArray(reviewQueue.id, chunk)).run();
       }
-    }
-    // Clear SOURCE snapshots for affected rules so next sync won't short-circuit as NO_CHANGE
-    for (const ruleId of affectedRuleIds) {
-      this.ctx.db
-        .delete(playlistSnapshots)
-        .where(and(eq(playlistSnapshots.ruleId, ruleId), eq(playlistSnapshots.side, 'SOURCE')))
-        .run();
-    }
+      for (const chunk of chunkArray(nonSyncedMappingIds, 400)) {
+        const res = this.ctx.db
+          .delete(syncTrackMappings)
+          .where(inArray(syncTrackMappings.id, chunk))
+          .run();
+        resetMappings += res.changes;
+      }
+      if (affectedRuleIds.size > 0) {
+        for (const chunk of chunkArray(Array.from(affectedRuleIds), 400)) {
+          this.ctx.db
+            .delete(playlistSnapshots)
+            .where(
+              and(
+                inArray(playlistSnapshots.ruleId, chunk),
+                eq(playlistSnapshots.side, 'SOURCE'),
+              ),
+            )
+            .run();
+        }
+      }
+    })();
 
     return { clearedReviews: targetReviewIds.length, resetMappings };
   }

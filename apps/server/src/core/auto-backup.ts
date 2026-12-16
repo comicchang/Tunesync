@@ -12,7 +12,11 @@ import {
 import { appSettings, decryptJson, encryptJson, type DbContext } from '../db/index.js';
 import type { SyncService } from './sync-engine.js';
 import { exportBackupData } from './backup.js';
-import { encryptBackupPayload } from './backup-crypto.js';
+import {
+  encryptBackupPayload,
+  encryptBackupPayloadAsync,
+} from './backup-crypto.js';
+import { sameUrlOrigin } from './ssrf-guard.js';
 import { dispatchNotification } from './notifier.js';
 import {
   BACKUP_FILENAME_REGEX,
@@ -169,11 +173,15 @@ export class AutoBackupService {
     const url = (override?.webdavUrl ?? stored.webdavUrl ?? '').trim();
     const username = (override?.webdavUsername ?? stored.webdavUsername ?? '').trim();
     const remoteDir = (override?.webdavRemoteDir ?? stored.webdavRemoteDir ?? '').trim();
+    const allowStoredPassword =
+      !override?.webdavUrl || sameUrlOrigin(url, stored.webdavUrl);
     const password = override?.clearWebdavPassword
       ? ''
       : override?.webdavPassword && override.webdavPassword.length > 0
         ? override.webdavPassword
-        : stored.webdavPassword ?? '';
+        : allowStoredPassword
+          ? stored.webdavPassword ?? ''
+          : '';
 
     return { url, username, password, remoteDir };
   }
@@ -213,7 +221,27 @@ export class AutoBackupService {
   resolveLocalDir(settings?: Pick<AutoBackupSettings, 'localDir'>): string {
     const custom = (settings ?? this.getRawSettings()).localDir?.trim();
     if (custom && custom.length > 0) {
-      return path.resolve(custom);
+      const resolved = path.resolve(custom);
+      const lower = resolved.toLowerCase();
+      // Prevent writing backups into static web root or critical OS directories
+      if (
+        lower.endsWith(`${path.sep}web${path.sep}dist`) ||
+        lower.includes(`${path.sep}web${path.sep}dist${path.sep}`) ||
+        resolved === '/' ||
+        resolved === '/etc' ||
+        resolved.startsWith('/etc/') ||
+        resolved === '/usr' ||
+        resolved.startsWith('/usr/') ||
+        resolved === '/bin' ||
+        resolved.startsWith('/bin/') ||
+        resolved === '/sbin' ||
+        resolved.startsWith('/sbin/') ||
+        resolved === '/System' ||
+        resolved.startsWith('/System/')
+      ) {
+        throw new LocalBackupFileError('不允许将备份目录设置在 Web 静态目录或系统目录下', 400);
+      }
+      return resolved;
     }
     return path.join(this.ctx.dataDir, 'backups');
   }
@@ -234,11 +262,23 @@ export class AutoBackupService {
     }
 
     const dir = this.resolveLocalDir();
-    const resolvedDir = path.resolve(dir);
+    const resolvedDir = fs.existsSync(dir) ? fs.realpathSync(dir) : path.resolve(dir);
     const fullPath = path.resolve(resolvedDir, fileName);
     const dirPrefix = resolvedDir.endsWith(path.sep) ? resolvedDir : `${resolvedDir}${path.sep}`;
     if (!fullPath.startsWith(dirPrefix)) {
       throw new LocalBackupFileError('非法的备份文件路径', 400);
+    }
+
+    if (fs.existsSync(fullPath)) {
+      const lstat = fs.lstatSync(fullPath);
+      if (lstat.isSymbolicLink() || !lstat.isFile()) {
+        throw new LocalBackupFileError('拒绝读取非常规备份文件或符号链接', 400);
+      }
+      const realFull = fs.realpathSync(fullPath);
+      if (!realFull.startsWith(dirPrefix)) {
+        throw new LocalBackupFileError('非法的备份文件路径', 400);
+      }
+      return realFull;
     }
 
     return fullPath;
@@ -431,7 +471,7 @@ export class AutoBackupService {
 
       const encrypted = Boolean(settings.encryptionEnabled);
       const outputData = encrypted
-        ? encryptBackupPayload(payload, settings.encryptionPassphrase!)
+        ? await encryptBackupPayloadAsync(payload, settings.encryptionPassphrase!)
         : payload;
       const serialized = JSON.stringify(outputData, null, 2);
       const sizeBytes = Buffer.byteLength(serialized, 'utf8');
@@ -455,14 +495,16 @@ export class AutoBackupService {
 
       if (settings.localEnabled && resolvedLocalDir) {
         try {
-          fs.mkdirSync(resolvedLocalDir, { recursive: true });
+          await fs.promises.mkdir(resolvedLocalDir, { recursive: true });
           const targetPath = path.join(resolvedLocalDir, fileName);
           const tmpPath = path.join(
             resolvedLocalDir,
             `.${fileName}.${crypto.randomBytes(4).toString('hex')}.tmp`,
           );
-          fs.writeFileSync(tmpPath, serialized, 'utf8');
-          fs.renameSync(tmpPath, targetPath);
+          const fileMode =
+            process.env.UMASK && process.env.UMASK.trim().length > 0 ? 0o640 : 0o600;
+          await fs.promises.writeFile(tmpPath, serialized, { encoding: 'utf8', mode: fileMode });
+          await fs.promises.rename(tmpPath, targetPath);
           localPath = targetPath;
           localSucceeded = true;
 

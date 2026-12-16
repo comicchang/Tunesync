@@ -700,54 +700,83 @@ export async function runReviewAiTriage(
 
   if (!dryRun) {
     const now = Date.now();
+    // 1. Run async remote approvals first
     for (const d of decisions) {
-      if (d.decision === 'KEEP_FOR_HUMAN') continue;
+      if (d.decision !== 'AUTO_APPROVE' || d.candidateIndex === null) continue;
       try {
-        if (d.decision === 'AUTO_APPROVE' && d.candidateIndex !== null) {
-          await syncService.resolveReview(d.reviewId, {
-            action: 'select_candidate',
-            candidateIndex: d.candidateIndex,
-          });
-          d.applied = true;
-          appliedApprovedCount++;
-        } else if (d.decision === 'AUTO_RESOLVE_DEGRADED') {
-          ctx.db
-            .update(reviewQueue)
-            .set({ resolved: true })
-            .where(eq(reviewQueue.id, d.reviewId))
-            .run();
-          d.applied = true;
-          appliedArchivedCount++;
-        } else if (d.decision === 'AUTO_ARCHIVE_UNMATCHED') {
-          const rev = ctx.db
-            .select({ mappingId: reviewQueue.mappingId })
-            .from(reviewQueue)
-            .where(eq(reviewQueue.id, d.reviewId))
-            .get();
-          if (rev) {
-            ctx.db
-              .update(syncTrackMappings)
-              .set({
-                status: 'IGNORED',
-                matchReason: d.reason,
-                lastSyncedAt: now,
-              })
-              .where(eq(syncTrackMappings.id, rev.mappingId))
-              .run();
-          }
-          ctx.db
-            .update(reviewQueue)
-            .set({ resolved: true })
-            .where(eq(reviewQueue.id, d.reviewId))
-            .run();
-          d.applied = true;
-          appliedArchivedCount++;
-        }
+        await syncService.resolveReview(d.reviewId, {
+          action: 'select_candidate',
+          candidateIndex: d.candidateIndex,
+        });
+        d.applied = true;
+        appliedApprovedCount++;
       } catch (err) {
         d.applied = false;
         d.error = err instanceof Error ? err.message : String(err);
         failedCount++;
       }
+    }
+
+    // 2. Batch all local SQLite archive/resolve writes in a single transaction
+    const localDecisions = decisions.filter(
+      (d) =>
+        d.decision === 'AUTO_RESOLVE_DEGRADED' || d.decision === 'AUTO_ARCHIVE_UNMATCHED',
+    );
+    if (localDecisions.length > 0) {
+      const unmatchedReviewIds = localDecisions
+        .filter((d) => d.decision === 'AUTO_ARCHIVE_UNMATCHED')
+        .map((d) => d.reviewId);
+      const revMappingById = new Map<string, string>();
+      if (unmatchedReviewIds.length > 0) {
+        const revRows = ctx.db
+          .select({ id: reviewQueue.id, mappingId: reviewQueue.mappingId })
+          .from(reviewQueue)
+          .where(inArray(reviewQueue.id, unmatchedReviewIds))
+          .all();
+        for (const r of revRows) {
+          revMappingById.set(r.id, r.mappingId);
+        }
+      }
+
+      ctx.sqlite.transaction(() => {
+        for (const d of localDecisions) {
+          try {
+            if (d.decision === 'AUTO_RESOLVE_DEGRADED') {
+              ctx.db
+                .update(reviewQueue)
+                .set({ resolved: true })
+                .where(eq(reviewQueue.id, d.reviewId))
+                .run();
+              d.applied = true;
+              appliedArchivedCount++;
+            } else if (d.decision === 'AUTO_ARCHIVE_UNMATCHED') {
+              const mappingId = revMappingById.get(d.reviewId);
+              if (mappingId) {
+                ctx.db
+                  .update(syncTrackMappings)
+                  .set({
+                    status: 'IGNORED',
+                    matchReason: d.reason,
+                    lastSyncedAt: now,
+                  })
+                  .where(eq(syncTrackMappings.id, mappingId))
+                  .run();
+              }
+              ctx.db
+                .update(reviewQueue)
+                .set({ resolved: true })
+                .where(eq(reviewQueue.id, d.reviewId))
+                .run();
+              d.applied = true;
+              appliedArchivedCount++;
+            }
+          } catch (err) {
+            d.applied = false;
+            d.error = err instanceof Error ? err.message : String(err);
+            failedCount++;
+          }
+        }
+      })();
     }
   }
 

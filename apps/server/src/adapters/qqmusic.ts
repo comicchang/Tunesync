@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { BoundedMap } from '../core/bounded-map.js';
 import {
   sanitizePlatformCookie,
   type CanonicalTrack,
@@ -276,10 +277,10 @@ export class QQMusicAdapter implements MusicPlatformAdapter<QQMusicCredentials> 
     process.env.VITEST ? 0 : 1200,
     process.env.VITEST ? 0 : 600,
   );
-  private readonly songMetaByMid = new Map<string, { songId: number; songType: number }>();
-  private readonly dirIdByTid = new Map<string, number>();
-  private readonly expectedCountByTid = new Map<string, number>();
-  private readonly playlistTitleById = new Map<string, string>();
+  private readonly songMetaByMid = new BoundedMap<string, { songId: number; songType: number }>(20_000);
+  private readonly dirIdByTid = new BoundedMap<string, number>(2_000);
+  private readonly expectedCountByTid = new BoundedMap<string, number>(2_000);
+  private readonly playlistTitleById = new BoundedMap<string, string>(2_000);
   private readonly inFlightRefresh = new Map<
     string,
     Promise<{ refreshed: boolean; nick?: string; expiresInSec?: number }>

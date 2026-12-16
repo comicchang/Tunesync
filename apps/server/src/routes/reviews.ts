@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   BatchResolveReviewsSchema,
   ResolveReviewSchema,
@@ -203,13 +203,19 @@ export function registerReviewRoutes(
     const page = Math.max(1, Number.parseInt(q.page || '1', 10) || 1);
     const pageSize = Math.min(100, Math.max(10, Number.parseInt(q.pageSize || '30', 10) || 30));
 
-    const allReviews = ctx.db
+    const rules = ctx.db
       .select()
-      .from(reviewQueue)
-      .orderBy(desc(reviewQueue.createdAt))
+      .from(syncRules)
+      .where(eq(syncRules.userId, getCurrentUserId()))
       .all();
+    const ruleMap = new Map(rules.map((r) => [r.id, r]));
+    const scopedRuleIds = ruleIdFilter
+      ? ruleMap.has(ruleIdFilter)
+        ? [ruleIdFilter]
+        : []
+      : Array.from(ruleMap.keys());
 
-    if (allReviews.length === 0) {
+    if (scopedRuleIds.length === 0) {
       const empty: ReviewListResponseDto = {
         items: [],
         total: 0,
@@ -222,16 +228,32 @@ export function registerReviewRoutes(
       return empty;
     }
 
-    const mappingMap = loadMappingsByIds(
-      ctx,
-      allReviews.map((r) => r.mappingId),
-    );
-    const rules = ctx.db
-      .select()
-      .from(syncRules)
-      .where(eq(syncRules.userId, getCurrentUserId()))
+    const placeholders = scopedRuleIds.map(() => '?').join(',');
+    const resolvedCountRow = ctx.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM review_queue rq
+         INNER JOIN sync_track_mappings m ON m.id = rq.mapping_id
+         WHERE rq.resolved = 1 AND m.rule_id IN (${placeholders})`,
+      )
+      .get(...scopedRuleIds) as { cnt: number } | undefined;
+    const resolvedCount = resolvedCountRow?.cnt ?? 0;
+
+    // Fetch unresolved rows scoped to this user's rules (plus resolved rows ONLY when viewing resolved bucket)
+    const targetReviewRows = ctx.db
+      .select({
+        row: reviewQueue,
+        mapping: syncTrackMappings,
+      })
+      .from(reviewQueue)
+      .innerJoin(syncTrackMappings, eq(syncTrackMappings.id, reviewQueue.mappingId))
+      .where(
+        activeBucket === 'resolved'
+          ? inArray(syncTrackMappings.ruleId, scopedRuleIds)
+          : and(eq(reviewQueue.resolved, false), inArray(syncTrackMappings.ruleId, scopedRuleIds)),
+      )
+      .orderBy(desc(reviewQueue.createdAt))
       .all();
-    const ruleMap = new Map(rules.map((r) => [r.id, r]));
 
     interface EnrichedRow {
       row: typeof reviewQueue.$inferSelect;
@@ -245,31 +267,34 @@ export function registerReviewRoutes(
     // Load source tracks for unresolved LOW_CONFIDENCE rows so classifyReviewBucket can filter out
     // same-artist/same-album wrong-song candidates directly into the unmatched archive.
     const lowConfSourceKeys: string[] = [];
-    for (const row of allReviews) {
+    for (const { row, mapping } of targetReviewRows) {
       if (row.resolved || row.reason !== 'LOW_CONFIDENCE') continue;
-      const m = mappingMap.get(row.mappingId);
-      if (!m || !ruleMap.has(m.ruleId)) continue;
-      if (ruleIdFilter && m.ruleId !== ruleIdFilter) continue;
-      lowConfSourceKeys.push(m.sourceTrackKey);
+      lowConfSourceKeys.push(mapping.sourceTrackKey);
     }
     const lowConfSourceCache =
       lowConfSourceKeys.length > 0 ? loadTrackCacheByKeys(ctx, lowConfSourceKeys) : null;
 
-    const counts = { actionable: 0, unmatched: 0, resolved: 0 };
+    const counts = { actionable: 0, unmatched: 0, resolved: resolvedCount };
     const bucketRows: EnrichedRow[] = [];
 
-    for (const row of allReviews) {
-      const mapping = mappingMap.get(row.mappingId);
-      if (!mapping || !ruleMap.has(mapping.ruleId)) continue;
-      if (ruleIdFilter && mapping.ruleId !== ruleIdFilter) continue;
+    for (const { row, mapping } of targetReviewRows) {
+      if (row.resolved) {
+        if (activeBucket !== 'resolved') continue;
+        if (reasonFilter && row.reason !== reasonFilter) continue;
+        const ruleName = ruleMap.get(mapping.ruleId)?.name ?? mapping.ruleId;
+        const candidates = searchLower ? safeParseCandidates(row.candidatesJson) : [];
+        const effectiveScore = Math.max(mapping.matchScore || 0, candidates[0]?.score ?? 0);
+        bucketRows.push({ row, mapping, ruleName, candidates, bucket: 'resolved', effectiveScore });
+        continue;
+      }
 
       const candidates = safeParseCandidates(row.candidatesJson);
       const sourceTrackForBucket =
-        !row.resolved && row.reason === 'LOW_CONFIDENCE' && lowConfSourceCache
+        row.reason === 'LOW_CONFIDENCE' && lowConfSourceCache
           ? rowToCanonical(lowConfSourceCache.get(mapping.sourceTrackKey))
           : null;
       const bucket = classifyReviewBucket({
-        resolved: row.resolved,
+        resolved: false,
         reason: row.reason,
         matchScore: mapping.matchScore,
         matchReason: mapping.matchReason,
@@ -384,7 +409,10 @@ export function registerReviewRoutes(
         direction: entry.mapping.direction === 'REVERSE' ? 'REVERSE' : 'FORWARD',
         sourceTrack,
         selectedTargetTrack: targetTrack,
-        candidates: entry.candidates,
+        candidates:
+          entry.row.resolved && !searchLower
+            ? safeParseCandidates(entry.row.candidatesJson)
+            : entry.candidates,
         reason: entry.row.reason as ReviewReason,
         matchReason: entry.mapping.matchReason,
         matchScore: entry.mapping.matchScore,

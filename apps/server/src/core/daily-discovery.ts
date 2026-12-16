@@ -1042,31 +1042,47 @@ export class DailyDiscoveryService {
 
     const NEGATIVE_AVATAR_TTL_MS = 6 * 60 * 60 * 1000;
     const nowMs = Date.now();
-    const needLookup: Array<{ idx: number; artist: DailyDiscoveryArtistAffinityDto; key: string }> = [];
-    for (let i = 0; i < artists.length && needLookup.length < 48; i++) {
+    const candidatesToCheck: Array<{ idx: number; artist: DailyDiscoveryArtistAffinityDto; key: string; cacheKey: string }> = [];
+    for (let i = 0; i < artists.length && candidatesToCheck.length < 48; i++) {
       const art = artists[i]!;
       if (art.avatarUrl) continue;
       const aKey = normalizeArtistKey(art.name);
       if (!aKey) continue;
-      const row = this.ctx.db
+      candidatesToCheck.push({ idx: i, artist: art, key: aKey, cacheKey: `artist:avatar:${aKey}` });
+    }
+    const avatarCacheMap = new Map<string, typeof artistDiscoveryCache.$inferSelect>();
+    if (candidatesToCheck.length > 0) {
+      const cacheRows = this.ctx.db
         .select()
         .from(artistDiscoveryCache)
-        .where(eq(artistDiscoveryCache.cacheKey, `artist:avatar:${aKey}`))
-        .get();
+        .where(
+          inArray(
+            artistDiscoveryCache.cacheKey,
+            candidatesToCheck.map((c) => c.cacheKey),
+          ),
+        )
+        .all();
+      for (const r of cacheRows) {
+        avatarCacheMap.set(r.cacheKey, r);
+      }
+    }
+    const needLookup: Array<{ idx: number; artist: DailyDiscoveryArtistAffinityDto; key: string }> = [];
+    for (const c of candidatesToCheck) {
+      const row = avatarCacheMap.get(c.cacheKey);
       if (row && nowMs - row.fetchedAt <= ARTIST_CACHE_TTL_MS) {
         const cached = safeParseJson<{ url?: string | null; v?: number } | null>(
           row.payloadJson,
           null,
         );
         if (cached?.url) {
-          art.avatarUrl = cached.url;
+          c.artist.avatarUrl = cached.url;
           continue;
         }
         if (cached && cached.v === 2 && nowMs - row.fetchedAt <= NEGATIVE_AVATAR_TTL_MS) {
           continue;
         }
       }
-      needLookup.push({ idx: i, artist: art, key: aKey });
+      needLookup.push({ idx: c.idx, artist: c.artist, key: c.key });
     }
 
     if (needLookup.length === 0) return artists;
@@ -2464,30 +2480,32 @@ export class DailyDiscoveryService {
       })
       .run();
 
-    for (const tr of insertedTracks) {
-      this.ctx.db
-        .insert(dailyDiscoveryTracks)
-        .values({
-          id: tr.id,
-          runId: tr.runId,
-          runDate: tr.runDate,
-          position: tr.position,
-          title: tr.title,
-          artistsJson: JSON.stringify(tr.artists),
-          album: tr.album ?? null,
-          durationMs: tr.durationMs ?? null,
-          isrc: tr.isrc ?? null,
-          coverUrl: tr.coverUrl ?? null,
-          previewUrl: tr.previewUrl ?? null,
-          sourceKind: tr.sourceKind,
-          seedArtist: tr.seedArtist,
-          reason: tr.reason,
-          platformLinksJson: JSON.stringify(tr.platformLinks),
-          savedToPlaylistsJson: '[]',
-          createdAt: tr.createdAt,
-        })
-        .run();
-    }
+    this.ctx.sqlite.transaction(() => {
+      for (const tr of insertedTracks) {
+        this.ctx.db
+          .insert(dailyDiscoveryTracks)
+          .values({
+            id: tr.id,
+            runId: tr.runId,
+            runDate: tr.runDate,
+            position: tr.position,
+            title: tr.title,
+            artistsJson: JSON.stringify(tr.artists),
+            album: tr.album ?? null,
+            durationMs: tr.durationMs ?? null,
+            isrc: tr.isrc ?? null,
+            coverUrl: tr.coverUrl ?? null,
+            previewUrl: tr.previewUrl ?? null,
+            sourceKind: tr.sourceKind,
+            seedArtist: tr.seedArtist,
+            reason: tr.reason,
+            platformLinksJson: JSON.stringify(tr.platformLinks),
+            savedToPlaylistsJson: '[]',
+            createdAt: tr.createdAt,
+          })
+          .run();
+      }
+    })();
 
     // 4. Push today's playlist to each configured target app (QQ Music, Spotify, etc.)
     const pushedTargets: DailyDiscoveryPushResultDto[] = [];
@@ -3454,6 +3472,14 @@ export class DailyDiscoveryService {
       .where(eq(dailyDiscoveryTracks.id, params.trackId))
       .get();
     if (!row) {
+      throw new DailyDiscoveryError('未找到该历史推荐曲目', 404);
+    }
+    const parentRun = this.ctx.db
+      .select({ userId: dailyDiscoveryRuns.userId })
+      .from(dailyDiscoveryRuns)
+      .where(eq(dailyDiscoveryRuns.id, row.runId))
+      .get();
+    if (!parentRun || parentRun.userId !== getCurrentUserId()) {
       throw new DailyDiscoveryError('未找到该历史推荐曲目', 404);
     }
 

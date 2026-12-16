@@ -500,7 +500,10 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
     setRunsPage(1);
   }, [ruleFilter, runsPageSize]);
 
+  const mappingsSeqRef = useRef(0);
+
   const loadMappings = useCallback(async () => {
+    const seq = ++mappingsSeqRef.current;
     setLoading(true);
     try {
       const res = await api.getMappingsPage({
@@ -510,6 +513,7 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
         page: trackPage,
         pageSize: trackPageSize,
       });
+      if (seq !== mappingsSeqRef.current) return;
       setMappings(res.items);
       setTotalMappings(res.total);
       setTotalMappingPages(res.totalPages);
@@ -519,7 +523,9 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
     } catch {
       // ignore transient error
     } finally {
-      setLoading(false);
+      if (seq === mappingsSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [ruleFilter, statusFilter, debouncedSearch, trackPage, trackPageSize]);
 
@@ -602,7 +608,10 @@ export const HistoryPage = forwardRef<HistoryPageHandle, Props>(function History
 
   const handleExportCsv = async () => {
     const allItems = await fetchAllFilteredForExport();
-    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const esc = (v: string) => {
+      const safe = /^[\t\r ]*[=+\-@]/.test(v) ? `'${v}` : v;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = [
       t('history.rule'),
       t('history.sourceTitle'),

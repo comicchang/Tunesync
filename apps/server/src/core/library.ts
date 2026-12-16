@@ -246,11 +246,12 @@ function isEphemeralSignedPreviewUrl(url: string | null | undefined): boolean {
   return /dzcdn\.net/i.test(url) || /[?&]hdnea=/i.test(url);
 }
 
-const ALLOWED_PREVIEW_STREAM_HOST_SUFFIXES = [
+export const ALLOWED_PREVIEW_STREAM_HOST_SUFFIXES = [
   '.itunes.apple.com',
   '.mzstatic.com',
   '.dzcdn.net',
   '.qobuz.com',
+  'p.scdn.co',
 ];
 
 const ALLOWED_PREVIEW_STREAM_EXACT_HOSTS = new Set([

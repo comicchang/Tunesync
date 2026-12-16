@@ -88,6 +88,11 @@ import {
 import type { SyncService } from '../core/sync-engine.js';
 import { runMaybeAsync } from '../core/async-jobs.js';
 import { getCurrentUserId } from '../core/user-context.js';
+import {
+  assertSafeOutboundUrl,
+  sameUrlOrigin,
+  stripQueryAndHash,
+} from '../core/ssrf-guard.js';
 
 function normalizeHttpBaseUrl(raw?: string | null): string | null {
   if (!raw?.trim()) return null;
@@ -1370,10 +1375,19 @@ export function registerAccountRoutes(
       } else if (row.platform === 'navidrome') {
         const cur = decryptJson<NavidromeCredentials>(row.credentialsEncrypted, ctx.dataDir);
         const serverUrl = body.serverUrl?.trim()
-          ? normalizeNavidromeServerUrl(body.serverUrl)
+          ? stripQueryAndHash(normalizeNavidromeServerUrl(body.serverUrl))
           : cur.serverUrl;
+        if (serverUrl) {
+          await assertSafeOutboundUrl(serverUrl, { allowHttp: true, allowPrivateLan: true });
+        }
+        const originChanged = !sameUrlOrigin(serverUrl, cur.serverUrl);
         const username = body.username?.trim() || cur.username;
-        const password = body.password && body.password.length > 0 ? body.password : cur.password;
+        const password =
+          body.password && body.password.length > 0
+            ? body.password
+            : originChanged
+              ? ''
+              : cur.password;
         const useLegacyAuth = body.useLegacyAuth ?? cur.useLegacyAuth ?? false;
         if (!serverUrl || !username || !password) {
           return reply.code(400).send({ error: '请填写完整的 Navidrome 服务器地址、用户名与密码' });
@@ -1388,11 +1402,15 @@ export function registerAccountRoutes(
       } else if (row.platform === 'jellyfin') {
         const cur = decryptJson<JellyfinCredentials>(row.credentialsEncrypted, ctx.dataDir);
         const serverUrl = body.serverUrl?.trim()
-          ? normalizeJellyfinServerUrl(body.serverUrl)
+          ? stripQueryAndHash(normalizeJellyfinServerUrl(body.serverUrl))
           : cur.serverUrl;
+        if (serverUrl) {
+          await assertSafeOutboundUrl(serverUrl, { allowHttp: true, allowPrivateLan: true });
+        }
         const serverUrlChanged =
           normalizeJellyfinServerUrl(serverUrl ?? '') !==
           normalizeJellyfinServerUrl(cur.serverUrl ?? '');
+        const originChanged = !sameUrlOrigin(serverUrl, cur.serverUrl);
         const userId =
           body.userId !== undefined
             ? body.userId.trim() || undefined
@@ -1423,8 +1441,8 @@ export function registerAccountRoutes(
             userId,
           } satisfies JellyfinCredentials;
         } else {
-          const preservedApiKey = cur.apiKey?.trim();
-          const preservedPassword = cur.password;
+          const preservedApiKey = originChanged ? undefined : cur.apiKey?.trim();
+          const preservedPassword = originChanged ? undefined : cur.password;
           if (!preservedApiKey && !(username && preservedPassword)) {
             return reply.code(400).send({ error: '请填写 Jellyfin API Key，或同时填写用户名与密码' });
           }
@@ -1440,11 +1458,19 @@ export function registerAccountRoutes(
       } else if (row.platform === 'plex') {
         const cur = decryptJson<PlexCredentials>(row.credentialsEncrypted, ctx.dataDir);
         const serverUrl = body.serverUrl?.trim()
-          ? normalizePlexServerUrl(body.serverUrl)
+          ? stripQueryAndHash(normalizePlexServerUrl(body.serverUrl))
           : cur.serverUrl;
+        if (serverUrl) {
+          await assertSafeOutboundUrl(serverUrl, { allowHttp: true, allowPrivateLan: true });
+        }
         const serverUrlChanged =
           normalizePlexServerUrl(serverUrl ?? '') !== normalizePlexServerUrl(cur.serverUrl ?? '');
-        const token = body.token?.trim() ? body.token.trim() : cur.token;
+        const originChanged = !sameUrlOrigin(serverUrl, cur.serverUrl);
+        const token = body.token?.trim()
+          ? body.token.trim()
+          : originChanged
+            ? ''
+            : cur.token;
         const musicSectionId =
           body.musicSectionId !== undefined
             ? body.musicSectionId.trim() || undefined
@@ -2220,18 +2246,26 @@ export function registerAccountRoutes(
     const { id } = req.params as { id: string };
     const query = req.query as { refresh?: string } | undefined;
     const forceRefresh = query?.refresh === '1' || query?.refresh === 'true';
+    const uid = getCurrentUserId();
+    const cacheKey = `${uid}:${id}`;
+
+    let accountCtx: ReturnType<SyncService['loadAccountContext']>;
+    try {
+      accountCtx = syncService.loadAccountContext(id);
+    } catch (err) {
+      return reply.code(404).send({ error: err instanceof Error ? err.message : String(err) });
+    }
 
     if (!forceRefresh) {
-      const cached = playlistsListCache.get(id);
+      const cached = playlistsListCache.get(cacheKey);
       if (cached && Date.now() - cached.fetchedAt < PLAYLISTS_LIST_CACHE_TTL_MS) {
         return cached.data;
       }
     }
 
     return runMaybeAsync(req, reply, `account-playlists:${id}`, async () => {
-      const accountCtx = syncService.loadAccountContext(id);
       const list = await adapters.get(accountCtx.platform).listUserPlaylists(accountCtx);
-      playlistsListCache.set(id, { data: list, fetchedAt: Date.now() });
+      playlistsListCache.set(cacheKey, { data: list, fetchedAt: Date.now() });
       return list;
     });
   });
@@ -2249,7 +2283,7 @@ export function registerAccountRoutes(
         return reply.code(400).send({ error: '当前平台暂不支持新建歌单' });
       }
       const created = await adapter.createPlaylist(accountCtx, parsed.data);
-      playlistsListCache.delete(id);
+      playlistsListCache.delete(`${getCurrentUserId()}:${id}`);
       return reply.code(201).send(created);
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });

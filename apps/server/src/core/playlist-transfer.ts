@@ -22,6 +22,7 @@ import {
 } from '@tunesync/shared';
 import type { DbContext } from '../db/index.js';
 import type { AdapterRegistry } from '../adapters/index.js';
+import { isCurrentUserAdmin } from './user-context.js';
 import { RateLimitError } from '../adapters/base.js';
 import {
   classifyTrackByRules,
@@ -244,9 +245,9 @@ export class PlaylistTransferService {
   }
 
   async listDiscogsFolders(req: DiscogsFoldersRequest): Promise<DiscogsFolderDto[]> {
-    const saved = this.syncService.getDiscogsSettings();
-    const username = req.username?.trim() || saved.username;
-    const token = req.token?.trim() || saved.token;
+    const saved = isCurrentUserAdmin() ? this.syncService.getDiscogsSettings() : null;
+    const username = req.username?.trim() || saved?.username || '';
+    const token = req.token?.trim() || saved?.token;
     try {
       return await fetchDiscogsFolders(username, token);
     } catch (err) {
@@ -261,15 +262,15 @@ export class PlaylistTransferService {
   }
 
   async parseDiscogs(req: TransferParseDiscogsRequest): Promise<TransferParseResultDto> {
-    const saved = this.syncService.getDiscogsSettings();
-    const effectiveUsername = req.username?.trim() || saved.username || undefined;
+    const saved = isCurrentUserAdmin() ? this.syncService.getDiscogsSettings() : null;
+    const effectiveUsername = req.username?.trim() || saved?.username || undefined;
     try {
       return await parseDiscogsSource(
         {
           ...req,
           ...(effectiveUsername ? { username: effectiveUsername } : {}),
         },
-        saved.token,
+        saved?.token,
       );
     } catch (err) {
       if (err instanceof DiscogsError) {

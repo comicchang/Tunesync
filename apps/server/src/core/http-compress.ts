@@ -100,6 +100,11 @@ export function registerHttpCompression(app: FastifyInstance): void {
       reply.removeHeader('content-length');
       reply.header('content-encoding', encoding);
       payload.on('error', (err) => compressor.destroy(err));
+      compressor.on('close', () => {
+        if (!payload.destroyed) {
+          payload.destroy();
+        }
+      });
       return payload.pipe(compressor);
     }
 

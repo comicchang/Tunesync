@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { UpdateMcpSettingsSchema } from '@tunesync/shared';
 import { createTunesyncMcpServer } from '../core/mcp-server.js';
+import { BoundedMap } from '../core/bounded-map.js';
 import type { McpSettingsManager } from '../core/mcp-settings.js';
 import { getSystemVersionStatus } from '../core/version.js';
 
@@ -59,6 +60,10 @@ export function registerMcpAndSystemRoutes(
   });
 
   // Streamable HTTP MCP Endpoint (POST / GET / DELETE /mcp)
+  const mcpFailedAuthByIp = new BoundedMap<string, number[]>(2_000);
+  const MCP_AUTH_WINDOW_MS = 15 * 60 * 1000;
+  const MCP_AUTH_MAX_FAILURES = 20;
+
   const handleMcpHttp = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!mcpSettings.isEnabled()) {
       return reply.code(503).send({
@@ -71,7 +76,25 @@ export function registerMcpAndSystemRoutes(
       });
     }
 
+    const clientIp = req.ip || '127.0.0.1';
+    const now = Date.now();
+    const recentFailures = (mcpFailedAuthByIp.get(clientIp) ?? []).filter(
+      (ts) => now - ts < MCP_AUTH_WINDOW_MS,
+    );
+    if (recentFailures.length >= MCP_AUTH_MAX_FAILURES) {
+      return reply.code(429).send({
+        jsonrpc: '2.0',
+        error: {
+          code: -32003,
+          message: 'Too many unauthorized MCP authentication attempts. Try again later.',
+        },
+        id: null,
+      });
+    }
+
     if (!mcpSettings.verifyBearerHeader(req.headers.authorization)) {
+      recentFailures.push(now);
+      mcpFailedAuthByIp.set(clientIp, recentFailures);
       reply.header('WWW-Authenticate', 'Bearer realm="Tunesync MCP"');
       return reply.code(401).send({
         jsonrpc: '2.0',
@@ -81,6 +104,9 @@ export function registerMcpAndSystemRoutes(
         },
         id: null,
       });
+    }
+    if (recentFailures.length > 0) {
+      mcpFailedAuthByIp.delete(clientIp);
     }
 
     const mcpServer = createTunesyncMcpServer({

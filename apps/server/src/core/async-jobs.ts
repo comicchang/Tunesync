@@ -17,15 +17,24 @@ export interface AsyncJobRecord<T = unknown> {
   errorStatusCode?: number;
 }
 
-const JOB_TTL_MS = 30 * 60 * 1000; // 30 minutes
-const MAX_STORED_JOBS = 500;
+const JOB_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const RUNNING_JOB_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
+const MAX_STORED_JOBS = 100;
 
 export class AsyncJobManager {
   private readonly jobs = new Map<string, AsyncJobRecord>();
+  private readonly pruneTimer: ReturnType<typeof setInterval>;
+
+  constructor() {
+    this.pruneTimer = setInterval(() => this.prune(), 5 * 60 * 1000);
+    this.pruneTimer.unref?.();
+  }
 
   private prune(now = Date.now()): void {
     for (const [id, job] of this.jobs.entries()) {
       if (job.status !== 'RUNNING' && job.finishedAt && now - job.finishedAt > JOB_TTL_MS) {
+        this.jobs.delete(id);
+      } else if (job.status === 'RUNNING' && now - job.startedAt > RUNNING_JOB_MAX_AGE_MS) {
         this.jobs.delete(id);
       }
     }

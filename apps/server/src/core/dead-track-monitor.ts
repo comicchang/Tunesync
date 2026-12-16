@@ -661,95 +661,97 @@ export class DeadTrackMonitorService {
             .all();
           const existingMap = new Map(existingRows.map((r) => [r.trackId, r]));
 
-          for (const [trackId, deadTrack] of deadByTrackId.entries()) {
-            deadFoundCount++;
-            const reason: DeadTrackReason = deadTrack.unavailableReason ?? 'UNPLAYABLE';
-            const detail = deadTrack.unavailableDetail ?? null;
-            const trackJson = JSON.stringify(deadTrack);
-            const existing = existingMap.get(trackId);
+          this.ctx.sqlite.transaction(() => {
+            for (const [trackId, deadTrack] of deadByTrackId.entries()) {
+              deadFoundCount++;
+              const reason: DeadTrackReason = deadTrack.unavailableReason ?? 'UNPLAYABLE';
+              const detail = deadTrack.unavailableDetail ?? null;
+              const trackJson = JSON.stringify(deadTrack);
+              const existing = existingMap.get(trackId);
 
-            if (!existing) {
-              this.ctx.db
-                .insert(deadTrackFindings)
-                .values({
-                  id: crypto.randomUUID(),
-                  accountId: target.accountId,
+              if (!existing) {
+                this.ctx.db
+                  .insert(deadTrackFindings)
+                  .values({
+                    id: crypto.randomUUID(),
+                    accountId: target.accountId,
+                    platform: target.platform,
+                    playlistId: target.playlistId,
+                    playlistName: target.playlistName,
+                    trackId,
+                    trackJson,
+                    reason,
+                    detail,
+                    status: 'OPEN',
+                    firstDetectedAt: now,
+                    lastDetectedAt: now,
+                    resolvedAt: null,
+                  })
+                  .run();
+                newDeadCount++;
+                newlyDetected.push({
                   platform: target.platform,
-                  playlistId: target.playlistId,
                   playlistName: target.playlistName,
-                  trackId,
-                  trackJson,
-                  reason,
-                  detail,
-                  status: 'OPEN',
-                  firstDetectedAt: now,
-                  lastDetectedAt: now,
-                  resolvedAt: null,
-                })
-                .run();
-              newDeadCount++;
-              newlyDetected.push({
-                platform: target.platform,
-                playlistName: target.playlistName,
-                title: deadTrack.title,
-                artists: deadTrack.artists,
-              });
-            } else if (existing.status === 'RECOVERED') {
-              this.ctx.db
-                .update(deadTrackFindings)
-                .set({
+                  title: deadTrack.title,
+                  artists: deadTrack.artists,
+                });
+              } else if (existing.status === 'RECOVERED') {
+                this.ctx.db
+                  .update(deadTrackFindings)
+                  .set({
+                    playlistName: target.playlistName,
+                    trackJson,
+                    reason,
+                    detail,
+                    status: 'OPEN',
+                    lastDetectedAt: now,
+                    resolvedAt: null,
+                  })
+                  .where(eq(deadTrackFindings.id, existing.id))
+                  .run();
+                newDeadCount++;
+                newlyDetected.push({
+                  platform: target.platform,
                   playlistName: target.playlistName,
-                  trackJson,
-                  reason,
-                  detail,
-                  status: 'OPEN',
-                  lastDetectedAt: now,
-                  resolvedAt: null,
-                })
-                .where(eq(deadTrackFindings.id, existing.id))
-                .run();
-              newDeadCount++;
-              newlyDetected.push({
-                platform: target.platform,
-                playlistName: target.playlistName,
-                title: deadTrack.title,
-                artists: deadTrack.artists,
-              });
-            } else {
-              // Keep IGNORED / REPLACED / OPEN status intact while refreshing metadata & lastDetectedAt
-              this.ctx.db
-                .update(deadTrackFindings)
-                .set({
-                  playlistName: target.playlistName,
-                  trackJson,
-                  reason,
-                  detail,
-                  lastDetectedAt: now,
-                })
-                .where(eq(deadTrackFindings.id, existing.id))
-                .run();
+                  title: deadTrack.title,
+                  artists: deadTrack.artists,
+                });
+              } else {
+                // Keep IGNORED / REPLACED / OPEN status intact while refreshing metadata & lastDetectedAt
+                this.ctx.db
+                  .update(deadTrackFindings)
+                  .set({
+                    playlistName: target.playlistName,
+                    trackJson,
+                    reason,
+                    detail,
+                    lastDetectedAt: now,
+                  })
+                  .where(eq(deadTrackFindings.id, existing.id))
+                  .run();
+              }
             }
-          }
 
-          // Mark previously OPEN dead tracks that are now playable (or manually removed from a non-empty playlist) as RECOVERED
-          for (const existing of existingRows) {
-            if (
-              existing.status === 'OPEN' &&
-              (playableTrackIds.has(existing.trackId) ||
-                (tracks.length > 0 && !deadByTrackId.has(existing.trackId)))
-            ) {
-              this.ctx.db
-                .update(deadTrackFindings)
-                .set({
-                  status: 'RECOVERED',
-                  lastDetectedAt: now,
-                  resolvedAt: now,
-                })
-                .where(eq(deadTrackFindings.id, existing.id))
-                .run();
-              recoveredCount++;
+            // Mark previously OPEN dead tracks that are now playable (or manually removed from a non-empty playlist) as RECOVERED
+            for (const existing of existingRows) {
+              if (
+                existing.status === 'OPEN' &&
+                (playableTrackIds.has(existing.trackId) ||
+                  (tracks.length > 0 && !deadByTrackId.has(existing.trackId)))
+              ) {
+                this.ctx.db
+                  .update(deadTrackFindings)
+                  .set({
+                    status: 'RECOVERED',
+                    lastDetectedAt: now,
+                    resolvedAt: now,
+                  })
+                  .where(eq(deadTrackFindings.id, existing.id))
+                  .run();
+                recoveredCount++;
+              }
             }
-          }
+          })();
         } catch (err) {
           errors.push(
             `[${target.accountName} / ${target.playlistName}] ${err instanceof Error ? err.message : String(err)}`,

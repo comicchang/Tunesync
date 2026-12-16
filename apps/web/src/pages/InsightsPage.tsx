@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
@@ -231,8 +231,11 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
   const [error, setError] = useState<string | null>(null);
   const [hoveredVersion, setHoveredVersion] = useState<TrackVersionType | null>(null);
 
+  const insightsSeqRef = useRef(0);
+
   const loadInsights = useCallback(
     async (targetRange: InsightsRange, isManualRefresh = false) => {
+      const seq = ++insightsSeqRef.current;
       if (isManualRefresh) {
         setRefreshing(true);
       } else {
@@ -241,19 +244,23 @@ export function InsightsPage({ accounts, onNotify, embeddedSection }: InsightsPa
       setError(null);
       try {
         const res = await api.getInsightsOverview(targetRange);
+        if (seq !== insightsSeqRef.current) return;
         setData(res);
         if (isManualRefresh) {
           onNotify(t('insights.libraryInsightsRefreshed'));
         }
       } catch (err) {
+        if (seq !== insightsSeqRef.current) return;
         const message = err instanceof Error ? err.message : String(err);
         setError(message);
         if (isManualRefresh) {
           onNotify(t('insights.failedToRefreshInsights', { message }), true);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === insightsSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [onNotify, t],

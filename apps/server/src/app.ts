@@ -178,17 +178,94 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
     process.env.SPOTIFY_REDIRECT_URI?.trim() ||
     undefined;
 
+  const trustProxyEnv = process.env.TRUST_PROXY?.trim().toLowerCase();
+  const trustProxy: boolean | string =
+    trustProxyEnv === 'false' || trustProxyEnv === '0'
+      ? false
+      : trustProxyEnv === 'true' || trustProxyEnv === '1'
+        ? true
+        : 'loopback, linklocal, uniquelocal';
+
+  const loggerOption = options.logger
+    ? {
+        redact: ['req.headers.cookie', 'req.headers.authorization'],
+        serializers: {
+          req(req: { method?: string; url?: string; hostname?: string; remoteAddress?: string }) {
+            const rawUrl = req.url ?? '';
+            const scrubbedUrl = rawUrl.startsWith('/api/auth/') && rawUrl.includes('/callback?')
+              ? `${rawUrl.split('?')[0]}?[redacted]`
+              : rawUrl;
+            return {
+              method: req.method,
+              url: scrubbedUrl,
+              hostname: req.hostname,
+              remoteAddress: req.remoteAddress,
+            };
+          },
+        },
+      }
+    : false;
+
   const app = Fastify({
-    logger: options.logger ?? false,
+    logger: loggerOption,
+    trustProxy,
     requestTimeout: 0,
     keepAliveTimeout: 65_000,
   });
   app.server.headersTimeout = 66_000;
 
-  await app.register(cors, { origin: true, credentials: true });
+  const configuredCorsOrigins = new Set(
+    (process.env.CORS_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
+      .filter(Boolean),
+  );
+  if (process.env.PUBLIC_BASE_URL?.trim()) {
+    try {
+      configuredCorsOrigins.add(new URL(process.env.PUBLIC_BASE_URL.trim()).origin.toLowerCase());
+    } catch {
+      // Ignore malformed PUBLIC_BASE_URL
+    }
+  }
+  const isDevMode = process.env.NODE_ENV !== 'production';
+  const isOriginAllowed = (origin: string, requestHost?: string): boolean => {
+    const normalized = origin.trim().replace(/\/+$/, '').toLowerCase();
+    if (!normalized) return true;
+    if (configuredCorsOrigins.has(normalized)) return true;
+    try {
+      const parsed = new URL(normalized);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      if (requestHost && parsed.host.toLowerCase() === requestHost.trim().toLowerCase()) {
+        return true;
+      }
+      if (
+        isDevMode &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+        (parsed.port === '5173' || parsed.port === '3000' || parsed.port === String(port))
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
+
+  await app.register(cors, {
+    credentials: true,
+    delegator(req, callback) {
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+      const host = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+      if (!origin || isOriginAllowed(origin, host)) {
+        callback(null, { origin: true, credentials: true });
+      } else {
+        callback(null, { origin: false, credentials: false });
+      }
+    },
+  });
   registerHttpCompression(app);
 
-  // Global password protection + multi-user space context gate for all /api/* endpoints
+  // Global password protection + CSRF origin check + multi-user space context gate for /api/*
   app.addHook('onRequest', (req, reply, done) => {
     if (req.method === 'OPTIONS') {
       done();
@@ -208,6 +285,22 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
         crypto.timingSafeEqual(candidateBuf, internalMcpSecretBuf)
       ) {
         runWithUserContext(DEFAULT_ADMIN_USER, () => done());
+        return;
+      }
+    }
+    // CSRF protection: reject cross-origin state-changing requests carrying browser Origin header
+    if (
+      req.method !== 'GET' &&
+      req.method !== 'HEAD' &&
+      typeof req.headers.origin === 'string' &&
+      req.headers.origin.trim() !== ''
+    ) {
+      const host = typeof req.headers.host === 'string' ? req.headers.host : undefined;
+      if (!isOriginAllowed(req.headers.origin, host)) {
+        void reply.code(403).send({
+          error: '跨源写请求已被安全策略拦截',
+          code: 'CSRF_ORIGIN_BLOCKED',
+        });
         return;
       }
     }
@@ -231,6 +324,13 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
         pathname.startsWith('/api/backup/') ||
         pathname === '/api/mcp' ||
         pathname.startsWith('/api/mcp/') ||
+        pathname === '/api/local-folders/browse' ||
+        pathname === '/api/local-folders/pick-directory' ||
+        (pathname === '/api/local-folders' && req.method === 'POST') ||
+        pathname === '/api/settings/mcp' ||
+        pathname.startsWith('/api/settings/mcp/') ||
+        pathname === '/api/settings/ollama' ||
+        pathname.startsWith('/api/settings/ollama/') ||
         pathname === '/api/settings/notifications' ||
         pathname.startsWith('/api/settings/notifications/') ||
         pathname === '/api/settings/auto-backup' ||
@@ -299,7 +399,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<ServerBu
   registerTransferRoutes(app, playlistTransferService);
   registerInboxRoutes(app, musicInboxService);
   registerJobRoutes(app);
-  registerEventRoutes(app);
+  registerEventRoutes(app, authManager);
 
   // Serve built local Web UI when present (hashed /assets/* immutable 1y; index.html no-cache)
   const webDistDir = path.resolve(__dirname, '../../web/dist');
