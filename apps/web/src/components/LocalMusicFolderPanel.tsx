@@ -92,56 +92,142 @@ function RackScrew({ className }: { className?: string }) {
   );
 }
 
-function StudioHddIllustration({ className }: { className?: string }) {
+function StudioHddIllustration({
+  className,
+  spinning = false,
+}: {
+  className?: string;
+  spinning?: boolean;
+}) {
   return (
-    <svg viewBox="0 0 64 76" fill="none" className={className} aria-hidden="true">
-      {/* Drive body 3D depth */}
-      <rect x="8" y="8" width="48" height="62" rx="6" className="fill-[#6D737D] dark:fill-zinc-950" />
-      <rect
-        x="8"
-        y="4"
-        width="48"
-        height="61"
-        rx="5.5"
-        fill="url(#hdd-metal-body)"
-        stroke="#8C939E"
-        strokeWidth="1.2"
-      />
-      {/* Platter recess */}
-      <circle cx="32" cy="30" r="18.5" fill="url(#hdd-platter)" stroke="#9DA4AF" strokeWidth="1" />
-      <circle cx="32" cy="30" r="13.5" stroke="#B6BCC6" strokeWidth="0.7" strokeDasharray="2 2" opacity="0.6" />
-      <circle cx="32" cy="30" r="5.5" fill="#707782" stroke="#D9DDE3" strokeWidth="1.2" />
-      <circle cx="32" cy="30" r="2" fill="#E6E9EE" />
-      {/* Actuator arm */}
+    <svg viewBox="0 0 88 104" fill="none" className={className} aria-hidden="true">
+      <defs>
+        {/* Outer cast-aluminum housing gradient */}
+        <linearGradient id="hdd-shell" x1="8" y1="4" x2="80" y2="96" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F5F7FA" />
+          <stop offset="35%" stopColor="#DFE3E9" />
+          <stop offset="72%" stopColor="#C4CBD4" />
+          <stop offset="100%" stopColor="#A6AEBA" />
+        </linearGradient>
+        {/* Inner brushed cover plate */}
+        <linearGradient id="hdd-lid" x1="14" y1="10" x2="74" y2="82" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ECEFF3" />
+          <stop offset="50%" stopColor="#D5DBE3" />
+          <stop offset="100%" stopColor="#BFC6D1" />
+        </linearGradient>
+        {/* Mirror-chrome magnetic platter */}
+        <radialGradient id="hdd-disc" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(44 41) rotate(45) scale(30)">
+          <stop offset="0%" stopColor="#B8C0CB" />
+          <stop offset="35%" stopColor="#F8FAFC" />
+          <stop offset="58%" stopColor="#CBD2DC" />
+          <stop offset="80%" stopColor="#EEF2F6" />
+          <stop offset="100%" stopColor="#8E96A3" />
+        </radialGradient>
+        {/* Specular diagonal reflection across platter */}
+        <linearGradient id="hdd-sheen" x1="20" y1="17" x2="68" y2="65" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
+          <stop offset="32%" stopColor="#FFFFFF" stopOpacity="0.05" />
+          <stop offset="52%" stopColor="#3B414B" stopOpacity="0.22" />
+          <stop offset="76%" stopColor="#FFFFFF" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        {/* Actuator arm brushed metal */}
+        <linearGradient id="hdd-arm" x1="20" y1="68" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#525864" />
+          <stop offset="45%" stopColor="#8A92A0" />
+          <stop offset="100%" stopColor="#3D424C" />
+        </linearGradient>
+        {/* Front dark aluminum lip */}
+        <linearGradient id="hdd-front-lip" x1="8" y1="84" x2="80" y2="98" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#4F5560" />
+          <stop offset="45%" stopColor="#343840" />
+          <stop offset="100%" stopColor="#23262C" />
+        </linearGradient>
+      </defs>
+
+      {/* Soft contact shadow beneath drive */}
+      <rect x="10" y="14" width="68" height="86" rx="9" fill="#0F172A" opacity="0.16" />
+
+      {/* 3D extruded dark chassis base (gives real physical thickness) */}
+      <rect x="8" y="10" width="72" height="88" rx="8.5" fill="url(#hdd-front-lip)" stroke="#2A2E36" strokeWidth="1" />
+
+      {/* Main top cast-aluminum chassis */}
+      <rect x="8" y="4" width="72" height="83" rx="8" fill="url(#hdd-shell)" stroke="#8E96A2" strokeWidth="1.2" />
+
+      {/* Top edge specular highlight */}
+      <path d="M16 5.2H72" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.2" strokeLinecap="round" />
+
+      {/* Recessed top brushed cover plate */}
+      <rect x="13" y="9" width="62" height="71" rx="5.5" fill="url(#hdd-lid)" stroke="#A5ADB9" strokeWidth="0.9" />
+
+      {/* Deep recessed platter well */}
+      <circle cx="44" cy="41" r="25.5" fill="#6F7784" opacity="0.35" />
+      <circle cx="44" cy="41" r="24.5" fill="url(#hdd-disc)" stroke="#8B93A0" strokeWidth="1.1" />
+      <circle cx="44" cy="41" r="24" fill="url(#hdd-sheen)" className={spinning ? 'origin-[44px_41px] animate-spin' : undefined} />
+
+      {/* Fine magnetic data tracks */}
+      <circle cx="44" cy="41" r="19.5" stroke="#7E8794" strokeWidth="0.6" strokeOpacity="0.45" />
+      <circle cx="44" cy="41" r="15" stroke="#FFFFFF" strokeWidth="0.6" strokeOpacity="0.55" />
+      <circle cx="44" cy="41" r="11" stroke="#7E8794" strokeWidth="0.6" strokeOpacity="0.4" />
+
+      {/* Machined center spindle clamp + 6 micro Torx bolts */}
+      <circle cx="44" cy="41" r="8.2" fill="#9DA5B2" stroke="#5E6572" strokeWidth="1" />
+      <circle cx="44" cy="41" r="6.4" fill="#DCE1E8" stroke="#FFFFFF" strokeWidth="0.7" />
+      <circle cx="44" cy="41" r="2.7" fill="#464C57" />
+      <circle cx="44" cy="36.3" r="0.85" fill="#525864" />
+      <circle cx="48.1" cy="38.6" r="0.85" fill="#525864" />
+      <circle cx="48.1" cy="43.4" r="0.85" fill="#525864" />
+      <circle cx="44" cy="45.7" r="0.85" fill="#525864" />
+      <circle cx="39.9" cy="43.4" r="0.85" fill="#525864" />
+      <circle cx="39.9" cy="38.6" r="0.85" fill="#525864" />
+
+      {/* Actuator pivot assembly & tapered read/write arm */}
       <path
-        d="M17 48 L27 33 L30 35 L21 51 Z"
-        fill="#5C626C"
-        stroke="#C5CBD4"
+        d="M22 66.5 L34.5 47.5 L38.2 49.5 L28 70.5 Z"
+        fill="#1E2229"
+        opacity="0.22"
+        transform="translate(1.2, 1.5)"
+      />
+      <path
+        d="M22 66.5 L34.5 47.5 L38.2 49.5 L28 70.5 Z"
+        fill="url(#hdd-arm)"
+        stroke="#C9CFD8"
         strokeWidth="0.7"
         strokeLinejoin="round"
       />
-      <circle cx="19" cy="49" r="4" fill="#9AA1AC" stroke="#5F6570" strokeWidth="1" />
-      {/* Connector detail */}
-      <rect x="13" y="57" width="38" height="4" rx="1.5" fill="#4B5058" />
-      <rect x="16" y="58.2" width="12" height="1.6" rx="0.8" fill="#8B929D" />
-      <rect x="33" y="58.2" width="15" height="1.6" rx="0.8" fill="#8B929D" />
-      {/* Mini mounting pins */}
-      <circle cx="13" cy="9" r="1.4" fill="#7D848F" />
-      <circle cx="51" cy="9" r="1.4" fill="#7D848F" />
-      <circle cx="13" cy="54" r="1.4" fill="#7D848F" />
-      <circle cx="51" cy="54" r="1.4" fill="#7D848F" />
-      <defs>
-        <linearGradient id="hdd-metal-body" x1="8" y1="4" x2="56" y2="65" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ECEEF1" />
-          <stop offset="48%" stopColor="#D5D9DF" />
-          <stop offset="100%" stopColor="#B8BFC9" />
-        </linearGradient>
-        <radialGradient id="hdd-platter" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(27 24) rotate(50) scale(26)">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="55%" stopColor="#DCE0E6" />
-          <stop offset="100%" stopColor="#A9B0BA" />
-        </radialGradient>
-      </defs>
+      {/* Read/write head tip */}
+      <path d="M35.5 48.2 L40.5 42.8 L42 44 L37.3 49.4 Z" fill="#C9522B" />
+      {/* Pivot bearing */}
+      <circle cx="24.5" cy="67.5" r="6.2" fill="#8C94A1" stroke="#4D535E" strokeWidth="1" />
+      <circle cx="24.5" cy="67.5" r="3.2" fill="#E4E8EE" stroke="#6B7280" strokeWidth="0.7" />
+      <circle cx="24.5" cy="67.5" r="1.2" fill="#484E58" />
+
+      {/* Bottom-right label strip */}
+      <rect x="44" y="66" width="25" height="9" rx="2" fill="#F8FAFC" stroke="#B4BCC8" strokeWidth="0.8" />
+      <rect x="47" y="69" width="12" height="1.5" rx="0.75" fill="#646C79" />
+      <rect x="47" y="71.8" width="18" height="1.2" rx="0.6" fill="#A6AEBA" />
+
+      {/* 6 chassis cover screws */}
+      {(
+        [
+          [17.5, 13.5],
+          [70.5, 13.5],
+          [17.5, 45],
+          [70.5, 45],
+          [17.5, 75.5],
+          [70.5, 75.5],
+        ] as const
+      ).map(([cx, cy], idx) => (
+        <g key={idx}>
+          <circle cx={cx} cy={cy} r="2.1" fill="#8E96A3" stroke="#5E6572" strokeWidth="0.6" />
+          <path d={`M${cx - 1} ${cy}H${cx + 1}`} stroke="#EEF2F6" strokeWidth="0.7" strokeLinecap="round" />
+        </g>
+      ))}
+
+      {/* Front bezel SATA & power connector slot with gold pins */}
+      <rect x="16" y="89.5" width="56" height="5" rx="1.5" fill="#17191E" stroke="#4A505B" strokeWidth="0.7" />
+      <rect x="20" y="91.2" width="18" height="1.8" rx="0.6" fill="#C89B3C" />
+      <rect x="42" y="91.2" width="24" height="1.8" rx="0.6" fill="#C89B3C" />
     </svg>
   );
 }
@@ -549,7 +635,7 @@ export const LocalMusicFolderPanel = forwardRef<
             <RackScrew className="absolute bottom-2.5 left-2.5" />
             <RackScrew className="absolute bottom-2.5 right-2.5" />
 
-            <StudioHddIllustration className="w-12 h-14 opacity-80" />
+            <StudioHddIllustration className="w-[68px] h-[80px] opacity-85" />
             <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-[#E4E6EA] dark:bg-zinc-800 border border-[#C8CCD4] dark:border-zinc-700 text-stone-600 dark:text-zinc-300 font-mono text-[10.5px] tracking-[0.14em]">
               <span className="size-1.5 rounded-full bg-stone-400" />
               <span>BAY 01 · EMPTY</span>
@@ -591,28 +677,18 @@ export const LocalMusicFolderPanel = forwardRef<
                   <RackScrew className="absolute bottom-2.5 left-2.5 z-10" />
                   <RackScrew className="absolute bottom-2.5 right-2.5 z-10" />
 
-                  {/* Left Compartment: Anodized Drive Caddy + 3D Silver HDD + Status LED + BAY Label */}
-                  <div className="relative lg:w-[140px] shrink-0 px-5 py-4 flex flex-row lg:flex-col items-center justify-between lg:justify-center gap-3 bg-gradient-to-b from-[#ECEEF1] to-[#E2E5EA] dark:from-zinc-800/70 dark:to-zinc-900/90 border-b lg:border-b-0 lg:border-r border-[#CFD4DC] dark:border-zinc-700/80 shadow-[inset_-1px_0_0_rgba(255,255,255,0.65)] dark:shadow-none select-none">
+                  {/* Left Compartment: Anodized Drive Caddy + Large 3D Silver HDD + Engraved BAY Nameplate */}
+                  <div className="relative lg:w-[152px] shrink-0 px-5 py-4 flex flex-row lg:flex-col items-center justify-between lg:justify-center gap-3 bg-gradient-to-b from-[#ECEEF1] to-[#E2E5EA] dark:from-zinc-800/70 dark:to-zinc-900/90 border-b lg:border-b-0 lg:border-r border-[#CFD4DC] dark:border-zinc-700/80 shadow-[inset_-1px_0_0_rgba(255,255,255,0.65)] dark:shadow-none select-none">
                     {/* Inner divider screws */}
                     <RackScrew className="hidden lg:block absolute top-2.5 right-2.5" />
                     <RackScrew className="hidden lg:block absolute bottom-2.5 right-2.5" />
 
-                    {/* Burnt-Terracotta Activity LED */}
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'lg:absolute lg:top-6 lg:right-4 size-2.5 rounded-full ring-1 ring-black/20 shrink-0',
-                        isScanning
-                          ? 'bg-[#F06839] animate-pulse shadow-[0_0_9px_rgba(240,104,57,0.95)]'
-                          : folder.trackCount > 0
-                            ? 'bg-[#D9532A] shadow-[0_0_7px_rgba(217,83,42,0.65),inset_0_1px_1px_rgba(255,210,180,0.75)]'
-                            : 'bg-[#D9532A]/60 shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]',
-                      )}
-                    />
-
-                    <div className="flex items-center lg:flex-col gap-3 lg:gap-2">
-                      <StudioHddIllustration className="w-10 h-12 lg:w-12 lg:h-14 drop-shadow-[0_3px_4px_rgba(0,0,0,0.16)]" />
-                      <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-[#E4E6EA] dark:bg-zinc-900 border border-[#C6CBD3] dark:border-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none font-mono text-[10.5px] font-semibold tracking-[0.12em] text-stone-700 dark:text-zinc-300">
+                    <div className="flex items-center lg:flex-col gap-3.5 lg:gap-2">
+                      <StudioHddIllustration
+                        spinning={isScanning}
+                        className="w-[56px] h-[66px] lg:w-[74px] lg:h-[86px] drop-shadow-[0_6px_10px_rgba(15,23,42,0.2)]"
+                      />
+                      <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-md bg-[#E4E6EA] dark:bg-zinc-900 border border-[#C6CBD3] dark:border-zinc-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-none font-mono text-[10.5px] font-semibold tracking-[0.14em] text-stone-700 dark:text-zinc-300">
                         BAY {bayNo}
                       </span>
                     </div>
@@ -666,15 +742,15 @@ export const LocalMusicFolderPanel = forwardRef<
                     </div>
                   </div>
 
-                  {/* Right 2-Row Hardware Keycap Action Matrix */}
-                  <div className="px-5 sm:px-6 py-4 lg:py-5 flex flex-col justify-center items-start lg:items-end gap-2 shrink-0 border-t lg:border-t-0 border-[#D4D8DF]/80 dark:border-zinc-800">
-                    {/* Top Row: Rescan + Browse Tracks */}
-                    <div className="flex flex-wrap items-center gap-2">
+                  {/* Right Aligned 2-Row Hardware Keycap Matrix (Exact Equal Left/Right Edges) */}
+                  <div className="px-5 sm:px-6 py-4 lg:py-5 flex flex-col justify-center gap-2 shrink-0 lg:w-[348px] border-t lg:border-t-0 border-[#D4D8DF]/80 dark:border-zinc-800">
+                    {/* Top Row: Rescan + Browse Tracks + Delete (full width aligned) */}
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         disabled={isScanning}
                         onClick={() => void handleScan(folder)}
-                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-60"
+                        className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
                         <RefreshCw className={cn('size-3.5 text-stone-500 dark:text-zinc-400', isScanning && 'animate-spin text-[#D65427]')} />
                         <span>{t('localFolders.scanNow')}</span>
@@ -688,33 +764,10 @@ export const LocalMusicFolderPanel = forwardRef<
                           setBrowseLosslessOnly(false);
                           setBrowsePage(1);
                         }}
-                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer"
+                        className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap"
                       >
                         <ListMusic className="size-3.5 text-stone-500 dark:text-zinc-400" />
                         <span>{t('localFolders.browseTracks')}</span>
-                      </button>
-                    </div>
-
-                    {/* Bottom Row: Primary Dark Match M3U8 + Import to Streaming + Delete */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={accounts.length === 0 || folder.trackCount === 0}
-                        onClick={() => openMatchModal(folder)}
-                        className="h-9 px-4 rounded-xl bg-gradient-to-b from-[#2A2D33] to-[#191B1F] hover:from-[#343840] hover:to-[#22252B] dark:from-zinc-100 dark:to-zinc-200 dark:hover:from-white dark:hover:to-zinc-100 text-white dark:text-zinc-950 border border-black/40 dark:border-zinc-300 text-[12.5px] font-semibold inline-flex items-center gap-1.5 shadow-[0_2px_5px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.15)] active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                      >
-                        <GitCompareArrows className="size-3.5" />
-                        <span>{t('localFolders.matchM3u8Short')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={folder.trackCount === 0}
-                        onClick={() => void handleImportToStreaming(folder)}
-                        className="h-9 px-3.5 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                      >
-                        <Upload className="size-3.5 text-stone-500 dark:text-zinc-400" />
-                        <span>{t('localFolders.importToStreaming')}</span>
                       </button>
 
                       <button
@@ -722,9 +775,32 @@ export const LocalMusicFolderPanel = forwardRef<
                         onClick={() => void handleDelete(folder)}
                         title={t('localFolders.removeIndex')}
                         aria-label={t('localFolders.removeIndex')}
-                        className="size-9 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-rose-50 hover:to-rose-50 dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-rose-950/50 dark:hover:to-rose-950/50 border border-[#C8CDD5] hover:border-rose-300 dark:border-zinc-600 dark:hover:border-rose-800 text-stone-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 inline-grid place-items-center shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none transition-all cursor-pointer"
+                        className="size-9 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-rose-50 hover:to-rose-50 dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-rose-950/50 dark:hover:to-rose-950/50 border border-[#C8CDD5] hover:border-rose-300 dark:border-zinc-600 dark:hover:border-rose-800 text-stone-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 inline-grid place-items-center shrink-0 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none transition-all cursor-pointer"
                       >
                         <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Bottom Row: Primary Dark Match M3U8 + Import to Streaming (exact flush alignment) */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={accounts.length === 0 || folder.trackCount === 0}
+                        onClick={() => openMatchModal(folder)}
+                        className="h-9 px-3 rounded-xl bg-gradient-to-b from-[#2A2D33] to-[#191B1F] hover:from-[#343840] hover:to-[#22252B] dark:from-zinc-100 dark:to-zinc-200 dark:hover:from-white dark:hover:to-zinc-100 text-white dark:text-zinc-950 border border-black/40 dark:border-zinc-300 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_2px_5px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.15)] active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                      >
+                        <GitCompareArrows className="size-3.5 shrink-0" />
+                        <span className="truncate">{t('localFolders.matchM3u8Short')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={folder.trackCount === 0}
+                        onClick={() => void handleImportToStreaming(folder)}
+                        className="h-9 px-3 rounded-xl bg-gradient-to-b from-white to-[#F2F3F5] hover:from-white hover:to-[#EAECEF] dark:from-zinc-800 dark:to-zinc-900 dark:hover:from-zinc-700 dark:hover:to-zinc-800 border border-[#C8CDD5] dark:border-zinc-600 text-[12.5px] font-medium text-stone-800 dark:text-zinc-100 inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-none active:translate-y-[0.5px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                      >
+                        <Upload className="size-3.5 text-stone-500 dark:text-zinc-400 shrink-0" />
+                        <span className="truncate">{t('localFolders.importToStreaming')}</span>
                       </button>
                     </div>
                   </div>
