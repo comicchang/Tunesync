@@ -1,22 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronUp,
   ExternalLink,
   GripVertical,
-  HardDrive,
   KeyRound,
+  Layers,
   Pencil,
+  Plus,
   RefreshCw,
   RotateCcw,
   Server,
   Trash2,
-  Users,
-  Video,
 } from 'lucide-react';
 import { isLocalMediaPlatform, type Platform, type PlatformAccountDto } from '@tunesync/shared';
 import { api, type UpdateAccountCredentialsPayload } from '../api';
-import { getPlatformLabel, HealthBadge, PlatformBadge } from '../components/Badges';
+import { getPlatformLabel, PlatformBadge } from '../components/Badges';
 import { CookieSanitizePreview } from '../components/CookieSanitizePreview';
 import { AccountsLinkEmblem } from '../components/EmptyIllustrations';
 import { PlatformLogo } from '../components/PlatformLogos';
@@ -41,14 +41,10 @@ import {
 import {
   AlertBanner,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   FormField,
   Input,
   Modal,
-  PageHeader,
   Pill,
   SegmentedControl,
   Select,
@@ -298,17 +294,24 @@ function syncDefaultAccountName(
   return prev;
 }
 
-const TOTAL_PLATFORM_COUNT =
-  ONLINE_PLATFORM_CATALOG.length +
-  VIDEO_PLATFORM_CATALOG.length +
-  LOCAL_PLATFORM_CATALOG.length;
+const ALL_PLATFORM_CATALOG = [
+  ...ONLINE_PLATFORM_CATALOG,
+  ...VIDEO_PLATFORM_CATALOG,
+  ...LOCAL_PLATFORM_CATALOG,
+];
 
 export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   const { t, isEn, locale } = useI18n();
+  const [busSelection, setBusSelection] = useState<'all' | Platform>(() =>
+    accounts.length > 0 ? 'all' : 'spotify',
+  );
   const [activePlatform, setActivePlatform] = useState<Platform>('spotify');
+  const [wizardOpen, setWizardOpen] = useState(true);
+  const wizardSectionRef = useRef<HTMLDivElement | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [checkingAll, setCheckingAll] = useState(false);
   const [retryingAccountId, setRetryingAccountId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [orderedAccounts, setOrderedAccounts] = useState<PlatformAccountDto[]>(accounts);
@@ -796,8 +799,38 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
   };
 
   const switchPlatform = (next: Platform) => {
+    setBusSelection(next);
     setActivePlatform(next);
+    setWizardOpen(true);
     setStepIndex(0);
+  };
+
+  const handleCheckAll = async () => {
+    if (checkingAll || orderedAccounts.length === 0) return;
+    setCheckingAll(true);
+    let healthyCount = 0;
+    try {
+      for (const acc of orderedAccounts) {
+        setCheckingId(acc.id);
+        try {
+          const updated = await api.checkAccount(acc.id);
+          if (updated.healthStatus === 'ACTIVE') healthyCount += 1;
+        } catch {
+          // continue checking remaining accounts
+        }
+      }
+      await onRefresh();
+      onNotify(
+        t('accounts.busCheckAllDone', {
+          healthy: healthyCount,
+          total: orderedAccounts.length,
+        }),
+        healthyCount < orderedAccounts.length,
+      );
+    } finally {
+      setCheckingId(null);
+      setCheckingAll(false);
+    }
   };
 
   const handleAddQQ = async () => {
@@ -3456,249 +3489,635 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
     },
   ];
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t('common.accounts')}
-        description={t('accounts.connectYourMusicPlatforms')}
-      />
+  const activePlatformMeta =
+    ALL_PLATFORM_CATALOG.find((item) => item.id === activePlatform) ?? ONLINE_PLATFORM_CATALOG[0]!;
+  const platformAccounts = orderedAccounts.filter((a) => a.platform === activePlatform);
+  const activeAccountsTotal = orderedAccounts.filter((a) => a.healthStatus === 'ACTIVE').length;
+  const anyAccountNeedsAttention = orderedAccounts.some((a) => a.healthStatus !== 'ACTIVE');
+  const firstUnconnectedPlatform =
+    ALL_PLATFORM_CATALOG.find((item) => !orderedAccounts.some((a) => a.platform === item.id))?.id ??
+    'spotify';
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Clean Step-by-Step Wizard */}
-        <Card className="lg:col-span-7">
-          <CardHeader
-            title={t('accounts.connectAccount')}
-            description={t('accounts.chooseAMusicPlatform')}
-            action={<PlatformBadge platform={activePlatform} />}
-          />
+  const busGroups: Array<{
+    id: string;
+    label: string;
+    items: typeof ONLINE_PLATFORM_CATALOG;
+  }> = [
+    { id: 'streaming', label: t('accounts.busGroupStreaming'), items: ONLINE_PLATFORM_CATALOG },
+    { id: 'video', label: t('accounts.busGroupVideo'), items: VIDEO_PLATFORM_CATALOG },
+    { id: 'local', label: t('accounts.busGroupLocal'), items: LOCAL_PLATFORM_CATALOG },
+  ];
 
-          <CardBody className="space-y-5">
-            {/* Scalable Platform Selector Grid (Online Streaming + Local Media Libraries) */}
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                    {t('accounts.onlineStreamingPlatforms')}
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
-                    {t('accounts.platformsSupported', { TOTAL_PLATFORM_COUNT })}
-                  </span>
-                </div>
+  const focusWizard = () => {
+    setWizardOpen(true);
+    window.requestAnimationFrame(() => {
+      wizardSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5">
-                  {ONLINE_PLATFORM_CATALOG.map((item) => {
-                    const selected = activePlatform === item.id;
-                    const connectedForPlatform = accounts.filter((a) => a.platform === item.id);
-                    const connectedCount = connectedForPlatform.length;
-                    const hasExpired = connectedForPlatform.some((a) => a.healthStatus !== 'ACTIVE');
+  const renderAccountRow = (acc: PlatformAccountDto, idx: number, allowDrag: boolean) => {
+    const platformLabel = getPlatformLabel(acc.platform, isEn);
+    const isHealthy = acc.healthStatus === 'ACTIVE';
+    const isDragging = allowDrag && draggingAccountId === acc.id;
+    const isDragOver = allowDrag && dragOverAccountId === acc.id && draggingAccountId !== acc.id;
+    const localizedHealth = acc.healthMessage ? localizeHealthMessage(acc.healthMessage, isEn) : '';
 
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => switchPlatform(item.id)}
-                        className={cn(
-                          'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
-                          selected
-                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
-                            : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0 shadow-2xs">
-                            <PlatformLogo platform={item.id} className="size-5" />
-                          </span>
-                          {connectedCount > 0 ? (
-                            <span
-                              title={t('accounts.linked', { connectedCount })}
-                              className={cn(
-                                'inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums mt-0.5 shrink-0',
-                                hasExpired
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-slate-500 dark:text-zinc-400',
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  'size-1.5 rounded-full shrink-0',
-                                  hasExpired ? 'bg-amber-500' : 'bg-emerald-500',
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span>{connectedCount}</span>
-                            </span>
-                          ) : selected ? (
-                            <span
-                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </div>
-
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {t(item.labelKey)}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                            {t(item.authSummaryKey)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400">
-                    <Video className="size-3.5 text-sky-600 dark:text-sky-400" />
-                    {t('accounts.videoMusicPlatforms')}
-                  </span>
-                  <span className="text-[11px] text-slate-400 dark:text-zinc-500">
-                    {t('accounts.videoMusicPlatformsHint')}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {VIDEO_PLATFORM_CATALOG.map((item) => {
-                    const selected = activePlatform === item.id;
-                    const connectedForPlatform = accounts.filter((a) => a.platform === item.id);
-                    const connectedCount = connectedForPlatform.length;
-                    const hasExpired = connectedForPlatform.some((a) => a.healthStatus !== 'ACTIVE');
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => switchPlatform(item.id)}
-                        className={cn(
-                          'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
-                          selected
-                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
-                            : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0 shadow-2xs">
-                            <PlatformLogo platform={item.id} className="size-5" />
-                          </span>
-                          {connectedCount > 0 ? (
-                            <span
-                              title={t('accounts.linked', { connectedCount })}
-                              className={cn(
-                                'inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums mt-0.5 shrink-0',
-                                hasExpired
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-slate-500 dark:text-zinc-400',
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  'size-1.5 rounded-full shrink-0',
-                                  hasExpired ? 'bg-amber-500' : 'bg-emerald-500',
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span>{connectedCount}</span>
-                            </span>
-                          ) : selected ? (
-                            <span
-                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </div>
-
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {t(item.labelKey)}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                            {t(item.authSummaryKey)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400">
-                    <HardDrive className="size-3.5 text-[#b9481d] dark:text-[#ee8358]" />
-                    {t('accounts.localMediaLibrariesSelf')}
-                  </span>
-                  <Pill tone="info">{t('accounts.nasLosslessSelfHosted')}</Pill>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {LOCAL_PLATFORM_CATALOG.map((item) => {
-                    const selected = activePlatform === item.id;
-                    const connectedForPlatform = accounts.filter((a) => a.platform === item.id);
-                    const connectedCount = connectedForPlatform.length;
-                    const hasExpired = connectedForPlatform.some((a) => a.healthStatus !== 'ACTIVE');
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => switchPlatform(item.id)}
-                        className={cn(
-                          'rounded-xl border p-3 text-left transition-all cursor-pointer flex flex-col gap-2.5',
-                          selected
-                            ? 'border-[#c84d20] dark:border-zinc-600 bg-stone-100/50 dark:bg-zinc-800/25 ring-1 ring-[#d85a2b]/20'
-                            : 'border-slate-200 dark:border-zinc-800 bg-slate-50/60 dark:bg-zinc-950 hover:border-slate-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900/80',
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="size-8 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0 shadow-2xs">
-                            <PlatformLogo platform={item.id} className="size-5" />
-                          </span>
-                          {connectedCount > 0 ? (
-                            <span
-                              title={t('accounts.linked', { connectedCount })}
-                              className={cn(
-                                'inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums mt-0.5 shrink-0',
-                                hasExpired
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-slate-500 dark:text-zinc-400',
-                              )}
-                            >
-                              <span
-                                className={cn(
-                                  'size-1.5 rounded-full shrink-0',
-                                  hasExpired ? 'bg-amber-500' : 'bg-emerald-500',
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span>{connectedCount}</span>
-                            </span>
-                          ) : selected ? (
-                            <span
-                              className="size-1.5 rounded-full bg-stone-900 mt-1.5 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </div>
-
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-[13px] font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {t(item.labelKey)}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                            {t(item.authSummaryKey)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+    return (
+      <div
+        key={acc.id}
+        draggable={allowDrag && orderedAccounts.length > 1 && !reorderingAccounts}
+        onDragStart={
+          allowDrag
+            ? (e) => {
+                setDraggingAccountId(acc.id);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', acc.id);
+              }
+            : undefined
+        }
+        onDragOver={
+          allowDrag
+            ? (e) => {
+                if (!draggingAccountId || draggingAccountId === acc.id) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dragOverAccountId !== acc.id) setDragOverAccountId(acc.id);
+              }
+            : undefined
+        }
+        onDragLeave={
+          allowDrag
+            ? () => {
+                if (dragOverAccountId === acc.id) setDragOverAccountId(null);
+              }
+            : undefined
+        }
+        onDrop={
+          allowDrag
+            ? (e) => {
+                e.preventDefault();
+                const srcId = draggingAccountId || e.dataTransfer.getData('text/plain');
+                setDraggingAccountId(null);
+                setDragOverAccountId(null);
+                if (!srcId || srcId === acc.id) return;
+                const fromIdx = orderedAccounts.findIndex((a) => a.id === srcId);
+                const toIdx = orderedAccounts.findIndex((a) => a.id === acc.id);
+                moveAccountByIndex(fromIdx, toIdx);
+              }
+            : undefined
+        }
+        onDragEnd={
+          allowDrag
+            ? () => {
+                setDraggingAccountId(null);
+                setDragOverAccountId(null);
+              }
+            : undefined
+        }
+        className={cn(
+          'rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 px-4 py-3.5 space-y-2.5 transition-all',
+          isDragging && 'opacity-50 bg-neutral-50 dark:bg-zinc-900',
+          isDragOver &&
+            'ring-2 ring-inset ring-stone-900/25 dark:ring-zinc-200/35 bg-neutral-50/90 dark:bg-zinc-800/35',
+        )}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            {allowDrag && orderedAccounts.length > 1 && (
+              <span
+                className="mt-1 sm:mt-0 text-stone-300 hover:text-stone-500 dark:text-zinc-600 dark:hover:text-zinc-400 cursor-grab active:cursor-grabbing shrink-0"
+                title={t('accounts.dragToReorder')}
+              >
+                <GripVertical className="size-4" />
+              </span>
+            )}
+            <div className="size-10 rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-stone-200/80 dark:border-zinc-800 grid place-items-center shrink-0">
+              <PlatformLogo platform={acc.platform} className="size-5" />
             </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 truncate">
+                  {acc.displayName}
+                </span>
+                {allowDrag && (
+                  <span className="text-[11px] text-stone-400 dark:text-zinc-500 shrink-0">
+                    {platformLabel}
+                  </span>
+                )}
+                {acc.storefront && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-medium leading-none bg-neutral-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-300 border border-stone-200/80 dark:border-zinc-700 shrink-0">
+                    {acc.storefront.toUpperCase()}
+                  </span>
+                )}
+                {acc.platform === 'bilibili' && acc.hasRefreshToken && (
+                  <Pill tone="neutral" mono>
+                    {t('accounts.biliAutoRenewBadge')}
+                  </Pill>
+                )}
+              </div>
 
-            <div className="border-t border-slate-200/80 dark:border-zinc-800 pt-5">
+              <div className="flex items-center gap-1.5 text-xs min-w-0">
+                <span
+                  className={cn(
+                    'size-1.5 rounded-full shrink-0',
+                    isHealthy
+                      ? 'bg-[#6ea698] dark:bg-[#7fb8aa]'
+                      : 'bg-amber-500 dark:bg-amber-400',
+                  )}
+                  aria-hidden="true"
+                />
+                <span
+                  className={cn(
+                    'truncate',
+                    isHealthy
+                      ? 'text-stone-500 dark:text-zinc-400'
+                      : 'text-amber-700 dark:text-amber-300 font-medium',
+                  )}
+                  title={localizedHealth || undefined}
+                >
+                  {localizedHealth ||
+                    (isHealthy ? t('accounts.busStatusHealthy') : t('accounts.busStatusAttention'))}
+                </span>
+              </div>
+
+              {acc.serverUrl && (
+                <p
+                  className="text-[11px] font-mono text-stone-400 dark:text-zinc-500 truncate"
+                  title={acc.serverUrl}
+                >
+                  {acc.serverUrl}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap sm:justify-end shrink-0">
+            {allowDrag && orderedAccounts.length > 1 && (
+              <div className="inline-flex items-center mr-0.5">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  disabled={idx === 0 || reorderingAccounts}
+                  onClick={() => moveAccountByIndex(idx, idx - 1)}
+                  title={t('accounts.moveUp')}
+                  aria-label={t('accounts.moveUp')}
+                >
+                  <ArrowUp className="size-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  disabled={idx === orderedAccounts.length - 1 || reorderingAccounts}
+                  onClick={() => moveAccountByIndex(idx, idx + 1)}
+                  title={t('accounts.moveDown')}
+                  aria-label={t('accounts.moveDown')}
+                >
+                  <ArrowDown className="size-3.5" />
+                </Button>
+              </div>
+            )}
+
+            <Button
+              variant="secondary"
+              size="xs"
+              loading={checkingId === acc.id}
+              onClick={() => handleCheck(acc.id)}
+            >
+              {checkingId !== acc.id && <RefreshCw className="size-3" />}
+              {t('accounts.check')}
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => openEditModal(acc)}
+              className={
+                !isHealthy && acc.platform !== 'spotify'
+                  ? 'border-amber-300/90 bg-amber-50/80 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300'
+                  : undefined
+              }
+            >
+              {acc.platform === 'spotify' ? (
+                <Pencil className="size-3" />
+              ) : (
+                <KeyRound className="size-3" />
+              )}
+              {acc.platform === 'spotify' ? t('accounts.editLabel') : t('accounts.credentials')}
+            </Button>
+
+            {isLocalMediaPlatform(acc.platform) && (
+              <Button
+                variant="secondary"
+                size="xs"
+                loading={retryingAccountId === acc.id}
+                onClick={() => handleRetryAccountNotFound(acc)}
+                title={t('accounts.triggerALocalLibrary')}
+              >
+                {retryingAccountId !== acc.id && <RotateCcw className="size-3" />}
+                {retryingAccountId === acc.id
+                  ? t('accounts.scanningRetrying')
+                  : t('accounts.scanRetryMissing')}
+              </Button>
+            )}
+
+            {acc.platform === 'spotify' && (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => handleReauthSpotify(acc)}
+                className={
+                  !isHealthy
+                    ? 'border-amber-300/90 bg-amber-50/80 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300'
+                    : undefined
+                }
+              >
+                <KeyRound className="size-3" />
+                {t('accounts.reAuthOauth')}
+              </Button>
+            )}
+
+            {acc.platform === 'tidal' && acc.authMode === 'oauth' && (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => handleReauthTidal(acc)}
+                className={
+                  !isHealthy
+                    ? 'border-amber-300/90 bg-amber-50/80 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300'
+                    : undefined
+                }
+              >
+                <KeyRound className="size-3" />
+                {t('accounts.reAuthOauth')}
+              </Button>
+            )}
+
+            {(acc.platform === 'youtube' || acc.platform === 'youtube_music') &&
+              acc.authMode === 'oauth' && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => handleReauthYouTube(acc)}
+                  className={
+                    !isHealthy
+                      ? 'border-amber-300/90 bg-amber-50/80 text-amber-800 hover:bg-amber-100/80 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300'
+                      : undefined
+                  }
+                >
+                  <KeyRound className="size-3" />
+                  {t('accounts.reAuthGoogle')}
+                </Button>
+              )}
+
+            <Button
+              variant="ghost"
+              size="xs"
+              loading={deletingId === acc.id}
+              onClick={() => handleDelete(acc.id, acc.displayName)}
+              className="text-stone-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-950/40"
+            >
+              {deletingId !== acc.id && <Trash2 className="size-3" />}
+              {t('common.delete')}
+            </Button>
+          </div>
+        </div>
+
+        {/* Spotify Search Strategy Compact Bar */}
+        {acc.platform === 'spotify' && (
+          <div className="rounded-lg bg-neutral-50/90 dark:bg-zinc-950 border border-stone-200/75 dark:border-zinc-800 px-3 py-2 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-stone-500 dark:text-zinc-400 shrink-0">
+                {t('accounts.searchMode')}
+              </span>
+              <span className="font-medium text-stone-900 dark:text-zinc-100 truncate">
+                {acc.hasWebSearchToken
+                  ? t('accounts.webAccelerationActive')
+                  : t('accounts.quotaSaverPreMatch')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setWebTokenModalAcc(acc);
+                setModalWebToken('');
+                setModalStep(0);
+              }}
+              className="text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline shrink-0 cursor-pointer"
+            >
+              {acc.hasWebSearchToken ? t('accounts.updateToken') : t('accounts.enableBoost')}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-stone-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900/95 shadow-[0_1px_3px_rgba(24,24,27,0.03)] overflow-hidden flex flex-col lg:flex-row min-h-[680px]">
+        {/* Left: Master Platform Bus */}
+        <aside className="w-full lg:w-[262px] xl:w-[276px] shrink-0 bg-[#FAFAFA]/85 dark:bg-zinc-950/60 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-zinc-800 flex flex-col">
+          {/* Bus Header */}
+          <div className="px-4 pt-4 pb-3 border-b border-stone-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+              {t('accounts.busTitle')}
+            </span>
+            <span className="text-[11px] font-mono tabular-nums text-stone-400 dark:text-zinc-500">
+              {activeAccountsTotal}/{orderedAccounts.length}
+            </span>
+          </div>
+
+          {/* Mobile Horizontal Platform Strip (< lg) */}
+          <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto px-3 py-2.5 border-b border-stone-100 dark:border-zinc-800/80">
+            <button
+              type="button"
+              onClick={() => setBusSelection('all')}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
+                busSelection === 'all'
+                  ? 'bg-neutral-200/80 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                  : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100 dark:hover:bg-zinc-800/50',
+              )}
+            >
+              <Layers className="size-3.5 shrink-0" />
+              <span>{t('accounts.busAllConnected')}</span>
+              <span className="text-[10.5px] font-mono tabular-nums px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-zinc-900 text-stone-600 dark:text-zinc-300">
+                {orderedAccounts.length}
+              </span>
+            </button>
+            {ALL_PLATFORM_CATALOG.map((item) => {
+              const selected = busSelection === item.id;
+              const count = orderedAccounts.filter((a) => a.platform === item.id).length;
+              const hasIssue = orderedAccounts.some(
+                (a) => a.platform === item.id && a.healthStatus !== 'ACTIVE',
+              );
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => switchPlatform(item.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
+                    selected
+                      ? 'bg-neutral-200/80 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                      : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100 dark:hover:bg-zinc-800/50',
+                  )}
+                >
+                  <PlatformLogo platform={item.id} className="size-3.5 shrink-0" />
+                  <span>{t(item.labelKey)}</span>
+                  {hasIssue && <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />}
+                  {count > 0 && (
+                    <span className="text-[10.5px] font-mono tabular-nums text-stone-500 dark:text-zinc-400">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop Vertical Grouped Bus (lg+) */}
+          <div className="hidden lg:flex lg:flex-col flex-1 min-h-0 overflow-y-auto p-2.5 space-y-4">
+            {/* Pinned All Connected Row */}
+            <button
+              type="button"
+              onClick={() => setBusSelection('all')}
+              className={cn(
+                'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer',
+                busSelection === 'all'
+                  ? 'bg-neutral-200/75 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                  : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100/90 dark:hover:bg-zinc-800/50 hover:text-stone-900 dark:hover:text-zinc-100 font-medium',
+              )}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className="size-6 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0">
+                  <Layers className="size-3.5 text-stone-600 dark:text-zinc-300" />
+                </span>
+                <span className="truncate">{t('accounts.busAllConnected')}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 shrink-0">
+                {anyAccountNeedsAttention && (
+                  <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                )}
+                <span
+                  className={cn(
+                    'min-w-[20px] h-5 px-1.5 rounded-md text-[11px] font-mono tabular-nums inline-flex items-center justify-center',
+                    busSelection === 'all'
+                      ? 'bg-white dark:bg-zinc-900 text-stone-800 dark:text-zinc-200'
+                      : 'bg-neutral-200/60 dark:bg-zinc-800/80 text-stone-500 dark:text-zinc-400',
+                  )}
+                >
+                  {orderedAccounts.length}
+                </span>
+              </span>
+            </button>
+
+            {busGroups.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <div className="px-2.5 pb-0.5 text-[11px] font-medium tracking-wide text-stone-400 dark:text-zinc-500">
+                  {group.label}
+                </div>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const selected = busSelection === item.id;
+                    const connectedForPlatform = orderedAccounts.filter(
+                      (a) => a.platform === item.id,
+                    );
+                    const count = connectedForPlatform.length;
+                    const hasIssue = connectedForPlatform.some((a) => a.healthStatus !== 'ACTIVE');
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => switchPlatform(item.id)}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer',
+                          selected
+                            ? 'bg-neutral-200/75 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
+                            : 'text-stone-600 dark:text-zinc-400 hover:bg-neutral-100/90 dark:hover:bg-zinc-800/50 hover:text-stone-900 dark:hover:text-zinc-100 font-medium',
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span className="size-6 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-700/80 grid place-items-center shrink-0">
+                            <PlatformLogo platform={item.id} className="size-3.5" />
+                          </span>
+                          <span className="truncate">{t(item.labelKey)}</span>
+                        </span>
+
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          {hasIssue && (
+                            <span
+                              className="size-1.5 rounded-full bg-amber-500"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {count > 0 && (
+                            <span
+                              className={cn(
+                                'min-w-[20px] h-5 px-1.5 rounded-md text-[11px] font-mono tabular-nums inline-flex items-center justify-center',
+                                selected
+                                  ? 'bg-white dark:bg-zinc-900 text-stone-800 dark:text-zinc-200'
+                                  : 'bg-neutral-200/55 dark:bg-zinc-800/80 text-stone-500 dark:text-zinc-400',
+                              )}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        {/* Right: Detail & Connect Deck */}
+        <section className="flex-1 min-w-0 p-5 sm:p-6 space-y-6">
+          {busSelection === 'all' ? (
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-stone-200/75 dark:border-zinc-800">
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-lg font-semibold tracking-tight text-stone-900 dark:text-zinc-100">
+                    {t('accounts.busAllConnected')}
+                  </h2>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400">
+                    {t('accounts.busAllDesc', { count: orderedAccounts.length })}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {orderedAccounts.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={checkingAll}
+                      onClick={() => void handleCheckAll()}
+                    >
+                      {!checkingAll && <RefreshCw className="size-3.5" />}
+                      {checkingAll ? t('accounts.busCheckingAll') : t('accounts.busCheckAll')}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => switchPlatform(firstUnconnectedPlatform)}
+                  >
+                    <Plus className="size-3.5" />
+                    {t('accounts.busAddNewPlatform')}
+                  </Button>
+                </div>
+              </div>
+
+              {orderedAccounts.length === 0 ? (
+                <EmptyState
+                  illustration={<AccountsLinkEmblem className="size-12" />}
+                  title={t('accounts.noConnectedAccounts')}
+                  description={t('accounts.followTheSetupWizard')}
+                  action={
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={() => switchPlatform('spotify')}
+                    >
+                      <Plus className="size-3.5" />
+                      {t('accounts.busAddNewPlatform')}
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {orderedAccounts.map((acc, idx) => renderAccountRow(acc, idx, true))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Platform Workspace Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-stone-200/75 dark:border-zinc-800">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <span className="size-11 rounded-xl bg-neutral-50 dark:bg-zinc-950 border border-stone-200/85 dark:border-zinc-800 grid place-items-center shrink-0 shadow-2xs">
+                    <PlatformLogo platform={activePlatform} className="size-6" />
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-lg font-semibold tracking-tight text-stone-900 dark:text-zinc-100 truncate">
+                        {t(activePlatformMeta.labelKey)}
+                      </h2>
+                      {isLocalMediaPlatform(activePlatform) && (
+                        <Pill tone="neutral">{t('accounts.nasLosslessSelfHosted')}</Pill>
+                      )}
+                    </div>
+                    <p className="text-xs text-stone-500 dark:text-zinc-400">
+                      {t(activePlatformMeta.authSummaryKey)}
+                    </p>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={focusWizard}
+                  className="shrink-0 self-start sm:self-center"
+                >
+                  <Plus className="size-3.5" />
+                  {t('accounts.busAddAccountForPlatform')}
+                </Button>
+              </div>
+
+              {/* Section 1: Connected Accounts for Selected Platform */}
+              {platformAccounts.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold tracking-wide text-stone-700 dark:text-zinc-300">
+                      {t('accounts.busPlatformConnectedSection', {
+                        count: platformAccounts.length,
+                      })}
+                    </h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    {platformAccounts.map((acc, idx) => renderAccountRow(acc, idx, false))}
+                  </div>
+                </div>
+              )}
+
+              {/* Section 2: Embedded Platform Setup Wizard */}
+              {(wizardOpen || platformAccounts.length === 0) && (
+                <div
+                  ref={wizardSectionRef}
+                  className={cn(
+                    'space-y-4',
+                    platformAccounts.length > 0 &&
+                      'pt-5 border-t border-stone-200/75 dark:border-zinc-800',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold text-stone-900 dark:text-zinc-100">
+                      {t('accounts.busWizardHeading', {
+                        platform: t(activePlatformMeta.labelKey),
+                      })}
+                    </h3>
+                    {platformAccounts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setWizardOpen(false)}
+                        className="inline-flex items-center gap-1 text-xs text-stone-500 hover:text-stone-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+                      >
+                        <ChevronUp className="size-3.5" />
+                        {t('accounts.busCollapseWizard')}
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
             {activePlatform === 'spotify' && (
               <StepWizard
                 steps={spotifySteps}
@@ -4023,12 +4442,12 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   </FormField>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-neutral-50/80 dark:bg-zinc-950 px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-slate-800 dark:text-zinc-200">
+                    <div className="text-xs font-medium text-stone-800 dark:text-zinc-200">
                       {t('accounts.useLegacyPlaintextAuth')}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    <div className="text-[11px] text-stone-500 dark:text-zinc-400">
                       {t('accounts.modernNavidromeAndGonic')}
                     </div>
                   </div>
@@ -4101,7 +4520,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                 </div>
 
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                  <span className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                     {t('accounts.authMethod')}
                   </span>
                   <SegmentedControl
@@ -4284,293 +4703,12 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                 </div>
               </form>
             )}
-            </div>
-          </CardBody>
-        </Card>
-
-        {/* Right: Connected Accounts */}
-        <Card className="lg:col-span-5">
-          <CardHeader
-            title={t('accounts.connectedAccounts')}
-            description={t('accounts.connectedAccountsDesc', { count: accounts.length })}
-          />
-
-          {accounts.length === 0 ? (
-            <EmptyState
-              compact
-              illustration={<AccountsLinkEmblem className="size-12" />}
-              title={t('accounts.noConnectedAccounts')}
-              description={t('accounts.followTheSetupWizard')}
-            />
-          ) : (
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-              {orderedAccounts.map((acc, idx) => {
-                const platformLabel = getPlatformLabel(acc.platform, isEn);
-                const isDragging = draggingAccountId === acc.id;
-                const isDragOver = dragOverAccountId === acc.id && draggingAccountId !== acc.id;
-
-                return (
-                  <div
-                    key={acc.id}
-                    draggable={orderedAccounts.length > 1 && !reorderingAccounts}
-                    onDragStart={(e) => {
-                      setDraggingAccountId(acc.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', acc.id);
-                    }}
-                    onDragOver={(e) => {
-                      if (!draggingAccountId || draggingAccountId === acc.id) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      if (dragOverAccountId !== acc.id) setDragOverAccountId(acc.id);
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverAccountId === acc.id) setDragOverAccountId(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const srcId = draggingAccountId || e.dataTransfer.getData('text/plain');
-                      setDraggingAccountId(null);
-                      setDragOverAccountId(null);
-                      if (!srcId || srcId === acc.id) return;
-                      const fromIdx = orderedAccounts.findIndex((a) => a.id === srcId);
-                      const toIdx = orderedAccounts.findIndex((a) => a.id === acc.id);
-                      moveAccountByIndex(fromIdx, toIdx);
-                    }}
-                    onDragEnd={() => {
-                      setDraggingAccountId(null);
-                      setDragOverAccountId(null);
-                    }}
-                    className={cn(
-                      'px-4 py-4 sm:px-5 space-y-3 transition-colors',
-                      isDragging && 'opacity-50 bg-slate-50 dark:bg-zinc-900',
-                      isDragOver && 'ring-2 ring-inset ring-[#d85a2b]/70 bg-stone-100/40 dark:bg-zinc-800/20',
-                    )}
-                  >
-                    {/* Top Row: Drag Handle + Real Platform Logo + Name/Subtitle + Reorder + Health */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        {orderedAccounts.length > 1 && (
-                          <span
-                            className="mt-2 text-slate-300 hover:text-slate-500 dark:text-zinc-600 dark:hover:text-zinc-400 cursor-grab active:cursor-grabbing shrink-0"
-                            title={t('accounts.dragToReorder')}
-                          >
-                            <GripVertical className="size-4" />
-                          </span>
-                        )}
-                        <div className="size-9 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-center shrink-0 mt-0.5">
-                          <PlatformLogo platform={acc.platform} className="size-6" />
-                        </div>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2 flex-wrap min-w-0">
-                            <span className="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate">
-                              {acc.displayName}
-                            </span>
-                            <span className="text-[11px] text-slate-400 dark:text-zinc-500 shrink-0">
-                              {platformLabel}
-                              {acc.storefront ? ` · ${acc.storefront.toUpperCase()}` : ''}
-                            </span>
-                            {acc.platform === 'bilibili' && acc.hasRefreshToken && (
-                              <Pill tone="neutral" mono>
-                                {t('accounts.biliAutoRenewBadge')}
-                              </Pill>
-                            )}
-                          </div>
-                          {acc.serverUrl && (
-                            <p
-                              className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 truncate"
-                              title={acc.serverUrl}
-                            >
-                              {acc.serverUrl}
-                            </p>
-                          )}
-                          {acc.healthMessage && (
-                            <p
-                              className="text-xs text-slate-500 dark:text-zinc-400 leading-snug truncate"
-                              title={localizeHealthMessage(acc.healthMessage, isEn)}
-                            >
-                              {localizeHealthMessage(acc.healthMessage, isEn)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                        {orderedAccounts.length > 1 && (
-                          <div className="inline-flex items-center mr-1">
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              iconOnly
-                              disabled={idx === 0 || reorderingAccounts}
-                              onClick={() => moveAccountByIndex(idx, idx - 1)}
-                              title={t('accounts.moveUp')}
-                              aria-label={t('accounts.moveUp')}
-                            >
-                              <ArrowUp className="size-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              iconOnly
-                              disabled={idx === orderedAccounts.length - 1 || reorderingAccounts}
-                              onClick={() => moveAccountByIndex(idx, idx + 1)}
-                              title={t('accounts.moveDown')}
-                              aria-label={t('accounts.moveDown')}
-                            >
-                              <ArrowDown className="size-3.5" />
-                            </Button>
-                          </div>
-                        )}
-                        <HealthBadge status={acc.healthStatus} />
-                      </div>
-                    </div>
-
-                    {/* Spotify Search Strategy Compact Bar */}
-                    {acc.platform === 'spotify' && (
-                      <div className="rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 px-3 py-2 flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-slate-500 dark:text-zinc-400 shrink-0">
-                            {t('accounts.searchMode')}
-                          </span>
-                          <span className="font-medium text-slate-900 dark:text-zinc-100 truncate">
-                            {acc.hasWebSearchToken
-                              ? t('accounts.webAccelerationActive')
-                              : t('accounts.quotaSaverPreMatch')}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWebTokenModalAcc(acc);
-                            setModalWebToken('');
-                            setModalStep(0);
-                          }}
-                          className="text-xs font-medium text-[#b9481d] dark:text-[#ee8358] hover:underline shrink-0 cursor-pointer"
-                        >
-                          {acc.hasWebSearchToken
-                            ? t('accounts.updateToken')
-                            : t('accounts.enableBoost')}
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Uniform Quiet Action Bar */}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          loading={checkingId === acc.id}
-                          onClick={() => handleCheck(acc.id)}
-                        >
-                          {checkingId !== acc.id && <RefreshCw className="size-3" />}
-                          {t('accounts.check')}
-                        </Button>
-
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => openEditModal(acc)}
-                          className={
-                            acc.healthStatus !== 'ACTIVE' && acc.platform !== 'spotify'
-                              ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
-                              : undefined
-                          }
-                        >
-                          {acc.platform === 'spotify' ? (
-                            <Pencil className="size-3" />
-                          ) : (
-                            <KeyRound className="size-3" />
-                          )}
-                          {acc.platform === 'spotify'
-                            ? t('accounts.editLabel')
-                            : t('accounts.credentials')}
-                        </Button>
-
-                        {isLocalMediaPlatform(acc.platform) && (
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            loading={retryingAccountId === acc.id}
-                            onClick={() => handleRetryAccountNotFound(acc)}
-                            className="text-[#b9481d] dark:text-[#ee8358] hover:bg-stone-100 dark:hover:bg-zinc-800/50"
-                            title={t('accounts.triggerALocalLibrary')}
-                          >
-                            {retryingAccountId !== acc.id && <RotateCcw className="size-3" />}
-                            {retryingAccountId === acc.id
-                              ? t('accounts.scanningRetrying')
-                              : t('accounts.scanRetryMissing')}
-                          </Button>
-                        )}
-
-                        {acc.platform === 'spotify' && (
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => handleReauthSpotify(acc)}
-                            className={
-                              acc.healthStatus !== 'ACTIVE'
-                                ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
-                                : undefined
-                            }
-                          >
-                            <KeyRound className="size-3" />
-                            {t('accounts.reAuthOauth')}
-                          </Button>
-                        )}
-
-                        {acc.platform === 'tidal' && acc.authMode === 'oauth' && (
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => handleReauthTidal(acc)}
-                            className={
-                              acc.healthStatus !== 'ACTIVE'
-                                ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
-                                : undefined
-                            }
-                          >
-                            <KeyRound className="size-3" />
-                            {t('accounts.reAuthOauth')}
-                          </Button>
-                        )}
-
-                        {(acc.platform === 'youtube' || acc.platform === 'youtube_music') &&
-                          acc.authMode === 'oauth' && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => handleReauthYouTube(acc)}
-                              className={
-                                acc.healthStatus !== 'ACTIVE'
-                                  ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80'
-                                  : undefined
-                              }
-                            >
-                              <KeyRound className="size-3" />
-                              {t('accounts.reAuthGoogle')}
-                            </Button>
-                          )}
-                      </div>
-
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        loading={deletingId === acc.id}
-                        onClick={() => handleDelete(acc.id, acc.displayName)}
-                        className="text-slate-400 dark:text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                      >
-                        {deletingId !== acc.id && <Trash2 className="size-3" />}
-                        {t('common.delete')}
-                      </Button>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              )}
+            </>
           )}
-        </Card>
+        </section>
       </div>
 
       {/* Modal: In-Place Credential & Metadata Update */}
@@ -4589,7 +4727,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
             }}
             className="space-y-4"
           >
-            <div className="rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-zinc-400">
+            <div className="rounded-lg bg-neutral-50 dark:bg-zinc-950 border border-stone-200/85 dark:border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-stone-600 dark:text-zinc-400">
               <span>
                 {t('accounts.leaveCredentialFieldsBlank')}
               </span>
@@ -4980,7 +5118,7 @@ export function AccountsPage({ accounts, onRefresh, onNotify }: Props) {
                   />
                 </FormField>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                  <span className="text-xs font-medium text-stone-700 dark:text-zinc-300">
                     {t('accounts.authMethod')}
                   </span>
                   <SegmentedControl

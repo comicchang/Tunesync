@@ -22,13 +22,13 @@ export function CopyChip({ value, label }: { value: string; label?: string }) {
       type="button"
       onClick={handleCopy}
       title={t('authGuide.clickToCopy', { value })}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 hover:border-slate-300 dark:hover:border-zinc-600 text-xs font-mono text-slate-900 dark:text-zinc-100 cursor-pointer max-w-full"
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 hover:border-stone-300 dark:hover:border-zinc-600 text-xs font-mono text-stone-900 dark:text-zinc-100 cursor-pointer max-w-full"
     >
       <span className="truncate">{label ?? value}</span>
       {copied ? (
-        <Check className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <Check className="size-3.5 text-[#548b7e] dark:text-[#7fb8aa] shrink-0" />
       ) : (
-        <Copy className="size-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
+        <Copy className="size-3.5 text-stone-400 dark:text-zinc-500 shrink-0" />
       )}
     </button>
   );
@@ -62,7 +62,7 @@ export function StepWizard({
   const isLast = safeIndex === steps.length - 1;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <nav aria-label={t('authGuide.setupSteps')} className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {steps.map((step, idx) => {
           const done = idx < safeIndex;
@@ -73,22 +73,22 @@ export function StepWizard({
                 type="button"
                 onClick={() => onStepChange(idx)}
                 className={cn(
-                  'inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer',
+                  'inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer',
                   current
-                    ? 'bg-stone-100 dark:bg-zinc-800/60 text-[#b9481d] dark:text-[#f09a75]'
+                    ? 'bg-neutral-200/75 dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold'
                     : done
-                      ? 'text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                      : 'text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 hover:bg-slate-100/60 dark:hover:bg-zinc-800/60',
+                      ? 'text-stone-700 dark:text-zinc-300 hover:bg-neutral-100 dark:hover:bg-zinc-800/60'
+                      : 'text-stone-400 dark:text-zinc-500 hover:text-stone-600 dark:hover:text-zinc-300 hover:bg-neutral-100/70 dark:hover:bg-zinc-800/50',
                 )}
               >
                 <span
                   className={cn(
                     'size-5 rounded-full inline-grid place-items-center text-[11px] font-mono shrink-0',
                     current
-                      ? 'bg-stone-900 dark:bg-[#d85a2b] text-white'
+                      ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
                       : done
-                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400'
-                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700',
+                        ? 'bg-[#6ea698]/20 dark:bg-[#6ea698]/25 text-[#3e7064] dark:text-[#8ec4b6]'
+                        : 'bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 border border-stone-200 dark:border-zinc-700',
                   )}
                 >
                   {done ? <Check className="size-3" /> : idx + 1}
@@ -99,7 +99,7 @@ export function StepWizard({
               {idx < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className="w-4 h-px bg-slate-200 dark:bg-zinc-700 shrink-0"
+                  className="w-5 h-px bg-stone-200 dark:bg-zinc-700 shrink-0"
                 />
               )}
             </div>
@@ -107,18 +107,18 @@ export function StepWizard({
         })}
       </nav>
 
-      <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60 p-4 sm:p-5 space-y-4">
+      <div className="rounded-xl border border-stone-200/85 dark:border-zinc-800 bg-[#FAFAFA]/90 dark:bg-zinc-950/60 p-4 sm:p-5 space-y-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">
+            <span className="text-[11px] font-mono text-stone-400 dark:text-zinc-500">
               {t('authGuide.stepOf', { safeIndex1: safeIndex + 1, stepsLength: steps.length })}
             </span>
           </div>
-          <h3 className="text-[15px] font-semibold text-slate-900 dark:text-zinc-100">
+          <h3 className="text-[14.5px] font-semibold text-stone-900 dark:text-zinc-100">
             {active.title}
           </h3>
           {active.subtitle && (
-            <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+            <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
               {active.subtitle}
             </p>
           )}
@@ -658,8 +658,8 @@ export function ModeCard({
         'text-left rounded-xl p-4 sm:px-5 sm:py-4 flex flex-col justify-start gap-2.5 w-full border transition-colors',
         onClick && 'cursor-pointer',
         selected
-          ? 'bg-stone-100/50 dark:bg-zinc-800/30 border-[#c84d20] dark:border-zinc-600 ring-1 ring-[#d85a2b]/30'
-          : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700',
+          ? 'bg-neutral-100/75 dark:bg-zinc-800/40 border-stone-400/90 dark:border-zinc-600 ring-1 ring-stone-900/10 dark:ring-zinc-100/15'
+          : 'bg-white dark:bg-zinc-900 border-stone-200/85 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700',
       )}
     >
       <div className="flex items-center justify-between gap-3 w-full">
@@ -670,14 +670,14 @@ export function ModeCard({
               className={cn(
                 'size-4 rounded-full inline-grid place-items-center shrink-0',
                 selected
-                  ? 'bg-stone-900 dark:bg-[#d85a2b] text-white'
-                  : 'border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
+                  ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                  : 'border border-stone-300 dark:border-zinc-600 bg-white dark:bg-zinc-900',
               )}
             >
               {selected && <Check className="size-2.5 stroke-[3]" />}
             </span>
           )}
-          <span className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 leading-snug">
+          <span className="text-[13.5px] font-semibold text-stone-900 dark:text-zinc-100 leading-snug">
             {title}
           </span>
         </div>
@@ -685,8 +685,8 @@ export function ModeCard({
           className={cn(
             'text-[11px] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 font-medium',
             selected
-              ? 'bg-stone-200/80 dark:bg-zinc-800/70 text-[#b9481d] dark:text-[#f09a75]'
-              : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400',
+              ? 'bg-stone-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+              : 'bg-neutral-100 dark:bg-zinc-800 text-stone-600 dark:text-zinc-400',
           )}
         >
           {tag}
@@ -700,8 +700,8 @@ export function ModeCard({
       >
         {bullets.map((b) => (
           <div key={b.label} className="contents">
-            <dt className="text-slate-400 dark:text-zinc-500 whitespace-nowrap">{b.label}</dt>
-            <dd className="text-slate-700 dark:text-zinc-300 min-w-0">{b.text}</dd>
+            <dt className="text-stone-400 dark:text-zinc-500 whitespace-nowrap">{b.label}</dt>
+            <dd className="text-stone-700 dark:text-zinc-300 min-w-0">{b.text}</dd>
           </div>
         ))}
       </dl>
