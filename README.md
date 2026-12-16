@@ -73,32 +73,42 @@ Go beyond syncing existing playlists by turning your cross-platform library into
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/dashboard-light.png" alt="Tunesync Overview Dashboard (Light)" />
-      <br/><sub><b>Overview Dashboard</b>: Account health, quick sync triggers &amp; live SSE terminal</sub>
+      <img src="./docs/screenshots/dashboard-light.png" alt="Tunesync Music Home &amp; Passport (Light)" />
+      <br/><sub><b>Music Home &amp; Overview</b>: Editorial Music Passport, release anniversaries &amp; daily lyric bookmarks</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/library-grid-dark.png" alt="My Library Grid View (Dark)" />
-      <br/><sub><b>My Library</b>: Cross-platform deduplication, multi-view organizing, 30s preview &amp; lyrics</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="./docs/screenshots/rules-light.png" alt="Sync Rules (Light)" />
-      <br/><sub><b>Sync Rules</b>: Append / Mirror / Bidirectional / Multi-Source, Live Diff &amp; Dry Run</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="./docs/screenshots/insights-light.png" alt="Library Insights (Light)" />
-      <br/><sub><b>Library Insights</b>: ECharts coverage, copyright gaps &amp; ListenBrainz / Last.fm scrobble charts</sub>
+      <img src="./docs/screenshots/daily-discovery-light.png" alt="Daily Discovery Vinyl Room (Light)" />
+      <br/><sub><b>Daily Discovery &amp; Radar</b>: Turntable daily mix, Release Radar shelf, Cross-Platform Mix &amp; AI Curator</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/dead-tracks-dark.png" alt="Dead Track Monitor (Dark)" />
-      <br/><sub><b>Dead Track Monitor</b>: Detect grayed-out/removed tracks &amp; rescue across platforms</sub>
+      <img src="./docs/screenshots/rules-light.png" alt="Reel-to-Reel Automation Rules (Light)" />
+      <br/><sub><b>Automation Rules</b>: Reel-to-reel sync deck, Append / Mirror / Bidirectional / Multi-Source &amp; Dry Run</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/transfer-light.png" alt="Playlist Import & Export (Light)" />
-      <br/><sub><b>Import &amp; Export</b>: M3U8 / CSV / Apple Music XML / Share links / Discogs</sub>
+      <img src="./docs/screenshots/library-grid-dark.png" alt="My Library Vinyl Wall (Dark)" />
+      <br/><sub><b>My Library</b>: Cross-platform deduplicated vinyl wall, multi-view organizing, 30s preview &amp; lyrics</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/insights-light.png" alt="Library Stats &amp; Vinyl Hall (Light)" />
+      <br/><sub><b>Library Stats &amp; Insights</b>: Cross-platform match rates, Resident Artists Vinyl Hall &amp; version mix</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/dead-tracks-dark.png" alt="Dead Track Cassette Rescue (Dark)" />
+      <br/><sub><b>Dead Track Monitor</b>: Damaged cassette deck for grayed-out tracks &amp; 1-click cross-platform rescue</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/transfer-light.png" alt="Music Inbox &amp; Import/Export (Light)" />
+      <br/><sub><b>Music Inbox &amp; Transfer</b>: Quick link capture, batch M3U8 / CSV / XML / Discogs import &amp; local folders</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/accounts-light.png" alt="Accounts Platform Bus Console (Light)" />
+      <br/><sub><b>Accounts Console</b>: Unified Platform Bus across streaming, video &amp; self-hosted servers with guided auth</sub>
     </td>
   </tr>
 </table>

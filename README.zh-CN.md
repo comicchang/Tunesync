@@ -73,32 +73,42 @@ Tunesync 部署在你自己的电脑、NAS 或 Docker 服务器上，持续自�
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/dashboard-light.png" alt="Tunesync 总览仪表盘（浅色）" />
-      <br/><sub><b>总览仪表盘</b>：账号健康度监控、快捷同步与实时 SSE 日志</sub>
+      <img src="./docs/screenshots/dashboard-light.png" alt="Tunesync 音乐客厅与音乐护照（浅色）" />
+      <br/><sub><b>音乐客厅与总览</b>：每日轮换音乐护照、那年今日纪念日与可导出歌词签</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/library-grid-dark.png" alt="我的曲库网格视图（深色）" />
-      <br/><sub><b>我的曲库</b>：跨平台去重、多视图整理、30 秒试听与双语歌词</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <img src="./docs/screenshots/rules-light.png" alt="同步规则管理（浅色）" />
-      <br/><sub><b>同步规则</b>：单向 / 镜像 / 真双向 / 多源聚合、Diff 与 Dry Run</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="./docs/screenshots/insights-light.png" alt="曲库洞察统计（浅色）" />
-      <br/><sub><b>曲库洞察</b>：ECharts 覆盖率、版权缺口与 ListenBrainz / Last.fm 听歌画像</sub>
+      <img src="./docs/screenshots/daily-discovery-light.png" alt="每日发现唱盘与新歌雷达（浅色）" />
+      <br/><sub><b>每日发现与新歌雷达</b>：黑胶唱盘日推、关注歌手新碟架、日推共振与 AI 灵感歌单</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/dead-tracks-dark.png" alt="下架与变灰巡检（深色）" />
-      <br/><sub><b>下架巡检</b>：自动发现变灰 / 无版权曲目并一键跨平台救援</sub>
+      <img src="./docs/screenshots/rules-light.png" alt="开盘机自动化同步规则（浅色）" />
+      <br/><sub><b>自动化规则</b>：拟物开盘机同步控制台、单向 / 镜像 / 真双向 / 多源聚合与 Dry Run</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./docs/screenshots/transfer-light.png" alt="歌单导入与导出（浅色）" />
-      <br/><sub><b>导入与导出</b>：M3U8 / CSV / Apple Music XML / 分享链接 / Discogs</sub>
+      <img src="./docs/screenshots/library-grid-dark.png" alt="我的曲库黑胶唱片墙（深色）" />
+      <br/><sub><b>我的曲库</b>：跨平台去重黑胶唱片墙、多视图整理、30 秒试听与双语歌词</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/insights-light.png" alt="曲库洞察与驻场歌手黑胶墙（浅色）" />
+      <br/><sub><b>曲库统计与洞察</b>：跨平台命中率、驻场歌手黑胶殿堂与录音室 / Live 版本分布</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/dead-tracks-dark.png" alt="下架巡检磁带抢救台（深色）" />
+      <br/><sub><b>下架与变灰巡检</b>：受损磁带检视台与一键跨平台精准替代救援</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/transfer-light.png" alt="收歌箱与导入导出（浅色）" />
+      <br/><sub><b>收歌箱与导入导出</b>：单曲链接快收、M3U8 / CSV / XML / Discogs 批量导入与本地目录</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/accounts-light.png" alt="账号授权平台总线（浅色）" />
+      <br/><sub><b>账号授权控制台</b>：流媒体 / 视频源 / 自建本地库统一总线与分步引导授权</sub>
     </td>
   </tr>
 </table>
