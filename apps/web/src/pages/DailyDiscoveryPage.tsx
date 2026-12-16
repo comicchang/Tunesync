@@ -58,6 +58,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  PageTabs,
   Pill,
   Select,
   cn,
@@ -1005,75 +1006,30 @@ export function DailyDiscoveryPage({
 
   return (
     <div className="space-y-5">
-      {/* Unified Single-Row Top Bar: Mode Tabs (left) + Inline Time-Machine (right) */}
+      {/* Unified Single-Row Top Bar using shared PageTabs */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div
-          role="tablist"
-          aria-label={t('dailyDiscovery.title')}
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#efefed] dark:bg-zinc-900 border border-[#e2dfda] dark:border-zinc-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] max-w-full overflow-x-auto"
-        >
-          {(
-            [
-              {
-                key: 'vinyl',
-                label: t('recordRoom.todayVinyl'),
-                icon: Disc3,
-                onClick: () => {
-                  setSubTab('today');
-                  setTodayView('ai');
-                },
-              },
-              {
-                key: 'official',
-                label: t('dailyMix.modeOfficial'),
-                icon: Radio,
-                onClick: () => {
-                  setSubTab('today');
-                  setTodayView('official');
-                },
-              },
-              {
-                key: 'radar',
-                label: t('dailyDiscovery.tabRadar'),
-                icon: Sparkles,
-                onClick: () => setSubTab('radar'),
-              },
-              {
-                key: 'curator',
-                label: t('dailyDiscovery.tabCurator'),
-                icon: Wand2,
-                onClick: () => setSubTab('curator'),
-              },
-              {
-                key: 'settings',
-                label: t('dailyDiscovery.tabPreferences'),
-                icon: Settings2,
-                onClick: () => setSubTab('settings'),
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeNavKey === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={tab.onClick}
-                className={cn(
-                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer',
-                  active
-                    ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
-                    : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
-                )}
-              >
-                <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <PageTabs<'vinyl' | 'official' | 'radar' | 'curator' | 'settings'>
+          ariaLabel={t('dailyDiscovery.title')}
+          value={activeNavKey}
+          onChange={(next) => {
+            if (next === 'vinyl') {
+              setSubTab('today');
+              setTodayView('ai');
+            } else if (next === 'official') {
+              setSubTab('today');
+              setTodayView('official');
+            } else {
+              setSubTab(next);
+            }
+          }}
+          options={[
+            { value: 'vinyl', label: t('recordRoom.todayVinyl'), icon: Disc3 },
+            { value: 'official', label: t('dailyMix.modeOfficial'), icon: Radio },
+            { value: 'radar', label: t('dailyDiscovery.tabRadar'), icon: Sparkles },
+            { value: 'curator', label: t('dailyDiscovery.tabCurator'), icon: Wand2 },
+            { value: 'settings', label: t('dailyDiscovery.tabPreferences'), icon: Settings2 },
+          ]}
+        />
 
         {!loading && subTab === 'today' && todayView === 'ai' && (
           <div className="flex items-center gap-1.5 flex-wrap max-w-full">

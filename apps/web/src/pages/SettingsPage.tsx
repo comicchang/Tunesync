@@ -54,6 +54,7 @@ import {
   FormField,
   Input,
   PageHeader,
+  PageTabs,
   Pill,
   Select,
   Switch,
@@ -733,54 +734,29 @@ export function SettingsPage({
         description={t('settings.manageAiTrackMatching')}
       />
 
-      {/* Settings Navigation Tabs */}
+      {/* Settings Navigation Tabs using shared PageTabs */}
       <div className="max-w-3xl">
-        <div
-          role="tablist"
-          aria-label={t('settings.settingsCategories')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 w-full sm:w-auto"
-        >
-          {settingsTabs.map((tab) => {
-            const Icon = tab.icon;
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => handleSelectTab(tab.id)}
+        <PageTabs
+          ariaLabel={t('settings.settingsCategories')}
+          value={activeTab}
+          onChange={handleSelectTab}
+          options={settingsTabs.map((tab) => ({
+            value: tab.id,
+            label: tab.label,
+            icon: tab.icon,
+            badge: tab.dotTone ? (
+              <span
                 className={cn(
-                  'flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/40',
-                  selected
-                    ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 shadow-xs ring-1 ring-slate-200/80 dark:ring-zinc-700'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                  'size-1.5 rounded-full shrink-0',
+                  tab.dotTone === 'emerald'
+                    ? 'bg-emerald-500 dark:bg-emerald-400'
+                    : 'bg-zinc-900 dark:bg-[#e26d3f]',
                 )}
-              >
-                <Icon
-                  className={cn(
-                    'size-4 shrink-0',
-                    selected
-                      ? 'text-[#b9481d] dark:text-[#ee8358]'
-                      : 'text-slate-400 dark:text-zinc-500',
-                  )}
-                />
-                <span>{tab.label}</span>
-                {tab.dotTone && (
-                  <span
-                    className={cn(
-                      'size-1.5 rounded-full shrink-0',
-                      tab.dotTone === 'emerald'
-                        ? 'bg-emerald-500 dark:bg-emerald-400'
-                        : 'bg-stone-900 dark:bg-[#e26d3f]',
-                    )}
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+                aria-hidden="true"
+              />
+            ) : undefined,
+          }))}
+        />
       </div>
 
       <div key={activeTab} className="max-w-3xl space-y-6 animate-ts-page">

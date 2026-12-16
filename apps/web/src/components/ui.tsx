@@ -99,7 +99,7 @@ export function PageTabs<T extends string>({
       <div
         role="tablist"
         aria-label={ariaLabel}
-        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-stone-100/90 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 max-w-full"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 max-w-full"
       >
         {options.map((opt) => {
           const Icon = opt.icon;
@@ -112,10 +112,10 @@ export function PageTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               className={cn(
-                'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35',
+                'inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-medium transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d85a2b]/30 dark:focus-visible:ring-[#e26d3f]/35',
                 active
-                  ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 shadow-2xs ring-1 ring-stone-200/85 dark:ring-zinc-700'
-                  : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-zinc-200/90 dark:ring-zinc-700'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-zinc-800/50',
               )}
             >
               {Icon && (
@@ -123,8 +123,8 @@ export function PageTabs<T extends string>({
                   className={cn(
                     'size-3.5 shrink-0',
                     active
-                      ? 'text-stone-900 dark:text-zinc-100'
-                      : 'text-stone-400 dark:text-zinc-500',
+                      ? 'text-zinc-900 dark:text-zinc-100'
+                      : 'text-zinc-400 dark:text-zinc-500',
                   )}
                 />
               )}
@@ -135,8 +135,8 @@ export function PageTabs<T extends string>({
                     className={cn(
                       'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-mono font-medium tabular-nums leading-none transition-colors',
                       active
-                        ? 'bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'bg-stone-200/80 dark:bg-zinc-800 text-stone-500 dark:text-zinc-400',
+                        ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                        : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400',
                     )}
                   >
                     {opt.badge}
@@ -1256,7 +1256,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       className={cn(
-        'inline-flex items-center gap-0.5 h-8 p-0.5 rounded-full bg-stone-100 dark:bg-zinc-800/90 border border-stone-200/75 dark:border-zinc-700/60',
+        'inline-flex items-center gap-0.5 h-8 p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800/90 border border-zinc-200/85 dark:border-zinc-700/60',
         className,
       )}
     >
@@ -1272,8 +1272,8 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'inline-flex items-center justify-center h-7 px-2.5 text-xs font-medium leading-none rounded-full whitespace-nowrap transition-colors active:scale-[0.98]',
               active
-                ? 'bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100 shadow-2xs'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs ring-1 ring-zinc-200/80 dark:ring-zinc-700'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100',
             )}
           >
             {opt.label}

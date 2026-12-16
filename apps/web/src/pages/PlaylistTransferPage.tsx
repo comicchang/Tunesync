@@ -98,6 +98,7 @@ import {
   FormField,
   Input,
   Modal,
+  PageTabs,
   Pill,
   SegmentedControl,
   Select,
@@ -1509,117 +1510,54 @@ export function PlaylistTransferPage({
 
   return (
     <div className="space-y-5">
-      {/* Unified Single-Row 4-Tab Switcher + Contextual Right Actions */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div
-          role="tablist"
-          aria-label={t('transfer.playlistImportAndExport')}
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 w-full sm:w-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'import' && importSubView === 'inbox'}
-            onClick={() => {
-              setActiveTab('import');
-              setImportSubView('inbox');
-            }}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
-              activeTab === 'import' && importSubView === 'inbox'
-                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
-            )}
-          >
-            <Inbox className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('inbox.modeInboxTitle')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'import' && importSubView === 'batch'}
-            onClick={() => {
-              setActiveTab('import');
-              setImportSubView('batch');
-            }}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
-              activeTab === 'import' && importSubView === 'batch'
-                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
-            )}
-          >
-            <Upload className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('inbox.modeBatchTitle')}</span>
-            {parseResult && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full leading-none bg-stone-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-                {parseResult.tracks.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'export'}
-            onClick={() => {
-              stopPreviewAudio();
-              setActiveTab('export');
-            }}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
-              activeTab === 'export'
-                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
-            )}
-          >
-            <Download className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('transfer.exportPlaylist')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'local_folders'}
-            onClick={() => {
-              stopPreviewAudio();
-              setActiveTab('local_folders');
-            }}
-            className={cn(
-              'flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer',
-              activeTab === 'local_folders'
-                ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-100 font-semibold shadow-xs'
-                : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100',
-            )}
-          >
-            <HardDrive className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('transfer.tabLocalFolders')}</span>
-          </button>
-        </div>
-
-        {activeTab === 'local_folders' && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={localFoldersLoading}
-              onClick={() => localFoldersRef.current?.refresh()}
-            >
-              <RefreshCw className={cn('size-3.5', localFoldersLoading && 'animate-spin')} />
-              {t('common.refresh')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => localFoldersRef.current?.openAddModal()}
-            >
-              <Plus className="size-3.5" />
-              {t('localFolders.addBtn')}
-            </Button>
-          </div>
-        )}
-      </div>
+      {/* Unified Single-Row 4-Tab Switcher using shared PageTabs */}
+      <PageTabs<'inbox' | 'batch' | 'export' | 'local_folders'>
+        ariaLabel={t('transfer.playlistImportAndExport')}
+        value={activeTab === 'import' ? importSubView : activeTab}
+        onChange={(next) => {
+          if (next === 'inbox' || next === 'batch') {
+            setActiveTab('import');
+            setImportSubView(next);
+          } else {
+            stopPreviewAudio();
+            setActiveTab(next);
+          }
+        }}
+        options={[
+          { value: 'inbox', label: t('inbox.modeInboxTitle'), icon: Inbox },
+          {
+            value: 'batch',
+            label: t('inbox.modeBatchTitle'),
+            icon: Upload,
+            badge: parseResult ? parseResult.tracks.length : undefined,
+          },
+          { value: 'export', label: t('transfer.exportPlaylist'), icon: Download },
+          { value: 'local_folders', label: t('transfer.tabLocalFolders'), icon: HardDrive },
+        ]}
+        right={
+          activeTab === 'local_folders' ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={localFoldersLoading}
+                onClick={() => localFoldersRef.current?.refresh()}
+              >
+                <RefreshCw className={cn('size-3.5', localFoldersLoading && 'animate-spin')} />
+                {t('common.refresh')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => localFoldersRef.current?.openAddModal()}
+              >
+                <Plus className="size-3.5" />
+                {t('localFolders.addBtn')}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
 
       {activeTab === 'local_folders' && (
         <LocalMusicFolderPanel
