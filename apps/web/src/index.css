@@ -15,14 +15,14 @@
     accent-color: #1c1917;
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
-    background-color: #f4f4f3;
+    background-color: #f1f3f6;
     color: #44403c;
   }
 
   html.dark {
     color-scheme: dark;
     accent-color: #e26d3f;
-    background-color: #0b0b0d;
+    background-color: #0b0d12;
     color: #d4d4d8;
   }
 
