@@ -1792,8 +1792,8 @@ export function PlaylistTransferPage({
                     className={cn(
                       'relative overflow-hidden rounded-xl border px-4 py-4 sm:py-5 text-center flex flex-col items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D65427]/35',
                       active
-                        ? 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-700 shadow-[0_6px_18px_rgba(0,0,0,0.06)] -translate-y-px'
-                        : 'bg-zinc-200/45 dark:bg-zinc-900/60 border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/75 opacity-85 hover:opacity-100',
+                        ? 'bg-white dark:bg-zinc-950 border-zinc-300/90 dark:border-zinc-700 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_1px_2px_rgba(0,0,0,0.03)]'
+                        : 'bg-zinc-50/95 dark:bg-zinc-900/75 border-zinc-200/95 dark:border-zinc-800 hover:bg-white dark:hover:bg-zinc-800/80 hover:border-zinc-300 dark:hover:border-zinc-700',
                     )}
                   >
                     {/* Burnt-terracotta active top strip */}
@@ -1804,11 +1804,11 @@ export function PlaylistTransferPage({
                         active ? 'bg-[#D65427] opacity-100' : 'opacity-0',
                       )}
                     />
-                    <div className={cn('transition-transform duration-200', active ? 'scale-100' : 'scale-95 opacity-80')}>
+                    <div className={cn('transition-transform duration-200', active ? 'scale-100' : 'scale-[0.97]')}>
                       {opt.glyph}
                     </div>
                     <div className="space-y-0.5">
-                      <div className="text-[13.5px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                      <div className={cn('text-[13.5px] font-semibold tracking-tight', active ? 'text-zinc-950 dark:text-zinc-50' : 'text-zinc-800 dark:text-zinc-200')}>
                         {opt.title}
                       </div>
                       <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
