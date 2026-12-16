@@ -2164,7 +2164,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
       {/* Main Content Area */}
       {!selectedRun ? (
         /* Clean Archival Coordinate Standby Sheet */
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-12 text-center shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 px-6 py-12 text-center shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
           <div className="max-w-md mx-auto space-y-2">
             <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100">
               {t('releaseRadar.emptyTitle')}
@@ -2187,7 +2187,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           </div>
         </section>
       ) : selectedRun.status === 'RUNNING' ? (
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-12 text-center space-y-2 shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 px-6 py-12 text-center space-y-2 shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
           <Loader2 className="size-6 animate-spin text-stone-700 dark:text-zinc-300 mx-auto" />
           <div className="text-sm font-medium text-stone-800 dark:text-zinc-100">
             {selectedRun.progressMessage || t('releaseRadar.scanning')}
@@ -2197,11 +2197,11 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
           </div>
         </section>
       ) : selectedRun.status === 'FAILED' ? (
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-rose-200 dark:border-rose-900/60 px-6 py-8 text-center text-sm text-rose-600 dark:text-rose-400">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-rose-200 dark:border-rose-900/60 px-6 py-8 text-center text-sm text-rose-600 dark:text-rose-400">
           {selectedRun.errorMessage || t('common.failed')}
         </section>
       ) : visibleTracks.length === 0 ? (
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 px-6 py-10 text-center space-y-1.5 shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 px-6 py-10 text-center space-y-1.5 shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
           <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
             {t('releaseRadar.noTracksTitle')}
           </h3>
@@ -2263,8 +2263,8 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             ))}
         </div>
       ) : (
-        /* Archival Chronological Release Timeline */
-        <div className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800 overflow-hidden shadow-2xs animate-ts-page">
+        /* Clean Chronological Release Timeline */
+        <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden shadow-[0_1px_3px_rgba(24,24,27,0.03)] animate-ts-page">
           {visibleTracks.map((tr) => {
             const isPlaying = playingTrackId === tr.id;
             const age = daysSinceRelease(tr.releaseDate);
@@ -2278,7 +2278,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
             return (
               <div
                 key={tr.id}
-                className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-stone-50/90 dark:hover:bg-zinc-800/40 transition-colors"
+                className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 hover:bg-neutral-50/85 dark:hover:bg-zinc-800/40 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {/* Date stamp column */}
@@ -2334,7 +2334,7 @@ export function ReleaseRadarTab({ accounts, onNotify }: ReleaseRadarTabProps) {
                         {getFreshDateLabel(tr.releaseDate)} · {getReleaseTypeLabel(tr.releaseType)}
                       </span>
                       {tr.seedArtistPinned && (
-                        <span className="ts-kraft-tag inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-neutral-100 dark:bg-zinc-800 border border-stone-200/80 dark:border-zinc-700 text-stone-700 dark:text-zinc-200">
                           <Pin className="size-2.5" />
                           {t('releaseRadar.pinnedArtistBadge')}
                         </span>

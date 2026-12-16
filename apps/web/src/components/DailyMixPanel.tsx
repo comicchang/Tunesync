@@ -1407,9 +1407,9 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
       {/* Main Content Area */}
       {!view || view.configuredSourcesCount === 0 || view.groups.length === 0 ? (
         /* Dual-Column Editorial Broadcast Program Ledger (Standby State) */
-        <section className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 overflow-hidden shadow-2xs">
+        <section className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 overflow-hidden shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
           {/* Dual Channel Ledger Column Header */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[#ebe6dd] dark:divide-zinc-800 border-b border-[#ebe6dd] dark:border-zinc-800 bg-[#f7f4ee]/70 dark:bg-zinc-950/40">
+          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-stone-100 dark:divide-zinc-800 border-b border-stone-100 dark:border-zinc-800 bg-neutral-50/85 dark:bg-zinc-950/40">
             <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-2 font-medium text-stone-700 dark:text-zinc-300">
                 <span className="text-[10px] font-mono text-stone-400">CH 01</span>
@@ -1436,7 +1436,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
           <div className="relative px-4 sm:px-6 py-12 sm:py-14">
             <div
               aria-hidden="true"
-              className="pointer-events-none select-none absolute inset-0 grid grid-cols-1 sm:grid-cols-2 divide-x divide-dashed divide-[#ebe6dd] dark:divide-zinc-800/80 opacity-60"
+              className="pointer-events-none select-none absolute inset-0 grid grid-cols-1 sm:grid-cols-2 divide-x divide-stone-100 dark:divide-zinc-800/80 opacity-60"
             >
               {[0, 1].map((col) => (
                 <div key={col} className="divide-y divide-dashed divide-[#efeae1] dark:divide-zinc-800/60 px-5">
@@ -1456,7 +1456,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
               ))}
             </div>
 
-            <div className="relative z-10 max-w-md mx-auto rounded-2xl bg-[#fdfcf9]/95 dark:bg-zinc-900/95 backdrop-blur-xs border border-[#e5e0d6] dark:border-zinc-700/80 px-6 py-6 text-center shadow-[0_10px_28px_rgba(28,25,23,0.07)]">
+            <div className="relative z-10 max-w-md mx-auto rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xs border border-stone-200/85 dark:border-zinc-700/80 px-6 py-6 text-center shadow-[0_10px_28px_rgba(24,24,27,0.06)]">
               <h3 className="text-[15px] font-semibold text-stone-900 dark:text-zinc-100">
                 {!view || view.configuredSourcesCount === 0
                   ? t('dailyMix.emptyNotConfiguredTitle')
@@ -1700,7 +1700,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         return (
                           <div
                             key={`${occ.platform}:${occ.track.trackId}:detail`}
-                            className="rounded-lg bg-[#fdfcf9] dark:bg-zinc-900/90 border border-[#e5e0d6] dark:border-zinc-800 px-2 py-1.5 space-y-0.5"
+                            className="rounded-lg bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 px-2 py-1.5 space-y-0.5"
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span className="inline-flex items-center gap-1 font-medium text-stone-700 dark:text-zinc-200">
@@ -1739,8 +1739,8 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
           })}
         </div>
       ) : (
-        /* Archival Liner-Notes Tracklist View */
-        <div className="rounded-2xl bg-[#fdfcf9] dark:bg-zinc-900/85 border border-[#e5e0d6] dark:border-zinc-800 divide-y divide-dashed divide-[#e7e2d8] dark:divide-zinc-800 overflow-hidden shadow-2xs">
+        /* Clean Studio Tracklist View */
+        <div className="rounded-2xl bg-white dark:bg-zinc-900/90 border border-stone-200/85 dark:border-zinc-800 divide-y divide-stone-100 dark:divide-zinc-800/80 overflow-hidden shadow-[0_1px_3px_rgba(24,24,27,0.03)]">
           {visibleGroups.map((grp) => {
             const checked = selectedKeys.has(grp.groupKey);
             const isActivePlayer = playerGroup?.groupKey === grp.groupKey;
@@ -1754,11 +1754,11 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                 key={grp.groupKey}
                 className={cn(
                   'transition-colors',
-                  showOverlap && 'bg-amber-50/40 dark:bg-amber-950/15',
-                  checked && 'bg-stone-100/80 dark:bg-zinc-800/55',
+                  showOverlap && 'bg-amber-50/35 dark:bg-amber-950/15',
+                  checked && 'bg-neutral-100/80 dark:bg-zinc-800/55',
                 )}
               >
-                <div className="px-4 py-2.5 flex items-center gap-3 hover:bg-stone-50/80 dark:hover:bg-zinc-800/40">
+                <div className="px-4 py-2.5 flex items-center gap-3 hover:bg-neutral-50/85 dark:hover:bg-zinc-800/40">
                   <VinylCheckButton
                     variant="inline"
                     checked={checked}
@@ -1801,7 +1801,7 @@ export function DailyMixPanel({ accounts, onNotify }: DailyMixPanelProps) {
                         {grp.title}
                       </span>
                       {showOverlap && (
-                        <span className="ts-kraft-tag inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-semibold">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-300">
                           <Flame className="size-3 text-amber-600 dark:text-amber-400" />
                           {t('dailyMix.overlapBadge')}
                         </span>
