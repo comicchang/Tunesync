@@ -916,22 +916,22 @@ export function App() {
             <div className="space-y-2">
               <div className="ts-braun-module rounded-2xl overflow-hidden">
                 {/* Corner micro-screws */}
-                <span className="ts-braun-screw absolute top-1.5 left-1.5 z-10" aria-hidden="true" />
-                <span className="ts-braun-screw absolute top-1.5 right-1.5 z-10" aria-hidden="true" />
+                <span className="ts-braun-screw absolute top-2 left-2 z-10" aria-hidden="true" />
+                <span className="ts-braun-screw absolute top-2 right-2 z-10" aria-hidden="true" />
                 {statusCardExpanded && (
                   <>
-                    <span className="ts-braun-screw absolute bottom-1.5 left-1.5 z-10" aria-hidden="true" />
-                    <span className="ts-braun-screw absolute bottom-1.5 right-1.5 z-10" aria-hidden="true" />
+                    <span className="ts-braun-screw absolute bottom-2 left-2 z-10" aria-hidden="true" />
+                    <span className="ts-braun-screw absolute bottom-2 right-2 z-10" aria-hidden="true" />
                   </>
                 )}
 
                 {/* Subtle Braun micro-grille dots (top-right margin) */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-[5px] right-4 grid grid-cols-6 gap-[2px] opacity-35 dark:opacity-25"
+                  className="pointer-events-none absolute top-[6px] right-4 grid grid-cols-6 gap-[2px] opacity-25 dark:opacity-20"
                 >
                   {Array.from({ length: 12 }).map((_, idx) => (
-                    <span key={idx} className="size-[1.5px] rounded-full bg-neutral-600 dark:bg-zinc-400" />
+                    <span key={idx} className="size-[1.5px] rounded-full bg-stone-500 dark:bg-zinc-400" />
                   ))}
                 </span>
 
@@ -940,7 +940,7 @@ export function App() {
                   onClick={() => setStatusCardExpanded((prev) => !prev)}
                   aria-expanded={statusCardExpanded}
                   className={cn(
-                    'w-full px-3 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-white/35 dark:hover:bg-white/[0.03]',
+                    'w-full px-3 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer hover:bg-stone-50/70 dark:hover:bg-white/[0.03]',
                     statusCardExpanded ? 'pt-3.5 pb-2.5' : 'py-3',
                   )}
                 >
@@ -948,7 +948,7 @@ export function App() {
                     <span className="ts-braun-jewel-bezel shrink-0" aria-hidden="true">
                       <span className={cn('ts-braun-jewel', jewelToneClass)} />
                     </span>
-                    <span className="text-[12.5px] font-semibold tracking-tight text-neutral-900 dark:text-zinc-100 truncate">
+                    <span className="text-[12.5px] font-semibold tracking-tight text-stone-900 dark:text-zinc-100 truncate">
                       {statusTitle}
                     </span>
                   </div>
@@ -957,8 +957,8 @@ export function App() {
                       className={cn(
                         'text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-md leading-none border',
                         runningCount > 0
-                          ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                          : 'bg-[#e7e8ec]/90 dark:bg-zinc-900/90 text-neutral-600 dark:text-zinc-400 border-neutral-300/80 dark:border-zinc-700/80 shadow-[inset_0_1px_1.5px_rgba(24,24,27,0.06)] dark:shadow-none',
+                          ? 'bg-stone-900 text-white border-stone-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
+                          : 'bg-[#f2f2f0] dark:bg-zinc-900/90 text-stone-600 dark:text-zinc-400 border-stone-200/90 dark:border-zinc-700/80 shadow-[inset_0_1px_1px_rgba(28,25,23,0.04)] dark:shadow-none',
                       )}
                     >
                       {runningCount > 0
@@ -967,7 +967,7 @@ export function App() {
                     </span>
                     <ChevronDown
                       className={cn(
-                        'size-3.5 text-neutral-500 dark:text-zinc-400 transition-transform duration-200',
+                        'size-3.5 text-stone-400 dark:text-zinc-400 transition-transform duration-200',
                         statusCardExpanded && 'rotate-180',
                       )}
                       aria-hidden="true"
@@ -1035,10 +1035,10 @@ export function App() {
                     {/* Subtle Braun micro-grille dots (bottom-left margin) */}
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute bottom-[5px] left-4 grid grid-cols-6 gap-[2px] opacity-35 dark:opacity-25"
+                      className="pointer-events-none absolute bottom-[6px] left-4 grid grid-cols-6 gap-[2px] opacity-25 dark:opacity-20"
                     >
                       {Array.from({ length: 12 }).map((_, idx) => (
-                        <span key={idx} className="size-[1.5px] rounded-full bg-neutral-600 dark:bg-zinc-400" />
+                        <span key={idx} className="size-[1.5px] rounded-full bg-stone-500 dark:bg-zinc-400" />
                       ))}
                     </span>
                   </div>
