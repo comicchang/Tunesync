@@ -970,6 +970,7 @@ export function scoreCandidates(params: {
 
   const scored: Array<{
     candidate: MatchCandidate;
+    isUnavailable: boolean;
     preferredRank: number | null;
     contentPriorityRank: number | null;
     isArtistOwnChannel: boolean;
@@ -1224,6 +1225,7 @@ export function scoreCandidates(params: {
     }
 
     scored.push({
+      isUnavailable: cand.availability === 'UNAVAILABLE',
       preferredRank: videoEval?.preferredRank ?? null,
       contentPriorityRank: videoEval?.contentPriorityRank ?? null,
       isArtistOwnChannel: Boolean(videoEval?.isArtistOwnChannel),
@@ -1245,9 +1247,24 @@ export function scoreCandidates(params: {
     });
   }
 
+  const qualifyingPlayableThreshold = usedIsrcExactHit ? 0.65 : 0.72;
   scored.sort((a, b) => {
+    // When includeUnavailable is enabled, strictly prefer qualifying playable candidates
+    // over UNAVAILABLE ones so grey tracks are only used as a fallback.
+    if (includeUnavailable && a.isUnavailable !== b.isUnavailable) {
+      const playable = a.isUnavailable ? b : a;
+      const playableQualifies =
+        playable.candidate.score >= qualifyingPlayableThreshold &&
+        (desiredVersion === 'ANY' || playable.candidate.versionType === desiredVersion);
+      if (playableQualifies) {
+        return a.isUnavailable ? 1 : -1;
+      }
+    }
     const scoreDiff = b.candidate.score - a.candidate.score;
     if (Math.abs(scoreDiff) > 0.015) return scoreDiff;
+    if (a.isUnavailable !== b.isUnavailable) {
+      return a.isUnavailable ? 1 : -1;
+    }
     // Break near-ties (e.g. multiple 100%-clamped high-confidence candidates) by explicit creator rank,
     // official original authority, coexisting content priority rank, artist's own channel,
     // uncapped raw score, and view count.
@@ -1611,6 +1628,7 @@ export async function matchTrackAcrossPlatforms(params: {
   const isrcSatisfiesDesiredVersion =
     candidateMap.size > 0 &&
     [...candidateMap.values()].some((cand) => {
+      if (cand.availability === 'UNAVAILABLE') return false;
       if (areTitlesMutuallyExclusive(matchingSourceTrack, cand)) return false;
       const cls = classifyTrackByRules(cand);
       if (isUnwantedSpamCandidate(matchingSourceTrack, cand, cls.versionType)) return false;
@@ -1672,6 +1690,7 @@ export async function matchTrackAcrossPlatforms(params: {
     const pass1Strong =
       (targetIsVideo && candidateMap.size > 0) ||
       (pass1Scored[0] &&
+        pass1Scored[0].track.availability !== 'UNAVAILABLE' &&
         pass1Scored[0].score >= pass1Threshold &&
         (desiredVersion === 'ANY' || pass1Scored[0].versionType === desiredVersion));
 
@@ -1771,6 +1790,7 @@ export async function matchTrackAcrossPlatforms(params: {
         });
         const afterPass2SatisfiesVersion = Boolean(
           afterPass2Scored[0] &&
+            afterPass2Scored[0].track.availability !== 'UNAVAILABLE' &&
             afterPass2Scored[0].score >= 0.72 &&
             (desiredVersion === 'ANY' || afterPass2Scored[0].versionType === desiredVersion),
         );
@@ -2003,7 +2023,11 @@ export async function matchTrackAcrossPlatforms(params: {
       }
     } else {
       const picked = topCandidates[llmPickedIndex];
-      if (picked) {
+      const topIsQualifyingPlayable =
+        topCandidate.track.availability !== 'UNAVAILABLE' &&
+        topMeetsDesiredVersion &&
+        topScore >= (usedIsrcExactHit ? 0.65 : 0.72);
+      if (picked && !(includeUnavailable && topIsQualifyingPlayable && picked.track.availability === 'UNAVAILABLE')) {
         const pickedIsIsrcMatched = Boolean(
           usedIsrcExactHit &&
             effectiveIsrc &&
