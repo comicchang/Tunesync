@@ -1248,17 +1248,18 @@ export function scoreCandidates(params: {
   }
 
   const qualifyingPlayableThreshold = usedIsrcExactHit ? 0.65 : 0.72;
+  const availabilityTier = (entry: (typeof scored)[number]): number =>
+    !entry.isUnavailable &&
+    entry.candidate.score >= qualifyingPlayableThreshold &&
+    (desiredVersion === 'ANY' || entry.candidate.versionType === desiredVersion)
+      ? 0
+      : 1;
   scored.sort((a, b) => {
     // When includeUnavailable is enabled, strictly prefer qualifying playable candidates
-    // over UNAVAILABLE ones so grey tracks are only used as a fallback.
-    if (includeUnavailable && a.isUnavailable !== b.isUnavailable) {
-      const playable = a.isUnavailable ? b : a;
-      const playableQualifies =
-        playable.candidate.score >= qualifyingPlayableThreshold &&
-        (desiredVersion === 'ANY' || playable.candidate.versionType === desiredVersion);
-      if (playableQualifies) {
-        return a.isUnavailable ? 1 : -1;
-      }
+    // via a per-element tier so the comparator stays strictly transitive.
+    if (includeUnavailable) {
+      const tierDiff = availabilityTier(a) - availabilityTier(b);
+      if (tierDiff !== 0) return tierDiff;
     }
     const scoreDiff = b.candidate.score - a.candidate.score;
     if (Math.abs(scoreDiff) > 0.015) return scoreDiff;

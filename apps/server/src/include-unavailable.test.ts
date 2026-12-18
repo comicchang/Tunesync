@@ -218,4 +218,42 @@ describe('includeUnavailable matching behavior', () => {
     expect(outcome.status).toBe('SYNCED');
     expect(outcome.selectedCandidate?.track.trackId).toBe('ne-playable');
   });
+
+  it('keeps qualifying playable candidate first across all 3-candidate permutations (comparator transitivity)', () => {
+    const playableLive = makeTrack({
+      platform: 'netease',
+      trackId: 'ne-live',
+      title: '晴天 (Live)',
+      artists: ['周杰伦'],
+      album: '叶惠美',
+      releaseDate: '2003-07-31',
+      durationMs: 269_000,
+      versionType: 'LIVE',
+      availability: 'AVAILABLE',
+    });
+
+    const permutations: CanonicalTrack[][] = [
+      [playableReissue, greyOriginal, playableLive],
+      [playableReissue, playableLive, greyOriginal],
+      [greyOriginal, playableReissue, playableLive],
+      [greyOriginal, playableLive, playableReissue],
+      [playableLive, playableReissue, greyOriginal],
+      [playableLive, greyOriginal, playableReissue],
+    ];
+
+    for (const rawCandidates of permutations) {
+      const scored = scoreCandidates({
+        rawCandidates,
+        sourceTrack,
+        desiredVersion: 'STUDIO',
+        needsCrossVersion: false,
+        usedIsrcExactHit: false,
+        dynamicAliases: [],
+        llmEnabled: false,
+        includeUnavailable: true,
+      });
+      expect(scored.length).toBe(3);
+      expect(scored[0]!.track.trackId).toBe('ne-playable');
+    }
+  });
 });
